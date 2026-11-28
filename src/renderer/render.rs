@@ -1398,7 +1398,7 @@ async fn render_escape(
 /// scope, is checked before anything is read. The caller frees its own
 /// generator after this returns, either way.
 #[allow(clippy::too_many_arguments)]
-async fn finish(
+pub(crate) async fn finish(
     renderer: &mut FlameRenderer,
     device: &Device,
     queue: &Queue,
@@ -1514,7 +1514,7 @@ async fn finish(
 /// What any escape render needs before its first chunk: a qualifying
 /// flame's IFS analysis (mode D, and the 2D IFS formulas) and a
 /// texture layer's image.
-async fn prepare_escape(
+pub(crate) async fn prepare_escape(
     escape_renderer: &mut crate::escape::EscapeRenderer,
     device: &Device,
     queue: &Queue,
