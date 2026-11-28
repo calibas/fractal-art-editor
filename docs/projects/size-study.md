@@ -45,7 +45,7 @@ rebuilt after a one-line edit:
 | Web app, `pkg/fractal_flame_wgpu_bg.wasm` | 24.4 MB raw, **7.58 MB gzip** |
 | Desktop, `dist` (stripped, panic=abort) | **36.3 MB** |
 | Desktop, `release` (the dev build) | 57.6 MB |
-| Gallery modules (render, script) | 4.6 MB, 4.5 MB raw |
+| Gallery modules (render, script) | 4.6 MB, 4.5 MB raw -- **stale**: a build of this commit (02daac16) on 2026-11-28 gave a render module of about 10 MB with the variation twins already in; 10.95 MB and 6.83 MB raw on 2026-11-28 ([wasm/README.md](../../wasm/README.md)) |
 
 ### What the binary carries as text
 

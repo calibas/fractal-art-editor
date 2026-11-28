@@ -7,12 +7,16 @@ whatever repo consumes the modules.
 
 | module | does | size (raw / gzip) | needs |
 | --- | --- | --- | --- |
-| `fae-script` | script + seed + params → FractalConfig JSON | 3.93 MB / 1.01 MB | nothing (pure CPU; worker-safe) |
-| `fae-render` | FractalConfig JSON + dims → RGBA pixels, **any render mode** | 3.29 MB / 0.80 MB¹ | WebGPU |
+| `fae-script` | script + seed + params → FractalConfig JSON | 6.83 MB / 1.97 MB | nothing (pure CPU; worker-safe) |
+| `fae-render` | FractalConfig JSON + dims → RGBA pixels, **any render mode** | 10.95 MB / 3.06 MB | WebGPU |
 
-¹ Measured when `fae-render` carried the flame and escape-time
-engines only; it now carries the simulation engine too (its
-`Cargo.toml` features) and has not been re-measured.
+Measured 2026-11-28 (`release.py build --only gallery`, gzip -9). Where
+the bytes go in `fae-render`: 4.0 MB of code and 6.9 MB of data,
+the data mostly text -- the 640 variation twins' Rhai (2.26 MB, 380 KB
+gzipped), which the planners read for a built-in's bounds and inverse on
+the web, the 647 variations' WGSL (1.76 MB, 215 KB gzipped; in
+`fae-script` too, which never renders), and the escape, simulation and
+core shaders (about 1.2 MB). Serve both with compression.
 
 `wasm/python` is not one of these: it is the library built for WASI,
 the engine of the Python package ([python/README.md](../python/README.md)).
