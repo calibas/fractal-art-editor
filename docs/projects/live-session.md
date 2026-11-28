@@ -1,6 +1,7 @@
 # A live session for the gallery renderer
 
-Status: **plan, for review** (2026-11-28, branch `live-session`). The
+Status: **plan, decisions made** (2026-11-28, branch `live-session`;
+reviewed by the browser the same day, its five points folded in). The
 browser's step 3 (its E3, with E5 folded in):
 ffbrowser's `docs/editor-requests-live-previews.md`.
 Steps 1 and 2 (the size ceiling, refusals, error scopes, `compile()`) are
@@ -113,6 +114,7 @@ class Session {
   keys(): string                                 // [{ key, group }] for the controls this config has
   gesture(event_json: string): string            // the keys it changed, with their values
   reseed(seed?: number): void                    // a simulation starts over
+  set_target(target_json: string): void          // { samples_per_pixel } | { iterations } | null (automatic)
   config_json(): string                          // the whole config, as a file holds it
 
   // One frame's work, and the picture so far.
@@ -133,7 +135,18 @@ interface Frame {
 Keys are accepted in both spellings `by_name` reads (track names and file
 field names); keys the session returns are track names. Values are JSON:
 numbers, strings (an escape centre is its exact decimal string), booleans,
-and for a palette the palette object.
+and for a palette the palette object, in either shape a file holds --
+`{ name, indexed_colors }` or `{ name, stops }` -- which is what the
+browser swaps in today.
+
+**Errors, never traps.** A panic poisons the whole module: every session
+on the page and the one-off `render()`. Every method returns an error
+(a rejected promise, a thrown `Error`) for what a caller can get wrong --
+a call on a freed session, an unknown key, a value of the wrong type, a
+malformed gesture, a config that cannot be drawn -- and the code on the
+way avoids `unwrap`/`expect` on anything a caller supplies. (The browser
+keeps each session's `config_json()` so it can rebuild them should a
+module be lost anyway.)
 
 ### 3.3 Edits
 
@@ -176,11 +189,16 @@ and for a palette the palette object.
 { type: "pinch", factor, dx, dy, twist, x, y }  // two fingers: scale, midpoint motion, angle (radians), midpoint
 { type: "reset" }                               // the camera's home view
 // each may carry  fine: true  (Shift): a quarter of the motion, as the app
+// and  w, h: the canvas's size, for a gesture before the first frame
 ```
 
-`x, y` are canvas pixels from the top-left of the last frame's size; the
+`x, y` are canvas pixels from the top-left, measured against the event's
+`w, h` when it gives them and the last frame's size otherwise (a gesture
+with neither -- before any frame, no size given -- is an error). The
 session turns them into the offsets from the centre that
-`camera::gesture` takes, and the wheel into `wheel_factor(-deltaY)`. The
+`camera::gesture` takes, and the wheel into `wheel_factor(-deltaY)`:
+`deltaY` is in pixels, the browser converting a line-mode wheel (Firefox)
+before it sends it. The
 gesture is applied with `config::apply`, so every clamp holds, a deep zoom
 keeps its digits, and the result is an edit like any other.
 
@@ -204,8 +222,10 @@ Then, per engine:
   for its budget, accumulates them all (no partial batch is left out of
   the picture), updates the density statistics, runs the shade and depth
   of field passes, the tail and the readback. **Converged** when the
-  samples reach the session's target: by default the gallery's density
-  (decision D1), never more than the config's `max_iterations`.
+  samples reach the session's target (D1): automatic by default -- a
+  density in samples a pixel, so it scales with the canvas, starting from
+  the gallery's (about 115: 30M at 512x512) -- or what `set_target` says,
+  never more than the config's `max_iterations`.
 - **Escape.** A restart prepares the renderer (the formula's IFS, the
   coarse measure without waiting, a texture). Each frame records one chunk
   (fixed chunks on the web, as `render()` uses, sized to the budget),
@@ -241,7 +261,8 @@ renderer; what it does with live sessions is decision D3.
 - The escape renderer's extra antialiasing beyond the affordable
   supersample, and motion blur: the session renders the affordable
   supersample (as the app does while you interact).
-- The path-traced solid tier (D2).
+- The path-traced solid tier (D2: a later step, not dropped -- the
+  session is to support everything the one-off `render()` draws).
 - Lighter flame restarts for view-only edits (a view change reloads the
   config; correct, a little slower).
 - Rendering into a canvas instead of reading back (the browser's E13).
@@ -257,7 +278,9 @@ All native, skipping without a GPU, beside the existing smoke tests:
   `keys` for each engine.
 - Gestures without a GPU: each event type changes the keys it should and
   matches `camera::gesture` called directly (wheel sign, `fine`, pixels to
-  offsets).
+  offsets, the event's own `w, h`).
+- A palette set in both shapes, `{ name, indexed_colors }` and
+  `{ name, stops }`.
 - A flame accumulates: samples grow frame on frame, the picture changes,
   `converged` at the target; an edit restarts (`restarted`, samples back
   to one frame's); an exposure change does not restart.
@@ -267,6 +290,9 @@ All native, skipping without a GPU, beside the existing smoke tests:
 - A simulation steps on frame by frame; `reseed` starts over;
   `converged` at its step cap.
 - Several sessions at once; `free()` leaves the others working.
+- Errors, not panics: every method on a freed session, unknown keys,
+  wrong value types, a malformed gesture, a gesture before any frame
+  without a size.
 - A frame's work follows the budget (more work under a larger budget).
 
 ## 5. Steps
@@ -280,19 +306,22 @@ All native, skipping without a GPU, beside the existing smoke tests:
 3. **The module**: `Session` in `wasm/render`, the device shared with
    `render()`, `free`, edits during a frame in flight; the smoke tests;
    `wasm/README.md`.
-4. **Then**, as wanted: the path-traced tier, escape antialiasing beyond
-   the supersample, lighter flame restarts, `set_time` for animations.
+4. **Then**: the path-traced tier (decided: the session supports
+   everything), escape antialiasing beyond the supersample and motion
+   blur, lighter flame restarts, `set_time` for animations.
 
-## 6. Decisions
+## 6. Decisions (the user's, 2026-11-28)
 
-- **D1. When a flame has converged.** The config's `max_iterations` is a
-  billion by default -- never, at a canvas's pace. Proposed: the gallery's
-  density by default (about 115 samples a pixel: 30M at 512x512), capped
-  by `max_iterations`, and a session option to change it.
-- **D2. The path-traced solid tier** in the first version, or after?
-  Proposed: after; the lit tier first.
-- **D3. `release()` with live sessions.** Proposed: it frees the one-off
-  renderer, and the device only when no session is alive; a session's
-  `free()` is how a page lets go of one.
+- **D1. When a flame has converged:** an automatic target -- it depends
+  on the flame and the canvas, so a density in samples a pixel that
+  scales with the canvas -- **with an override**: `set_target({
+  samples_per_pixel })` or `set_target({ iterations })` at any time,
+  `null` back to automatic. Never more than the config's
+  `max_iterations` (a billion by default: never, at a canvas's pace).
+- **D2. Support for everything**, the path-traced solid tier as a later
+  step (5, step 4).
+- **D3. `release()` with live sessions** frees the one-off renderer, and
+  the device only when no session is alive; a session's `free()` is how a
+  page lets go of one.
 - **D4. Picking a formula with `set`** does the panel's pick (3.3), not
-  just store the name. Proposed: yes.
+  just store the name.
