@@ -22,6 +22,8 @@ pub mod save_dump;
 pub mod fractal_config;
 pub mod manager;
 pub mod mode;
+/// A config's parameters by path: each one's definition, and the list.
+pub mod params_of;
 // An egui widget, so it belongs to the editor surface rather
 // than to config: a rendering module has no sliders.
 #[cfg(feature = "web-app")]

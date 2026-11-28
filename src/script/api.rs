@@ -1715,148 +1715,17 @@ fn blend_named(blend: &str) -> Result<crate::config::escape::ShadingBlend, Box<E
 /// flame, which reads as a bug in the script rather than a missing
 /// line.
 fn register_escape(engine: &mut Engine) {
-    use crate::scene::transforms::RenderMode;
+    // The pick a click in the Escape panel makes, shared with the gallery
+    // renderer's live session (`escape::choose`).
+    use crate::escape::choose::{choose_formula, coloring_family, enter, formula_family, pick_coloring, Family};
 
-    fn enter(cfg: &mut FractalConfig) {
-        if cfg.render_mode != RenderMode::Escape {
-            // Flame presets carry Log-calibrated tone mapping, which
-            // renders Linear escape output invisibly: the tone map an
-            // escape picture needs (`entry_tone_mapping`), not the Mode
-            // menu's swap of every engine's settings -- see `register_sim`.
-            if let Some((exposure, gamma)) = crate::config::defaults::entry_tone_mapping(cfg, RenderMode::Escape) {
-                cfg.tonemap_mode = crate::scene::tonemap::ToneMapMode::Linear;
-                cfg.exposure = exposure;
-                cfg.gamma = gamma;
-            }
-            cfg.render_mode = RenderMode::Escape;
-        }
-    }
-
-    // The formula families, as the Escape panel's formula picker offers
-    // them: an escape-time formula (mode A), a field (mode B) or a solid
-    // (mode D), each with its own colourings.
-    #[derive(Clone, Copy, PartialEq, Debug)]
-    enum Family {
-        Iterated,
-        Field,
-        Solid,
-    }
-    impl Family {
-        fn noun(self) -> &'static str {
-            match self {
-                Family::Iterated => "an escape-time formula",
-                Family::Field => "a field",
-                Family::Solid => "a distance set (a solid or the Flame Attractor)",
-            }
-        }
-        /// The family's colourings, by name (the built-ins).
-        fn colorings(self) -> Vec<&'static str> {
-            match self {
-                Family::Iterated => crate::escape::COLORINGS.iter().map(|c| c.name).collect(),
-                Family::Field => crate::escape::fields::FIELD_COLORINGS.iter().map(|c| c.name).collect(),
-                Family::Solid => crate::escape::ifs::IFS_COLORINGS.iter().map(|c| c.name).collect(),
-            }
-        }
-    }
-    fn formula_family(name: &str) -> Option<Family> {
-        if crate::escape::fields::get_field(name).is_some() {
-            Some(Family::Field)
-        } else if crate::escape::ifs::get_ifs(name).is_some() {
-            Some(Family::Solid)
-        } else if crate::escape::find_formula(name).is_some() {
-            Some(Family::Iterated)
-        } else {
-            None
-        }
-    }
-    fn coloring_family(name: &str) -> Option<Family> {
-        if crate::escape::fields::find_field_coloring(name).is_some() {
-            Some(Family::Field)
-        } else if crate::escape::ifs::IFS_COLORINGS.iter().any(|c| c.name == name) {
-            Some(Family::Solid)
-        } else if crate::escape::find_coloring(name).is_some() {
-            Some(Family::Iterated)
-        } else {
-            None
-        }
-    }
     /// A colouring of another family than the formula's would render as
     /// the family's default: refused, naming both.
     fn check_family(cfg: &crate::config::FractalConfig, name: &str, family: Family) -> Result<(), Box<EvalAltResult>> {
-        match formula_family(&cfg.escape.formula) {
-            Some(f) if f != family => Err(err(format!(
-                "`{name}` colours {}, and the formula `{}` is {} - see escape.colorings()",
-                family.noun(),
-                cfg.escape.formula,
-                f.noun()
-            ))),
-            _ => Ok(()),
+        match crate::escape::choose::family_mismatch(cfg, name, family) {
+            Some(why) => Err(err(why)),
+            None => Ok(()),
         }
-    }
-    /// The colouring set as a fresh pick in the panel sets it, so a
-    /// script and a click agree: its parameters start over, and an
-    /// escape-time colouring of an escape-time formula takes what the
-    /// pick takes (debanded averages, the bailout it is best drawn at).
-    fn pick_coloring(cfg: &mut crate::config::FractalConfig, name: &str) {
-        if cfg.escape.coloring != name {
-            cfg.escape.coloring_params.clear();
-            let def = crate::escape::find_coloring(name);
-            let formula = crate::escape::find_formula(&cfg.escape.formula).filter(|_| formula_family(&cfg.escape.formula) == Some(Family::Iterated));
-            if let (Some(def), Some(formula)) = (def, formula) {
-                for (param, v) in def.pick_params {
-                    cfg.escape.coloring_params.insert(param.to_string(), *v);
-                }
-                let fparams = crate::escape::packed_formula_params(formula, &cfg.escape.formula_params);
-                let biomorph_off = cfg.escape.biomorph == crate::config::escape::BiomorphMode::Off;
-                if let Some(b) = crate::escape::suggested_bailout(formula, &fparams, def, biomorph_off) {
-                    cfg.escape.bailout = b;
-                }
-            }
-        }
-        cfg.escape.coloring = name.to_string();
-    }
-    /// Choose the formula `name` (a built-in, or the source `custom`
-    /// compiled under it). Its parameters start over on a new name. On a
-    /// new family it lands where the panel's choice does: a field on its
-    /// default preset (the view, the term count, the parameters and its
-    /// colouring), a solid and an escape-time formula with their
-    /// family's default colouring, a solid with the 3D look. Within a
-    /// family nothing else moves: a script sets the view it wants.
-    fn choose_formula(cfg: &mut crate::config::FractalConfig, name: &str, custom: Option<crate::config::escape::CustomSource>) {
-        let before = cfg.clone();
-        let was = formula_family(&cfg.escape.formula);
-        enter(cfg);
-        if cfg.escape.formula != name {
-            // Parameters belong to the formula that declared them.
-            cfg.escape.formula_params.clear();
-        }
-        cfg.escape.formula = name.to_string();
-        if custom.is_some() {
-            cfg.escape.custom_formula = custom;
-        }
-        let now = formula_family(name);
-        if now == was {
-            return;
-        }
-        let apply = |cfg: &mut crate::config::FractalConfig, changes: Vec<(crate::config::ConfigPath, crate::config::ConfigValue)>| {
-            for (path, value) in changes {
-                let _ = crate::config::apply(cfg, crate::config::EditingTarget::Main, &path, value);
-            }
-        };
-        match now {
-            Some(Family::Field) => {
-                let field = crate::escape::fields::get_field(name).expect("a field");
-                match crate::escape::field_default_preset(field) {
-                    Some(preset) => apply(cfg, crate::escape::field_preset_changes(field, preset)),
-                    None => pick_coloring(cfg, field.default_coloring),
-                }
-            }
-            Some(Family::Solid) => pick_coloring(cfg, crate::escape::ifs::get_ifs(name).expect("a solid").default_coloring),
-            Some(Family::Iterated) => pick_coloring(cfg, &crate::config::escape::EscapeConfig::default().coloring),
-            None => {}
-        }
-        let look = crate::config::mode::look_3d(&before, cfg);
-        apply(cfg, look);
     }
 
     engine.register_fn(
@@ -2076,13 +1945,7 @@ fn register_escape(engine: &mut Engine) {
     // Every formula the panel's picker offers: the escape-time formulas,
     // the fields, the solids.
     engine.register_fn("formulas", |_e: &mut EscapeHandle| -> Array {
-        crate::escape::FORMULAS
-            .iter()
-            .map(|f| f.name)
-            .chain(crate::escape::fields::FIELDS.iter().map(|f| f.name))
-            .chain(crate::escape::ifs::IFS_DEFS.iter().map(|d| d.name))
-            .map(|n| Dynamic::from(n.to_string()))
-            .collect()
+        crate::escape::choose::formulas().into_iter().map(|n| Dynamic::from(n.to_string())).collect()
     });
     // The colourings the current formula can take: its family's.
     engine.register_fn("colorings", |e: &mut EscapeHandle| -> Array {
