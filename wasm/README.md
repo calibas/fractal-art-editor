@@ -327,6 +327,61 @@ ctx.putImageData(new ImageData(new Uint8ClampedArray(t.pixels), t.width, t.heigh
   renders stills. An Animation-wing consumer renders frames by
   applying the `.anim` track data to configs itself (API to come).
 
+### Live sessions
+
+A `Session` keeps a config and its engines between calls and draws a
+frame at a time: drag to pan, wheel to zoom, sliders that re-render, a
+flame that keeps sharpening, a simulation that keeps evolving
+([docs/projects/live-session.md](../docs/projects/live-session.md)).
+
+```js
+const s = new render.Session(configJson);          // throws for a config it cannot draw
+const f = await s.frame(width, height, 25);        // budget in ms (default 25)
+ctx.putImageData(new ImageData(new Uint8ClampedArray(f.pixels), f.width, f.height), 0, 0);
+// f.converged  nothing more to add until the next edit: stop calling
+// f.progress   0..1 or undefined;  f.restarted  this frame began a new picture
+// f.iterations a flame's samples;  f.step       a simulation's step
+
+s.set("Escape.MaxIter", "500");                    // JSON value; track or file names
+s.set("Escape.Formula", '"weierstrass"');           // a pick does the panel's work
+s.set("Palette", '"Fire"');                         // a library name, or the palette object
+s.get("Escape.ZoomLog2");  s.describe("Escape.Coloring");  s.keys();
+s.gesture('{"type":"zoom","wheel":-120,"x":300,"y":200}');
+s.set_target('{"samples_per_pixel":400}');          // a flame's convergence; "null" = automatic
+s.reseed();  s.config_json();
+s.free();                                           // its GPU memory, now
+```
+
+- **A frame** goes on from the last one: a flame keeps accumulating to
+  its target (automatic: about 115 samples a pixel, never past the
+  config's `max_iterations`), an escape picture renders a chunk at a time
+  until it is final, a simulation steps on to `sim.steps`, its cap. The
+  work a frame does follows the budget. A converged frame returns the
+  last picture without GPU work.
+- **An edit** restarts the picture at the next frame -- except a tone or
+  effect edit (exposure, gamma, an effect's parameter), which tone-maps
+  the samples it has again. Edits made while a frame is in flight apply
+  to the next one; a second `frame()` on the same session while one is
+  in flight is an error. Resizing is calling `frame()` at a new size.
+- **`set` and `gesture`** return `{ changed: [{ key, value }],
+  keys_changed }`; `keys_changed` means the controls to show moved (a
+  formula picked: its parameters replace the old ones), so call `keys()`
+  again. `describe` returns `{ type, key, label, default?, min?, max?,
+  options?, angle? }` -- `type` one of `float`, `int`, `bool`, `choice`,
+  `decimal` (an exact escape centre), `palette`, `text`, `color`; an angle
+  says its stored unit (`"radians"`, `"degrees"`), shown in degrees.
+- **Gestures**, in canvas pixels from the top left: `{type:"pan", dx, dy}`,
+  `{type:"zoom", wheel (DOM deltaY in pixels) or factor, x, y}`,
+  `{type:"turn", dx, dy, x, y}` (a secondary or Ctrl drag),
+  `{type:"pinch", factor, dx, dy, twist, x, y}`, `{type:"reset"}`; each
+  may carry `fine: true` (a quarter of the motion, as Shift in the app)
+  and `w, h` (needed before the first frame).
+- **One device** serves every session and `render()`; `free()` releases
+  exactly one session's renderers, and `release()` frees the device only
+  when no session is alive. Every method throws rather than traps.
+- Not yet: a path-traced solid draws in the lit tier; escape antialiasing
+  beyond the affordable supersample, and motion blur.
+
 ## Minimal end-to-end example
 
 ```html

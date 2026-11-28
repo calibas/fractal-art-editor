@@ -1,7 +1,8 @@
 # A live session for the gallery renderer
 
-Status: **plan, decisions made** (2026-11-28, branch `live-session`;
-reviewed by the browser the same day, its five points folded in). The
+Status: **steps 1-3 built** (2026-11-28, branch `live-session`;
+reviewed by the browser the same day, its five points folded in; not
+yet run in a browser). Step 4 open. The
 browser's step 3 (its E3, with E5 folded in):
 ffbrowser's `docs/editor-requests-live-previews.md`.
 Steps 1 and 2 (the size ceiling, refusals, error scopes, `compile()`) are
@@ -95,10 +96,13 @@ engine is a thin wrapper away:
 
 ### 3.1 Where it lives
 
-`src/renderer/session.rs`, in the library, so it is built and tested
-natively and the Python module could use it later. `wasm/render` wraps
-it for JavaScript. `finish` and the escape setup (`prepare_escape`) become
-shared with `render_with` rather than copied.
+`src/session/` in the library (built: `edit.rs` the document and its
+edits, `controls.rs`, `gesture.rs`, `frame.rs` the frames), so it is
+built and tested natively and the Python module could use it later.
+`wasm/render/src/session.rs` wraps it for JavaScript. `finish` and the
+escape setup (`prepare_escape`) are shared with `render_with` rather than
+copied; a flame's tone edit uploads with `FlameRenderer::apply_tone`, the
+tone part of `load_config`.
 
 ### 3.2 The JavaScript API
 

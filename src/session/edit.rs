@@ -173,6 +173,12 @@ impl Doc {
         std::mem::take(&mut self.pending)
     }
 
+    /// Owe the next frame at least `change`: what a frame that failed
+    /// had taken (`take_change`) and did not draw.
+    pub fn require(&mut self, change: Change) {
+        self.pending = self.pending.max(change);
+    }
+
     /// The whole config, as a file holds it.
     pub fn config_json(&self) -> Result<String, String> {
         self.config.to_json().map_err(|e| e.to_string())
