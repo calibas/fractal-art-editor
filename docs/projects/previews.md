@@ -227,6 +227,25 @@ same blanks. The 64 of the first run, in groups:
   - the Flame Attractor solids `ifs_flame` and `ifs_flame_3d`, which draw
     a flame a default config has none of.
 
+## 5b. The config behind each picture (2026-11-28, branch `preview-configs`)
+
+ffbrowser's E6 and the API's F9 (ffapi branch `pages-and-previews`): the
+browser's live preview of a built-in renders exactly what its static
+picture shows, from the config the picture was rendered from.
+
+- `export_previews` writes `<kind>/<name>.json` beside each picture (the
+  entry's config as `FractalConfig::to_json` gives it, before the
+  preview's Lit-tier touch), named in `index.json` as `config`. A picture
+  from before configs gets its config on the next run without rendering
+  again.
+- `--upload` PUTs the config after the picture, under the same
+  `source_hash` (`/admin/previews/{kind}/{name}/config`); the server
+  serves it only while that hash is the picture's, and items carry
+  `preview_config_url`. A current picture whose config the server lacks
+  (`has_config` in the admin list) gets just its config. A server from
+  before F9 (404 or 405 on the route) is said once, and pictures still go
+  up.
+
 ## 6. Not in this plan
 
 - **Palettes:** a gradient draws itself; the browser can render it from
