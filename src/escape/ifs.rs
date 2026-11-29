@@ -5306,12 +5306,23 @@ pub struct CoarseJob {
     stage: wgpu::Buffer,
     /// 0 while mapping, 1 mapped, 2 failed.
     state: std::sync::Arc<std::sync::atomic::AtomicU8>,
+    /// Told when the map lands either way, for an async caller that can
+    /// wait ([`Self::landed`]: the browser's one-off render).
+    done: Option<futures::channel::oneshot::Receiver<()>>,
     res: u32,
     centre: [f64; 2],
     radius: f64,
 }
 
 impl CoarseJob {
+    /// Until the readback has landed, mapped or not: an async render's
+    /// wait, which hands the browser back its event loop while it maps.
+    pub async fn landed(&mut self) {
+        if let Some(done) = self.done.take() {
+            let _ = done.await;
+        }
+    }
+
     /// `None` while the readback maps; then whether it mapped.
     pub fn poll(&self) -> Option<bool> {
         match self.state.load(std::sync::atomic::Ordering::Acquire) {
@@ -5481,10 +5492,12 @@ pub fn start_coarse_measure(
     queue.submit(std::iter::once(enc.finish()));
     let state = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(0));
     let flag = state.clone();
+    let (tx, done) = futures::channel::oneshot::channel();
     stage.slice(..).map_async(wgpu::MapMode::Read, move |r| {
         flag.store(if r.is_ok() { 1 } else { 2 }, std::sync::atomic::Ordering::Release);
+        let _ = tx.send(());
     });
-    Some(CoarseJob { renderer, stage, state, res, centre: ball_centre, radius: ball_radius })
+    Some(CoarseJob { renderer, stage, state, done: Some(done), res, centre: ball_centre, radius: ball_radius })
 }
 
 /// How many `vec4`s of the params' `fdata` block one seed occupies.

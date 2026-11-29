@@ -325,6 +325,23 @@ small, leave it out of this branch.
   predates the session and affects `render()` too. Confirm it in the
   browser, then run the pass there or say why not.
 
+**Built 2026-11-29:**
+- **Unknown variations** are refused, each named once. Every preset and
+  visual fixture is known.
+- **The measure colouring.** The pass was not skipped: on wasm
+  `ensure_coarse_now` starts it and returns, since a browser cannot block
+  on a map. Nothing on the web collected it afterwards. The one-off
+  render drew black, and a session stayed `coarse_pending`, so it was
+  black and never converged.
+  - `CoarseJob` now has an awaitable `landed()`; its map callback
+    completes a oneshot.
+  - `render()`'s escape setup awaits it on wasm
+    (`EscapeRenderer::ensure_coarse_awaited`; natively unchanged, it
+    blocks).
+  - A session's escape frame asks each frame, as the app does, and walks
+    the picture again when the pass lands.
+  - From the code and native tests only: not yet seen in a browser.
+
 ### 2.9 Tests
 
 Native, skipping without a GPU, beside the session's:

@@ -553,6 +553,13 @@ impl Frames {
         if esc.set_preview(preview) {
             *settled = false;
         }
+        // The measure colouring's coarse pass, started by the restart: in
+        // a browser it lands between frames, so each frame asks, as the
+        // app does, and the picture is walked again with it. Never asked,
+        // it stayed pending -- the picture black and never converged.
+        if esc.coarse_pending() && esc.ensure_coarse(device, queue, &config.escape, &config.flame) {
+            *settled = false;
+        }
         let mut ran = 0u32;
         if !*settled {
             esc.set_chunk_time_target(budget_ms as f32);
