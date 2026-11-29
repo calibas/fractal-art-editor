@@ -98,6 +98,15 @@ interface Frame {
   steps rather than let a frame run long. So a large setting cannot hang
   the tab. Show `grid_scale` and `steps_run` when they fall short of the
   setting, so the user knows why.
+- **Built 2026-11-29** as above, with three details:
+  - A paused frame is `converged`, like any frame with nothing to add.
+    The page may stop calling `frame()` until the next edit or
+    `set_paused(false)`.
+  - `grid_scale` is undefined on a fixed grid, which has no scale to
+    give. The reference previews' configs use fixed grids, so there only
+    `steps_run` can fall short.
+  - A run's first few frames take 4, 8, 16, ... steps while the session
+    measures the step cost, then the full setting.
 - **Add a play/pause control and a Steps per frame slider (1-4096) to
   simulation canvases.** The step cap (`Sim.Steps`) still stops a run.
   `reseed()` starts over.

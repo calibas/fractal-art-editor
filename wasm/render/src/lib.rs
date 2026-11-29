@@ -548,6 +548,18 @@ mod wasm {
             self.core.reseed().map_err(js)
         }
 
+        /// Hold a simulation: frames still colour, tone and follow edits
+        /// (so keep calling `frame()`), but take no steps. Let go at its
+        /// step cap, a run goes on past it until the cap changes.
+        pub fn set_paused(&self, paused: bool) -> Result<(), JsValue> {
+            self.core.set_paused(paused).map_err(js)
+        }
+
+        /// Whether the simulation is held.
+        pub fn paused(&self) -> Result<bool, JsValue> {
+            self.core.paused().map_err(js)
+        }
+
         /// One frame at `width x height` within about `budget_ms` (default
         /// 25): a Promise of a `FrameResult`. Edits made while it is in
         /// flight apply to the next frame.
@@ -610,6 +622,26 @@ mod wasm {
         #[wasm_bindgen(getter)]
         pub fn step(&self) -> Option<u32> {
             self.inner.step
+        }
+        /// A simulation: the steps this frame ran. Fewer than its steps a
+        /// frame when they do not fit the frame even on the coarsest grid
+        /// (the run then plays slower than asked).
+        #[wasm_bindgen(getter)]
+        pub fn steps_run(&self) -> Option<u32> {
+            self.inner.steps_run
+        }
+        /// A simulation on a bound grid: the grid's scale the governor
+        /// picked, as a share of the config's (1 the config's own; under 1
+        /// a coarser grid, so the steps fit the frame). None on a fixed
+        /// grid, which has no scale to give.
+        #[wasm_bindgen(getter)]
+        pub fn grid_scale(&self) -> Option<f32> {
+            self.inner.grid_scale
+        }
+        /// A simulation held by `set_paused`.
+        #[wasm_bindgen(getter)]
+        pub fn paused(&self) -> bool {
+            self.inner.paused
         }
     }
 

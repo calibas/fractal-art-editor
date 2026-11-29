@@ -43,6 +43,7 @@ pub mod colorings;
 /// Simulation colourings written in Rhai (P4).
 pub mod custom;
 pub mod fft;
+pub mod governor;
 pub mod models;
 pub mod renderer;
 #[cfg(feature = "terrain")]

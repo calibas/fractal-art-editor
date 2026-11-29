@@ -147,6 +147,75 @@ fn a_simulation_steps_on_to_its_cap() {
     frames.destroy();
 }
 
+/// Steps a frame is the run's speed: once the step cost is known (a few
+/// frames, from a few steps up), every frame runs exactly that many --
+/// the session's budget used to decide instead, and an edit did nothing.
+/// (A generous budget: the ceiling is the pacer's tests', and GPU tests
+/// running beside this one make its frames' times noise.)
+#[test]
+fn a_simulation_runs_its_steps_a_frame() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let mut doc = Doc::from_json(include_str!("../../tests/visual/configs/sim/brusselator-turing.fae")).unwrap();
+    doc.set("Sim.Steps", &json!(0)).unwrap();
+    doc.set("Sim.StepsPerFrame", &json!(24)).unwrap();
+    let mut frames = Frames::new();
+    let runs: Vec<u32> = (0..12).map(|_| frame(&mut frames, &device, &queue, &mut doc, 1.0e6).steps_run.unwrap()).collect();
+    assert!(runs[0] <= 24 && runs[1..].iter().all(|&r| r > 0), "{runs:?}");
+    assert!(runs[8..].iter().all(|&r| r == 24), "honoured: {runs:?}");
+    doc.set("Sim.StepsPerFrame", &json!(40)).unwrap();
+    let runs: Vec<u32> = (0..4).map(|_| frame(&mut frames, &device, &queue, &mut doc, 1.0e6).steps_run.unwrap()).collect();
+    assert_eq!(runs, [40, 40, 40, 40], "uncapped (0), a new speed at once");
+    frames.destroy();
+}
+
+/// Paused, a run takes no steps but still shows an edit; let go at its
+/// cap, it goes on past it until the cap is changed.
+#[test]
+fn a_paused_simulation_holds_and_goes_past_its_cap_when_let_go() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let mut doc = Doc::from_json(include_str!("../../tests/visual/configs/sim/brusselator-turing.fae")).unwrap();
+    doc.set("Sim.Steps", &json!(60)).unwrap();
+    doc.set("Sim.StepsPerFrame", &json!(20)).unwrap();
+    let mut frames = Frames::new();
+    let first = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    frames.set_paused(true);
+    let held = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    assert!(held.paused && held.converged && held.steps_run == Some(0), "{:?}", (held.paused, held.converged, held.steps_run));
+    assert_eq!(held.step, first.step);
+    // An edit while held shows, without a step.
+    doc.set("Exposure", &json!(doc.config().exposure * 2.0 + 0.5)).unwrap();
+    let edited = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    assert_eq!((edited.step, edited.steps_run), (first.step, Some(0)));
+    assert!(edited.pixels != held.pixels, "the edit shows");
+    // Let go: on to the cap, where it stops.
+    frames.set_paused(false);
+    let mut last = edited;
+    for _ in 0..40 {
+        last = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+        if last.converged {
+            break;
+        }
+    }
+    assert_eq!((last.step, last.converged, last.paused), (Some(60), true, false));
+    // Let go at the cap: past it.
+    frames.set_paused(true);
+    frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    frames.set_paused(false);
+    let past = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    assert!(past.step.unwrap() > 60 && !past.converged && past.progress.is_none(), "{:?}", past.step);
+    // A new cap stops it again.
+    doc.set("Sim.Steps", &json!(past.step.unwrap())).unwrap();
+    let stopped = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    assert!(stopped.converged && stopped.steps_run == Some(0), "{:?}", (stopped.step, stopped.steps_run));
+    frames.destroy();
+}
+
 /// The work a frame does follows the budget: a generous one grows it, a
 /// tight one shrinks it.
 #[test]

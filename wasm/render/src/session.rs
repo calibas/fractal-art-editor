@@ -23,6 +23,8 @@ pub struct SessionCore {
     frames: RefCell<Option<Frames>>,
     target: Cell<Option<Target>>,
     reseed: Cell<bool>,
+    /// A simulation held (`set_paused`), applied at the next frame.
+    paused: Cell<bool>,
     /// The last frame's size, which a gesture is measured against.
     size: Cell<Option<[f32; 2]>>,
     freed: Cell<bool>,
@@ -43,6 +45,7 @@ impl SessionCore {
             frames: RefCell::new(Some(Frames::new())),
             target: Cell::new(None),
             reseed: Cell::new(false),
+            paused: Cell::new(false),
             size: Cell::new(None),
             freed: Cell::new(false),
         }))
@@ -106,6 +109,20 @@ impl SessionCore {
         Ok(())
     }
 
+    /// Hold a simulation (frames still colour, tone and follow edits,
+    /// but take no steps), or let it go on; let go at its step cap, it
+    /// goes on past it. From the next frame.
+    pub fn set_paused(&self, paused: bool) -> Result<(), String> {
+        self.live()?;
+        self.paused.set(paused);
+        Ok(())
+    }
+
+    pub fn paused(&self) -> Result<bool, String> {
+        self.live()?;
+        Ok(self.paused.get())
+    }
+
     /// One frame at `width x height` within about `budget_ms`.
     pub async fn frame(self: Rc<Self>, width: u32, height: u32, budget_ms: f64) -> Result<FrameOut, String> {
         self.live()?;
@@ -116,6 +133,7 @@ impl SessionCore {
         if self.reseed.take() {
             frames.reseed();
         }
+        frames.set_paused(self.paused.get());
         let (config, change) = {
             let mut doc = self.doc.borrow_mut();
             (doc.config().clone(), doc.take_change())

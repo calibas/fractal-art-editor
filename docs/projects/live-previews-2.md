@@ -80,6 +80,20 @@ against the work, a line through recent frames), and budgets only the
 slope. A test runs frames with a simulated fixed cost above the budget and
 checks that the work still grows.
 
+**Built 2026-11-29** (`session::pace::Pacer`):
+- The work gets what the fixed part leaves of the budget, and never less
+  than half of it.
+- A frame with no work (a paused simulation recolouring) measures the
+  fixed part directly.
+- One frame far dearer than the line is a hiccup and is left out. Two in
+  a row raise the per-unit cost to the cheaper of the two, erring toward
+  less work. A first version dropped the line instead; under a shared
+  GPU (tests running side by side) that cost a half-speed probe frame
+  every few seconds.
+- A restart's flame frame runs the least work (4 dispatches), for a quick
+  first picture after an edit. This was pulled forward from 2.1: with the
+  pacer, a restart had begun to finish a small target in one long frame.
+
 ### 2.3 Simulations: Steps per frame, pause, the governor
 
 - **Steps per frame is honoured.** Today it only sets the first frame's
@@ -103,6 +117,28 @@ checks that the work still grows.
   edits, but do not step. Until now the only stop was the step cap, and
   `frame()` is also how edits are drawn, so the page could not pause by
   not calling it.
+
+**Built 2026-11-29:**
+- `sim_pick` and the step-cost identity moved to `sim::governor` (the
+  app's `SimGovernor` imports them).
+- The session's steps a frame are `Sim.StepsPerFrame`, exactly, once the
+  step cost is known. Before that, a run starts at 4 steps and doubles
+  each frame, so an expensive model's first frames are short.
+- The grid is picked once the cost is known and held. It is picked again
+  when the steps a frame, the config's scale or the model change. Unlike
+  the app, it does not re-pick after 120 frames of being far wrong.
+- The ceiling is four budgets of predicted work, and at least 100 ms.
+  `run_steps` already splits a frame's steps into submissions, so no
+  submission is longer than the frame.
+- Paused frames are `converged`. A run let go at its cap goes on past it
+  until the cap changes, as the app's Run does.
+- A cap of 0 means no cap, as in the app. The session used to stop such
+  a run at step 0.
+- `FrameOut` / `FrameResult` gain `steps_run`, `grid_scale` (a share of
+  the config's scale; none on a fixed grid) and `paused`.
+- The preview configs use a fixed grid (`export_previews`), so in the
+  browser's reference previews only the ceiling acts, not the grid
+  governor.
 
 ### 2.4 `describe` and `keys`
 
