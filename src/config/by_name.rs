@@ -82,8 +82,46 @@ fn value_like(current: &ConfigValue, json: &serde_json::Value) -> Option<ConfigV
         ConfigValue::UInt64(_) => ConfigValue::UInt64(u64::try_from(whole(json)?).ok()?),
         ConfigValue::Bool(_) => ConfigValue::Bool(json.as_bool()?),
         ConfigValue::String(_) => ConfigValue::String(json.as_str()?.to_string()),
+        // A whole value as the file spells it: a palette (either shape a
+        // file holds, `indexed_colors` or `stops`), a curve, a mode. Not
+        // the render mode, which `config::mode` alone switches.
+        ConfigValue::Palette(_) => ConfigValue::Palette(serde_json::from_value(json.clone()).ok()?),
+        ConfigValue::ToneCurve(_) => ConfigValue::ToneCurve(serde_json::from_value(json.clone()).ok()?),
+        ConfigValue::ToneMapMode(_) => ConfigValue::ToneMapMode(serde_json::from_value(json.clone()).ok()?),
+        ConfigValue::HighlightMode(_) => ConfigValue::HighlightMode(serde_json::from_value(json.clone()).ok()?),
+        ConfigValue::ColorMode(_) => ConfigValue::ColorMode(serde_json::from_value(json.clone()).ok()?),
+        ConfigValue::PathMapStyle(_) => ConfigValue::PathMapStyle(serde_json::from_value(json.clone()).ok()?),
+        ConfigValue::SqueezeMode(_) => ConfigValue::SqueezeMode(serde_json::from_value(json.clone()).ok()?),
         _ => return None,
     })
+}
+
+/// Write `value` to `path` by the one setter, as [`set`] writes a path: a
+/// number as an f64 first (a setter that reads one -- the escape zoom, the
+/// pan -- keeps every digit; one that reads an f32 refuses it and takes
+/// the f32). `Ok(false)` when `value` is no value of the path's kind (a
+/// group the panels make whole), which `set` then writes by name. Unlike
+/// [`set`] it takes the flame's paths too: the gallery renderer's live
+/// session edits a transform's variation parameter through here.
+pub fn apply_json(cfg: &mut FractalConfig, path: &ConfigPath, value: &serde_json::Value) -> Result<bool, String> {
+    let Some(v) = value_for(cfg, path, value).map_err(|e| e.to_string())? else {
+        return Ok(false);
+    };
+    let mut next = cfg.clone();
+    let wide = match (&v, value.as_f64()) {
+        (ConfigValue::Float(_), Some(x)) => Some(ConfigValue::Double(x)),
+        _ => None,
+    };
+    let applied = match wide.map(|w| super::apply(&mut next, EditingTarget::Main, path, w)) {
+        Some(Err(ConfigError::TypeMismatch)) | None => {
+            next = cfg.clone();
+            super::apply(&mut next, EditingTarget::Main, path, v)
+        }
+        Some(r) => r,
+    };
+    applied.map_err(|e| e.to_string())?;
+    *cfg = next;
+    Ok(true)
 }
 
 /// Set one setting of `cfg` by name (see the module docs). The flame is
@@ -96,23 +134,8 @@ pub fn set(cfg: &mut FractalConfig, key: &str, value: serde_json::Value) -> Resu
         return Err(FLAME.to_string());
     }
     if let Some(path) = path_named(key) {
-        if let Some(v) = value_for(cfg, &path, &value).map_err(|e| format!("`{key}`: {e}"))? {
-            let mut next = cfg.clone();
-            // A number goes over as an f64 first: a setter that reads one
-            // (the escape zoom, the pan) keeps every digit, one that reads
-            // an f32 refuses it and takes the f32.
-            let wide = match (&v, value.as_f64()) {
-                (ConfigValue::Float(_), Some(x)) => Some(ConfigValue::Double(x)),
-                _ => None,
-            };
-            let applied = match wide.map(|w| super::apply(&mut next, EditingTarget::Main, &path, w)) {
-                Some(Err(ConfigError::TypeMismatch)) | None => {
-                    next = cfg.clone();
-                    super::apply(&mut next, EditingTarget::Main, &path, v)
-                }
-                Some(r) => r,
-            };
-            applied.map_err(|e| format!("`{key}`: {e}"))?;
+        let mut next = cfg.clone();
+        if apply_json(&mut next, &path, &value).map_err(|e| format!("`{key}`: {e}"))? {
             if serde_json::to_value(&next.flame).ok() != serde_json::to_value(&cfg.flame).ok() {
                 return Err(FLAME.to_string());
             }

@@ -33,6 +33,9 @@ mod util;
 pub mod camera;
 pub mod scene;
 pub mod renderer;
+/// A live session: a config kept between calls, edited by key and by
+/// gesture, drawn a frame at a time (docs/projects/live-session.md).
+pub mod session;
 pub mod contract;
 pub mod provenance;
 pub mod config;

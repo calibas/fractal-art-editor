@@ -50,29 +50,36 @@
 //! The device asks for what every device the renderer makes asks for
 //! (`fae::gpu::requirements`); `requirements()` publishes it for a page
 //! deciding, before the download, whether to offer a live render.
+//!
+//! **Live sessions** (`Session`, the `session` module) keep a config and
+//! its engines between calls and draw a frame at a time. They share the
+//! one device with `render()`; each owns its renderers.
+
+pub mod session;
 
 use fae::config::defaults::DEFAULT_EXPORT_ITERATIONS_PER_THREAD;
 use fae::config::FractalConfig;
 use fae::renderer::compute_kernel::FlameRenderer;
 use fae::renderer::render::{render_with, NoProgress, RenderJob};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
-/// The device, queue and renderer, kept alive across tiles.
-///
-/// Single-threaded by construction: wasm has one thread, and the render
-/// entry point is `async` but not re-entrant — a second call while one is
-/// in flight would find the `RefCell` already borrowed and error rather
-/// than corrupt anything. The gallery renders in series.
-struct Live {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
-    max_dim: u32,
-    /// `None` until the first render; carries the size it was built for,
-    /// because a dimension change needs `resize`, not just `load_config`.
-    renderer: Option<(FlameRenderer, u32, u32)>,
+/// The module's one device, its queue, and its maximum 2D texture
+/// dimension: shared by `render()` and every session (wgpu's device and
+/// queue are handles; a clone is the same device).
+#[derive(Clone)]
+pub(crate) struct Gpu {
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
+    pub max_dim: u32,
 }
 
-/// Wrapper whose `Drop` deliberately **leaks** the device.
+/// The one-off `render()`'s renderer, kept across tiles, with the size it
+/// was built for (a dimension change needs a new one, not just
+/// `load_config`).
+type Live = (FlameRenderer, u32, u32);
+
+/// A slot whose `Drop` deliberately **leaks** what it holds (the device,
+/// a renderer on it).
 ///
 /// Dropping a wgpu `Device` reaches into other thread-locals. At thread
 /// exit those may already have been destroyed, and the access panics —
@@ -85,9 +92,9 @@ struct Live {
 /// and the whole linear memory plus every GPU resource goes with it.
 /// Callers wanting deterministic cleanup have `release()`, which runs
 /// while the thread is alive and can drop safely.
-struct LiveCell(RefCell<Option<Live>>);
+struct Leak<T>(RefCell<Option<T>>);
 
-impl Drop for LiveCell {
+impl<T> Drop for Leak<T> {
     fn drop(&mut self) {
         if let Ok(mut slot) = self.0.try_borrow_mut() {
             std::mem::forget(slot.take());
@@ -96,7 +103,32 @@ impl Drop for LiveCell {
 }
 
 thread_local! {
-    static LIVE: LiveCell = const { LiveCell(RefCell::new(None)) };
+    static GPU: Leak<Gpu> = const { Leak(RefCell::new(None)) };
+    static LIVE: Leak<Live> = const { Leak(RefCell::new(None)) };
+    /// A `render()` in flight: the re-entrancy guard (single-threaded by
+    /// construction, but `async`: a second call during the first's await
+    /// gets a clear error instead of sharing the renderer).
+    static RENDERING: Cell<bool> = const { Cell::new(false) };
+    /// Live sessions, which keep the device alive through `release()`.
+    pub(crate) static SESSIONS: Cell<usize> = const { Cell::new(0) };
+}
+
+/// The module's device, made on first use. Created once and kept:
+/// creating one per tile is what exhausted the GPU -- wgpu's WebGPU
+/// backend implements `Drop` for buffers and textures as a NO-OP, so a
+/// finished renderer's memory lives until the JS garbage collector runs,
+/// and `device.destroy()` can only sweep a whole device; a scroll of tiles
+/// created devices faster than the browser reclaimed them, until
+/// `requestDevice` itself failed with "Not enough memory left". Reuse
+/// also keeps the shader cache warm.
+pub(crate) async fn gpu() -> Result<Gpu, String> {
+    if let Some(g) = GPU.with(|c| c.0.borrow().clone()) {
+        return Ok(g);
+    }
+    let (device, queue, max_dim) = create_device(&adapter().await?).await?;
+    let g = Gpu { device, queue, max_dim };
+    GPU.with(|c| *c.0.borrow_mut() = Some(g.clone()));
+    Ok(g)
 }
 
 pub struct RenderedTile {
@@ -257,40 +289,30 @@ pub async fn render_impl(
         return Err(format!("this config cannot be drawn: no {}", unknown.join(", no ")));
     }
 
-    // Create the device once and keep it. Creating one per tile is what
-    // exhausted the GPU: wgpu's WebGPU backend implements `Drop` for
-    // buffers and textures as a NO-OP, so a finished renderer's memory
-    // lives until the JS garbage collector runs, and `device.destroy()`
-    // — the only synchronous reclamation — can just sweep a whole
-    // device. A scroll of tiles created devices faster than the browser
-    // reclaimed them, and eventually `requestDevice` itself failed with
-    // "Not enough memory left".
-    //
-    // Reuse removes the garbage instead of sweeping it faster, and keeps
-    // the shader cache warm: consecutive seeds of one generator usually
-    // share a variation set, so the per-tile compile amortizes.
-    if LIVE.with(|l| l.0.borrow().is_none()) {
-        let (device, queue, max_dim) = create_device(&adapter().await?).await?;
-        LIVE.with(|l| {
-            *l.0.borrow_mut() = Some(Live { device, queue, max_dim, renderer: None });
-        });
-    }
-
     config.max_iterations = config.max_iterations.min(MAX_RENDER_ITERATIONS);
     let iters = target_iterations.map(|i| i.min(MAX_RENDER_ITERATIONS));
 
-    // Take the whole `Live` out for the duration, put it back on every
-    // path. That is also the re-entrancy guard — a second concurrent
-    // call finds the slot empty and gets a clear error instead of two
-    // renders sharing one renderer. The borrow is released before the
-    // `await`, because holding a `RefCell` borrow across a yield point
-    // is how a single-threaded async runtime deadlocks itself.
-    let mut live = LIVE
-        .with(|l| l.0.borrow_mut().take())
-        .ok_or_else(|| {
-            "a render is already in flight — this module renders one tile at              a time; await the previous call"
-                .to_string()
-        })?;
+    if RENDERING.with(|r| r.replace(true)) {
+        return Err("a render is already in flight — this module renders one tile at a time; await the previous call".into());
+    }
+    let outcome = render_guarded(&config, width, height, iters, iterations_per_thread).await;
+    RENDERING.with(|r| r.set(false));
+    outcome
+}
+
+async fn render_guarded(
+    config: &FractalConfig,
+    width: u32,
+    height: u32,
+    iters: Option<u64>,
+    iterations_per_thread: Option<u32>,
+) -> Result<RenderedTile, String> {
+    let gpu = gpu().await?;
+    // The renderer out of its slot for the duration, back on every path.
+    // The borrow is released before the `await`, because holding a
+    // `RefCell` borrow across a yield point is how a single-threaded async
+    // runtime deadlocks itself.
+    let mut live = LIVE.with(|l| l.0.borrow_mut().take());
 
     // The CLI's and Python's default when the caller names none, so a
     // tile matches their pictures pixel for pixel.
@@ -302,15 +324,15 @@ pub async fn render_impl(
     // shader that does not compile, a buffer past a limit -- is this
     // render's error, not a log line beside a blank image. Popped in the
     // reverse order of pushing.
-    let oom = live.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
-    let validation = live.device.push_error_scope(wgpu::ErrorFilter::Validation);
-    let outcome = render_with_live(&mut live, &config, width, height, iters, ipt).await;
+    let oom = gpu.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+    let validation = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let outcome = render_with_live(&gpu, &mut live, config, width, height, iters, ipt).await;
     let gpu_error = match validation.pop().await {
         Some(e) => Some(e),
         None => oom.pop().await,
     };
 
-    LIVE.with(|l| *l.0.borrow_mut() = Some(live));
+    LIVE.with(|l| *l.0.borrow_mut() = live);
     match (gpu_error, outcome) {
         (Some(e), Err(render)) => Err(format!("the GPU refused the render: {e} ({render})")),
         (Some(e), Ok(_)) => Err(format!("the GPU refused the render: {e}")),
@@ -319,7 +341,8 @@ pub async fn render_impl(
 }
 
 async fn render_with_live(
-    live: &mut Live,
+    gpu: &Gpu,
+    live: &mut Option<Live>,
     config: &FractalConfig,
     width: u32,
     height: u32,
@@ -331,35 +354,35 @@ async fn render_with_live(
     // transforms, variation params, palette size, accumulation — so the
     // renderer does not need to have been built for THIS config, only
     // for this size.
-    if width > live.max_dim || height > live.max_dim {
+    if width > gpu.max_dim || height > gpu.max_dim {
         return Err(format!(
             "{width}x{height} exceeds this device's maximum texture dimension of {}",
-            live.max_dim
+            gpu.max_dim
         ));
     }
 
-    let needs_new = match &live.renderer {
+    let needs_new = match &*live {
         None => true,
         Some((_, w, h)) => *w != width || *h != height,
     };
     if needs_new {
-        if let Some((old, _, _)) = live.renderer.take() {
+        if let Some((old, _, _)) = live.take() {
             // Explicit, because dropping frees nothing on WebGPU.
             old.destroy();
         }
         let renderer = FlameRenderer::with_palette_size(
-            &live.device,
-            &live.queue,
+            &gpu.device,
+            &gpu.queue,
             wgpu::TextureFormat::Rgba8Unorm,
             width,
             height,
             &config.flame,
             config.palette_size,
         );
-        live.renderer = Some((renderer, width, height));
+        *live = Some((renderer, width, height));
     }
 
-    let (renderer, _, _) = live.renderer.as_mut().expect("built above");
+    let (renderer, _, _) = live.as_mut().ok_or("no renderer")?;
 
     let mut job = RenderJob::new(config, width, height);
     if let Some(iters) = target_iterations {
@@ -367,7 +390,7 @@ async fn render_with_live(
     }
     job = job.with_iterations_per_thread(iterations_per_thread);
 
-    let out = render_with(renderer, &live.device, &live.queue, job, &mut NoProgress)
+    let out = render_with(renderer, &gpu.device, &gpu.queue, job, &mut NoProgress)
         .await
         .map_err(|e| e.to_string())?;
 
@@ -380,21 +403,22 @@ async fn render_with_live(
     })
 }
 
-/// Release the device and everything on it.
+/// Release the one-off renderer, and the device when no session is alive.
 ///
 /// Optional — the module works without it — but a page that is done
 /// rendering (navigating away, closing the gallery) can free the GPU
 /// memory immediately rather than waiting for the JS garbage collector
-/// to notice the wrappers.
+/// to notice the wrappers. A live session keeps the device: its `free()`
+/// is how a page lets go of one.
 pub fn release_impl() {
-    LIVE.with(|l| {
-        if let Some(live) = l.0.borrow_mut().take() {
-            if let Some((renderer, _, _)) = live.renderer {
-                renderer.destroy();
-            }
-            live.device.destroy();
+    if let Some((renderer, _, _)) = LIVE.with(|l| l.0.borrow_mut().take()) {
+        renderer.destroy();
+    }
+    if SESSIONS.with(Cell::get) == 0 {
+        if let Some(g) = GPU.with(|c| c.0.borrow_mut().take()) {
+            g.device.destroy();
         }
-    });
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -452,6 +476,141 @@ mod wasm {
     #[wasm_bindgen]
     pub fn requirements() -> String {
         crate::requirements_impl()
+    }
+
+    /// A live canvas's session (docs/projects/live-session.md): a config
+    /// kept between calls, edited by key (`set`, `get`, `describe`,
+    /// `keys`) and by pointer gesture, drawn a frame at a time. Several
+    /// share the module's device; `free()` (wasm-bindgen's) releases this
+    /// one's GPU memory at once. Every method throws rather than traps.
+    #[wasm_bindgen]
+    pub struct Session {
+        core: std::rc::Rc<crate::session::SessionCore>,
+    }
+
+    fn js(e: String) -> JsValue {
+        JsValue::from_str(&e)
+    }
+
+    #[wasm_bindgen]
+    impl Session {
+        /// A session on a config's JSON; throws for a config this build
+        /// cannot draw, as `render()` refuses one.
+        #[wasm_bindgen(constructor)]
+        pub fn new(config_json: &str) -> Result<Session, JsValue> {
+            crate::session::SessionCore::new(config_json).map(|core| Session { core }).map_err(js)
+        }
+
+        /// Set a key (a track name such as "Escape.MaxIter", or a file
+        /// field name) to a JSON value. JSON: `{ changed: [{ key, value }],
+        /// keys_changed }` -- `keys_changed` when the controls to show
+        /// moved (a formula picked).
+        pub fn set(&self, key: &str, value_json: &str) -> Result<String, JsValue> {
+            self.core.set(key, value_json).map_err(js)
+        }
+
+        /// A key's value now, as JSON.
+        pub fn get(&self, key: &str) -> Result<String, JsValue> {
+            self.core.get(key).map_err(js)
+        }
+
+        /// What a key holds, as JSON: `{ type, key, label, default?, min?,
+        /// max?, options?, angle? }`.
+        pub fn describe(&self, key: &str) -> Result<String, JsValue> {
+            self.core.describe(key).map_err(js)
+        }
+
+        /// The controls and parameters this config has: `[{ key, group,
+        /// label }]`.
+        pub fn keys(&self) -> Result<String, JsValue> {
+            self.core.keys().map_err(js)
+        }
+
+        /// A pointer gesture in canvas pixels (`pan`, `zoom`, `turn`,
+        /// `pinch`, `reset`; see the module's README). JSON as `set`.
+        pub fn gesture(&self, event_json: &str) -> Result<String, JsValue> {
+            self.core.gesture(event_json).map_err(js)
+        }
+
+        /// The whole config, as a file holds it.
+        pub fn config_json(&self) -> Result<String, JsValue> {
+            self.core.config_json().map_err(js)
+        }
+
+        /// When a flame counts as converged: `{ samples_per_pixel }`,
+        /// `{ iterations }`, or `null` for automatic.
+        pub fn set_target(&self, target_json: &str) -> Result<(), JsValue> {
+            self.core.set_target(target_json).map_err(js)
+        }
+
+        /// A simulation starts over from its seed at the next frame.
+        pub fn reseed(&self) -> Result<(), JsValue> {
+            self.core.reseed().map_err(js)
+        }
+
+        /// One frame at `width x height` within about `budget_ms` (default
+        /// 25): a Promise of a `FrameResult`. Edits made while it is in
+        /// flight apply to the next frame.
+        pub fn frame(&self, width: u32, height: u32, budget_ms: Option<f64>) -> js_sys::Promise {
+            let core = self.core.clone();
+            wasm_bindgen_futures::future_to_promise(async move {
+                core.frame(width, height, budget_ms.unwrap_or(25.0)).await.map(|inner| JsValue::from(FrameResult { inner })).map_err(js)
+            })
+        }
+    }
+
+    impl Drop for Session {
+        fn drop(&mut self) {
+            self.core.free();
+        }
+    }
+
+    /// A session's frame: RGBA8 `pixels` as `render()` returns them, and
+    /// where the session is.
+    #[wasm_bindgen]
+    pub struct FrameResult {
+        inner: fae::session::FrameOut,
+    }
+
+    #[wasm_bindgen]
+    impl FrameResult {
+        #[wasm_bindgen(getter)]
+        pub fn pixels(&self) -> js_sys::Uint8Array {
+            js_sys::Uint8Array::from(&self.inner.pixels[..])
+        }
+        #[wasm_bindgen(getter)]
+        pub fn width(&self) -> u32 {
+            self.inner.width
+        }
+        #[wasm_bindgen(getter)]
+        pub fn height(&self) -> u32 {
+            self.inner.height
+        }
+        /// Nothing more to add until the next edit: stop calling.
+        #[wasm_bindgen(getter)]
+        pub fn converged(&self) -> bool {
+            self.inner.converged
+        }
+        /// 0..1 where it is known.
+        #[wasm_bindgen(getter)]
+        pub fn progress(&self) -> Option<f64> {
+            self.inner.progress
+        }
+        /// This frame started a new picture.
+        #[wasm_bindgen(getter)]
+        pub fn restarted(&self) -> bool {
+            self.inner.restarted
+        }
+        /// A flame's samples so far.
+        #[wasm_bindgen(getter)]
+        pub fn iterations(&self) -> Option<f64> {
+            self.inner.iterations.map(|i| i as f64)
+        }
+        /// A simulation's step drawn.
+        #[wasm_bindgen(getter)]
+        pub fn step(&self) -> Option<u32> {
+            self.inner.step
+        }
     }
 
     /// A finished tile. `pixels` is RGBA8, `width * height * 4` bytes —

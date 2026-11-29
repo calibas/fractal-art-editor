@@ -3051,9 +3051,7 @@ impl FlameRenderer {
         // config.levels_*). Headless renders and the in-app viewport
         // would otherwise render the same flame with different Levels
         // settings.
-        self.update_tonemap(queue, config.tonemap_mode, config.highlight_mode, config.use_curve, config.exposure, config.gamma, config.gamma_threshold, config.brightness, config.vibrancy, config.white_level, config.saturation, config.hue_shift, config.alpha_blend_low, config.alpha_blend_high, self.width, self.height, self.total_iterations, config.max_iterations, config.zoom, iterations_per_thread, 1, false,
-            config.effective_levels_enabled(), config.levels_low, config.levels_high, config.levels_gamma);
-        self.update_curve_lut(queue, &config.tonemap_curve);
+        self.apply_tone(queue, config, iterations_per_thread);
 
         // 9. Clear accumulation buffers + reset ALL iteration counters
         // (not just samples_accumulated + total_iterations). Leaving
@@ -3067,6 +3065,17 @@ impl FlameRenderer {
         // restores a config that load_config processes.
         self.buffers.clear_all(encoder, queue);
         self.reset_iteration_counter();
+    }
+
+    /// The config's tone mapping -- mode, highlights, exposure, gamma,
+    /// levels, the curve -- uploaded, nothing else touched: the picture
+    /// accumulated so far tone-maps again as the config now says. What
+    /// `load_config` does for the tone, and what a live session does for a
+    /// tone-map edit, which keeps its samples.
+    pub fn apply_tone(&mut self, queue: &Queue, config: &FractalConfig, iterations_per_thread: u32) {
+        self.update_tonemap(queue, config.tonemap_mode, config.highlight_mode, config.use_curve, config.exposure, config.gamma, config.gamma_threshold, config.brightness, config.vibrancy, config.white_level, config.saturation, config.hue_shift, config.alpha_blend_low, config.alpha_blend_high, self.width, self.height, self.total_iterations, config.max_iterations, config.zoom, iterations_per_thread, 1, false,
+            config.effective_levels_enabled(), config.levels_low, config.levels_high, config.levels_gamma);
+        self.update_curve_lut(queue, &config.tonemap_curve);
     }
 
     /// A motion-blur moment (docs/archive/projects/motion-blur.md): its flame and

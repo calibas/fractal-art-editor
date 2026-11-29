@@ -365,3 +365,54 @@ fn compile_reports_errors_and_parameters() {
     let bad: serde_json::Value = serde_json::from_str(&fae_render::compile_impl("", broken)).unwrap();
     assert_eq!((bad["ok"].as_bool(), bad["kind"].as_str(), bad["errors"][0]["line"].as_u64()), (Some(false), Some("formula"), Some(3)), "{bad}");
 }
+
+/// A live session through the module: edits by key and gesture, frames
+/// until the picture is final, errors (not panics) for what a caller gets
+/// wrong, and `free` releasing it while the device stays for the others.
+#[pollster::test]
+async fn a_session_draws_frames_and_takes_edits() {
+    use fae_render::session::SessionCore;
+    let config = include_str!("../../../tests/visual/configs/escape/mandelbrot-smooth.fae");
+    let session = SessionCore::new(config).expect("a session");
+    // Before any frame a gesture needs the canvas's size.
+    assert!(session.gesture(r#"{"type":"pan","dx":10,"dy":0}"#).is_err());
+    assert!(session.gesture(r#"{"type":"pan","dx":10,"dy":0,"w":64,"h":48}"#).is_ok());
+    let set: serde_json::Value = serde_json::from_str(&session.set("Escape.MaxIter", "300").unwrap()).unwrap();
+    assert_eq!(set["changed"][0]["value"], 300);
+    assert!(session.set("Escape.MaxIter", "not json").is_err());
+    assert!(session.set("no_such_key", "1").is_err());
+
+    let mut converged = None;
+    for _ in 0..100_000 {
+        let f = match session.clone().frame(64, 48, 10.0).await {
+            Ok(f) => f,
+            Err(e) if e.contains("no GPU adapter") => {
+                eprintln!("skipped: {e}");
+                session.free();
+                return;
+            }
+            Err(e) => panic!("frame failed: {e}"),
+        };
+        assert_eq!(f.pixels.len(), 64 * 48 * 4);
+        if f.converged {
+            converged = Some(f);
+            break;
+        }
+    }
+    assert!(converged.is_some(), "the picture settled");
+    // Measured against the last frame now.
+    assert!(session.gesture(r#"{"type":"zoom","wheel":-120,"x":32,"y":24}"#).is_ok());
+    let f = session.clone().frame(64, 48, 10.0).await.unwrap();
+    assert!(f.restarted, "the zoom started a new picture");
+
+    // A second session on the same device; freeing the first leaves it.
+    let other = SessionCore::new(config).unwrap();
+    other.clone().frame(32, 32, 10.0).await.unwrap();
+    session.free();
+    assert!(session.set("Escape.MaxIter", "200").is_err(), "a freed session refuses");
+    assert!(session.clone().frame(64, 48, 10.0).await.is_err());
+    // `release()` keeps the device while a session lives.
+    fae_render::release_impl();
+    other.clone().frame(32, 32, 10.0).await.expect("the device outlived release()");
+    other.free();
+}
