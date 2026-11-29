@@ -291,7 +291,22 @@ pub fn unknown_names(config: &crate::config::FractalConfig) -> Vec<String> {
                 }
             }
         }
-        _ => {}
+        // A flame: every variation its transforms name (a Rhai one the
+        // flame carries is registered by `ensure_sources` above). One this
+        // build lacks used to draw as nothing -- the flame without it,
+        // silently.
+        crate::scene::transforms::RenderMode::TwoD | crate::scene::transforms::RenderMode::ThreeD => {
+            let registry = crate::variations::global_registry();
+            let f = &config.flame;
+            let mut seen = std::collections::BTreeSet::new();
+            for t in f.transforms.iter().chain(&f.linked_transforms).chain(&f.final_transforms) {
+                for name in t.variations.keys() {
+                    if registry.get(name).is_none() && seen.insert(name.clone()) {
+                        out.push(format!("variation `{name}`"));
+                    }
+                }
+            }
+        }
     }
     out.dedup();
     out
@@ -1738,6 +1753,28 @@ mod unknown_names_tests {
         config.escape.custom_coloring = None;
         config.escape.coloring = "custom-from-nowhere".into();
         assert_eq!(unknown_names(&config).len(), 1);
+    }
+
+    /// A flame naming a variation this build lacks is refused, once for
+    /// each name, as an unknown escape or simulation name is; the
+    /// built-ins and every preset are known.
+    #[test]
+    fn a_flame_naming_an_unknown_variation_is_refused() {
+        let mut config = crate::config::FractalConfig::default();
+        let mut t = crate::scene::transforms::Transform::new();
+        t.set_variation("julian", 0.5);
+        config.flame.transforms = vec![t.clone(), t];
+        assert!(unknown_names(&config).is_empty(), "{:?}", unknown_names(&config));
+        config.flame.transforms[0].variations.insert("no_such_variation".into(), 0.3);
+        config.flame.transforms[1].variations.insert("no_such_variation".into(), 0.3);
+        config.flame.final_transforms = vec![crate::scene::transforms::Transform::new()];
+        config.flame.final_transforms[0].variations.insert("another_missing".into(), 1.0);
+        let unknown = unknown_names(&config);
+        assert_eq!(unknown.len(), 2, "{unknown:?}");
+        assert!(unknown.iter().any(|u| u.contains("no_such_variation")) && unknown.iter().any(|u| u.contains("another_missing")));
+        for preset in crate::resources::presets::load_embedded_presets().expect("presets") {
+            assert!(unknown_names(&preset).is_empty(), "{}: {:?}", preset.flame.name, unknown_names(&preset));
+        }
     }
 
     /// A carried source that does not compile is unknown, and says why:
