@@ -758,22 +758,29 @@ impl ShaderCache {
                     .filter(|v| v.provenance.is_third_party())
                     .map(|v| v.name.as_str())
                     .collect();
-                let blame = if suspects.is_empty() {
-                    "No downloaded variations are registered, so this is a \
-                     bug in the built-in shader assembly."
-                        .to_string()
-                } else {
-                    format!(
-                        "Downloaded variations currently registered: {}. \
-                         Clearing the variation cache will restore rendering.",
-                        suspects.join(", ")
-                    )
-                };
+                let blame = Self::blame(&suspects);
                 Err(format!(
                     "Generated WGSL for `{label}` failed to parse.\n{}\n\n{blame}",
                     e.emit_to_string(source)
                 ))
             }
+        }
+    }
+
+    /// Who a shader that failed to parse is blamed on: the non-core
+    /// variations registered, or with none the built-in assembly.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn blame(suspects: &[&str]) -> String {
+        if suspects.is_empty() {
+            "No downloaded variations are registered, so this is a \
+             bug in the built-in shader assembly."
+                .to_string()
+        } else {
+            format!(
+                "Downloaded variations currently registered: {}. \
+                 Clearing the variation cache will restore rendering.",
+                suspects.join(", ")
+            )
         }
     }
 
@@ -1190,13 +1197,16 @@ mod validate_tests {
     }
 
     /// With no downloaded variations registered, the message must not
-    /// blame one — it says the assembly itself is at fault.
+    /// blame one — it says the assembly itself is at fault. (On the words
+    /// alone: through the global registry the test raced every other test
+    /// that registers a Rhai variation, which counts as one of the user's.)
     #[test]
     fn the_message_does_not_invent_a_culprit() {
+        let home = ShaderCache::blame(&[]);
+        assert!(home.contains("built-in shader assembly"), "with nothing downloaded, blame belongs at home: {home}");
+        let named = ShaderCache::blame(&["spiral_x"]);
+        assert!(named.contains("spiral_x") && !named.contains("built-in"), "{named}");
         let err = ShaderCache::validate_wgsl("fn broken( ->", "T").unwrap_err();
-        assert!(
-            err.contains("built-in shader assembly"),
-            "with nothing downloaded, blame belongs at home: {err}"
-        );
+        assert!(err.contains("failed to parse"), "{err}");
     }
 }
