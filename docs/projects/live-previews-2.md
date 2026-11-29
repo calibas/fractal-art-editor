@@ -361,6 +361,12 @@ Little, by design:
   - the client sending it: the curated manifest's script content, and
     `compile()` reporting an effect's category so the browser can send it
     on Save online.
+- **Built 2026-11-29** (ffapi branch `live-previews-2`, migration 128):
+  `scripts.category`, taken by create and update, served in the list and
+  on the detail, stored and refreshed by the curated import. Here:
+  `compile()` reports an effect's `category` (`storage::library::
+  effect_category`: `density` when `INFO.category` says so, else
+  `color`), and the curated manifest's effect scripts carry it.
 - **`kaleidoscope_2`**, the one curated effect on the dev API, is a stale
   record. It is a copy of the built-in `kaleidoscope` effect's Rhai twin
   from a sync on 2026-11-26, made before the manifest stopped carrying

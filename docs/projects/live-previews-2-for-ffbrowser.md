@@ -35,9 +35,11 @@ These need nothing new from the module or the API.
   The user wants people to see how each item works by changing it.
 - **Effects reference page.** Put Color Effects first, then Density. The
   curated effects belong inside those two sections, formatted like the
-  built-ins, not in a separate list. Curated effects should carry
-  their stage as `category`, but they don't yet (you found that). It's
-  coming in the ffapi branch. The one curated effect on the dev API,
+  built-ins, not in a separate list. Built 2026-11-29 on ffapi branch
+  `live-previews-2` (migration 128): effect scripts carry `category`
+  (`density` or `color`) in the list and on the detail. When saving an
+  effect online, send the `category` that `compile()` reports for it; an
+  update without it clears it. The one curated effect on the dev API,
   `kaleidoscope_2`, is a stale duplicate of the built-in `kaleidoscope`.
   It gets retired at the next curated sync, so the extra section will be
   empty until real curated effects exist.

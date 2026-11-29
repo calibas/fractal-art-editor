@@ -403,13 +403,18 @@ fn script_content(kind: &str, name: &str, source: &str, notes: &mut Vec<String>)
     let read = crate::storage::library::Kind::from_wire(kind)
         .ok_or_else(|| "an unknown kind".to_string())
         .and_then(|k| crate::storage::library::api_parameters(k, source));
-    match read {
+    let mut content = match read {
         Ok(parameters) => json!({ "source": source, "parameters": parameters }),
         Err(e) => {
             notes.push(format!("{kind}/{name}: its parameters did not read: {e}"));
             json!({ "source": source })
         }
+    };
+    // An effect's stage, which the API files it under (migration 128).
+    if kind == "effect" {
+        content["category"] = crate::storage::library::effect_category(source).into();
     }
+    content
 }
 
 /// The manifest: the presets (fractals of every engine), the palette

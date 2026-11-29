@@ -253,6 +253,9 @@ const r = JSON.parse(render.compile("formula", source));   // "" reads the kind 
 - `parameters` are what a script published from this source carries
   (ffapi stores them as sent), including a GPU kind's, which
   `collect_params` refuses.
+- `category`, an effect's alone: `density` when its `INFO.category` says
+  so, else `color`. Send it with the script when saving (ffapi files the
+  effect under it, migration 128).
 - A shader the compiler produced that the GPU then refuses is not found
   here (the web build has no WGSL validator): `render()` reports it, as
   "the GPU refused the render".
