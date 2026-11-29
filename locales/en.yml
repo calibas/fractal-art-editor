@@ -3298,11 +3298,11 @@ inventory:
       ifs_flame: "The loaded flame's attractor drawn as a shape, by inverse iteration: the distance to it rather than the chaos game's density."
       ifs_flame_3d: "The loaded flame's attractor in three dimensions, sphere-traced as a solid."
     solid_coloring:
-      ifs_distance: "The set as a shape, with an exact antialiased edge and optional contour bands outside it."
-      ifs_level: "Escape-time bands: nested shells of constant inverse-orbit depth around the set."
-      ifs_address: "The branch taken at each level, as a base-N fraction: the symbolic colouring, which keeps its contrast in a deep zoom."
-      ifs_trap: "An orbit trap on the point after the last inversion, the same size at every zoom depth."
-      ifs_measure: "The flame's own density and colour, read through the inverse walk instead of sampled by the chaos game, so it does not starve at depth."
+      ifs_distance: "The set as a shape, with an exact antialiased edge and optional contour bands outside it. For solids and the Flame Attractor (distance sets), not escape-time formulas."
+      ifs_level: "Escape-time bands: nested shells of constant inverse-orbit depth around the set. For solids and the Flame Attractor (distance sets), not escape-time formulas."
+      ifs_address: "The branch taken at each level, as a base-N fraction: the symbolic colouring, which keeps its contrast in a deep zoom. For solids and the Flame Attractor (distance sets), not escape-time formulas."
+      ifs_trap: "An orbit trap on the point after the last inversion, the same size at every zoom depth. For solids and the Flame Attractor (distance sets), not escape-time formulas."
+      ifs_measure: "The flame's own density and colour, read through the inverse walk instead of sampled by the chaos game, so it does not starve at depth. For the Flame Attractor only: it reads the flame's density."
 
 rhai_editor:
   edit_as_rhai: "Edit as Rhai"

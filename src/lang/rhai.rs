@@ -1812,6 +1812,26 @@ impl<'s> Lowerer<'s> {
                     }
                     cycle = Some(c);
                 }
+                // The colouring a fresh pick of the formula takes, and the
+                // values it takes them at (`escape::choose::info_changes`):
+                // a formula whose orbits never escape (the orbit examples)
+                // draws black in the default escape-time colouring.
+                "coloring" if !self.coloring && kind == EntryKind::Formula => match v {
+                    Expr::StringConstant(s, _) if crate::escape::COLORINGS.iter().any(|c| c.name == s.as_str()) => {}
+                    _ => return self.err(*p, "`coloring` is a built-in escape-time colouring's name: the colouring a fresh pick of the formula takes"),
+                },
+                "coloring_params" if !self.coloring && kind == EntryKind::Formula => {
+                    let Expr::Map(m, _) = v else {
+                        return self.err(*p, "`coloring_params` is a map of the colouring's parameters to values, `#{ scale: 5.0 }`");
+                    };
+                    for (k, x) in &m.0 {
+                        let number = |e: &Expr| matches!(e, Expr::FloatConstant(..) | Expr::IntegerConstant(..) | Expr::BoolConstant(..));
+                        let negated = matches!(x, Expr::FnCall(f, _) if f.name == "-" && f.args.len() == 1 && number(&f.args[0]));
+                        if !number(x) && !negated {
+                            return self.err(k.pos, "a value `coloring_params` sets is a number, or true or false");
+                        }
+                    }
+                }
                 // Which pixels a colouring colours: UF's `(INSIDE)`.
                 "region" if self.coloring => match v {
                     Expr::StringConstant(r, _) if matches!(r.as_str(), "inside" | "outside" | "both") => region = Some(r.to_string()),
@@ -1859,7 +1879,10 @@ impl<'s> Lowerer<'s> {
                         format!("a colouring's `INFO` has `title`, `id`, `description`, `author`, `region`, `bounded`, `skips_escaping`, `bailout` and `pick`, not `{o}`"),
                     )
                 }
-                o => return self.err(*p, format!("`INFO` has `title`, `id`, `description`, `author`, `center`, `magn`, `maxiter`, `angle` and `cycle`, not `{o}`")),
+                o => return self.err(
+                    *p,
+                    format!("`INFO` has `title`, `id`, `description`, `author`, `center`, `magn`, `maxiter`, `angle`, `cycle`, `coloring` and `coloring_params`, not `{o}`"),
+                ),
             }
         }
         let span = Span { start: 0, end: self.source.len() };

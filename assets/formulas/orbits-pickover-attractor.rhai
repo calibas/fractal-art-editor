@@ -23,7 +23,12 @@ const PARAMS = #{
     radius: #{ value: 1000.0, min: 0.0, caption: "Radius", hint: "An orbit that goes this far from the origin stops" },
 };
 
-const INFO = #{ title: "Pickover Attractor (Orbits)", center: complex(0.0, 0.0), magn: 1.0, maxiter: 200 };
+const INFO = #{
+    title: "Pickover Attractor (Orbits)",
+    description: "Pickover Attractor's orbits as an escape-time picture, for orbit trapping: they never escape, so it is seen through an orbit colouring -- the orbit averages, which picking it sets, or Orbit Trap. An escape-time colouring draws it black.",
+    center: complex(0.0, 0.0), magn: 1.0, maxiter: 200,
+    coloring: "orbit_average", coloring_params: #{ scale: 8.0 },
+};
 
 // `m` is the orbit in the map's units; `z`, what the colouring reads,
 // is it over Size.

@@ -258,6 +258,49 @@ rest of that list:
 The pictures are re-rendered and uploaded with `export_previews --upload`.
 The descriptions reach the API through the catalog and the curated sync.
 
+**Built 2026-11-29** (rendered with `export_previews --only ... --out
+output/preview-check` and looked at):
+- IFS colourings: `SolidColoring` maps to `coloring`, and all five draw.
+  Their descriptions (`locales/en.yml`, which feeds the engine catalog)
+  say "for solids and the Flame Attractor, not escape-time formulas";
+  Measure's says Flame Attractor only.
+- The Flame Attractor: its colourings (Measure), `ifs_flame` and
+  `ifs_flame_3d` preview on a config with a flame. In 2D that is the
+  Sierpinski Gasket preset, a framed Flame Attractor already. In 3D it
+  is the Sierpinski tetrahedron the solid's tests draw: a 2D flame has no
+  volume, and drew blank. The 3D one draws dark: the default lights.
+- Orbit formulas: a formula's `INFO` may name `coloring` and
+  `coloring_params`, checked by the language. The Catalog's pick
+  (`choose_plugin`, the previews' path) applies them with the `INFO`
+  view: `escape::choose::info_changes`. The eleven blank `orbits-*` take:
+  - Orbit Trap at Scale 5 where their header advised it (Chip,
+    Gingerbread Man, Hopalong, Martin, Pickover Popcorn, Quadruptwo,
+    Threeply);
+  - Orbit Trap at its defaults for Dynamic System and Rossler;
+  - the orbit averages at Scale 8 for Latoocarfian and Pickover
+    Attractor. Those are chaotic attractors and read as texture whatever
+    the colouring; Latoocarfian's swirls show, Pickover Attractor stays
+    grain.
+
+  Each has an `INFO.description` saying it is for orbit trapping.
+- **Decision for the user:** the pick applies `INFO.magn` (a plane
+  `4 / magn` high, as the Iterated Dynamics conversions write it). The
+  Rhai editor's Use deliberately does not, because the span UF's
+  magnification 1 shows is unverified (ESCAPE.md). The orbit previews
+  need it: Chip's view is 221 units tall. Either the editor's Use applies
+  it too, or the pick applies it only to these conversions.
+- Variations: `Full3D` and `Depth3D` variations preview in 3D. A z-only
+  one gets `linear` beside it in the final, and a tilted camera. Seven of
+  the blanks draw now: `zcone`, `zscale`, `ztranslate`, `zblur`,
+  `inflateZ_1`, `extrude`, `julia3Dz` (`inflateZ_2`-`6` by the same
+  rule; not re-rendered here).
+- **Left open:** the variations that plot their own points or write
+  colour (`julian3Dx`, `pre_dcztransl`, `sphere_volume`,
+  `polyhedron_volume`, `pointgrid3d_wf`, `polarplot3d_wf`,
+  `lsystem_path_3D` and the rest of the list above), `image_trap` (it
+  needs an image) and `frothy-basin-coloring`. Each needs its own recipe
+  or a description line; not done in this branch.
+
 ### 2.7 Rendering into a canvas (E13)
 
 The session reads every frame back to the CPU, and the page then copies it

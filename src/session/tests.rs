@@ -275,46 +275,51 @@ fn an_edited_model_takes_the_models_place() {
 
 /// A variation twin takes the built-in's place in every transform, its
 /// weight and parameters kept; an edit moves them on to the new version,
-/// and the flame carries only the version it runs.
+/// and the flame carries only the version it runs. (Through `swap`, which
+/// registers nothing: a test writing the global variation registry can
+/// hang the suite, and a registered Rhai variation is "downloaded" to the
+/// shader cache's message test running beside it.)
 #[test]
 fn an_edited_variation_takes_the_builtins_place_then_its_own() {
+    use crate::lang::EntryKind;
     let mut d = flame();
     d.set("Transform.0.VariationParam.julian.power", &json!(3)).unwrap();
     let twin = crate::variations::twins::source("julian").expect("julian's twin");
-    let a = d.set_source(twin).unwrap();
-    assert_eq!(a["ok"], json!(true), "{a}");
-    let key = d.config().flame.custom_variations[0].entry.clone();
-    let t = &d.config().flame.transforms[0];
+    let one = super::source::swap(d.config(), EntryKind::Transform, twin, None).unwrap();
+    assert!(one.minted.is_none(), "a twin's INFO.name derives its id");
+    let key = one.config.flame.custom_variations[0].entry.clone();
+    let t = &one.config.flame.transforms[0];
     assert!(!t.variations.contains_key("julian") && t.variations.get(&key) == Some(&0.5), "{:?}", t.variations);
     assert_eq!(t.variation_params.get(&format!("{key}.power")), Some(&3.0));
 
-    d.set_source(&format!("{twin}\n// an edit\n")).unwrap();
-    let flame = &d.config().flame;
+    let two = super::source::swap(&one.config, EntryKind::Transform, &format!("{twin}\n// an edit\n"), None).unwrap();
+    let flame = &two.config.flame;
     assert_eq!(flame.custom_variations.len(), 1, "only the version it runs");
     let new_key = &flame.custom_variations[0].entry;
     assert_ne!(new_key, &key);
     assert_eq!(flame.transforms[0].variations.get(new_key), Some(&0.5));
+    assert!(super::source::swap(escape().config(), EntryKind::Transform, twin, None).is_err(), "nothing there runs it");
 }
 
-/// An effect twin (no id of its own) is given one, the same at every edit
-/// of the session, and the instances of the built-in move to it.
+/// An effect twin (no id of its own) is given one -- the one the session
+/// gave it before, when it did -- and the instances of the built-in, then
+/// of the earlier version, move to it. (Through `swap`, as above.)
 #[test]
 fn an_edited_effect_is_given_an_id_and_keeps_it() {
+    use crate::lang::EntryKind;
     let mut cfg = escape().config().clone();
     cfg.color_effects.push(crate::effects::EffectInstance::new("vignette"));
-    let mut d = Doc::new(cfg).unwrap();
     let twin = crate::effects::custom::BUILTIN_TWINS.iter().find(|(n, _)| *n == "vignette").map(|(_, s)| *s).unwrap();
-    let a = d.set_source(twin).unwrap();
-    assert_eq!(a["ok"], json!(true), "{a}");
-    let id = a["id_minted"].as_str().expect("an id given").to_string();
+    let one = super::source::swap(&cfg, EntryKind::Effect, twin, None).unwrap();
+    let id = one.minted.clone().expect("an id given");
     assert!(crate::scripted::is_uuid(&id));
-    let key = d.config().color_effects[0].effect_type.clone();
+    let key = one.config.color_effects[0].effect_type.clone();
     assert_eq!(crate::effects::custom::id_of(&key), id);
-    let b = d.set_source(&format!("{twin}\n// an edit\n")).unwrap();
-    assert_eq!(b["id_minted"].as_str(), Some(id.as_str()), "the same id");
-    assert_eq!(d.config().custom_effects.len(), 1, "only the version it runs");
-    assert_ne!(d.config().color_effects[0].effect_type, key);
-    assert_eq!(crate::effects::custom::id_of(&d.config().color_effects[0].effect_type), id);
+    let two = super::source::swap(&one.config, EntryKind::Effect, &format!("{twin}\n// an edit\n"), Some(&id)).unwrap();
+    assert_eq!(two.minted.as_deref(), Some(id.as_str()), "the same id");
+    assert_eq!(two.config.custom_effects.len(), 1, "only the version it runs");
+    assert_ne!(two.config.color_effects[0].effect_type, key);
+    assert_eq!(crate::effects::custom::id_of(&two.config.color_effects[0].effect_type), id);
 }
 
 /// The view controls step: angles a degree, ranged a half turn either

@@ -18,7 +18,12 @@ const PARAMS = #{
     radius: #{ value: 10000.0, min: 0.0, caption: "Radius", hint: "An orbit that goes this far from the origin stops" },
 };
 
-const INFO = #{ title: "Quadruptwo (Orbits)", center: complex(17.0, 17.0), magn: 0.045454545454545456, maxiter: 200 };
+const INFO = #{
+    title: "Quadruptwo (Orbits)",
+    description: "Quadruptwo's orbits as an escape-time picture, for orbit trapping: they never escape, so it is seen through an orbit colouring -- Orbit Trap, which picking it sets, or the orbit averages. An escape-time colouring draws it black.",
+    center: complex(17.0, 17.0), magn: 0.045454545454545456, maxiter: 200,
+    coloring: "orbit_trap", coloring_params: #{ scale: 5.0 },
+};
 
 // Fractint's sign: 0 at 0.
 fn quadruptwo_sign(x) {

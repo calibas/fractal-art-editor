@@ -99,7 +99,13 @@ fn edit_coloring_twin(
 pub(crate) fn choose_plugin(config_manager: &mut ConfigManager, p: &crate::storage::library::Plugin, coloring: bool) {
     let source = ConfigValue::String(crate::config::manager::custom_source_json(&Some(p.carried.clone())));
     let (changes, description) = if !coloring {
-        (vec![(ConfigPath::EscapeCustomFormula, source), (ConfigPath::EscapeFormula, ConfigValue::String(p.key.clone()))], "history.action.use_custom_formula")
+        let mut changes = vec![(ConfigPath::EscapeCustomFormula, source), (ConfigPath::EscapeFormula, ConfigValue::String(p.key.clone()))];
+        // Its INFO's starting view and colouring, as a built-in's first
+        // preset lands it.
+        if p.kind == crate::storage::library::Kind::Formula {
+            changes.extend(crate::escape::choose::info_changes(&p.carried.source));
+        }
+        (changes, "history.action.use_custom_formula")
     } else {
         let mut changes = vec![(ConfigPath::EscapeCustomColoring, source), (ConfigPath::EscapeColoring, ConfigValue::String(p.key.clone()))];
         if p.kind == crate::storage::library::Kind::Coloring {

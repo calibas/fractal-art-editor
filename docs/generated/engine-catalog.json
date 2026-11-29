@@ -15265,19 +15265,19 @@
           "description": "The distance from each iterate to the nearest Gaussian integer (the lattice point `round(z)`), reduced over the orbit. It colours the interior too."
         },
         "ifs_address": {
-          "description": "The branch taken at each level, as a base-N fraction: the symbolic colouring, which keeps its contrast in a deep zoom."
+          "description": "The branch taken at each level, as a base-N fraction: the symbolic colouring, which keeps its contrast in a deep zoom. For solids and the Flame Attractor (distance sets), not escape-time formulas."
         },
         "ifs_distance": {
-          "description": "The set as a shape, with an exact antialiased edge and optional contour bands outside it."
+          "description": "The set as a shape, with an exact antialiased edge and optional contour bands outside it. For solids and the Flame Attractor (distance sets), not escape-time formulas."
         },
         "ifs_level": {
-          "description": "Escape-time bands: nested shells of constant inverse-orbit depth around the set."
+          "description": "Escape-time bands: nested shells of constant inverse-orbit depth around the set. For solids and the Flame Attractor (distance sets), not escape-time formulas."
         },
         "ifs_measure": {
-          "description": "The flame's own density and colour, read through the inverse walk instead of sampled by the chaos game, so it does not starve at depth."
+          "description": "The flame's own density and colour, read through the inverse walk instead of sampled by the chaos game, so it does not starve at depth. For the Flame Attractor only: it reads the flame's density."
         },
         "ifs_trap": {
-          "description": "An orbit trap on the point after the last inversion, the same size at every zoom depth."
+          "description": "An orbit trap on the point after the last inversion, the same size at every zoom depth. For solids and the Flame Attractor (distance sets), not escape-time formulas."
         },
         "image_trap": {
           "description": "Each iterate, moved through the trap's position, reads the config's texture, and every hit is merged into the pixel's colour."

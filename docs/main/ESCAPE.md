@@ -488,9 +488,17 @@ fn escaped(s, p) {
   hybrids), `ctx.maxiter`, `ctx.center`, `ctx.magn`, `ctx.angle` (the
   view's rotation, degrees), `ctx.x`, `ctx.y`, `ctx.width`,
   `ctx.height` (the pixel on the screen), `ctx.random`, `ctx.pixel`.
-  `INFO` gives `title`, `center`, `magn`, `maxiter`, `angle`; every
-  kind's `INFO` may also give `id`, `description` and `author`, what the
-  library shows of it (`storage::library`).
+  `INFO` gives `title`, `center`, `magn`, `maxiter`, `angle`, and the
+  colouring a fresh pick of the formula takes, `coloring` (a built-in
+  escape-time colouring) with `coloring_params` (`#{ scale: 5.0 }`): the
+  orbit examples, whose orbits never escape, name Orbit Trap or the orbit
+  averages, as the default colouring draws them black. A pick from the
+  Catalog or a picker (`ui::escape_panel::choose_plugin`, the previews'
+  path too) applies the view and the colouring
+  (`escape::choose::info_changes`), `magn` as a plane `4 / magn` high, as
+  the Iterated Dynamics conversions write it. Every kind's `INFO` may
+  also give `id`, `description` and `author`, what the library shows of
+  it (`storage::library`).
 - **The doc block**, every kind's: the `///` lines a source opens with,
   in a built-in variation's own shape -- the prose (markdown), then
   `# Authors` and a `- name` line each:
@@ -1968,7 +1976,9 @@ a colouring on a pause in typing, and offers it as what it compiles as
 (a colouring only if it sets `#index` or `#solid`). Using one puts it in
 the config, one undo step; a formula's `center` and `maxiter` come with
 it the first time (its `magn` does not yet: what span UF's magnification
-1 shows is unverified). **Live** re-applies the entry in use whenever an
+1 shows is unverified -- though a Catalog pick now applies it, as `4 /
+magn`, for the orbit examples converted from Iterated Dynamics; which
+the two should do is the user's call, live-previews-2.md). **Live** re-applies the entry in use whenever an
 edit to it compiles again. Files live in a `formulas/` folder in the app's
 data directory (localStorage on the web, `storage::formula_store`). The
 Catalog manages them: Import reads a `.rhai`, `.ufm`, `.ucl` or `.frm`

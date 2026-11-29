@@ -19,7 +19,12 @@ const PARAMS = #{
     radius: #{ value: 1000.0, min: 0.0, caption: "Radius", hint: "An orbit that goes this far from the origin stops" },
 };
 
-const INFO = #{ title: "Dynamic System (Orbits)", center: complex(0.0, 0.0), magn: 0.29411764705882354, maxiter: 200 };
+const INFO = #{
+    title: "Dynamic System (Orbits)",
+    description: "Dynamic System's orbits as an escape-time picture, for orbit trapping: they never escape, so it is seen through an orbit colouring -- Orbit Trap, which picking it sets, or the orbit averages. An escape-time colouring draws it black.",
+    center: complex(0.0, 0.0), magn: 0.29411764705882354, maxiter: 200,
+    coloring: "orbit_trap",
+};
 
 // `m` is the orbit in the map's units; `z`, what the colouring reads,
 // is it over Size.

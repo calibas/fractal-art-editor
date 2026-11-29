@@ -18,7 +18,12 @@ const PARAMS = #{
     radius: #{ value: 10000.0, min: 0.0, caption: "Radius", hint: "An orbit that goes this far from the origin stops" },
 };
 
-const INFO = #{ title: "Chip (Orbits)", center: complex(-7.5, -7.5), magn: 0.01809954751131222, maxiter: 200 };
+const INFO = #{
+    title: "Chip (Orbits)",
+    description: "Chip's orbits as an escape-time picture, for orbit trapping: they never escape, so it is seen through an orbit colouring -- Orbit Trap, which picking it sets, or the orbit averages. An escape-time colouring draws it black.",
+    center: complex(-7.5, -7.5), magn: 0.01809954751131222, maxiter: 200,
+    coloring: "orbit_trap", coloring_params: #{ scale: 5.0 },
+};
 
 // Fractint's sign: 0 at 0.
 fn chip_sign(x) {
