@@ -19,6 +19,13 @@
 //! has the flags): render into `output/server-previews/<kind>/<name>.jpg` with an
 //! `index.json`, and with `--upload`, PUT what the server lacks or has
 //! from another render (`source_hash`).
+//!
+//! **Beside each picture, the config it was rendered from**
+//! (`<kind>/<name>.json`, ffbrowser's E6 and the API's F9): uploaded after
+//! the picture under the same `source_hash`, so the browser's live preview
+//! of a built-in renders exactly what the static picture shows. The config
+//! as the entry gives it, before the preview's own touch (`render_preview_at_async`
+//! draws a lit 3D view in the Lit tier).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -78,6 +85,22 @@ pub struct Indexed {
     /// a later run renders it again only when its config changes.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub blank: bool,
+    /// The config it was rendered from, relative to the output folder;
+    /// empty for a blank one (and in an index from before configs).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub config: String,
+}
+
+/// Write `config` beside `kind/name`'s picture: the file, relative to `out`.
+fn write_config(out: &Path, kind: &str, name: &str, config: &crate::config::FractalConfig) -> Result<String, String> {
+    let file = format!("{kind}/{}.json", name.to_ascii_lowercase());
+    let path = out.join(&file);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    let text = config.to_json().map_err(|e| format!("{file}: {e}"))?;
+    std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(file)
 }
 
 /// Whether a picture is blank: under 0.2% of its pixels brighter than
@@ -213,6 +236,13 @@ fn render(opts: &Options, index: &mut Vec<Indexed>) -> Result<(), String> {
             .iter()
             .any(|x| x.kind == p.kind && x.name.eq_ignore_ascii_case(&p.name) && x.source_hash == source_hash && (x.blank || path.exists()));
         if current && !opts.force {
+            // A picture from before configs: its config, without rendering.
+            if let Some(x) = index.iter_mut().find(|x| x.kind == p.kind && x.name.eq_ignore_ascii_case(&p.name) && !x.blank) {
+                if x.config.is_empty() || !opts.out.join(&x.config).exists() {
+                    x.config = write_config(&opts.out, p.kind, &p.name, &config)?;
+                    write_index(&opts.out, index)?;
+                }
+            }
             kept += 1;
             continue;
         }
@@ -221,7 +251,7 @@ fn render(opts: &Options, index: &mut Vec<Indexed>) -> Result<(), String> {
         index.retain(|x| !(x.kind == p.kind && x.name.eq_ignore_ascii_case(&p.name)));
         if blank(&img) {
             let _ = std::fs::remove_file(&path);
-            index.push(Indexed { kind: p.kind.to_string(), name: p.name.clone(), source_hash, file: String::new(), blank: true });
+            index.push(Indexed { kind: p.kind.to_string(), name: p.name.clone(), source_hash, file: String::new(), blank: true, config: String::new() });
             blanks += 1;
             println!("  BLANK  {}/{}", p.kind, p.name);
             write_index(&opts.out, index)?;
@@ -236,7 +266,8 @@ fn render(opts: &Options, index: &mut Vec<Indexed>) -> Result<(), String> {
             .encode_image(&rgb)
             .map_err(|e| format!("{file}: {e}"))?;
         std::fs::write(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-        index.push(Indexed { kind: p.kind.to_string(), name: p.name.clone(), source_hash, file, blank: false });
+        let config_file = write_config(&opts.out, p.kind, &p.name, &config)?;
+        index.push(Indexed { kind: p.kind.to_string(), name: p.name.clone(), source_hash, file, blank: false, config: config_file });
         made += 1;
         println!("  made   {}/{}  {} ms", p.kind, p.name, t.elapsed().as_millis());
         // Saved as it goes: an interrupted run keeps what it made.
@@ -273,6 +304,16 @@ fn upload(opts: &Options, index: &[Indexed]) -> Result<(), String> {
         .iter()
         .filter_map(|p| Some(((p["kind"].as_str()?.to_string(), p["name"].as_str()?.to_ascii_lowercase()), p["source_hash"].as_str()?.to_string())))
         .collect();
+    // Which pictures have their config there (a server from before configs
+    // says nothing: none).
+    let with_config: std::collections::HashSet<(String, String)> = listed
+        .iter()
+        .filter(|p| p["has_config"].as_bool() == Some(true))
+        .filter_map(|p| Some((p["kind"].as_str()?.to_string(), p["name"].as_str()?.to_ascii_lowercase())))
+        .collect();
+    // A server that takes no configs (404 or 405 on the route) is told so
+    // once, and its pictures still go up.
+    let mut configs_refused = false;
     let wanted = |x: &&Indexed| match opts.only.as_deref() {
         None => true,
         Some(o) => match o.split_once('/') {
@@ -280,11 +321,20 @@ fn upload(opts: &Options, index: &[Indexed]) -> Result<(), String> {
             None => x.kind == o,
         },
     };
-    let (mut sent, mut same, mut failed) = (0, 0, 0);
+    let (mut sent, mut same, mut failed, mut configs) = (0, 0, 0, 0);
     for x in index.iter().filter(|x| !x.blank).filter(wanted) {
-        let there = on_server.get(&(x.kind.clone(), x.name.to_ascii_lowercase()));
+        let key = (x.kind.clone(), x.name.to_ascii_lowercase());
+        let there = on_server.get(&key);
         if there == Some(&x.source_hash) && !opts.force {
             same += 1;
+            // The picture is current; its config may not be there yet.
+            if !with_config.contains(&key) && !configs_refused {
+                match send_config(opts, api, &auth, x) {
+                    Ok(true) => configs += 1,
+                    Ok(false) => {}
+                    Err(Refused) => configs_refused = true,
+                }
+            }
             continue;
         }
         let bytes = match std::fs::read(opts.out.join(&x.file)) {
@@ -300,6 +350,13 @@ fn upload(opts: &Options, index: &[Indexed]) -> Result<(), String> {
             Ok(_) => {
                 sent += 1;
                 println!("  sent   {}/{}", x.kind, x.name);
+                if !configs_refused {
+                    match send_config(opts, api, &auth, x) {
+                        Ok(true) => configs += 1,
+                        Ok(false) => {}
+                        Err(Refused) => configs_refused = true,
+                    }
+                }
             }
             Err(e) => {
                 failed += 1;
@@ -307,16 +364,61 @@ fn upload(opts: &Options, index: &[Indexed]) -> Result<(), String> {
             }
         }
     }
-    println!("{sent} uploaded, {same} already current, {failed} failed");
+    println!("{sent} uploaded, {same} already current, {failed} failed; {configs} configs uploaded");
+    if configs_refused {
+        println!("the server takes no preview configs (an API from before F9): pictures only");
+    }
     if failed > 0 {
         return Err(format!("{failed} uploads failed"));
     }
     Ok(())
 }
 
+/// The server answered that it takes no configs (an API from before them).
+struct Refused;
+
+/// PUT the config beside `x`'s picture, under its source hash. `Ok(false)`
+/// when there is none to send or sending failed (said, not fatal: the
+/// picture is up); `Err(Refused)` when the server has no such route.
+fn send_config(opts: &Options, api: &str, auth: &str, x: &Indexed) -> Result<bool, Refused> {
+    if x.config.is_empty() {
+        return Ok(false);
+    }
+    let Ok(body) = std::fs::read(opts.out.join(&x.config)) else {
+        println!("  missing {}", x.config);
+        return Ok(false);
+    };
+    let url = format!("{api}/api/v1/admin/previews/{}/{}/config?source_hash={}", x.kind, x.name, x.source_hash);
+    match ureq::put(&url).set("Authorization", auth).set("Content-Type", "application/json").send_bytes(&body) {
+        Ok(_) => Ok(true),
+        Err(ureq::Error::Status(404 | 405, _)) if !opts.force => Err(Refused),
+        Err(e) => {
+            println!("  config FAILED {}/{}: {e}", x.kind, x.name);
+            Ok(false)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The config beside a picture reads back as the config it was
+    /// rendered from; an index from before configs still reads.
+    #[test]
+    fn a_pictures_config_is_written_beside_it() {
+        let out = std::path::PathBuf::from("output/test-preview-configs");
+        let _ = std::fs::remove_dir_all(&out);
+        let mut config = crate::config::FractalConfig::default();
+        config.exposure = 1.75;
+        let file = write_config(&out, "formula", "Mandelbrot", &config).unwrap();
+        assert_eq!(file, "formula/mandelbrot.json");
+        let back = crate::config::FractalConfig::from_json(&std::fs::read_to_string(out.join(&file)).unwrap()).unwrap();
+        assert_eq!(back.to_json().unwrap(), config.to_json().unwrap());
+        let old: Vec<Indexed> = serde_json::from_str(r#"[{"kind":"formula","name":"mandelbrot","source_hash":"h","file":"formula/mandelbrot.jpg"}]"#).unwrap();
+        assert!(old[0].config.is_empty());
+        let _ = std::fs::remove_dir_all(&out);
+    }
 
     /// Every built-in type and every curated item the manifest names has a
     /// planned picture, under the manifest's name; nothing twice.
