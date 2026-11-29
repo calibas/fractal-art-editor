@@ -35,9 +35,12 @@ These need nothing new from the module or the API.
   The user wants people to see how each item works by changing it.
 - **Effects reference page.** Put Color Effects first, then Density. The
   curated effects belong inside those two sections, formatted like the
-  built-ins, not in a separate list. The API's curated items carry each
-  effect's stage as `category` (`color` or `density`), the field the
-  built-ins use; check it on a curated effect.
+  built-ins, not in a separate list. Curated effects should carry
+  their stage as `category`, but they don't yet (you found that). It's
+  coming in the ffapi branch. The one curated effect on the dev API,
+  `kaleidoscope_2`, is a stale duplicate of the built-in `kaleidoscope`.
+  It gets retired at the next curated sync, so the extra section will be
+  empty until real curated effects exist.
 - **The Rhai editor page and "Edit Copy".** Every page with a Rhai script
   gets an "Edit Copy" button that opens the Rhai Editor page with that
   script loaded:
@@ -72,6 +75,20 @@ interface Frame {
 
 Nothing changes in how frames are requested: keep calling `frame()` each
 animation frame.
+
+**Built 2026-11-29:**
+- The window is 100 ms after the last edit.
+- A preview frame is never `converged` and has no `progress`.
+- Every frame that starts a new picture says `restarted`, previews
+  included. A preview frame with no new edit since the last one shows
+  the same view, refreshed.
+- The first frame and a resize are not edits: an enlarged canvas starts
+  the full picture at once.
+- An escape preview renders a pixel in each 2x2 block: a quarter of the
+  work, so the new view fills sooner. It still renders in chunks, so a
+  dear formula may take a few frames to cover the canvas. Not yet
+  measured in a browser. After the window, the full picture is walked
+  over the preview, chunk by chunk.
 
 ### 2.2 Simulations: Steps per frame, pause, and speed
 

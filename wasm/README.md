@@ -342,6 +342,7 @@ ctx.putImageData(new ImageData(new Uint8ClampedArray(f.pixels), f.width, f.heigh
 // f.progress   0..1 or undefined;  f.restarted  this frame began a new picture
 // f.iterations a flame's samples;  f.step       a simulation's step
 // f.steps_run  the steps this frame ran;  f.grid_scale  the governed grid's share;  f.paused
+// f.preview    a quick frame drawn while edits come in; the full picture follows
 
 s.set("Escape.MaxIter", "500");                    // JSON value; track or file names
 s.set("Escape.Formula", '"weierstrass"');           // a pick does the panel's work
@@ -362,8 +363,17 @@ s.free();                                           // its GPU memory, now
   session fits a line through recent frames' times against their work,
   so the fixed costs of a frame (the tail, the readback) do not starve
   the work -- it keeps at least half the budget. A converged frame
-  returns the last picture without GPU work. A restart's frame (an edit,
-  a drag) does the least work, for a quick first picture.
+  returns the last picture without GPU work.
+- **While edits come in** (within 100 ms of the last), frames are
+  previews (`preview: true`, never `converged`), as the app draws a drag:
+  a flame's frame shows its own samples alone at the least work (the
+  editor's overwrite mode), the edited view whole; an escape picture
+  renders a pixel in each 2x2 block, a quarter of the work, still in
+  chunks. The frame after the edits stop starts
+  the full picture (`restarted: true`) and it refines from there. A
+  flame's view edit (zoom, pan, rotation, the 3D camera) starts the
+  samples over without reloading the flame; the first picture and a new
+  size are not edits.
 - **A simulation** runs its steps a frame (`Sim.StepsPerFrame`, 1-4096)
   exactly: it is the run's speed. From a few steps at a run's start,
   doubling until the step cost is known; then, on a bound grid, the grid
@@ -376,7 +386,7 @@ s.free();                                           // its GPU memory, now
   `converged` (so a page can stop calling until something changes).
   Let go at its cap, a run goes on past it until the cap changes, as the
   app's Run does; `reseed()` starts over.
-- **An edit** restarts the picture at the next frame -- except a tone or
+- **An edit** restarts the picture at the next frame (`restarted`) -- except a tone or
   effect edit (exposure, gamma, an effect's parameter), which tone-maps
   the samples it has again. Edits made while a frame is in flight apply
   to the next one; a second `frame()` on the same session while one is

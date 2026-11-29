@@ -19,6 +19,9 @@ pub enum Change {
     /// The tail again on the picture as it is: a tone-map or effect edit
     /// (a flame's lighting too) keeps its samples.
     Retone,
+    /// A flame seen from elsewhere (zoom, pan, rotation, the 3D camera):
+    /// the samples start over, the flame as loaded. Other engines restart.
+    View,
     /// A new picture.
     Restart,
 }
@@ -31,6 +34,7 @@ impl Change {
             // A flame's solid lighting is its shade pass alone; an escape
             // solid's lighting is in its picture.
             UpdateType::ShadingOnly if matches!(mode, RenderMode::TwoD | RenderMode::ThreeD) => Change::Retone,
+            UpdateType::ViewOnly if matches!(mode, RenderMode::TwoD | RenderMode::ThreeD) => Change::View,
             _ => Change::Restart,
         }
     }

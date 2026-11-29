@@ -643,6 +643,15 @@ mod wasm {
         pub fn paused(&self) -> bool {
             self.inner.paused
         }
+        /// A quick frame drawn while edits come in (within 100 ms of the
+        /// last): a flame's samples of this frame alone (the edited view
+        /// whole), an escape picture a pixel in each 2x2 block (a quarter
+        /// of the work, still rendered in chunks). The full picture
+        /// follows once the edits stop. Never `converged`.
+        #[wasm_bindgen(getter)]
+        pub fn preview(&self) -> bool {
+            self.inner.preview
+        }
     }
 
     /// A finished tile. `pixels` is RGBA8, `width * height * 4` bytes —

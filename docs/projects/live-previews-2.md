@@ -64,6 +64,24 @@ the 100 ms window in `app/mod.rs`) does better, and the session copies it:
 - **Simulation.** A view edit recolours without stepping again (it does
   already); other edits as today.
 
+**Built 2026-11-29:**
+- `Change::View`: a flame's `ViewOnly` edits. They reset the accumulation
+  (`FlameRenderer::reset`) without `load_config`. A flame edit still
+  reloads the config; the sticky shader keeps that from recompiling, and
+  the drag's cost was the frame's work, not the load (step 1).
+- Previews: any edit that moves the picture (a view or a restart) opens a
+  100 ms window, the editor's. Flames draw in overwrite mode at 4
+  dispatches; escape uses `EscapeRenderer::set_preview`, the app's drag
+  preview of a pixel in each 2x2 block. Preview frames skip a 3D flame's
+  shadow-fit warm-up (a readback each frame). The frame after the window
+  resets and takes the warm-up again.
+- `restarted` is true for every frame that starts a new picture,
+  previews included.
+- The first picture and a resize are not edits.
+- Not done: the escape picture under a preview is still re-prepared on
+  every edit (`prepare_escape`). It is quick once the formula's IFS and
+  coarse pass are cached.
+
 ### 2.2 The frame budget measures the work, not the frame
 
 `Frames::adapt` times the whole frame and sizes the next frame's work from
@@ -250,9 +268,23 @@ Little, by design:
   script row to fork). If ffbrowser wants the copy to record what it came
   from, an optional `derived_from` (`{ kind, name }`) on scripts would do
   it. Add that only if ffbrowser asks.
-- **Curated effects' category.** The curated listing already reports each
-  effect's stage as `category`. Check that the browser's Effects page can
-  use it as it uses the built-ins' `category`.
+- **Effect scripts' category** (corrected 2026-11-29: the plan said the
+  API had it; ffbrowser found it does not). A Rhai effect declares its
+  stage in `INFO.category` (`density`, else `color`). The API's scripts
+  carry no such field, and `/types?kind=effect` lists only the WGSL
+  catalog's effects. To add:
+  - a nullable `category` on scripts of kind `effect`, taken from create,
+    update and the curated import, and returned on every script response;
+  - the client sending it: the curated manifest's script content, and
+    `compile()` reporting an effect's category so the browser can send it
+    on Save online.
+- **`kaleidoscope_2`**, the one curated effect on the dev API, is a stale
+  record. It is a copy of the built-in `kaleidoscope` effect's Rhai twin
+  from a sync on 2026-11-26, made before the manifest stopped carrying
+  built-in effects' twins. The manifest no longer has it (the test
+  `twins_take_the_builtin_keys` holds that), so the next sync lists it as
+  `gone` and `?retire=1` retires it. Its picture went up without a config
+  for the same reason: a stale entry in `index.json`.
 - **Descriptions and pictures** arrive through the catalog sync, the
   curated sync and `export_previews --upload`, with no code change.
 

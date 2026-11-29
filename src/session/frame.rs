@@ -96,7 +96,17 @@ pub struct FrameOut {
     pub grid_scale: Option<f32>,
     /// A simulation held by [`Frames::set_paused`].
     pub paused: bool,
+    /// A quick frame drawn while edits come in ([`EDIT_WINDOW_MS`]): a
+    /// flame's samples of this frame alone (the editor's overwrite mode:
+    /// the edited view whole), an escape picture a pixel in each 2x2
+    /// block (a quarter of the walks, still in chunks). The full picture
+    /// follows once the edits stop.
+    pub preview: bool,
 }
+
+/// How long after an edit frames stay previews, as the editor's
+/// overwrite window (`app/gpu_updates.rs`).
+pub const EDIT_WINDOW_MS: f64 = 100.0;
 
 /// Dispatches a flame frame starts at, and the most it grows to.
 const FLAME_WORK: (f64, f64) = (4.0, 256.0);
@@ -158,6 +168,10 @@ pub struct Frames {
     sim_picked: Option<(u64, u32, u32)>,
     sim_identity: u64,
     sim_ramp: u32,
+    /// The last edit that moved the picture (a view or a restart), and
+    /// whether the last frame was a preview.
+    last_edit: Option<web_time::Instant>,
+    previewing: bool,
     /// Flame: samples accumulated since the restart; dispatches in a row
     /// that plotted nothing.
     samples: u64,
@@ -197,6 +211,8 @@ impl Frames {
             sim_picked: None,
             sim_identity: 0,
             sim_ramp: SIM_FIRST_STEPS,
+            last_edit: None,
+            previewing: false,
             samples: 0,
             empty: 0,
             settled: false,
@@ -276,8 +292,18 @@ impl Frames {
         let flame = !config.render_mode.is_non_flame();
         let resized = !matches!(&self.renderer, Some((_, w, h, f)) if *w == width && *h == height && *f == flame);
         let restart = resized || change == Change::Restart || self.last.is_none();
+        // While edits come in, frames are previews; the frame after the
+        // last of them starts the full picture.
+        // (The first picture and a new size are not edits.)
+        let now = web_time::Instant::now();
+        if change >= Change::View && self.last.is_some() && !resized {
+            self.last_edit = Some(now);
+        }
+        let editing = self.last_edit.is_some_and(|t| now.duration_since(t).as_secs_f64() * 1000.0 < EDIT_WINDOW_MS);
+        let preview = editing && config.render_mode != RenderMode::Simulation;
+        let settle = std::mem::replace(&mut self.previewing, preview) && !preview;
         // Nothing to add and nothing asked: the last picture stands.
-        if !restart && change == Change::None && !self.reseed {
+        if !restart && change == Change::None && !self.reseed && !settle {
             if let Some(last) = self.last.as_ref().filter(|l| l.converged) {
                 return Ok(FrameOut { restarted: false, ..last.clone() });
             }
@@ -312,9 +338,15 @@ impl Frames {
             renderer.apply_tone(queue, config, flame_ipt(config));
         }
         let (out, work) = match config.render_mode {
-            RenderMode::Escape => self.escape_frame(device, queue, config, restart, width, height, budget_ms).await?,
+            RenderMode::Escape => self.escape_frame(device, queue, config, restart, preview, width, height, budget_ms).await?,
             RenderMode::Simulation => self.sim_frame(device, queue, config, restart, width, height, budget_ms).await?,
-            RenderMode::TwoD | RenderMode::ThreeD => self.flame_frame(device, queue, config, restart, width, height).await?,
+            RenderMode::TwoD | RenderMode::ThreeD => {
+                // The samples start over: a new config, a new view, or
+                // the edits just stopped (the previews' samples were each
+                // frame's alone).
+                let fresh = restart || change == Change::View || settle;
+                self.flame_frame(device, queue, config, restart, fresh, preview, width, height).await?
+            }
         };
         let elapsed = t0.elapsed().as_secs_f64() * 1000.0;
         // A restart's frame pays loads and compiles no budget can split:
@@ -359,17 +391,25 @@ impl Frames {
         Ok(pixels)
     }
 
-    async fn flame_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, width: u32, height: u32) -> Result<(FrameOut, f64), String> {
+    /// One flame frame. `restart`: the config was loaded this frame;
+    /// `fresh`: the samples start over; `preview`: the editor's overwrite
+    /// mode, each frame's samples replacing the last's at the least work.
+    #[allow(clippy::too_many_arguments)]
+    async fn flame_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, fresh: bool, preview: bool, width: u32, height: u32) -> Result<(FrameOut, f64), String> {
         let target = self.target.samples(width, height, config.max_iterations);
         let clock = self.clock();
         let Frames { renderer, effects, work, samples, empty, .. } = self;
         let (renderer, ..) = renderer.as_mut().expect("built");
-        if restart {
+        renderer.set_overwrite_mode(preview);
+        if fresh || preview {
             *samples = 0;
             *empty = 0;
+        }
+        if fresh && !preview {
             // The shadow map's fit needs the flame's real bounds, which only
             // the chaos game shows: a few dispatches, the bounds read back,
-            // the fit frozen, the accumulation started again.
+            // the fit frozen, the accumulation started again. Not for a
+            // preview: a drag would wait on a readback every frame.
             if renderer.shadow_capture_wanted() {
                 for _ in 0..6 {
                     let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Shadow Warmup") });
@@ -407,6 +447,12 @@ impl Frames {
                     config.speed_factor,
                 );
                 queue.submit(std::iter::once(enc.finish()));
+            } else if !restart {
+                // A new view, or the previews over: the accumulation from
+                // nothing (a load clears it itself).
+                let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Flame Reset") });
+                reset(renderer, &mut enc, queue, config);
+                queue.submit(std::iter::once(enc.finish()));
             }
         }
         // Stalled: restarted orbits whose burn-in outlasts a dispatch plot
@@ -417,7 +463,7 @@ impl Frames {
             // A restart's frame (an edit, a drag) is a quick first picture
             // at the least work; the frames after it go back to the paced.
             let paced = work.get_or_insert(FLAME_WORK.0).round().max(1.0) as u32;
-            let n = if restart { FLAME_WORK.0 as u32 } else { paced };
+            let n = if restart || preview { FLAME_WORK.0 as u32 } else { paced };
             let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Flame Frame") });
             let (mut batch, mut batch_samples) = (0u32, 0u64);
             for _ in 0..n {
@@ -465,25 +511,26 @@ impl Frames {
         let dof_ran = renderer.run_dof_pass(device, queue, &mut enc, shade_ran, config.zoom);
         let density_mean = renderer.mean_density();
         let pixels = Self::finish(renderer, effects, device, queue, config, (width, height), Some(enc), Picture::flame(shade_ran, dof_ran), density_mean, clock).await?;
-        let converged = *samples >= target || *empty >= 8;
+        let converged = !preview && (*samples >= target || *empty >= 8);
         let out = FrameOut {
             pixels,
             width,
             height,
             converged,
-            progress: Some((*samples as f64 / target as f64).min(1.0)),
-            restarted: restart,
+            progress: (!preview).then(|| (*samples as f64 / target as f64).min(1.0)),
+            restarted: fresh,
             iterations: Some(*samples),
             step: None,
             steps_run: None,
             grid_scale: None,
             paused: false,
+            preview,
         };
         Ok((out, f64::from(ran)))
     }
 
     #[allow(clippy::too_many_arguments)]
-    async fn escape_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, width: u32, height: u32, budget_ms: f64) -> Result<(FrameOut, f64), String> {
+    async fn escape_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, preview: bool, width: u32, height: u32, budget_ms: f64) -> Result<(FrameOut, f64), String> {
         let clock = self.clock();
         let Frames { renderer, escape, effects, work, settled, .. } = self;
         let (renderer, ..) = renderer.as_mut().expect("built");
@@ -499,6 +546,11 @@ impl Frames {
             #[cfg(target_arch = "wasm32")]
             esc.set_fixed_chunk(true);
             crate::renderer::render::prepare_escape(esc, device, queue, config).await;
+            *settled = false;
+        }
+        // While edits come in, a pixel in each 2x2 block (the app's drag
+        // preview); off again, the full picture is walked afresh.
+        if esc.set_preview(preview) {
             *settled = false;
         }
         let mut ran = 0u32;
@@ -520,7 +572,8 @@ impl Frames {
         let converged = *settled && !esc.coarse_pending();
         let progress = if converged { Some(1.0) } else { crate::escape::renderer::render_progress().map(|(d, w)| f64::from(d) / f64::from(w.max(1))) };
         let pixels = Self::finish(renderer, effects, device, queue, config, (width, height), None, Picture::Image(esc.output_view()), 1.0, clock).await?;
-        let out = FrameOut { pixels, width, height, converged, progress, restarted: restart, iterations: None, step: None, steps_run: None, grid_scale: None, paused: false };
+        let converged = converged && !preview;
+        let out = FrameOut { pixels, width, height, converged, progress, restarted: restart, iterations: None, step: None, steps_run: None, grid_scale: None, paused: false, preview };
         Ok((out, f64::from(ran)))
     }
 
@@ -646,9 +699,30 @@ impl Frames {
             steps_run: Some(ran),
             grid_scale: ceiling.map(|c| sim_scale.map_or(1.0, |g| g / c.max(1e-6))),
             paused: *paused,
+            preview: false,
         };
         Ok((out, f64::from(ran)))
     }
+}
+
+/// The accumulation cleared for the config's view, its counters zeroed.
+fn reset(renderer: &mut FlameRenderer, enc: &mut wgpu::CommandEncoder, queue: &Queue, c: &FractalConfig) {
+    renderer.reset(
+        enc,
+        queue,
+        flame_ipt(c),
+        c.zoom,
+        c.pan_x as f32,
+        c.pan_y as f32,
+        c.rotation,
+        c.camera_rotation_x,
+        c.camera_rotation_y,
+        c.camera_bank,
+        c.camera_x,
+        c.camera_y,
+        c.camera_z,
+        c.speed_factor,
+    );
 }
 
 /// One flame dispatch at the config's view: the samples it plotted.
