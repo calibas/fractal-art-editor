@@ -1974,11 +1974,13 @@ file the Catalog opens ([CATALOG.md](CATALOG.md)). It
 lists the file's entries above its source, checks each as a formula and as
 a colouring on a pause in typing, and offers it as what it compiles as
 (a colouring only if it sets `#index` or `#solid`). Using one puts it in
-the config, one undo step; a formula's `center` and `maxiter` come with
-it the first time (its `magn` does not yet: what span UF's magnification
-1 shows is unverified -- though a Catalog pick now applies it, as `4 /
-magn`, for the orbit examples converted from Iterated Dynamics; which
-the two should do is the user's call, live-previews-2.md). **Live** re-applies the entry in use whenever an
+the config, one undo step; a formula's `center`, `magn` and `maxiter`
+come with it the first time, as a Catalog pick lands it
+(`escape::choose::view_changes`), and a Rhai formula's `INFO` colouring.
+`magn` is the app's magnification, `4 / span` -- what a running formula
+reads as `ctx.magn` (UF's `#magn`); whether UF's magnification 1 shows
+the same span is unverified, so a UF entry may open zoomed by a constant
+factor (applied by the user's decision, 2026-11-29). **Live** re-applies the entry in use whenever an
 edit to it compiles again. Files live in a `formulas/` folder in the app's
 data directory (localStorage on the web, `storage::formula_store`). The
 Catalog manages them: Import reads a `.rhai`, `.ufm`, `.ucl` or `.frm`

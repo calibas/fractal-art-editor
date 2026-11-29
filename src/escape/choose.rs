@@ -113,21 +113,38 @@ pub fn enter(cfg: &mut FractalConfig) {
 /// black in the default colouring. Nothing for a source that is not a
 /// formula or does not compile.
 pub fn info_changes(source: &str) -> Vec<(crate::config::ConfigPath, crate::config::ConfigValue)> {
+    let Ok(program) = crate::lang::rhai::program(source) else { return Vec::new() };
+    let mut changes = view_changes(&program.view);
+    changes.extend(coloring_changes(source));
+    changes
+}
+
+/// A formula's own view (its `INFO`, or a UF entry's `default:`) as
+/// changes: the centre, the iterations, and the magnification as the app
+/// defines it -- `4 / span`, what a running formula reads as `ctx.magn`
+/// (UF's `#magn`) -- so a plane `4 / magn` high, `2^zoom = magn`.
+pub fn view_changes(view: &crate::lang::ir::ViewSettings) -> Vec<(crate::config::ConfigPath, crate::config::ConfigValue)> {
     use crate::config::{ConfigPath, ConfigValue};
     let mut changes = Vec::new();
-    let Ok(program) = crate::lang::rhai::program(source) else { return changes };
-    let view = &program.view;
     if let Some((re, im)) = view.center.filter(|(re, im)| re.is_finite() && im.is_finite()) {
         changes.push((ConfigPath::EscapeCenterRe, ConfigValue::String(format!("{re}"))));
         changes.push((ConfigPath::EscapeCenterIm, ConfigValue::String(format!("{im}"))));
     }
-    // The plane's height spans 4 / 2^zoom, as UF's 4 / magn.
     if let Some(magn) = view.magn.filter(|m| m.is_finite() && *m > 0.0) {
         changes.push((ConfigPath::EscapeZoomLog2, ConfigValue::Double(magn.log2())));
     }
     if let Some(n) = view.maxiter {
         changes.push((ConfigPath::EscapeMaxIter, ConfigValue::UInt(n)));
     }
+    changes
+}
+
+/// The colouring a Rhai formula's `INFO` names for a fresh pick
+/// (`coloring`) at its values (`coloring_params`), as changes; none when
+/// it names none.
+pub fn coloring_changes(source: &str) -> Vec<(crate::config::ConfigPath, crate::config::ConfigValue)> {
+    use crate::config::{ConfigPath, ConfigValue};
+    let mut changes = Vec::new();
     if let Some(coloring) = crate::lang::rhai::info_string(source, "coloring").filter(|c| super::find_coloring(c).is_some()) {
         changes.push((ConfigPath::EscapeColoring, ConfigValue::String(coloring)));
         if let Some(serde_json::Value::Object(params)) = crate::lang::rhai::info_json(source, "coloring_params") {

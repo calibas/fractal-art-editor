@@ -522,17 +522,18 @@ impl RhaiEditorPanel {
         ];
         changes.extend(picked);
         if first_use && kind == EntryKind::Formula {
-            // The entry's own view. UF's `magn` is not applied: what span
-            // its magnification 1 shows is still to be verified (plan,
-            // phase 2).
+            // The entry's own view, as the Catalog's pick lands it
+            // (`escape::choose::view_changes`): its `magn` as the app
+            // defines a magnification, `4 / span`, what the formula reads
+            // as `#magn` (the user's call, 2026-11-29; whether UF's
+            // magnification 1 shows the same span is unverified, so a UF
+            // entry may open zoomed by a constant factor). A Rhai entry's
+            // `INFO` colouring comes with it.
             if let Ok(p) = custom::check_entry(kind, &src) {
-                if let Some((re, im)) = p.view.center {
-                    changes.push((ConfigPath::EscapeCenterRe, ConfigValue::String(format!("{re}"))));
-                    changes.push((ConfigPath::EscapeCenterIm, ConfigValue::String(format!("{im}"))));
-                }
-                if let Some(m) = p.view.maxiter {
-                    changes.push((ConfigPath::EscapeMaxIter, ConfigValue::UInt(m)));
-                }
+                changes.extend(crate::escape::choose::view_changes(&p.view));
+            }
+            if src.dialect == CustomDialect::Rhai {
+                changes.extend(crate::escape::choose::coloring_changes(&src.source));
             }
         }
         // Using one enters Escape (one-workspace plan, decision 4): from

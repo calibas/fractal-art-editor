@@ -283,12 +283,14 @@ output/preview-check` and looked at):
     grain.
 
   Each has an `INFO.description` saying it is for orbit trapping.
-- **Decision for the user:** the pick applies `INFO.magn` (a plane
-  `4 / magn` high, as the Iterated Dynamics conversions write it). The
-  Rhai editor's Use deliberately does not, because the span UF's
-  magnification 1 shows is unverified (ESCAPE.md). The orbit previews
-  need it: Chip's view is 221 units tall. Either the editor's Use applies
-  it too, or the pick applies it only to these conversions.
+- **`magn`, decided (the user, 2026-11-29: the editor applies it too).**
+  The app defines a magnification as `4 / span`, what a running formula
+  reads as `ctx.magn` (UF's `#magn`), so a plane `4 / magn` high is the
+  app's own convention. The Catalog's pick and the Rhai editor's Use both
+  apply it (`escape::choose::view_changes`); the editor had left it out,
+  unsure whether UF's magnification 1 shows the same span. If it does
+  not, a UF entry opens zoomed by a constant factor, a starting view
+  only.
 - Variations: `Full3D` and `Depth3D` variations preview in 3D. A z-only
   one gets `linear` beside it in the final, and a tilted camera. Seven of
   the blanks draw now: `zcone`, `zscale`, `ztranslate`, `zblur`,
