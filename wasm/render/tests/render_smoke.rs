@@ -404,6 +404,13 @@ async fn a_session_draws_frames_and_takes_edits() {
     assert!(session.gesture(r#"{"type":"zoom","wheel":-120,"x":32,"y":24}"#).is_ok());
     let f = session.clone().frame(64, 48, 10.0).await.unwrap();
     assert!(f.restarted, "the zoom started a new picture");
+    // A script being edited: the check's answer; errors change nothing.
+    let source = "const INFO = #{ title: \"Edited\" };\nfn start(pixel, p, ctx) { #{ z: complex(0.0, 0.0), c: pixel } }\nfn step(s, p, ctx) { s.z = s.z * s.z + s.c; s }\nfn escaped(s, p, ctx) { s.z.re * s.z.re + s.z.im * s.z.im > 4.0 }\n";
+    let ok: serde_json::Value = serde_json::from_str(&session.set_source(source).unwrap()).unwrap();
+    assert_eq!(ok["ok"], true, "{ok}");
+    let bad: serde_json::Value = serde_json::from_str(&session.set_source("fn step(s, p, ctx) { s.z = ; s }").unwrap()).unwrap();
+    assert_eq!(bad["ok"], false, "{bad}");
+    assert!(session.clone().frame(64, 48, 10.0).await.unwrap().restarted, "the new source drawn");
 
     // A second session on the same device; freeing the first leaves it.
     let other = SessionCore::new(config).unwrap();

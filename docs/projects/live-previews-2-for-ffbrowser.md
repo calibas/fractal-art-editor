@@ -143,6 +143,17 @@ interface Frame {
 [{ key: "...", group: "...", owner: { kind: "variation", name: "julian" } }]
 ```
 
+- **Built 2026-11-29** as above. The details:
+  - `step` is added per step; a log control has `step_factor` instead
+    (1.1, multiplied). Angles step 1°.
+  - A pan's step is a twentieth of what the canvas shows, so describe it
+    again after a zoom. The escape centre's step is a number, as small
+    as a float goes.
+  - `wrap: true` on every view angle.
+  - Controls (view, palette, tone) have no `owner`; only parameters do.
+    The owner's `name` is the one the config uses: a built-in's name, or
+    for a Rhai script its versioned key (`custom-u…`). On a script's page,
+    match by `kind`.
 - **Steps on zoom, pan and rotation.** There was no reason they lacked
   them. Parameters already carry their own steps.
 - **A range on every angle** (flame and escape rotation, pitch, yaw):
@@ -161,7 +172,25 @@ session.set_source(source: string): string
 
 This replaces the script the session runs (the formula, colouring, solid,
 variation, effect or simulation model or colouring the source declares)
-and redraws. On errors it keeps the last good version and its picture, so
+and redraws.
+
+**Built 2026-11-29.** The details that matter for the editor page:
+- **Mid-typing.** A source that does not parse is checked as the kind
+  last set, so you get errors with line and column, not a failure.
+- **Built-in twins.** Editing a built-in's twin (Edit Copy from a
+  Reference page) works on the built-in's preview config: the session
+  swaps the built-in for the edited copy, weights and parameters kept.
+- **`id_minted`.** A variation or effect copied from a built-in's twin has
+  no UUID id of its own, so the session gives it one (the same for the
+  session) and returns it. Write it into the copy's `INFO` (`id: "…"`)
+  before Save online, as the desktop editor does on Use. Escape and
+  simulation scripts don't need one.
+- **The right kind of session.** A formula needs an escape-time config, a
+  model a simulation config. The item's own preview config always is the
+  right kind. Pasting another kind's source throws with a message saying
+  so.
+- Generators, modifiers and tracks have no picture: they get `ok: false`
+  (or a throw); show no canvas for them. On errors it keeps the last good version and its picture, so
 the canvas never goes blank mid-typing. For the editor's preview canvas,
 start a session from the item's preview config (`preview_config_url`) and
 call `set_source` as the user edits; debounce it, since each call

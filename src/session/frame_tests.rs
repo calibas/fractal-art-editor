@@ -204,6 +204,39 @@ fn an_escape_edit_previews_then_settles() {
     frames.destroy();
 }
 
+/// `set_source` redraws: an escape session given another formula's
+/// source draws that formula, and errors leave the picture as it was.
+#[test]
+fn a_new_source_redraws() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let mut doc = Doc::from_json(include_str!("../../tests/visual/configs/escape/mandelbrot-smooth.fae")).unwrap();
+    let mut frames = Frames::new();
+    let settle = |frames: &mut Frames, doc: &mut Doc| {
+        let mut last = frame(frames, &device, &queue, doc, 1.0e6);
+        for _ in 0..100_000 {
+            if last.converged {
+                break;
+            }
+            last = frame(frames, &device, &queue, doc, 1.0e6);
+        }
+        last
+    };
+    let before = settle(&mut frames, &mut doc);
+    let other = crate::escape::twins::TWINS.iter().find(|(n, _)| *n != doc.config().escape.formula.as_str() && *n == "burning_ship").or_else(|| crate::escape::twins::TWINS.iter().find(|(n, _)| *n != doc.config().escape.formula.as_str())).map(|(_, s)| *s).unwrap();
+    assert_eq!(doc.set_source(other).unwrap()["ok"], json!(true));
+    std::thread::sleep(std::time::Duration::from_millis((EDIT_WINDOW_MS * 1.5) as u64));
+    let after = settle(&mut frames, &mut doc);
+    assert!(after.converged && after.pixels != before.pixels, "another formula, another picture");
+    let bad = doc.set_source("fn step(s, p, ctx) { s.z = ; s }").unwrap();
+    assert_eq!(bad["ok"], json!(false));
+    let again = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    assert_eq!(again.pixels, after.pixels, "the last good version stands");
+    frames.destroy();
+}
+
 /// An escape picture renders a chunk at a time until it is final, and
 /// the final frame is exactly what the one-off render draws: the session
 /// changes the path, not the picture.

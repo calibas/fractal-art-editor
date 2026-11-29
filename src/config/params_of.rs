@@ -63,6 +63,10 @@ pub struct ParamEntry {
     pub path: ConfigPath,
     pub group: String,
     pub def: ParamDef,
+    /// What the parameter is of: its kind (the API's: `formula`, `field`,
+    /// `solid`, `coloring`, `variation`, `sim_model`, `sim_coloring`,
+    /// `effect`) and the name the config gives it.
+    pub owner: (&'static str, String),
 }
 
 /// Every parameter `cfg` has, in the order its panels show them: the
@@ -73,35 +77,40 @@ pub struct ParamEntry {
 pub fn param_entries(cfg: &FractalConfig) -> Vec<ParamEntry> {
     use crate::escape::ParamOf;
     let mut out = Vec::new();
-    let mut push = |path: ConfigPath, group: String, def: ParamDef| out.push(ParamEntry { path, group, def });
+    let mut push = |path: ConfigPath, group: String, def: ParamDef, owner: (&'static str, &str)| out.push(ParamEntry { path, group, def, owner: (owner.0, owner.1.to_string()) });
     match cfg.render_mode {
         RenderMode::Escape => {
             let e = &cfg.escape;
+            let formula_kind = match crate::escape::choose::formula_family(&e.formula) {
+                Some(crate::escape::choose::Family::Field) => "field",
+                Some(crate::escape::choose::Family::Solid) => "solid",
+                _ => "formula",
+            };
             if let Some((_, ps)) = crate::escape::owner_params(e, ParamOf::Formula) {
                 for p in ps {
-                    push(ConfigPath::EscapeFormulaParam { param: p.name.to_string() }, "formula".into(), p.clone());
+                    push(ConfigPath::EscapeFormulaParam { param: p.name.to_string() }, "formula".into(), p.clone(), (formula_kind, &e.formula));
                 }
             }
             if let Some((_, ps)) = crate::escape::owner_params(e, ParamOf::Coloring) {
                 for p in ps {
-                    push(ConfigPath::EscapeColoringParam { param: p.name.to_string() }, "coloring".into(), p.clone());
+                    push(ConfigPath::EscapeColoringParam { param: p.name.to_string() }, "coloring".into(), p.clone(), ("coloring", &e.coloring));
                 }
             }
             if !e.layer.coloring.is_empty() {
                 if let Some(l) = crate::escape::layer_of(e) {
                     for p in l.parameters {
-                        push(ConfigPath::EscapeLayerParam { param: p.name.to_string() }, "layer".into(), p.clone());
+                        push(ConfigPath::EscapeLayerParam { param: p.name.to_string() }, "layer".into(), p.clone(), ("coloring", &e.layer.coloring));
                     }
                 }
             }
             if !e.lens.is_empty() {
                 for p in variation_params(&e.lens) {
-                    push(ConfigPath::EscapeLensParam { param: p.name.to_string() }, "lens".into(), p);
+                    push(ConfigPath::EscapeLensParam { param: p.name.to_string() }, "lens".into(), p, ("variation", &e.lens));
                 }
             }
             for (index, t) in e.transforms.iter().enumerate() {
                 for p in variation_params(&t.variation) {
-                    push(ConfigPath::EscapeTransformParam { index, param: p.name.to_string() }, format!("transformation {index}: {}", t.variation), p);
+                    push(ConfigPath::EscapeTransformParam { index, param: p.name.to_string() }, format!("transformation {index}: {}", t.variation), p, ("variation", &t.variation));
                 }
             }
         }
@@ -109,23 +118,23 @@ pub fn param_entries(cfg: &FractalConfig) -> Vec<ParamEntry> {
             let s = &cfg.sim;
             if s.layers.is_empty() {
                 for p in crate::sim::model_or_default(&s.model).parameters {
-                    push(ConfigPath::SimModelParam { param: p.name.to_string() }, "model".into(), p.clone());
+                    push(ConfigPath::SimModelParam { param: p.name.to_string() }, "model".into(), p.clone(), ("sim_model", &s.model));
                 }
             } else {
                 for (layer, l) in s.layers.iter().enumerate() {
                     for p in crate::sim::model_or_default(&l.model).parameters {
-                        push(ConfigPath::SimLayerParam { layer, param: p.name.to_string() }, format!("layer {layer}: {}", l.model), p.clone());
+                        push(ConfigPath::SimLayerParam { layer, param: p.name.to_string() }, format!("layer {layer}: {}", l.model), p.clone(), ("sim_model", &l.model));
                     }
                 }
             }
             if s.color_layers.is_empty() {
                 for p in crate::sim::coloring_or_default(&s.coloring).parameters {
-                    push(ConfigPath::SimColoringParam { param: p.name.to_string() }, "coloring".into(), p.clone());
+                    push(ConfigPath::SimColoringParam { param: p.name.to_string() }, "coloring".into(), p.clone(), ("sim_coloring", &s.coloring));
                 }
             } else {
                 for (index, l) in s.color_layers.iter().enumerate() {
                     for p in crate::sim::coloring_or_default(&l.coloring).parameters {
-                        push(ConfigPath::SimColorLayerParam { index, param: p.name.to_string() }, format!("color layer {index}: {}", l.coloring), p.clone());
+                        push(ConfigPath::SimColorLayerParam { index, param: p.name.to_string() }, format!("color layer {index}: {}", l.coloring), p.clone(), ("sim_coloring", &l.coloring));
                     }
                 }
             }
@@ -143,7 +152,7 @@ pub fn param_entries(cfg: &FractalConfig) -> Vec<ParamEntry> {
                     let names = t.ordered_variation_names(&crate::variations::global_registry());
                     for v in &names {
                         for p in variation_params(v) {
-                            push(make(index, v.clone(), p.name.to_string()), format!("{what} {index}: {v}"), p);
+                            push(make(index, v.clone(), p.name.to_string()), format!("{what} {index}: {v}"), p, ("variation", v));
                         }
                     }
                 }
@@ -152,12 +161,12 @@ pub fn param_entries(cfg: &FractalConfig) -> Vec<ParamEntry> {
     }
     for (index, e) in cfg.color_effects.iter().enumerate() {
         for p in effect_params(e) {
-            push(ConfigPath::ColorEffectParam { index, param: p.name.to_string() }, format!("color effect {index}: {}", e.effect_type), p);
+            push(ConfigPath::ColorEffectParam { index, param: p.name.to_string() }, format!("color effect {index}: {}", e.effect_type), p, ("effect", &e.effect_type));
         }
     }
     for (index, e) in cfg.density_effects.iter().enumerate() {
         for p in effect_params(e) {
-            push(ConfigPath::DensityEffectParam { index, param: p.name.to_string() }, format!("density effect {index}: {}", e.effect_type), p);
+            push(ConfigPath::DensityEffectParam { index, param: p.name.to_string() }, format!("density effect {index}: {}", e.effect_type), p, ("effect", &e.effect_type));
         }
     }
     out

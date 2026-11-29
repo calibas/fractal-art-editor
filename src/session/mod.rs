@@ -10,6 +10,7 @@ mod edit;
 mod frame;
 mod gesture;
 mod pace;
+mod source;
 
 pub use controls::{control, Control, ControlKind, CONTROLS};
 pub use edit::{Change, Doc, Edited};

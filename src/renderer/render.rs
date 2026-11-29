@@ -264,7 +264,9 @@ pub fn unknown_names(config: &crate::config::FractalConfig) -> Vec<String> {
         }
         crate::scene::transforms::RenderMode::Simulation => {
             let s = &config.sim;
-            let model = |name: &str| crate::sim::MODELS.iter().any(|m| m.name == name);
+            // A Rhai model (registered by `ensure_sources`) as well as a
+            // built-in, as the colourings below.
+            let model = |name: &str| crate::sim::custom::model(name).is_some() || crate::sim::MODELS.iter().any(|m| m.name == name);
             let colouring = |name: &str| {
                 if crate::sim::custom::coloring(name).is_some() {
                     return true;

@@ -537,6 +537,21 @@ mod wasm {
             self.core.config_json().map_err(js)
         }
 
+        /// A Rhai script being edited, in place of the one of its kind the
+        /// config runs (a formula, colouring, field, solid, variation,
+        /// effect, simulation model or colouring), from the next frame.
+        /// JSON, as `compile()`: `{ ok, errors: [{ line, column, message,
+        /// stage }], parameters? }`; with errors the config is left as it
+        /// was, so the last good version keeps drawing. `id_minted` when a
+        /// variation or effect without an id of its own (a copy of a
+        /// built-in's twin) was given one -- the same at every call of the
+        /// session -- to write into the copy. Throws for a source with no
+        /// picture of its own, or one this config has nothing to put in
+        /// place of.
+        pub fn set_source(&self, source: &str) -> Result<String, JsValue> {
+            self.core.set_source(source).map_err(js)
+        }
+
         /// When a flame counts as converged: `{ samples_per_pixel }`,
         /// `{ iterations }`, or `null` for automatic.
         pub fn set_target(&self, target_json: &str) -> Result<(), JsValue> {

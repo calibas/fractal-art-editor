@@ -227,3 +227,140 @@ fn an_undrawable_config_is_refused() {
     assert_eq!(ConfigPath::EscapeMaxIter.to_string_key(), "Escape.MaxIter");
     let _: Value = escape().keys();
 }
+
+/// `set_source` puts an edited formula in the formula's place: a new name
+/// at every edit (nothing stale is drawn), the parameters kept; a source
+/// with errors leaves the config as it was and answers with them.
+#[test]
+fn an_edited_formula_takes_the_formulas_place() {
+    let mut d = escape();
+    d.take_change();
+    let twin = crate::escape::twins::source(&d.config().escape.formula).expect("the formula's twin");
+    let a = d.set_source(twin).unwrap();
+    assert_eq!(a["ok"], json!(true), "{a}");
+    let first = d.config().escape.formula.clone();
+    assert!(first.starts_with(crate::escape::custom::PREFIX), "{first}");
+    assert_eq!(d.config().escape.custom_formula.as_ref().map(|s| s.source.as_str()), Some(twin));
+    assert_eq!(d.take_change(), Change::Restart);
+    let edited = format!("{twin}\n// an edit\n");
+    d.set_source(&edited).unwrap();
+    assert_ne!(d.config().escape.formula, first, "a new version, a new name");
+
+    let g = d.generation();
+    let bad = d.set_source("fn step(s, p, ctx) { s.z = s.z * ; s }\nfn escaped(s, p, ctx) { false }\n").unwrap();
+    assert_eq!(bad["ok"], json!(false), "{bad}");
+    assert!(bad["errors"][0]["line"].is_number(), "{bad}");
+    assert_eq!(d.generation(), g, "the last good version stands");
+
+    // A generator is the script module's: refused, or answered not ok.
+    let generator = crate::script::library::EMBEDDED[0].1;
+    let g = d.generation();
+    assert!(d.set_source(generator).map_or(true, |a| a["ok"] == json!(false)), "a generator has no picture");
+    assert_eq!(d.generation(), g);
+    let mut f = flame();
+    assert!(f.set_source(twin).unwrap_err().contains("escape-time"), "a formula in a flame's session");
+}
+
+/// A simulation model takes the base model's place.
+#[test]
+fn an_edited_model_takes_the_models_place() {
+    let mut d = sim();
+    let model = d.config().sim.model.clone();
+    let twin = crate::sim::custom::SHIPPED_MODELS.iter().find(|(n, _)| *n == model).map(|(_, s)| *s).expect("the model's twin");
+    let a = d.set_source(twin).unwrap();
+    assert_eq!(a["ok"], json!(true), "{a}");
+    assert!(d.config().sim.model.starts_with(crate::sim::custom::PREFIX));
+    assert_eq!(d.config().sim.custom_model.as_ref().map(|s| s.source.as_str()), Some(twin));
+}
+
+/// A variation twin takes the built-in's place in every transform, its
+/// weight and parameters kept; an edit moves them on to the new version,
+/// and the flame carries only the version it runs.
+#[test]
+fn an_edited_variation_takes_the_builtins_place_then_its_own() {
+    let mut d = flame();
+    d.set("Transform.0.VariationParam.julian.power", &json!(3)).unwrap();
+    let twin = crate::variations::twins::source("julian").expect("julian's twin");
+    let a = d.set_source(twin).unwrap();
+    assert_eq!(a["ok"], json!(true), "{a}");
+    let key = d.config().flame.custom_variations[0].entry.clone();
+    let t = &d.config().flame.transforms[0];
+    assert!(!t.variations.contains_key("julian") && t.variations.get(&key) == Some(&0.5), "{:?}", t.variations);
+    assert_eq!(t.variation_params.get(&format!("{key}.power")), Some(&3.0));
+
+    d.set_source(&format!("{twin}\n// an edit\n")).unwrap();
+    let flame = &d.config().flame;
+    assert_eq!(flame.custom_variations.len(), 1, "only the version it runs");
+    let new_key = &flame.custom_variations[0].entry;
+    assert_ne!(new_key, &key);
+    assert_eq!(flame.transforms[0].variations.get(new_key), Some(&0.5));
+}
+
+/// An effect twin (no id of its own) is given one, the same at every edit
+/// of the session, and the instances of the built-in move to it.
+#[test]
+fn an_edited_effect_is_given_an_id_and_keeps_it() {
+    let mut cfg = escape().config().clone();
+    cfg.color_effects.push(crate::effects::EffectInstance::new("vignette"));
+    let mut d = Doc::new(cfg).unwrap();
+    let twin = crate::effects::custom::BUILTIN_TWINS.iter().find(|(n, _)| *n == "vignette").map(|(_, s)| *s).unwrap();
+    let a = d.set_source(twin).unwrap();
+    assert_eq!(a["ok"], json!(true), "{a}");
+    let id = a["id_minted"].as_str().expect("an id given").to_string();
+    assert!(crate::scripted::is_uuid(&id));
+    let key = d.config().color_effects[0].effect_type.clone();
+    assert_eq!(crate::effects::custom::id_of(&key), id);
+    let b = d.set_source(&format!("{twin}\n// an edit\n")).unwrap();
+    assert_eq!(b["id_minted"].as_str(), Some(id.as_str()), "the same id");
+    assert_eq!(d.config().custom_effects.len(), 1, "only the version it runs");
+    assert_ne!(d.config().color_effects[0].effect_type, key);
+    assert_eq!(crate::effects::custom::id_of(&d.config().color_effects[0].effect_type), id);
+}
+
+/// The view controls step: angles a degree, ranged a half turn either
+/// way and wrapping (a slider); a log control by a factor; a pan by a
+/// share of what shows, so less when zoomed in. A palette's options carry
+/// colours for a strip.
+#[test]
+fn controls_describe_their_steps_ranges_and_colours() {
+    let mut f = flame();
+    let rot = f.describe("Rotation").unwrap();
+    let pi = std::f64::consts::PI;
+    assert_eq!((rot["min"].as_f64(), rot["max"].as_f64(), rot["wrap"].as_bool()), (Some(-pi), Some(pi), Some(true)), "{rot}");
+    assert!((rot["step"].as_f64().unwrap() - pi / 180.0).abs() < 1e-12);
+    assert!(f.describe("Zoom").unwrap()["step_factor"].as_f64().unwrap() > 1.0);
+    let pan = f.describe("PanX").unwrap()["step"].as_f64().unwrap();
+    f.set("Zoom", &json!(f.config().zoom * 4.0)).unwrap();
+    let closer = f.describe("PanX").unwrap()["step"].as_f64().unwrap();
+    assert!((pan / closer - 4.0).abs() < 1e-6, "{pan} {closer}");
+    assert!(escape().describe("Escape.CenterRe").unwrap()["step"].as_f64().unwrap() > 0.0);
+    assert_eq!(escape().describe("Escape.Rotation").unwrap()["wrap"], json!(true));
+
+    let palette = f.describe("Palette").unwrap();
+    let first = &palette["options"][0];
+    assert!(first["name"].is_string(), "{first}");
+    let colors = first["colors"].as_array().unwrap();
+    assert_eq!(colors.len(), 32);
+    assert!(colors.iter().all(|c| c.as_str().is_some_and(|s| s.len() == 7 && s.starts_with('#'))), "{colors:?}");
+}
+
+/// Each parameter says what it is of, so a page can put its item's own
+/// first: a flame's variation, an escape formula, a simulation's model.
+#[test]
+fn keys_name_their_owners() {
+    let keys = flame().keys();
+    let julian = keys.as_array().unwrap().iter().find(|k| k["key"].as_str().is_some_and(|s| s.contains("julian"))).expect("julian's parameter");
+    assert_eq!(julian["owner"], json!({ "kind": "variation", "name": "julian" }));
+    let esc = escape();
+    let (formula, coloring) = (esc.config().escape.formula.clone(), esc.config().escape.coloring.clone());
+    let keys = esc.keys();
+    let owned: Vec<&Value> = keys.as_array().unwrap().iter().filter_map(|k| k.get("owner")).collect();
+    assert!(!owned.is_empty(), "{keys}");
+    assert!(
+        owned.iter().all(|o| *o == &json!({ "kind": "formula", "name": formula }) || *o == &json!({ "kind": "coloring", "name": coloring })),
+        "{owned:?}"
+    );
+    let keys = sim().keys();
+    assert!(keys.as_array().unwrap().iter().any(|k| k["owner"]["kind"] == "sim_model"), "{keys}");
+    assert!(keys.as_array().unwrap().iter().filter(|k| k["group"] == "view").all(|k| k.get("owner").is_none()), "controls have none");
+}

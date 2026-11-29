@@ -95,6 +95,12 @@ impl SessionCore {
         self.doc()?.config_json()
     }
 
+    /// A script being edited in place of the one of its kind the config
+    /// runs (`fae::session::Doc::set_source`): the check's JSON.
+    pub fn set_source(&self, source: &str) -> Result<String, String> {
+        Ok(self.doc()?.set_source(source)?.to_string())
+    }
+
     /// `{ samples_per_pixel }`, `{ iterations }` or `null` (automatic).
     pub fn set_target(&self, target_json: &str) -> Result<(), String> {
         self.live()?;

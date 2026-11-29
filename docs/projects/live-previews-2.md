@@ -174,6 +174,21 @@ checks that the work still grows.
   name }`: the variation, effect, formula, colouring, model, ...), so a
   reference page can put its item's own parameters first.
 
+**Built 2026-11-29:**
+- `describe` gives `step` (added per step) or, for a log control,
+  `step_factor` (multiplied, 1.1). Angles step a degree. A pan steps a
+  twentieth of the visible extent: a flame's short side `4 / zoom`, the
+  escape plane's height `4 / 2^zoom`, a simulation's `1 / zoom` of the
+  grid. Exposure and gamma step 0.05, integers 1.
+- The view's angles are ranged ±π with `wrap: true`.
+- Palette options are `{ name, colors }`: 32 `#rrggbb` samples along each.
+- `ParamEntry::owner` is in the library (`config::params_of`), so it is
+  there for any caller, not only the session.
+- Found on the way: `renderer::render::unknown_names` did not know a Rhai
+  simulation model (only the built-ins), so `render()` and `Session`
+  refused any config that carried one. It now asks the custom registry,
+  as the colourings already did.
+
 ### 2.5 `set_source`: a preview of a script being edited
 
 The Rhai editor's preview canvas puts the edited source into a running
@@ -185,6 +200,29 @@ result (`{ ok, errors: [{ line, column, message, stage }] }`); on errors
 the session keeps the last good source and its picture. A kind with no
 picture (a track, a planner) answers as such. Without this the page would
 rewrite the config JSON and create a new Session on every edit.
+
+**Built 2026-11-29** (`session::source`, `Doc::set_source`):
+- Escape formulas, fields and solids take the formula's place, colourings
+  the colouring's, parameters kept by name.
+- A simulation model or colouring takes the base layer's place, and every
+  layer's that ran the one it replaces.
+- A variation moves every transform from an earlier version (by id, the
+  app's `variations::custom::rekey`), or from the built-in its twin is a
+  copy of (a twin calls itself `rhai_<built-in>`), to the new version.
+  The flame carries only the versions it runs.
+- An effect moves every instance of an earlier version, or of the
+  built-in its twin is a copy of.
+- Each edit registers under a new key, so nothing stale is drawn. A
+  variation or effect without a UUID id (a built-in twin's copy) is given
+  one, kept for the session and returned as `id_minted`. This is what the
+  app's editor does on Use, minting the id into the file.
+- A source that does not parse is checked as the kind last set, so the
+  editor gets its errors with lines while someone types.
+- Generators, modifiers and tracks are the script module's, so they get
+  the check's `ok: false`, or an error.
+- Known cost: every edit compiles and registers a new entry, and nothing
+  unregisters old ones. A long editing session grows the registries a
+  little each time; the browser debounces.
 
 ### 2.6 The blank previews
 

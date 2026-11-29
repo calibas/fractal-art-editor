@@ -351,6 +351,7 @@ s.get("Escape.ZoomLog2");  s.describe("Escape.Coloring");  s.keys();
 s.gesture('{"type":"zoom","wheel":-120,"x":300,"y":200}');
 s.set_target('{"samples_per_pixel":400}');          // a flame's convergence; "null" = automatic
 s.set_paused(true);  s.paused();                   // a simulation held; keep calling frame()
+s.set_source(rhaiText);                            // the Rhai editor's preview: JSON as compile()
 s.reseed();  s.config_json();
 s.free();                                           // its GPU memory, now
 ```
@@ -391,13 +392,35 @@ s.free();                                           // its GPU memory, now
   the samples it has again. Edits made while a frame is in flight apply
   to the next one; a second `frame()` on the same session while one is
   in flight is an error. Resizing is calling `frame()` at a new size.
+- **`set_source(source)`** puts a Rhai script being edited in place of
+  the one of its kind the config runs: an escape formula, field or solid
+  in the formula's place, a colouring in the colouring's, a simulation
+  model or colouring in the base layer's (and every layer's that ran the
+  one replaced); a variation or effect moves every instance of an
+  earlier version of it, or of the built-in its twin is a copy of, to
+  the new version, weights and parameters kept. It is checked first, as
+  `compile()` checks it; with errors the config is left as it was (the
+  last good version keeps drawing) and the answer is the check's,
+  `{ ok: false, errors }`. A source that does not parse mid-typing is
+  checked as the kind last set. A variation or effect without an id of
+  its own is given one, the same for the session, returned as
+  `id_minted`. Debounce it: each call compiles.
 - **`set` and `gesture`** return `{ changed: [{ key, value }],
   keys_changed }`; `keys_changed` means the controls to show moved (a
   formula picked: its parameters replace the old ones), so call `keys()`
   again. `describe` returns `{ type, key, label, default?, min?, max?,
-  options?, angle? }` -- `type` one of `float`, `int`, `bool`, `choice`,
-  `decimal` (an exact escape centre), `palette`, `text`, `color`; an angle
-  says its stored unit (`"radians"`, `"degrees"`), shown in degrees.
+  options?, angle?, wrap?, step? | step_factor? }` -- `type` one of
+  `float`, `int`, `bool`, `choice`, `decimal` (an exact escape centre),
+  `palette`, `text`, `color`; an angle says its stored unit
+  (`"radians"`, `"degrees"`), shown in degrees, and the view's angles are
+  ranged a half turn either way with `wrap: true`. `step` is added per
+  step (an angle's is a degree; a pan's is a twentieth of what shows, so
+  describe it again after a zoom); a log-scaled control's `step_factor`
+  multiplies. A palette's `options` are `{ name, colors }`, 32 colours
+  (`#rrggbb`) along each for a strip. `keys()` gives each parameter its
+  `owner`, `{ kind, name }` (`variation`, `formula`, `field`, `solid`,
+  `coloring`, `sim_model`, `sim_coloring`, `effect`), so a page can put
+  an item's own first.
 - **Gestures**, in canvas pixels from the top left: `{type:"pan", dx, dy}`,
   `{type:"zoom", wheel (DOM deltaY in pixels) or factor, x, y}`,
   `{type:"turn", dx, dy, x, y}` (a secondary or Ctrl drag),
