@@ -15,7 +15,7 @@ mod timeline;
 
 pub use controls::{control, Control, ControlKind, CONTROLS};
 pub use edit::{Change, Doc, Edited};
-pub use frame::{FrameOut, Frames, Target, TimelineFrame, AUTO_SAMPLES_PER_PIXEL, EDIT_WINDOW_MS};
+pub use frame::{FrameOut, Frames, Target, TimelineFrame, AUTO_SAMPLES_PER_PIXEL, EDIT_WINDOW_MS, ITERATIONS_PER_THREAD};
 pub use timeline::{info_of as animation_info_of, DEFAULT_FPS};
 pub use gesture::edit_for as gesture_edit;
 

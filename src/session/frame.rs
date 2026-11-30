@@ -159,6 +159,8 @@ const SIM_FIRST_STEPS: u32 = 4;
 
 /// Burn-in iterations, as `RenderJob::new`.
 const BURN_IN: u32 = 20;
+/// The range `set_iterations_per_thread` takes.
+pub const ITERATIONS_PER_THREAD: (u32, u32) = (64, 16384);
 const FLAME_WORKGROUPS: u32 = 128;
 /// Dispatches folded into the accumulator at once, as `render_with`.
 const BATCH: u32 = 4;
@@ -178,7 +180,7 @@ pub struct Frames {
     sim_terrain: Option<crate::sim::terrain::SimTerrain>,
     effects: Option<EffectChainRunner>,
     target: Target,
-    /// Iterations a thread in a resting flame frame's dispatches
+    /// Iterations a thread in a flame frame's dispatches
     /// (`set_iterations_per_thread`).
     ipt: u32,
     /// The work a flame or escape frame does (dispatches, chunks), paced
@@ -288,15 +290,16 @@ impl Frames {
         self.target
     }
 
-    /// Iterations a thread in a flame's dispatches at rest, 64-4096 as
-    /// `render()` takes them (256 to begin with). Orbits persist across
+    /// Iterations a thread in a flame's dispatches, every frame's,
+    /// previews too: 64-16384 (256 to begin with). Orbits persist across
     /// dispatches, so this slices the work rather than changing the
     /// picture: a frame's work still follows the budget, counted in
-    /// iterations, in fewer, longer dispatches. Previews and a new
-    /// picture's first frame keep 256, the least work; a flame whose
-    /// orbits restart every dispatch keeps its orbits' length.
+    /// iterations, in fewer, longer dispatches -- at least one, so a
+    /// preview or a new picture's first frame does the least work, four
+    /// dispatches of 256, or one of the setting where that is more. A
+    /// flame whose orbits restart every dispatch keeps its orbits' length.
     pub fn set_iterations_per_thread(&mut self, n: u32) {
-        self.ipt = n.clamp(64, 4096);
+        self.ipt = n.clamp(ITERATIONS_PER_THREAD.0, ITERATIONS_PER_THREAD.1);
     }
 
     pub fn iterations_per_thread(&self) -> u32 {
@@ -571,17 +574,18 @@ impl Frames {
         // nothing, ever (as `render_with` stops on them).
         let stalled = *empty >= 8;
         let mut ran = 0u32;
-        // The dispatches' length: the setting's at rest. The pacer's work
-        // stays in dispatches of the short length, so it means iterations
-        // whatever the setting.
+        // The dispatches' length: the setting's. The pacer's work stays in
+        // dispatches of the short length, so it means iterations whatever
+        // the setting.
         let short = flame_ipt(config);
-        let long = if restart || preview || config.resets_orbits() { short } else { *ipt };
+        let long = if config.resets_orbits() { short } else { *ipt };
         let scale = f64::from(long) / f64::from(short);
         if *samples < target && !stalled {
             // A restart's frame (an edit, a drag) is a quick first picture
             // at the least work; the frames after it go back to the paced.
             let paced = (work.get_or_insert(FLAME_WORK.0).round().max(1.0) / scale).round().max(1.0) as u32;
-            let n = if restart || preview { FLAME_WORK.0 as u32 } else { paced };
+            let least = (FLAME_WORK.0 / scale).round().max(1.0) as u32;
+            let n = if restart || preview { least } else { paced };
             // A whole number of rounds of the moments.
             let n = if moments.is_empty() { n } else { n.div_ceil(moments.len() as u32) * moments.len() as u32 };
             let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Flame Frame") });

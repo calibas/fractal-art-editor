@@ -840,9 +840,10 @@ fn a_zoomed_flame_is_as_bright_as_one_started_there() {
     fresh.destroy();
 }
 
-/// Long dispatches at rest slice the same picture: a flame at 4096
-/// iterations a thread converges to its target as bright as at 256 (the
-/// samples counted, the pacer's work in iterations); clamped to 64-4096.
+/// Long dispatches slice the same picture: a flame at 4096 iterations a
+/// thread, previews and all, converges to its target as bright as at 256
+/// (the samples counted, the pacer's work in iterations); clamped to
+/// 64-16384.
 #[test]
 fn iterations_per_thread_slices_the_same_picture() {
     let Some((device, queue)) = device() else {
@@ -867,5 +868,5 @@ fn iterations_per_thread_slices_the_same_picture() {
     frames.set_iterations_per_thread(1);
     assert_eq!(frames.iterations_per_thread(), 64);
     frames.set_iterations_per_thread(100_000);
-    assert_eq!(frames.iterations_per_thread(), 4096);
+    assert_eq!(frames.iterations_per_thread(), 16384);
 }

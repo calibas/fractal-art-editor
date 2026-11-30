@@ -152,11 +152,12 @@ impl SessionCore {
         Ok(self.paused.get())
     }
 
-    /// A flame's iterations a thread at rest, 64-4096 (clamped), from
-    /// the next frame (`Frames::set_iterations_per_thread`).
+    /// A flame's iterations a thread, 64-16384 (clamped), from the next
+    /// frame (`Frames::set_iterations_per_thread`).
     pub fn set_iterations_per_thread(&self, n: u32) -> Result<(), String> {
         self.live()?;
-        self.iterations_per_thread.set(n.clamp(64, 4096));
+        let (lo, hi) = fae::session::ITERATIONS_PER_THREAD;
+        self.iterations_per_thread.set(n.clamp(lo, hi));
         Ok(())
     }
 

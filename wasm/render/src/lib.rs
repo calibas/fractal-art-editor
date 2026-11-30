@@ -291,7 +291,7 @@ const MAX_RENDER_ITERATIONS: u64 = 8_000_000_000;
 /// browser-watchdog-length stall the same way an unbounded iteration
 /// budget would. Mirrors the CLI's documented range.
 const MIN_ITERATIONS_PER_THREAD: u32 = 64;
-const MAX_ITERATIONS_PER_THREAD: u32 = 4096;
+const MAX_ITERATIONS_PER_THREAD: u32 = 16384;
 
 pub async fn render_impl(
     config_json: &str,
@@ -632,12 +632,13 @@ mod wasm {
             self.core.set_target(target_json).map_err(js)
         }
 
-        /// A flame's iterations a thread at rest, as the app's Iterations
-        /// per Thread: 64-4096 (clamped; 256 to begin with), from the next
-        /// frame. Orbits persist across dispatches, so it slices a frame's
-        /// work rather than changing the picture: the work still follows
-        /// the frame budget, in fewer, longer dispatches. Previews and a
-        /// new picture's first frame keep 256.
+        /// A flame's iterations a thread, as the app's Iterations per
+        /// Thread: 64-16384 (clamped; 256 to begin with), from the next
+        /// frame, previews too. Orbits persist across dispatches, so it
+        /// slices a frame's work rather than changing the picture: the
+        /// work still follows the frame budget, in fewer, longer
+        /// dispatches -- at least one a frame, so past 1024 a preview's
+        /// least work is one dispatch of the setting.
         pub fn set_iterations_per_thread(&self, n: u32) -> Result<(), JsValue> {
             self.core.set_iterations_per_thread(n).map_err(js)
         }
@@ -806,7 +807,7 @@ mod wasm {
     /// (defaults to the config's own `max_iterations`).
     /// `iterations_per_thread` is how many iterations each GPU thread
     /// runs per dispatch (default 1024, the CLI's and Python's; clamped
-    /// to 64–4096). Orbits
+    /// to 64–16384). Orbits
     /// persist across dispatches and burn-in is paid once, so it slices
     /// the budget rather than setting orbit depth: the picture does not
     /// depend on it, though the exact pixels do (each dispatch seeds its

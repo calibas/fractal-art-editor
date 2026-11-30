@@ -277,7 +277,7 @@ ctx.putImageData(new ImageData(new Uint8ClampedArray(t.pixels), t.width, t.heigh
   config's own `max_iterations`. Rule of thumb: quality scales with
   iterations **per pixel** — 30M at 512×512 (~115/px) is a good tile,
   and a 2× larger edge wants ~4× the iterations for the same look.
-- `iterationsPerThread` (optional, default 1024, clamped to 64–4096) is
+- `iterationsPerThread` (optional, default 1024, clamped to 64–16384) is
   how many iterations each GPU thread runs in one dispatch. Orbits
   **persist across dispatches** — each thread resumes where the last
   dispatch left it, and burn-in is paid when the orbits start, not once
@@ -354,7 +354,7 @@ s.set("Palette", '"Fire"');                         // a library name, or the pa
 s.get("Escape.ZoomLog2");  s.describe("Escape.Coloring");  s.keys();
 s.gesture('{"type":"zoom","wheel":-120,"x":300,"y":200}');
 s.set_target('{"samples_per_pixel":400}');          // a flame's convergence; "null" = automatic
-s.set_iterations_per_thread(1024);                 // a flame's dispatch length at rest, 64-4096
+s.set_iterations_per_thread(1024);                 // a flame's dispatch length, 64-16384
 s.set_paused(true);  s.paused();                   // a simulation held; keep calling frame()
 s.set_source(rhaiText);                            // the Rhai editor's preview: JSON as compile()
 s.set_animation(animJson, 30);  s.set_time(t);  s.time();   // an animation at a time
