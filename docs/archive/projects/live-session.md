@@ -1,5 +1,7 @@
 # A live session for the gallery renderer
 
+> **Archived 2026-11-29** -- finished: steps 1-3 built and merged (PR #181); step 4 went into [live-previews-2.md](live-previews-2.md) (lighter restarts) and the later branches (the path-traced tier, escape antialiasing and motion blur, `set_time`). Reference: [wasm/README.md](../../../wasm/README.md), "Live sessions". Open items are in [BACKLOG.md](../../projects/BACKLOG.md).
+
 Status: **steps 1-3 built** (2026-11-28, branch `live-session`;
 reviewed by the browser the same day, its five points folded in; not
 yet run in a browser). Step 4 open. The

@@ -1,4 +1,4 @@
-//! A live session for the gallery renderer (docs/projects/live-session.md):
+//! A live session for the gallery renderer (docs/archive/projects/live-session.md):
 //! a config kept between calls, edited by key and by pointer gestures,
 //! and drawn a frame at a time. This module is the part without a GPU --
 //! the document and its edits ([`Doc`]), the controls a canvas exposes,

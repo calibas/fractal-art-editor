@@ -478,7 +478,7 @@ mod wasm {
         crate::requirements_impl()
     }
 
-    /// A live canvas's session (docs/projects/live-session.md): a config
+    /// A live canvas's session (docs/archive/projects/live-session.md): a config
     /// kept between calls, edited by key (`set`, `get`, `describe`,
     /// `keys`) and by pointer gesture, drawn a frame at a time. Several
     /// share the module's device; `free()` (wasm-bindgen's) releases this

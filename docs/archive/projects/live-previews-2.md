@@ -1,7 +1,9 @@
 # Live previews, round 2
 
+> **Archived 2026-11-29** -- built and merged, here (PR #183) and in ffapi (branch `live-previews-2`, migration 128); ffbrowser has built its side. Left open, in [BACKLOG.md](../../projects/BACKLOG.md): E13 (waits on a browser measurement), the rest of the blank previews, the weak previews (Pickover Attractor, the 3D attractor's lighting), and `set_source`'s registry growth. Reference: [wasm/README.md](../../../wasm/README.md), "Live sessions".
+
 Planned 2026-11-29, after the live session ([live-session.md](live-session.md),
-steps 1-3) and preview configs ([previews.md](previews.md) §5b) were
+steps 1-3) and preview configs ([previews.md](../../projects/previews.md) §5b) were
 merged and tried in the browser. One branch here and one in ffapi, both
 `live-previews-2`. Three later pieces get their own branches and their
 own plans when this is done:
@@ -226,7 +228,7 @@ rewrite the config JSON and create a new Session on every edit.
 
 ### 2.6 The blank previews
 
-From [previews.md](previews.md) §5, the ones the user found, plus the
+From [previews.md](../../projects/previews.md) §5, the ones the user found, plus the
 rest of that list:
 
 - **IFS colourings** (`ifs_distance`, `ifs_level`, `ifs_address`,

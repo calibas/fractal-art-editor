@@ -1,5 +1,5 @@
 //! `set_source`: a script being edited, put into the config a session
-//! draws (docs/projects/live-previews-2.md, 2.5). The Rhai editor's
+//! draws (docs/archive/projects/live-previews-2.md, 2.5). The Rhai editor's
 //! preview starts a session on an item's preview config and hands it the
 //! source at each edit; this replaces the script of that kind the config
 //! runs, as the app's Use does (`ui/rhai_editor.rs`), on the session's

@@ -335,7 +335,7 @@ ctx.putImageData(new ImageData(new Uint8ClampedArray(t.pixels), t.width, t.heigh
 A `Session` keeps a config and its engines between calls and draws a
 frame at a time: drag to pan, wheel to zoom, sliders that re-render, a
 flame that keeps sharpening, a simulation that keeps evolving
-([docs/projects/live-session.md](../docs/projects/live-session.md)).
+([docs/archive/projects/live-session.md](../docs/archive/projects/live-session.md)).
 
 ```js
 const s = new render.Session(configJson);          // throws for a config it cannot draw
