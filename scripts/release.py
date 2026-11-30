@@ -187,7 +187,7 @@ GATES = [
     #   clamps and device reuse, the script module's parameters and
     #   envelope -- runs before the modules deploy: `release.py gallery`.
     Gate("gallery modules", lambda: gallery_compiles(),
-         why="the library without the web app or terrain: a cfg on the wrong item compiles everywhere else"),
+         why="the library without the web app (and, in wasm/script, without terrain): a cfg on the wrong item compiles everywhere else"),
     # pyfae's engine: the one WASI build, with code (`browser` versus
     # wasm32 cfgs, its storage and fetch stubs) nothing else compiles.
     # The PyO3 crate it replaced fell out of every gate and stopped

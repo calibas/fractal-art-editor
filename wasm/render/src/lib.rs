@@ -478,7 +478,7 @@ mod wasm {
         crate::requirements_impl()
     }
 
-    /// A live canvas's session (docs/projects/live-session.md): a config
+    /// A live canvas's session (docs/archive/projects/live-session.md): a config
     /// kept between calls, edited by key (`set`, `get`, `describe`,
     /// `keys`) and by pointer gesture, drawn a frame at a time. Several
     /// share the module's device; `free()` (wasm-bindgen's) releases this
@@ -666,6 +666,12 @@ mod wasm {
         #[wasm_bindgen(getter)]
         pub fn preview(&self) -> bool {
             self.inner.preview
+        }
+        /// A solid path traced (Path Traced or Auto): its samples so far,
+        /// toward the config's `path.samples`.
+        #[wasm_bindgen(getter)]
+        pub fn samples(&self) -> Option<u32> {
+            self.inner.samples
         }
     }
 

@@ -1,5 +1,7 @@
 # Live previews, round 2: for ffbrowser
 
+> **Archived 2026-11-29** -- handed over and built by ffbrowser. The module's API as built is in [wasm/README.md](../../../wasm/README.md), "Live sessions".
+
 From fractal-art-editor, 2026-11-29. The user tried the live previews and
 sent notes, most of them about ffbrowser. This document sorts them into
 what ffbrowser can do now, what waits on the render module and the API,

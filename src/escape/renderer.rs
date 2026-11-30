@@ -1486,6 +1486,15 @@ struct BlaBuilt {
     dc_log2: f64,
 }
 
+/// A test's cap on the render pixels a supersample grid may take
+/// (`affordable_supersample`), on this thread: clamps the grid -- and so
+/// exercises the accumulation that makes it up -- without allocating the
+/// gigabytes the real budget allows.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static RENDER_PX_CAP: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
 impl EscapeRenderer {
     pub fn new(device: &Device, width: u32, height: u32) -> Self {
         let (output_texture, output_view) = Self::create_output(device, width, height);
@@ -6864,9 +6873,12 @@ fn probe_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
             assembler::ITER_STATE_BYTES_MAX + assembler::RESULT_BYTES_WIDE + 16 + 4 + 8;
         const RENDER_BUDGET_BYTES: u64 = 3 * 1024 * 1024 * 1024 / 2;
         const MAX_RENDER_PX: u64 = RENDER_BUDGET_BYTES / BYTES_PER_RENDER_PX;
+        let max_render_px = MAX_RENDER_PX;
+        #[cfg(test)]
+        let max_render_px = RENDER_PX_CAP.with(|c| c.get()).map_or(max_render_px, |cap| cap.min(max_render_px));
         let device_px_cap = device.limits().max_storage_buffer_binding_size as u64
             / assembler::ITER_STATE_BYTES_MAX;
-        let px_cap = MAX_RENDER_PX.min(device_px_cap.max(1)).min({
+        let px_cap = max_render_px.min(device_px_cap.max(1)).min({
             let d = device.limits().max_texture_dimension_2d as u64;
             d * d
         });

@@ -416,3 +416,220 @@ fn freeing_a_session_leaves_the_others() {
     b.destroy();
     let _ = FractalConfig::default();
 }
+
+/// Frames to convergence (a generous budget), the last returned.
+fn settle(frames: &mut Frames, device: &Device, queue: &Queue, doc: &mut Doc) -> FrameOut {
+    let mut last = frame(frames, device, queue, doc, 1.0e6);
+    for _ in 0..100_000 {
+        if last.converged {
+            break;
+        }
+        last = frame(frames, device, queue, doc, 1.0e6);
+    }
+    assert!(last.converged, "converged");
+    last
+}
+
+/// The one-off render of `doc`'s config at the session tests' size.
+fn still(device: &Device, queue: &Queue, doc: &Doc) -> Vec<u8> {
+    pollster::block_on(crate::renderer::render::render(device, queue, crate::renderer::render::RenderJob::new(doc.config(), W, H), &mut crate::renderer::render::NoProgress))
+        .expect("the still")
+        .rgba_data
+}
+
+/// A solid in Path Traced, and in Auto, traces once the walk settles,
+/// a call a frame (a tight budget: a small frame otherwise fits whole in
+/// one call), to the config's samples: the converged frame is the
+/// one-off render's still. Auto shows the walk's picture until 8 samples.
+#[test]
+fn a_path_traced_solid_converges_to_the_still() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    for tier in ["path_traced", "auto"] {
+        let mut doc = Doc::from_json(include_str!("../../tests/visual/configs/escape/ifs-solid-tetrahedron-path.fae")).unwrap();
+        let mut json: serde_json::Value = serde_json::from_str(&doc.config_json().unwrap()).unwrap();
+        json["escape"]["solid_tier"] = json!(tier);
+        doc = Doc::from_json(&json.to_string()).unwrap();
+        let mut frames = Frames::new();
+        let mut seen = Vec::new();
+        let mut last = frame(&mut frames, &device, &queue, &mut doc, 0.1);
+        for _ in 0..100_000 {
+            seen.push((last.samples.unwrap_or(0), last.pixels.clone()));
+            if last.converged {
+                break;
+            }
+            last = frame(&mut frames, &device, &queue, &mut doc, 0.1);
+        }
+        assert!(last.converged && last.samples == Some(16), "{tier}: {:?}", last.samples);
+        assert!(seen.iter().any(|(s, _)| (1..16).contains(s)), "{tier}: traced over frames, not in one");
+        assert!(last.pixels == still(&device, &queue, &doc), "{tier}: the converged frame is the still");
+        if tier == "auto" {
+            // Before 8 samples the walk's picture shows, the same frame to frame.
+            let early: Vec<&Vec<u8>> = seen.iter().filter(|(s, _)| (1..8).contains(s)).map(|(_, p)| p).collect();
+            assert!(early.windows(2).all(|w| w[0] == w[1]), "auto: the lit picture until 8 samples");
+        }
+        frames.destroy();
+    }
+}
+
+/// Where the supersample grid is clamped, the session makes up the rest
+/// as `render()` does, a jittered render at a time: the settled frame is
+/// the still, and until the last render is in, the first settled one
+/// shows (not a faded part-mean).
+#[test]
+fn a_clamped_grid_is_made_up_by_accumulation() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let mut doc = Doc::from_json(include_str!("../../tests/visual/configs/escape/mandelbrot-smooth.fae")).unwrap();
+    doc.set("Escape.Supersample", &json!(3)).unwrap();
+    // A grid of at most 2x the canvas's pixels: 1x of the 3x asked.
+    crate::escape::renderer::RENDER_PX_CAP.with(|c| c.set(Some(u64::from(W * H) * 2)));
+    let reference = still(&device, &queue, &doc);
+    let mut frames = Frames::new();
+    let mut shown = Vec::new();
+    let mut last = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    for _ in 0..100_000 {
+        shown.push(last.pixels.clone());
+        if last.converged {
+            break;
+        }
+        last = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    }
+    crate::escape::renderer::RENDER_PX_CAP.with(|c| c.set(None));
+    assert!(last.converged);
+    assert!(last.pixels == reference, "the settled frame is the still's average");
+    // Nine renders: more frames than one, and the ones before the last
+    // show one picture, the first settled render.
+    assert!(shown.len() >= 9, "{} frames", shown.len());
+    let middle = &shown[shown.len() - 4..shown.len() - 1];
+    assert!(middle.windows(2).all(|w| w[0] == w[1]), "the first render shows meanwhile");
+    assert!(middle[0] != last.pixels, "the average is not the first render");
+    frames.destroy();
+}
+
+/// How far two RGBA8 pictures are apart: the mean absolute difference a
+/// channel, and the share of pixels differing by more than 8 in any.
+fn apart(a: &[u8], b: &[u8]) -> (f64, f64) {
+    let n = a.len().min(b.len()).max(1);
+    let sum: u64 = a.iter().zip(b).map(|(x, y)| u64::from(x.abs_diff(*y))).sum();
+    let far = a.chunks(4).zip(b.chunks(4)).filter(|(p, q)| p.iter().zip(q.iter()).any(|(x, y)| x.abs_diff(*y) > 8)).count();
+    (sum as f64 / n as f64, far as f64 / (n / 4) as f64)
+}
+
+/// `json`'s config with `edit` applied to its JSON.
+#[cfg(feature = "terrain")]
+fn edited(json: &str, edit: impl FnOnce(&mut serde_json::Value)) -> Doc {
+    let mut v: serde_json::Value = serde_json::from_str(json).unwrap();
+    edit(&mut v);
+    Doc::from_json(&v.to_string()).unwrap()
+}
+
+/// An escape terrain in a session: its sections and its tier's passes
+/// over frames, converging to the picture the desktop still draws -- lit,
+/// path traced and Auto (at a target under Auto's 8: it showed the lit
+/// tier for ever) -- and a camera gesture starts it over.
+#[cfg(feature = "terrain")]
+#[test]
+fn an_escape_terrain_converges_to_the_still() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let fixture = include_str!("../../tests/visual/configs/escape/terrain-seahorse-lit.fae");
+    for tier in ["lit", "path_traced", "auto"] {
+        let mut doc = edited(fixture, |v| {
+            v["escape"]["terrain"]["tier"] = json!(tier);
+            v["escape"]["path"] = json!({ "samples": 4 });
+        });
+        let mut frames = Frames::new();
+        let first = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+        assert!(!first.converged || tier == "lit", "{tier}: more than one frame");
+        let last = settle(&mut frames, &device, &queue, &mut doc);
+        let (mean, far) = apart(&last.pixels, &still(&device, &queue, &doc));
+        assert!(mean == 0.0, "{tier}: the session's terrain is the still: mean {mean}, far {far}");
+        if tier != "lit" {
+            assert_eq!(last.samples, Some(4));
+        }
+        // A camera move starts the picture over.
+        doc.gesture(&json!({ "type": "turn", "dx": 6.0, "dy": 0.0, "x": 48, "y": 36, "w": W, "h": H }), None).unwrap();
+        let moved = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+        assert!(moved.restarted && !moved.converged, "{tier}: the turn restarts");
+        frames.destroy();
+    }
+}
+
+/// The browser's `render()` of an escape terrain runs the viewport's
+/// passes to the end (its still loops cannot wait there): the same
+/// picture as the desktop still.
+#[cfg(feature = "terrain")]
+#[test]
+fn the_progressive_terrain_is_the_still() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let doc = Doc::from_json(include_str!("../../tests/visual/configs/escape/terrain-seahorse-lit.fae")).unwrap();
+    let cfg = doc.config();
+    let mut renderer = crate::renderer::compute_kernel::FlameRenderer::for_job(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, W, H, cfg);
+    let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+    renderer.load_config(&device, &mut enc, &queue, cfg, &cfg.palette, 1024, 20);
+    queue.submit(std::iter::once(enc.finish()));
+    let mut terrain = crate::escape::footprint::EscapeTerrain::new(&device, W, H);
+    pollster::block_on(crate::renderer::render::prepare_escape(terrain.footprint_renderer(), &device, &queue, cfg));
+    pollster::block_on(crate::renderer::render::escape_terrain_progressive(
+        &mut terrain,
+        &device,
+        &queue,
+        cfg,
+        (W, H),
+        renderer.escape_palette_view(cfg.escape.palette_map.stepped),
+        renderer.palette_generation(),
+    ));
+    let (_, _, pixels) = pollster::block_on(crate::renderer::render::finish(
+        &mut renderer,
+        &device,
+        &queue,
+        cfg,
+        (W, H, false),
+        None,
+        crate::renderer::tail::Picture::Image(terrain.output_view()),
+        1.0,
+        false,
+        None,
+        (None, crate::renderer::effect_chain::EffectClock::default()),
+    ))
+    .unwrap();
+    let (mean, far) = apart(&pixels, &still(&device, &queue, &doc));
+    assert!(mean == 0.0, "the progressive terrain is the still: mean {mean}, far {far}");
+    terrain.destroy();
+    renderer.destroy();
+}
+
+/// A simulation's terrain in a session: the ground from the field, its
+/// tier over frames, converging once the run is at its cap -- to the
+/// desktop still, in each tier.
+#[cfg(feature = "terrain")]
+#[test]
+fn a_simulation_terrain_converges_to_the_still() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    for tier in ["lit", "path_traced", "auto"] {
+        let mut doc = edited(include_str!("../../tests/visual/configs/sim/sim-terrain-coral-near.fae"), |v| {
+            v["sim"]["steps"] = json!(60);
+            v["sim"]["steps_per_frame"] = json!(30);
+            v["sim"]["terrain"]["tier"] = json!(tier);
+            v["sim"]["terrain"]["path"] = json!({ "samples": 4 });
+        });
+        let mut frames = Frames::new();
+        let last = settle(&mut frames, &device, &queue, &mut doc);
+        assert_eq!(last.step, Some(60));
+        assert!(last.pixels == still(&device, &queue, &doc), "{tier}: the session's terrain is the still");
+        frames.destroy();
+    }
+}

@@ -423,3 +423,45 @@ async fn a_session_draws_frames_and_takes_edits() {
     other.clone().frame(32, 32, 10.0).await.expect("the device outlived release()");
     other.free();
 }
+
+/// A terrain draws as a terrain, not its flat picture: the module carries
+/// `terrain` (2026-11-29). An escape terrain and a simulation's, through
+/// `render()` and a live session.
+#[pollster::test]
+async fn a_terrain_draws_as_a_terrain() {
+    use fae_render::session::SessionCore;
+    for (name, config) in [
+        ("escape", include_str!("../../../tests/visual/configs/escape/terrain-seahorse-lit.fae")),
+        ("simulation", include_str!("../../../tests/visual/configs/sim/sim-terrain-coral-near.fae")),
+    ] {
+        let mut v: serde_json::Value = serde_json::from_str(config).unwrap();
+        let block = if name == "escape" { "escape" } else { "sim" };
+        if name == "simulation" {
+            v["sim"]["steps"] = serde_json::json!(40);
+        }
+        let terrain = v.to_string();
+        let tile = match fae_render::render_impl(&terrain, 64, 48, None, None).await {
+            Ok(t) => t,
+            Err(e) if e.contains("no GPU adapter") => {
+                eprintln!("skipped: {e}");
+                return;
+            }
+            Err(e) => panic!("{name} terrain render failed: {e}"),
+        };
+        v[block]["terrain"]["enabled"] = serde_json::json!(false);
+        let flat = fae_render::render_impl(&v.to_string(), 64, 48, None, None).await.expect("the flat picture");
+        assert!(tile.pixels != flat.pixels, "{name}: the terrain, not the flat picture");
+
+        let session = SessionCore::new(&terrain).expect("a session");
+        let mut done = false;
+        for _ in 0..100_000 {
+            let f = session.clone().frame(64, 48, 10.0).await.expect("a frame");
+            if f.converged {
+                done = true;
+                break;
+            }
+        }
+        assert!(done, "{name}: the session's terrain converged");
+        session.free();
+    }
+}

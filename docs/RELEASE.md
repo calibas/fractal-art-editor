@@ -716,7 +716,8 @@ rustc's bulk-memory default and rejects the module without them.
 
 **Gated.** `release.py check` checks both crates and their tests
 (`gallery modules`: incremental, 14-15s a check after an edit, 3s with
-none), the one build of the library without `web-app` and `terrain`.
+none): the library without `web-app`, and in `wasm/script` without
+`terrain` too (`wasm/render` carries it since 2026-11-29).
 The CLI-parity fixtures §6 names as the guard for `script + seed`
 reproducibility are compared in the main suite too
 (`shipped_scripts_give_the_clis_flames_for_their_seeds`), so every check

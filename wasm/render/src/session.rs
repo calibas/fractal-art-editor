@@ -1,4 +1,4 @@
-//! A live session (`fae::session`; docs/projects/live-session.md): a
+//! A live session (`fae::session`; docs/archive/projects/live-session.md): a
 //! config kept between calls, edited by key and by gesture, drawn a frame
 //! at a time. Several sessions and the one-off `render()` share the
 //! module's one device; each session owns its renderers, which `free`

@@ -326,6 +326,26 @@ C16 unplaced. Detail: [deep-zoom-tracker.md](../archive/deep-zoom/deep-zoom-trac
 
 ## Web app and builds
 
+- **Live sessions, left from round 2**
+  ([live-previews-2.md](../archive/projects/live-previews-2.md)):
+  - **E13, rendering into a canvas**: measure the per-frame readback's
+    cost in a browser first (frame time with and without it, at 512² and
+    at a full-width canvas); build `attach_canvas` only if it matters.
+  - **The rest of the blank previews**: the variations that plot their
+    own points or write colour (`julian3Dx`, `pre_dcztransl`,
+    `sphere_volume`, `polyhedron_volume`, `pointgrid3d_wf`,
+    `polarplot3d_wf`, `lsystem_path_3D`, and the others listed in
+    [previews.md](previews.md) §5), `image_trap` (needs an image) and
+    `frothy-basin-coloring`: a recipe each, or a description line.
+  - **Weak previews**: Pickover Attractor reads as grain under every
+    colouring (its orbits are chaotic); the 3D Flame Attractor draws dark
+    under the default lights.
+  - **`set_source` grows the registries**: every edit registers a new
+    version and none is unregistered; harmless at the browser's debounce,
+    worth a cap if long editing sessions show it.
+  - **Not yet seen in a browser** at the time of archiving: the measure
+    colouring collected on wasm.
+
 - **Web gaps against the desktop**: video (WebCodecs on `FrameSource`);
   signal file load/save (greyed in the Signals panel; to build, phones included); HDRI skies (none on the web,
   `environment.rs`); CJK fonts; deep zoom's orbit worker and store;
