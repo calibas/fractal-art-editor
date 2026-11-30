@@ -7,6 +7,7 @@
 //! FFAPI_TOKEN=... cargo run --release --bin export_previews -- --upload --api http://localhost:3000
 //! cargo run --release --bin export_previews -- --upload --no-render   # upload an earlier render
 //! cargo run --release --bin export_previews -- --force         # every picture again
+//! cargo run --release --bin export_previews -- --og --upload    # 1200x630 Open Graph images too
 //! ```
 //!
 //! Pictures go to `output/server-previews/<kind>/<name>.jpg` (`--out DIR`), with
@@ -22,6 +23,7 @@ fn main() {
         upload: false,
         api: "http://localhost:3000".into(),
         force: false,
+        og: false,
     };
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -32,6 +34,7 @@ fn main() {
             "--no-render" => opts.render = false,
             "--api" => opts.api = args.next().expect("--api URL"),
             "--force" => opts.force = true,
+            "--og" => opts.og = true,
             other => {
                 eprintln!("unknown argument {other}; see the header of src/bin/export_previews.rs");
                 std::process::exit(2);

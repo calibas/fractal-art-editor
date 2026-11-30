@@ -35,6 +35,10 @@ use crate::inventory::{Entry, EntryKey, Kind};
 /// The pictures' side, the size of a fractal's thumbnail.
 pub const SIZE: u32 = 512;
 
+/// An Open Graph image's size: the large card Facebook, Discord and
+/// LinkedIn show, 1.91:1 (docs/projects/og-images.md).
+pub const OG_SIZE: (u32, u32) = (1200, 630);
+
 /// Prefixed to every `source_hash`: a change to how previews are rendered
 /// (size, density) moves it, and every picture is made again. A renderer
 /// fix that changes pixels without changing a config needs `--force`.
@@ -56,6 +60,8 @@ pub struct Options {
     pub api: String,
     /// Render and upload everything, stale or not.
     pub force: bool,
+    /// Also an Open Graph image beside each picture ([`OG_SIZE`]).
+    pub og: bool,
 }
 
 /// One picture to make: the API's name for it, and how.
@@ -89,6 +95,49 @@ pub struct Indexed {
     /// empty for a blank one (and in an index from before configs).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub config: String,
+    /// Its Open Graph image ([`OG_SIZE`]), relative to the output folder,
+    /// from the same config; empty when none was made.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub og: String,
+}
+
+/// `config` as its Open Graph image draws it. Every kind shows more of its
+/// plane at the wider shape -- a flame's or an escape picture's view is
+/// set by its height -- except a simulation on a fixed grid, which would
+/// be a square between black bars: its grid widens to the card's shape at
+/// the same cell size (its rows kept), a wider field of the same run.
+fn og_config(config: &crate::config::FractalConfig) -> crate::config::FractalConfig {
+    use crate::config::sim::SimGrid;
+    let mut c = config.clone();
+    if c.render_mode == crate::scene::transforms::RenderMode::Simulation {
+        if let SimGrid::Fixed { width, height } = c.sim.grid {
+            let (w, h) = OG_SIZE;
+            let wide = (f64::from(height) * f64::from(w) / f64::from(h)).round() as u32;
+            c.sim.grid = SimGrid::Fixed { width: wide.max(width), height };
+        }
+    }
+    c
+}
+
+/// Render `kind/name`'s Open Graph image from `config` and write it beside
+/// its picture: the file, relative to `out`; empty when it came out blank.
+fn write_og(out: &Path, kind: &str, name: &str, config: &crate::config::FractalConfig, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<String, String> {
+    let (w, h) = OG_SIZE;
+    let config = og_config(config);
+    let img = pollster::block_on(crate::renderer::render_preview_sized_async(device, queue, &config, w, h));
+    if blank(&img) {
+        return Ok(String::new());
+    }
+    let file = format!("{kind}/{}.og.jpg", name.to_ascii_lowercase());
+    let path = out.join(&file);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    let rgb = image::DynamicImage::ImageRgba8(img).to_rgb8();
+    let mut bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 88).encode_image(&rgb).map_err(|e| format!("{file}: {e}"))?;
+    std::fs::write(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(file)
 }
 
 /// Write `config` beside `kind/name`'s picture: the file, relative to `out`.
@@ -239,9 +288,15 @@ fn render(opts: &Options, index: &mut Vec<Indexed>) -> Result<(), String> {
             .any(|x| x.kind == p.kind && x.name.eq_ignore_ascii_case(&p.name) && x.source_hash == source_hash && (x.blank || path.exists()));
         if current && !opts.force {
             // A picture from before configs: its config, without rendering.
-            if let Some(x) = index.iter_mut().find(|x| x.kind == p.kind && x.name.eq_ignore_ascii_case(&p.name) && !x.blank) {
-                if x.config.is_empty() || !opts.out.join(&x.config).exists() {
-                    x.config = write_config(&opts.out, p.kind, &p.name, &config)?;
+            if let Some(i) = index.iter().position(|x| x.kind == p.kind && x.name.eq_ignore_ascii_case(&p.name) && !x.blank) {
+                if index[i].config.is_empty() || !opts.out.join(&index[i].config).exists() {
+                    index[i].config = write_config(&opts.out, p.kind, &p.name, &config)?;
+                    write_index(&opts.out, index)?;
+                }
+                // And its Open Graph image, when asked and missing.
+                if opts.og && (index[i].og.is_empty() || !opts.out.join(&index[i].og).exists()) {
+                    index[i].og = write_og(&opts.out, p.kind, &p.name, &config, &device, &queue)?;
+                    println!("  og     {}/{}", p.kind, p.name);
                     write_index(&opts.out, index)?;
                 }
             }
@@ -253,7 +308,7 @@ fn render(opts: &Options, index: &mut Vec<Indexed>) -> Result<(), String> {
         index.retain(|x| !(x.kind == p.kind && x.name.eq_ignore_ascii_case(&p.name)));
         if blank(&img) {
             let _ = std::fs::remove_file(&path);
-            index.push(Indexed { kind: p.kind.to_string(), name: p.name.clone(), source_hash, file: String::new(), blank: true, config: String::new() });
+            index.push(Indexed { kind: p.kind.to_string(), name: p.name.clone(), source_hash, file: String::new(), blank: true, config: String::new(), og: String::new() });
             blanks += 1;
             println!("  BLANK  {}/{}", p.kind, p.name);
             write_index(&opts.out, index)?;
@@ -269,7 +324,8 @@ fn render(opts: &Options, index: &mut Vec<Indexed>) -> Result<(), String> {
             .map_err(|e| format!("{file}: {e}"))?;
         std::fs::write(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         let config_file = write_config(&opts.out, p.kind, &p.name, &config)?;
-        index.push(Indexed { kind: p.kind.to_string(), name: p.name.clone(), source_hash, file, blank: false, config: config_file });
+        let og = if opts.og { write_og(&opts.out, p.kind, &p.name, &config, &device, &queue)? } else { String::new() };
+        index.push(Indexed { kind: p.kind.to_string(), name: p.name.clone(), source_hash, file, blank: false, config: config_file, og });
         made += 1;
         println!("  made   {}/{}  {} ms", p.kind, p.name, t.elapsed().as_millis());
         // Saved as it goes: an interrupted run keeps what it made.
@@ -313,9 +369,17 @@ fn upload(opts: &Options, index: &[Indexed]) -> Result<(), String> {
         .filter(|p| p["has_config"].as_bool() == Some(true))
         .filter_map(|p| Some((p["kind"].as_str()?.to_string(), p["name"].as_str()?.to_ascii_lowercase())))
         .collect();
+    // And which have their Open Graph image there (a server from before
+    // them says nothing).
+    let with_og: std::collections::HashSet<(String, String)> = listed
+        .iter()
+        .filter(|p| p["has_og"].as_bool() == Some(true))
+        .filter_map(|p| Some((p["kind"].as_str()?.to_string(), p["name"].as_str()?.to_ascii_lowercase())))
+        .collect();
     // A server that takes no configs (404 or 405 on the route) is told so
-    // once, and its pictures still go up.
+    // once, and its pictures still go up; the same for Open Graph images.
     let mut configs_refused = false;
+    let mut ogs_refused = false;
     let wanted = |x: &&Indexed| match opts.only.as_deref() {
         None => true,
         Some(o) => match o.split_once('/') {
@@ -323,7 +387,7 @@ fn upload(opts: &Options, index: &[Indexed]) -> Result<(), String> {
             None => x.kind == o,
         },
     };
-    let (mut sent, mut same, mut failed, mut configs) = (0, 0, 0, 0);
+    let (mut sent, mut same, mut failed, mut configs, mut ogs) = (0, 0, 0, 0, 0);
     for x in index.iter().filter(|x| !x.blank).filter(wanted) {
         let key = (x.kind.clone(), x.name.to_ascii_lowercase());
         let there = on_server.get(&key);
@@ -335,6 +399,13 @@ fn upload(opts: &Options, index: &[Indexed]) -> Result<(), String> {
                     Ok(true) => configs += 1,
                     Ok(false) => {}
                     Err(Refused) => configs_refused = true,
+                }
+            }
+            if !with_og.contains(&key) && !ogs_refused {
+                match send_og(opts, api, &auth, x) {
+                    Ok(true) => ogs += 1,
+                    Ok(false) => {}
+                    Err(Refused) => ogs_refused = true,
                 }
             }
             continue;
@@ -359,6 +430,13 @@ fn upload(opts: &Options, index: &[Indexed]) -> Result<(), String> {
                         Err(Refused) => configs_refused = true,
                     }
                 }
+                if !ogs_refused {
+                    match send_og(opts, api, &auth, x) {
+                        Ok(true) => ogs += 1,
+                        Ok(false) => {}
+                        Err(Refused) => ogs_refused = true,
+                    }
+                }
             }
             Err(e) => {
                 failed += 1;
@@ -366,9 +444,12 @@ fn upload(opts: &Options, index: &[Indexed]) -> Result<(), String> {
             }
         }
     }
-    println!("{sent} uploaded, {same} already current, {failed} failed; {configs} configs uploaded");
+    println!("{sent} uploaded, {same} already current, {failed} failed; {configs} configs, {ogs} Open Graph images uploaded");
     if configs_refused {
         println!("the server takes no preview configs (an API from before F9): pictures only");
+    }
+    if ogs_refused {
+        println!("the server takes no Open Graph images (an API from before F7): none sent");
     }
     if failed > 0 {
         return Err(format!("{failed} uploads failed"));
@@ -378,6 +459,27 @@ fn upload(opts: &Options, index: &[Indexed]) -> Result<(), String> {
 
 /// The server answered that it takes no configs (an API from before them).
 struct Refused;
+
+/// PUT `x`'s Open Graph image, under its picture's source hash: as
+/// [`send_config`].
+fn send_og(opts: &Options, api: &str, auth: &str, x: &Indexed) -> Result<bool, Refused> {
+    if x.og.is_empty() {
+        return Ok(false);
+    }
+    let Ok(body) = std::fs::read(opts.out.join(&x.og)) else {
+        println!("  missing {}", x.og);
+        return Ok(false);
+    };
+    let url = format!("{api}/api/v1/admin/previews/{}/{}/og?source_hash={}", x.kind, x.name, x.source_hash);
+    match ureq::put(&url).set("Authorization", auth).set("Content-Type", "image/jpeg").send_bytes(&body) {
+        Ok(_) => Ok(true),
+        Err(ureq::Error::Status(404 | 405, _)) if !opts.force => Err(Refused),
+        Err(e) => {
+            println!("  og FAILED {}/{}: {e}", x.kind, x.name);
+            Ok(false)
+        }
+    }
+}
 
 /// PUT the config beside `x`'s picture, under its source hash. `Ok(false)`
 /// when there is none to send or sending failed (said, not fatal: the
@@ -404,6 +506,23 @@ fn send_config(opts: &Options, api: &str, auth: &str, x: &Indexed) -> Result<boo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An Open Graph image's config widens a fixed simulation grid to the
+    /// card's shape at the same cell size -- rows kept -- and leaves every
+    /// other config as it is.
+    #[test]
+    fn an_og_config_widens_a_fixed_simulation_grid() {
+        use crate::config::sim::SimGrid;
+        let mut sim = crate::config::FractalConfig::default();
+        sim.render_mode = crate::scene::transforms::RenderMode::Simulation;
+        sim.sim.grid = SimGrid::Fixed { width: 400, height: 400 };
+        let og = og_config(&sim);
+        assert_eq!(og.sim.grid, SimGrid::Fixed { width: 762, height: 400 });
+        sim.sim.grid = SimGrid::Viewport { scale: 0.5 };
+        assert_eq!(og_config(&sim).sim.grid, SimGrid::Viewport { scale: 0.5 }, "a bound grid follows the canvas already");
+        let flame = crate::config::FractalConfig::default();
+        assert_eq!(og_config(&flame).to_json().unwrap(), flame.to_json().unwrap());
+    }
 
     /// The config beside a picture reads back as the config it was
     /// rendered from; an index from before configs still reads.

@@ -71,16 +71,23 @@ pub async fn render_preview_async(device: &Device, queue: &Queue, config: &Fract
 /// gallery's at 256 ([`PREVIEW_ITERATIONS`]), the server's previews at 512
 /// (docs/projects/previews.md).
 pub async fn render_preview_at_async(device: &Device, queue: &Queue, config: &FractalConfig, size: u32) -> image::RgbaImage {
+    render_preview_sized_async(device, queue, config, size, size).await
+}
+
+/// [`render_preview_at_async`] at `width x height`: the server's 1200x630
+/// Open Graph images (docs/projects/og-images.md), at the same sample
+/// density, so a wider picture is no noisier.
+pub async fn render_preview_sized_async(device: &Device, queue: &Queue, config: &FractalConfig, width: u32, height: u32) -> image::RgbaImage {
     let config = preview_config(config);
-    let iterations = THUMBNAIL_ITERATIONS * (size as u64 * size as u64) / (THUMBNAIL_SIZE as u64 * THUMBNAIL_SIZE as u64);
-    let job = RenderJob::new(&config, size, size).with_iterations(iterations);
+    let iterations = THUMBNAIL_ITERATIONS * (width as u64 * height as u64) / (THUMBNAIL_SIZE as u64 * THUMBNAIL_SIZE as u64);
+    let job = RenderJob::new(&config, width, height).with_iterations(iterations);
     let job = if config.resets_orbits() { job } else { job.with_iterations_per_thread(THUMBNAIL_ITERATIONS_PER_THREAD) };
     match render(device, queue, job, &mut NoProgress).await {
         Ok(output) => image::RgbaImage::from_raw(output.width, output.height, output.rgba_data)
-            .unwrap_or_else(|| image::RgbaImage::new(size, size)),
+            .unwrap_or_else(|| image::RgbaImage::new(width, height)),
         Err(e) => {
             log::error!("Failed to render a preview: {}", e);
-            image::RgbaImage::new(size, size)
+            image::RgbaImage::new(width, height)
         }
     }
 }
