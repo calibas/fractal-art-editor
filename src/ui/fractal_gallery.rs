@@ -72,6 +72,10 @@ pub struct FractalConfigGallery {
     /// Thumbnail display size (grid view)
     thumbnail_size: f32,
 
+    /// The physical pixels a thumbnail was last shown at: what a texture
+    /// is uploaded at (`ui::thumb_size`).
+    shown_px: f32,
+
     /// GPU texture cache (hash -> TextureHandle). The disk cache is
     /// `shared_thumbnail_cache`, one for every gallery.
     texture_cache: TextureCache,
@@ -103,6 +107,7 @@ impl FractalConfigGallery {
             view_mode: GalleryViewMode::Grid,
             search_query: String::new(),
             thumbnail_size: 128.0,
+            shown_px: 0.0,
             texture_cache: TextureCache::new(),
             shown: false,
             visible_missing: Vec::new(),
@@ -417,11 +422,17 @@ impl FractalConfigGallery {
             );
 
             // Try to get texture, or load from disk cache (a file that
-            // has gone is forgotten by the load, and queued next frame)
-            if !self.texture_cache.contains(hash) {
-                let cached = shared_thumbnail_cache().load(hash);
-                if let Some(image) = cached {
-                    self.upload_texture(ui.ctx(), hash, image);
+            // has gone is forgotten by the load, and queued next frame) --
+            // again when the size it is shown at moved a step, so it is
+            // never drawn at under half the size it was uploaded at.
+            self.shown_px = side * ui.ctx().pixels_per_point();
+            let wanted = super::thumb_size::upload_side(crate::storage::thumbnail_cache::CACHE_PIXELS, self.shown_px);
+            if self.texture_cache.side(hash) != Some(wanted) {
+                match shared_thumbnail_cache().load(hash) {
+                    Some(image) => self.upload_texture(ui.ctx(), hash, image),
+                    // Not on disk: the texture in hand stands, not asked
+                    // for again every frame.
+                    None => self.texture_cache.set_side(hash, wanted),
                 }
             }
 
@@ -560,18 +571,13 @@ impl FractalConfigGallery {
         }
     }
 
+    /// Upload `image` as `hash`'s texture, shrunk to the size thumbnails
+    /// were last shown at (`ui::thumb_size`).
     fn upload_texture(&mut self, ctx: &egui::Context, hash: &str, image: image::RgbaImage) {
-        let size = [image.width() as usize, image.height() as usize];
-        let pixels = image.into_flat_samples();
-        let color_image = egui::ColorImage::from_rgba_unmultiplied(size, &pixels.samples);
-
-        let texture = ctx.load_texture(
-            format!("thumbnail_{}", hash),
-            color_image,
-            egui::TextureOptions::LINEAR,
-        );
-
-        self.texture_cache.insert(hash.to_string(), texture);
+        let side = super::thumb_size::upload_side(image.width().max(image.height()), self.shown_px);
+        let color_image = super::thumb_size::shrunk(&image, side);
+        let texture = ctx.load_texture(format!("thumbnail_{}", hash), color_image, egui::TextureOptions::LINEAR);
+        self.texture_cache.insert(hash.to_string(), texture, side);
     }
 }
 

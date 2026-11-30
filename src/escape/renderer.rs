@@ -250,6 +250,23 @@ pub const IFS_DISPATCH_BUDGET: u64 = 450_000_000;
 /// band a 1080p view into one-row dispatches for nothing.
 pub const IFS_SOLID_BUDGET: u64 = 43_000_000_000;
 
+/// An image and its mip chain: each level the last halved (rounded down,
+/// never below 1) by a triangle filter, down to 1x1 -- the levels a
+/// trilinear lookup reads (`EscapeRenderer::set_texture`).
+fn mip_chain(image: &image::RgbaImage) -> Vec<image::RgbaImage> {
+    let mut chain = vec![image.clone()];
+    loop {
+        let last = chain.last().expect("the image");
+        let (w, h) = last.dimensions();
+        if w <= 1 && h <= 1 {
+            break;
+        }
+        let next = image::imageops::resize(last, (w / 2).max(1), (h / 2).max(1), image::imageops::FilterType::Triangle);
+        chain.push(next);
+    }
+    chain
+}
+
 /// Rows per dispatch for a mode-D walk, as pure arithmetic.
 ///
 /// `beam` and `levels` are the def's parameters, `maps` the analysed
@@ -2092,13 +2109,17 @@ impl EscapeRenderer {
             depth_min_buffer,
             depth_min_pipeline: None,
             texture_image: None,
-            texture_dummy: Self::create_texture_image(device, 1, 1),
+            texture_dummy: Self::create_texture_image(device, 1, 1, 1),
+            // Trilinear: the texture carries its mip chain (`set_texture`),
+            // and each lookup asks for the level its footprint wants, so a
+            // texture shown small averages rather than skipping texels.
             texture_sampler: device.create_sampler(&SamplerDescriptor {
                 label: Some("Escape Texture Sampler"),
                 address_mode_u: wgpu::AddressMode::Repeat,
                 address_mode_v: wgpu::AddressMode::Repeat,
                 mag_filter: wgpu::FilterMode::Linear,
                 min_filter: wgpu::FilterMode::Linear,
+                mipmap_filter: wgpu::MipmapFilterMode::Linear,
                 ..Default::default()
             }),
             contrast_params,
@@ -6655,11 +6676,11 @@ fn probe_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
         fit_layer_stretch(&samples, escape.contrast.clip)
     }
 
-    fn create_texture_image(device: &Device, width: u32, height: u32) -> (Texture, TextureView) {
+    fn create_texture_image(device: &Device, width: u32, height: u32, levels: u32) -> (Texture, TextureView) {
         let texture = device.create_texture(&TextureDescriptor {
             label: Some("Escape Texture Image"),
             size: Extent3d { width: width.max(1), height: height.max(1), depth_or_array_layers: 1 },
-            mip_level_count: 1,
+            mip_level_count: levels.max(1),
             sample_count: 1,
             dimension: TextureDimension::D2,
             format: TextureFormat::Rgba8Unorm,
@@ -6689,19 +6710,26 @@ fn probe_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
         if self.texture_key() == Some(key) {
             return false;
         }
+        // The image and its mip chain, each level the last halved by a
+        // triangle filter: what a lookup that shows the texture smaller
+        // reads (the KF2 overlay tiled small, the relief's bump at a fine
+        // scale). A copy for the terrain reads level 0 alone.
+        let chain = mip_chain(image);
         let (w, h) = (image.width().max(1), image.height().max(1));
-        let (texture, view) = Self::create_texture_image(device, w, h);
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            image.as_raw(),
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4 * w), rows_per_image: Some(h) },
-            Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-        );
+        let (texture, view) = Self::create_texture_image(device, w, h, chain.len() as u32);
+        for (level, img) in chain.iter().enumerate() {
+            queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &texture,
+                    mip_level: level as u32,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                img.as_raw(),
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4 * img.width()), rows_per_image: Some(img.height()) },
+                Extent3d { width: img.width(), height: img.height(), depth_or_array_layers: 1 },
+            );
+        }
         if let Some((_, old, _)) = self.texture_image.take() {
             old.destroy();
         }
@@ -7621,12 +7649,17 @@ fn overlay_texel(texel: vec4<f32>, p: vec2<i32>) -> vec4<f32> {{
     let pos = vec2<f32>(f32(p.x), f32(p.y)) + vec2<f32>(0.5, 0.5) + vec2<f32>(wx, -wy) * f32(f);
     let tsize = vec2<f32>(textureDimensions(tex_image));
     var uv = pos / (tsize * max(shade.overlay_tile, 0.05) * f32(f));
+    // The mip level: texels a render pixel, as a power of two. Tiled, a
+    // texel is `overlay_tile` display pixels; stretched, the image spans
+    // the frame.
+    var texels = 1.0 / (max(shade.overlay_tile, 0.05) * f32(f));
     if (shade.overlay_fit == 0u) {{
         // Stretched over the frame, as KF2 resizes its image; a lookup
         // past the edge holds the edge.
         uv = clamp(pos / vec2<f32>(dims), 0.5 / tsize, vec2<f32>(1.0, 1.0) - 0.5 / tsize);
+        texels = max(tsize.x / f32(dims.x), tsize.y / f32(dims.y));
     }}
-    let tex = textureSampleLevel(tex_image, tex_sampler, uv, 0.0).rgb;
+    let tex = textureSampleLevel(tex_image, tex_sampler, uv, max(log2(texels), 0.0)).rgb;
     let merge = clamp(shade.overlay_merge, 0.0, 1.0);
     if (texel.a > 0.0) {{
         // KF2 mixes display values: mix(colour, texture, merge).
@@ -7749,11 +7782,11 @@ fn shade_value_noise(q: vec2<f32>) -> f32 {{
     return mix(mix(a, b, w.x), mix(c, d, w.x), w.y);
 }}
 
-fn shade_texture(q: vec2<f32>) -> f32 {{
+fn shade_texture(q: vec2<f32>, lod: f32) -> f32 {{
     // 3 = SIMULATION: the config's texture, its luminance in display
-    // values, repeated with `q` in texels.
+    // values, repeated with `q` in texels, at mip level `lod`.
     if (shade.texture_kind == 3u) {{
-        let c = textureSampleLevel(tex_image, tex_sampler, q / vec2<f32>(textureDimensions(tex_image)), 0.0).rgb;
+        let c = textureSampleLevel(tex_image, tex_sampler, q / vec2<f32>(textureDimensions(tex_image)), lod).rgb;
         return dot(c, vec3<f32>(0.2126, 0.7152, 0.0722)) - 0.5;
     }}
     // 1 = GRAIN: one octave, isotropic -- film grain / fine tooth.
@@ -7897,8 +7930,11 @@ fn shade_pixel(rgb: vec3<f32>, p: vec2<i32>) -> vec3<f32> {{
         let sc = max(shade.texture_scale, 0.25);
         let q = vec2<f32>(f32(p.x), f32(p.y)) / sc;
         let e = 1.0 / sc;
-        let nx = shade_texture(q + vec2<f32>(e, 0.0)) - shade_texture(q - vec2<f32>(e, 0.0));
-        let ny = shade_texture(q + vec2<f32>(0.0, e)) - shade_texture(q - vec2<f32>(0.0, e));
+        // A texel is `sc` render pixels: below 1, the level that averages
+        // the texels a pixel spans (the simulation texture's mips).
+        let lod = max(-log2(sc), 0.0);
+        let nx = shade_texture(q + vec2<f32>(e, 0.0), lod) - shade_texture(q - vec2<f32>(e, 0.0), lod);
+        let ny = shade_texture(q + vec2<f32>(0.0, e), lod) - shade_texture(q - vec2<f32>(0.0, e), lod);
         g = g + vec2<f32>(-nx, ny) * (shade.texture_strength * texture_mask * 8.0);
     }}
 
@@ -10323,3 +10359,24 @@ pub(crate) struct IterRecord {
     pub tags: u32,
 }
 
+#[cfg(test)]
+mod mip_tests {
+    use super::mip_chain;
+
+    /// The escape texture's mip chain halves each level down to 1x1, and a
+    /// level averages the one above rather than skipping texels: a
+    /// one-texel checkerboard is mid grey a level down.
+    #[test]
+    fn a_texture_carries_its_mip_chain() {
+        let checker = image::RgbaImage::from_fn(300, 100, |x, y| {
+            let v = if (x + y) % 2 == 0 { 255 } else { 0 };
+            image::Rgba([v, v, v, 255])
+        });
+        let chain = mip_chain(&checker);
+        let sizes: Vec<(u32, u32)> = chain.iter().map(|l| l.dimensions()).collect();
+        assert_eq!(sizes, vec![(300, 100), (150, 50), (75, 25), (37, 12), (18, 6), (9, 3), (4, 1), (2, 1), (1, 1)]);
+        for px in chain[1].pixels() {
+            assert!((px[0] as i32 - 128).abs() <= 3, "a level down, mid grey: {}", px[0]);
+        }
+    }
+}

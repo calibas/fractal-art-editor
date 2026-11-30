@@ -89,7 +89,7 @@ pub fn shared_thumbnail_cache() -> MutexGuard<'static, ThumbnailCache> {
 /// Cache entries are stored at the largest size the gallery can display
 /// (`fractal_gallery.rs` caps its slider at 256), not at the size they
 /// are rendered. Anything larger is stored and never seen.
-const CACHE_PIXELS: u32 = 256;
+pub const CACHE_PIXELS: u32 = 256;
 
 /// JPEG quality. 88 is above the point where artefacts are visible at
 /// thumbnail scale, and well below the size cliff near 95.
@@ -372,7 +372,9 @@ impl GalleryItem {
 /// In-memory texture cache for uploaded thumbnails
 /// Maps hash -> egui TextureHandle
 pub struct TextureCache {
-    textures: HashMap<String, egui::TextureHandle>,
+    /// Each texture, and the longer side it was uploaded at (a copy shrunk
+    /// to the size it is shown at: `ui::thumb_size`).
+    textures: HashMap<String, (egui::TextureHandle, u32)>,
 }
 
 impl TextureCache {
@@ -383,11 +385,24 @@ impl TextureCache {
     }
 
     pub fn get(&self, hash: &str) -> Option<&egui::TextureHandle> {
-        self.textures.get(hash)
+        self.textures.get(hash).map(|(t, _)| t)
     }
 
-    pub fn insert(&mut self, hash: String, texture: egui::TextureHandle) {
-        self.textures.insert(hash, texture);
+    /// The longer side `hash`'s texture was uploaded at.
+    pub fn side(&self, hash: &str) -> Option<u32> {
+        self.textures.get(hash).map(|(_, s)| *s)
+    }
+
+    /// Take `hash`'s texture as uploaded at `side` (one that cannot be
+    /// made again at it stands as it is).
+    pub fn set_side(&mut self, hash: &str, side: u32) {
+        if let Some((_, s)) = self.textures.get_mut(hash) {
+            *s = side;
+        }
+    }
+
+    pub fn insert(&mut self, hash: String, texture: egui::TextureHandle, side: u32) {
+        self.textures.insert(hash, (texture, side));
     }
 
     pub fn contains(&self, hash: &str) -> bool {

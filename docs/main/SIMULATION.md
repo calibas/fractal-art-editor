@@ -587,8 +587,16 @@ grid, exactly its step count, and every step taken under its settings
 no recipe reproduces). A run that uses the flame's transforms, or shows
 a terrain, is left to generate.
 
+On the escape side the texture is uploaded with its mip chain
+(`EscapeRenderer::set_texture`, `mip_chain`) and read trilinearly at the
+level each lookup's footprint wants: the KF2 overlay (tiled small, or
+stretched over a frame smaller than the image) and the relief's
+Simulation bump at a fine texture scale average the texels a pixel spans
+rather than skipping them.
+
 **The Textures panel** ([src/ui/textures_panel.rs](../../src/ui/textures_panel.rs))
-shows presets, then the user's own, each with a preview. Picking one
+shows presets, then the user's own, each with a preview at the
+texture's own shape. Picking one
 copies its recipe into the escape config in one undo step, so the file
 that uses it needs nothing else; user textures can be renamed and
 deleted, and a fractal already using one keeps its own copy. The panel

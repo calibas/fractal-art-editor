@@ -21,6 +21,12 @@ use crate::textures::TextureLibrary;
 /// Preview side, in points.
 const THUMB: u32 = 96;
 
+/// `size` scaled so its longer side is `side`, its shape kept.
+fn fit_within(size: egui::Vec2, side: f32) -> egui::Vec2 {
+    let longer = size.x.max(size.y).max(1.0);
+    size * (side / longer)
+}
+
 pub struct TexturesPanel {
     library: TextureLibrary,
     /// The cache key of each entry, in library order: what a preview is
@@ -101,12 +107,12 @@ impl TexturesPanel {
         crate::textures::may_generate(recipe, key)
     }
 
-    /// Take a generated texture: shrink it to a preview.
+    /// Take a generated texture: shrink it to a preview, its shape kept
+    /// (`THUMB` on its longer side).
     pub fn deliver(&mut self, ctx: &egui::Context, key: String, image: Result<image::RgbaImage, String>) {
         match image {
             Ok(image) => {
-                let small = image::imageops::resize(&image, THUMB, THUMB, image::imageops::FilterType::Triangle);
-                let color = egui::ColorImage::from_rgba_unmultiplied([THUMB as usize, THUMB as usize], small.as_raw());
+                let color = super::thumb_size::shrunk(&image, THUMB);
                 let handle = ctx.load_texture(format!("texture-{key}"), color, egui::TextureOptions::LINEAR);
                 self.previews.insert(key, handle);
             }
@@ -241,8 +247,9 @@ impl TexturesPanel {
                     let size = egui::vec2(THUMB as f32, THUMB as f32) * 0.6;
                     let picked = current.as_ref().is_some_and(|t| t.name == entry.name);
                     let clicked = match self.previews.get(key) {
+                        // At its own shape, its longer side the cell's.
                         Some(tex) => ui
-                            .add(egui::Button::image(egui::load::SizedTexture::new(tex.id(), size)).selected(picked))
+                            .add(egui::Button::image(egui::load::SizedTexture::new(tex.id(), fit_within(tex.size_vec2(), size.x))).selected(picked))
                             .on_hover_text(t!("textures_panel.pick_tip"))
                             .clicked(),
                         None if self.failed.contains(key) => {

@@ -86,9 +86,6 @@ flame's variation set.
 | `core/accumulate_samples.wgsl` | scatters the sample stream into a histogram region | [src/export/accumulate.rs](../../src/export/accumulate.rs) |
 | `effects/color/*`, `effects/density/*`, `effects/common/blend_modes.wgsl` | the post-effect chain; an effect that needs blend modes carries the line `// INCLUDE_BLEND_MODES`, which is replaced with `blend_modes.wgsl` | [src/effects/mod.rs](../../src/effects/mod.rs) — see [EFFECTS.md](EFFECTS.md) |
 
-`downsample.wgsl` and `accumulate_tiled.wgsl` are still in the folder,
-but no Rust code includes either.
-
 The hard-coded histogram colour scale, `100.0`, appears as
 `HISTOGRAM_COLOR_SCALE` in `accumulate.wgsl` and as `color_scale` at
 the deposit in `main_template.wgsl`. The two must match.

@@ -65,6 +65,7 @@ mod escape_transforms;
 mod sim_panel;
 pub mod slow_controls;
 mod textures_panel;
+mod thumb_size;
 mod rhai_editor;
 mod hybrid_designer;
 pub mod workspace;
