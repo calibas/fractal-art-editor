@@ -277,7 +277,7 @@ ctx.putImageData(new ImageData(new Uint8ClampedArray(t.pixels), t.width, t.heigh
   config's own `max_iterations`. Rule of thumb: quality scales with
   iterations **per pixel** — 30M at 512×512 (~115/px) is a good tile,
   and a 2× larger edge wants ~4× the iterations for the same look.
-- `iterationsPerThread` (optional, default 1024, clamped to 64–4096) is
+- `iterationsPerThread` (optional, default 1024, clamped to 64–16384) is
   how many iterations each GPU thread runs in one dispatch. Orbits
   **persist across dispatches** — each thread resumes where the last
   dispatch left it, and burn-in is paid when the orbits start, not once
@@ -354,8 +354,12 @@ s.set("Palette", '"Fire"');                         // a library name, or the pa
 s.get("Escape.ZoomLog2");  s.describe("Escape.Coloring");  s.keys();
 s.gesture('{"type":"zoom","wheel":-120,"x":300,"y":200}');
 s.set_target('{"samples_per_pixel":400}');          // a flame's convergence; "null" = automatic
+s.set_iterations_per_thread(1024);                 // a flame's dispatch length, 64-16384
 s.set_paused(true);  s.paused();                   // a simulation held; keep calling frame()
 s.set_source(rhaiText);                            // the Rhai editor's preview: JSON as compile()
+s.set_animation(animJson, 30);  s.set_time(t);  s.time();   // an animation at a time
+s.set_motion_blur(true);                           // over the animation's own setting
+render.animation_info(animJson);  render.animation_config(animJson, baseJson, t);   // no session, no GPU
 s.reseed();  s.config_json();
 s.free();                                           // its GPU memory, now
 ```
@@ -449,7 +453,32 @@ s.free();                                           // its GPU memory, now
   passes folded in, Path Traced to its samples, Auto lit while the view
   moves and traced once it rests -- and converges to `render()`'s still.
   Gestures move its 3D camera.
-- Not yet: motion blur (with animation at a time t).
+- **An animation at a time** (`set_animation(anim_json, fps?)`, then
+  `set_time(t)` each frame): a frame draws the session's config -- the
+  animation's base -- with the tracks at the time applied. The time
+  wraps by the animation's loop mode. Moving it is an edit of the keys
+  the tracks write, so while it keeps moving the frames are previews,
+  and at rest the picture refines, as the app plays. `set` edits the
+  base; a key a track writes answers `overridden: true` (the track's
+  value shows), and `keys()`/`describe()` mark it `animated: true`.
+  Editing the tracks is the page's: it changes the animation JSON and
+  sets it again. Keyframes and script tracks give the same values at any
+  time in any order; signal smoothing follows the order of the calls; an
+  audio file's signal holds still, with a warning. `animation_info` and
+  `animation_config` give the same without a session or a GPU.
+- **Under an animation**, a simulation whose `Sim.Steps` a track drives
+  walks to the count at the time (a target: as many steps as fit a
+  frame), and back before it runs again from the seed. A temporal effect
+  (trails) carries its history over playback's small steps and starts a
+  new one at a jump, as the app's viewport.
+- **Motion blur** (the animation's `motion_blur`, or `set_motion_blur`):
+  at rest the picture is the mean over the shutter, at its number of
+  moments -- a flame's dispatches round the moments into one
+  accumulation, an escape picture's renders averaged (with the
+  antialiasing's offsets), a terrain's passes round the moments' views --
+  at that many times a picture's work; previews stay sharp. An escape
+  picture's equals `render()`'s with the same moments. Not yet a 2D
+  simulation's or a path-traced solid's.
 
 ## Minimal end-to-end example
 

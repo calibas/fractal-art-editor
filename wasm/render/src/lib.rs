@@ -238,6 +238,32 @@ pub async fn probe_impl() -> Result<String, String> {
 /// Use, needing no GPU (`fae::storage::library::compile_json_gpu`): a
 /// generator, modifier or track is the script module's to check, which
 /// keeps the script host out of this module.
+/// `animation_info(anim_json)`: an animation's description, `{ duration,
+/// loop_mode, fps, tracks: [{ target, kind }], warnings }`, the warnings
+/// what a render of it cannot give (an audio signal), with no GPU.
+pub fn animation_info_impl(anim_json: &str) -> Result<String, String> {
+    let animation = fae::animation::Animation::from_json(anim_json).map_err(|e| format!("the animation did not parse: {e}"))?;
+    let base = animation.base_config.clone().unwrap_or_default();
+    let source = fae::animation::frames::FrameSource::new(&animation, base, fae::session::DEFAULT_FPS, &std::collections::HashMap::new());
+    Ok(fae::session::animation_info_of(&animation, fae::session::DEFAULT_FPS, &source.warnings).to_string())
+}
+
+/// `animation_config(anim_json, base_json?, t)`: the config an animation
+/// gives at `t` seconds, over `base_json` or the base it embeds
+/// (docs/projects/session-animation.md), with no GPU. JSON: `{ config,
+/// warnings }`, the config as a file holds it.
+pub fn animation_config_impl(anim_json: &str, base_json: Option<&str>, t: f64) -> Result<String, String> {
+    let animation = fae::animation::Animation::from_json(anim_json).map_err(|e| format!("the animation did not parse: {e}"))?;
+    let base = match base_json {
+        Some(json) => fae::config::FractalConfig::from_json(json).map_err(|e| format!("the config did not parse: {e}"))?,
+        None => animation.base_config.clone().ok_or("the animation embeds no base config; pass one")?,
+    };
+    let mut source = fae::animation::frames::FrameSource::new(&animation, base, 30, &std::collections::HashMap::new());
+    let config = source.config_at_time(if t.is_finite() { t.max(0.0) } else { 0.0 });
+    let config: serde_json::Value = serde_json::from_str(&config.to_json().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({ "config": config, "warnings": source.warnings }).to_string())
+}
+
 pub fn compile_impl(kind: &str, source: &str) -> String {
     fae::storage::library::compile_json_gpu(kind, source)
 }
@@ -265,7 +291,7 @@ const MAX_RENDER_ITERATIONS: u64 = 8_000_000_000;
 /// browser-watchdog-length stall the same way an unbounded iteration
 /// budget would. Mirrors the CLI's documented range.
 const MIN_ITERATIONS_PER_THREAD: u32 = 64;
-const MAX_ITERATIONS_PER_THREAD: u32 = 4096;
+const MAX_ITERATIONS_PER_THREAD: u32 = 16384;
 
 pub async fn render_impl(
     config_json: &str,
@@ -469,6 +495,21 @@ mod wasm {
         crate::compile_impl(kind, source)
     }
 
+    /// An animation's description (an `.anim` JSON): `{ duration,
+    /// loop_mode, fps, tracks: [{ target, kind }], warnings }`. Needs no GPU.
+    #[wasm_bindgen]
+    pub fn animation_info(anim_json: &str) -> Result<String, JsValue> {
+        crate::animation_info_impl(anim_json).map_err(|e| JsValue::from_str(&e))
+    }
+
+    /// The config an animation (an `.anim` JSON) gives at `t` seconds, over
+    /// `base_json` or the base it embeds. Needs no GPU. JSON: `{ config,
+    /// warnings }`.
+    #[wasm_bindgen]
+    pub fn animation_config(anim_json: &str, base_json: Option<String>, t: f64) -> Result<String, JsValue> {
+        crate::animation_config_impl(anim_json, base_json.as_deref(), t).map_err(|e| JsValue::from_str(&e))
+    }
+
     /// What the renderer asks of a GPU, as JSON in WebGPU's names
     /// (`{ api, features: { required, optional: [{ name, without }] },
     /// limits: {...} }`). Needs no GPU: a page's check before it offers a
@@ -537,6 +578,39 @@ mod wasm {
             self.core.config_json().map_err(js)
         }
 
+        /// An animation (an `.anim` JSON) over the config, which becomes its
+        /// base, at time zero; `null` takes it off. `fps` (30 by default) is
+        /// the frame grid temporal effects and a simulation's frames count
+        /// in. JSON: `{ duration, loop_mode, fps, tracks: [{ target, kind
+        /// }], warnings }`. A frame then draws the base with the tracks at
+        /// the session's time; `set` edits the base (a key a track writes
+        /// answers `overridden`), and `keys()`/`describe()` mark animated
+        /// keys `animated: true`.
+        pub fn set_animation(&self, anim_json: Option<String>, fps: Option<u32>) -> Result<String, JsValue> {
+            self.core.set_animation(anim_json.as_deref(), fps).map_err(js)
+        }
+
+        /// The animation at `t` seconds (wrapped by its loop mode), from the
+        /// next frame. While the time keeps moving, frames are previews, as
+        /// during an edit; when it rests, the picture refines.
+        pub fn set_time(&self, t: f64) -> Result<(), JsValue> {
+            self.core.set_time(t).map_err(js)
+        }
+
+        /// Motion blur on or off, over the animation's own setting (its
+        /// `motion_blur`: a shutter and a number of moments). At rest the
+        /// picture becomes the mean over the shutter -- a flame, an escape
+        /// picture, a terrain; not yet a 2D simulation or a path-traced
+        /// solid -- at that many times the work; previews are sharp.
+        pub fn set_motion_blur(&self, on: bool) -> Result<(), JsValue> {
+            self.core.set_motion_blur(on).map_err(js)
+        }
+
+        /// The animation's time, or undefined without one.
+        pub fn time(&self) -> Result<Option<f64>, JsValue> {
+            self.core.time().map_err(js)
+        }
+
         /// A Rhai script being edited, in place of the one of its kind the
         /// config runs (a formula, colouring, field, solid, variation,
         /// effect, simulation model or colouring), from the next frame.
@@ -556,6 +630,21 @@ mod wasm {
         /// `{ iterations }`, or `null` for automatic.
         pub fn set_target(&self, target_json: &str) -> Result<(), JsValue> {
             self.core.set_target(target_json).map_err(js)
+        }
+
+        /// A flame's iterations a thread, as the app's Iterations per
+        /// Thread: 64-16384 (clamped; 256 to begin with), from the next
+        /// frame, previews too. Orbits persist across dispatches, so it
+        /// slices a frame's work rather than changing the picture: the
+        /// work still follows the frame budget, in fewer, longer
+        /// dispatches -- at least one a frame, so past 1024 a preview's
+        /// least work is one dispatch of the setting.
+        pub fn set_iterations_per_thread(&self, n: u32) -> Result<(), JsValue> {
+            self.core.set_iterations_per_thread(n).map_err(js)
+        }
+
+        pub fn iterations_per_thread(&self) -> Result<u32, JsValue> {
+            self.core.iterations_per_thread().map_err(js)
         }
 
         /// A simulation starts over from its seed at the next frame.
@@ -718,7 +807,7 @@ mod wasm {
     /// (defaults to the config's own `max_iterations`).
     /// `iterations_per_thread` is how many iterations each GPU thread
     /// runs per dispatch (default 1024, the CLI's and Python's; clamped
-    /// to 64–4096). Orbits
+    /// to 64–16384). Orbits
     /// persist across dispatches and burn-in is paid once, so it slices
     /// the budget rather than setting orbit depth: the picture does not
     /// depend on it, though the exact pixels do (each dispatch seeds its

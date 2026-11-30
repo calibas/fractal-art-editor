@@ -47,15 +47,22 @@ impl Change {
 pub struct Edited {
     pub changed: Vec<(String, Value)>,
     pub keys_changed: bool,
+    /// An animation's track writes a key it changed: the edit is in the
+    /// base, and the track's value is what the frames show.
+    pub overridden: bool,
 }
 
 impl Edited {
-    /// `{ changed: [{ key, value }], keys_changed }`.
+    /// `{ changed: [{ key, value }], keys_changed, overridden? }`.
     pub fn to_json(&self) -> Value {
-        json!({
+        let mut v = json!({
             "changed": self.changed.iter().map(|(k, v)| json!({ "key": k, "value": v })).collect::<Vec<_>>(),
             "keys_changed": self.keys_changed,
-        })
+        });
+        if self.overridden {
+            v["overridden"] = true.into();
+        }
+        v
     }
 }
 
@@ -70,6 +77,9 @@ pub struct Doc {
     /// built-in's twin has none of its own), kept so each edit is a
     /// version of one script.
     minted: Vec<(crate::lang::EntryKind, String)>,
+    /// An animation over the config, at a time (`set_animation`): the
+    /// config above is its base.
+    timeline: Option<super::timeline::Timeline>,
     /// The kind of the last source `set_source` took (its wire name): a
     /// source that does not parse is checked as that kind.
     source_kind: Option<&'static str>,
@@ -160,7 +170,7 @@ impl Doc {
         if let Some(why) = undrawable(&config) {
             return Err(why);
         }
-        Ok(Doc { config, generation: 0, pending: Change::Restart, minted: Vec::new(), source_kind: None })
+        Ok(Doc { config, generation: 0, pending: Change::Restart, minted: Vec::new(), source_kind: None, timeline: None })
     }
 
     /// [`Doc::new`] from a config's JSON (a `.fae` file's).
@@ -169,8 +179,96 @@ impl Doc {
         Self::new(config)
     }
 
+    /// The config a frame draws: with an animation, its base with the
+    /// tracks at the session's time; else the config.
     pub fn config(&self) -> &FractalConfig {
+        self.timeline.as_ref().map_or(&self.config, |t| t.shown())
+    }
+
+    /// The config edits change: with an animation, its base.
+    pub fn config_base(&self) -> &FractalConfig {
         &self.config
+    }
+
+    /// `set_animation(anim_json?, fps)`: an animation over the config,
+    /// which becomes its base, at time zero -- or none. Its description,
+    /// `{ duration, loop_mode, fps, tracks: [{ target, kind }], warnings }`.
+    pub fn set_animation(&mut self, animation: Option<&str>, fps: Option<u32>) -> Result<Value, String> {
+        let Some(json) = animation else {
+            self.timeline = None;
+            self.mark(Change::Restart);
+            return Ok(Value::Null);
+        };
+        let animation = crate::animation::Animation::from_json(json).map_err(|e| format!("the animation did not parse: {e}"))?;
+        let timeline = super::timeline::Timeline::new(animation, &self.config, fps.unwrap_or(super::timeline::DEFAULT_FPS));
+        if let Some(why) = undrawable(timeline.shown()) {
+            return Err(why);
+        }
+        let info = timeline.info();
+        self.timeline = Some(timeline);
+        self.mark(Change::Restart);
+        Ok(info)
+    }
+
+    /// Move the animation to `t` seconds (wrapped by its loop mode): the
+    /// next frame draws what the tracks' moved values ask, as edits of
+    /// their keys would.
+    pub fn set_time(&mut self, t: f64) -> Result<(), String> {
+        let mode = self.config.render_mode;
+        let Some(timeline) = self.timeline.as_mut() else { return Err("no animation: set_animation first".into()) };
+        let moved = timeline.set_time(t, &self.config);
+        let change = moved
+            .iter()
+            .map(|k| by_name::path_named(k).map_or(Change::Restart, |p| Change::of(p.update_type(), mode)))
+            .max()
+            .unwrap_or(Change::None);
+        self.mark(change);
+        Ok(())
+    }
+
+    /// The animation's time, if there is one.
+    pub fn time(&self) -> Option<f64> {
+        self.timeline.as_ref().map(|t| t.time())
+    }
+
+    /// The animation's frame grid, if there is one.
+    pub fn fps(&self) -> Option<u32> {
+        self.timeline.as_ref().map(|t| t.fps())
+    }
+
+    /// The animation's motion-blur moments at its time, for
+    /// `Frames::set_moments`: none unless motion blur is on.
+    pub fn moments(&self) -> Vec<FractalConfig> {
+        self.timeline.as_ref().map(|t| t.moments().to_vec()).unwrap_or_default()
+    }
+
+    /// Motion blur on or off, over the animation's own setting: the
+    /// resting picture becomes the mean over the shutter.
+    pub fn set_motion_blur(&mut self, on: bool) -> Result<(), String> {
+        let Some(timeline) = self.timeline.as_mut() else { return Err("no animation: set_animation first".into()) };
+        if timeline.motion_blur() != on {
+            timeline.set_motion_blur(on, &self.config);
+            self.mark(Change::Restart);
+        }
+        Ok(())
+    }
+
+    /// The animation's frame, for `Frames::set_timeline`: its time, and
+    /// whether a track drives the simulation's step count.
+    pub fn timeline_frame(&self) -> Option<super::TimelineFrame> {
+        self.timeline.as_ref().map(|t| super::TimelineFrame { time: t.time(), steps_follow_time: t.animates("Sim.Steps") })
+    }
+
+    /// Whether an animation's track writes `key`.
+    pub fn animated(&self, key: &str) -> bool {
+        self.timeline.as_ref().is_some_and(|t| t.animates(key))
+    }
+
+    fn mark(&mut self, change: Change) {
+        if change != Change::None {
+            self.generation += 1;
+            self.pending = self.pending.max(change);
+        }
     }
 
     /// One more for every edit that changed anything.
@@ -241,10 +339,10 @@ impl Doc {
             }
         }
         self.config = next;
-        if change != Change::None {
-            self.generation += 1;
-            self.pending = self.pending.max(change);
+        if let Some(t) = self.timeline.as_mut() {
+            t.rebase(&self.config);
         }
+        self.mark(change);
         Ok(())
     }
 
@@ -322,7 +420,8 @@ impl Doc {
         self.commit(next, change)?;
         let shown = path.as_ref().map(ConfigPath::to_string_key).unwrap_or_else(|| key.to_string());
         let value_now = self.get(&shown).unwrap_or_else(|_| value.clone());
-        Ok(Edited { changed: vec![(shown, value_now)], keys_changed: param_paths(&self.config) != before })
+        let overridden = self.animated(&shown);
+        Ok(Edited { changed: vec![(shown, value_now)], keys_changed: param_paths(&self.config) != before, overridden })
     }
 
     /// The value of `key` now, as JSON: a parameter's in its kind (a
@@ -330,8 +429,8 @@ impl Doc {
     /// it.
     pub fn get(&self, key: &str) -> Result<Value, String> {
         if let Some(path) = by_name::path_named(key) {
-            let read = ConfigManager::get_value_from_config(&self.config, &path, EditingTarget::Main);
-            if let Some(def) = params_of::param_def(&self.config, &path) {
+            let read = ConfigManager::get_value_from_config(self.config(), &path, EditingTarget::Main);
+            if let Some(def) = params_of::param_def(self.config(), &path) {
                 let slot = match read {
                     Ok(ConfigValue::Float(f)) => f,
                     _ => def.slot_default(),
@@ -344,7 +443,7 @@ impl Doc {
                 Err(_) => {}
             }
         }
-        let root = serde_json::to_value(&self.config).map_err(|e| e.to_string())?;
+        let root = serde_json::to_value(self.config()).map_err(|e| e.to_string())?;
         by_name::json_at(&root, key)
             .cloned()
             .ok_or_else(|| format!("`{key}`: no such setting (a file field at its default is left out of the file: name it by its track name)"))
@@ -356,7 +455,7 @@ impl Doc {
     pub fn describe(&self, key: &str) -> Result<Value, String> {
         let path = by_name::path_named(key).ok_or_else(|| format!("no setting `{key}`"))?;
         let track = path.to_string_key();
-        if let Some(def) = params_of::param_def(&self.config, &path) {
+        if let Some(def) = params_of::param_def(self.config(), &path) {
             let mut v = crate::params::script_json(&def);
             v["key"] = json!(track);
             if let crate::params::ParamKind::Float { angle: true, unit, .. } = def.kind {
@@ -366,10 +465,19 @@ impl Doc {
                     crate::params::AngleUnit::Turns => "turns",
                 });
             }
+            if self.animated(&track) {
+                v["animated"] = true.into();
+            }
             return Ok(v);
         }
         match controls::control(&track) {
-            Some(c) => Ok(controls::describe(c, &self.config)),
+            Some(c) => {
+                let mut v = controls::describe(c, self.config());
+                if self.animated(&track) {
+                    v["animated"] = true.into();
+                }
+                Ok(v)
+            }
             None => Err(format!("`{key}` is no control or parameter this session describes")),
         }
     }
@@ -379,15 +487,21 @@ impl Doc {
     /// it is of, `{ kind, name }` (`params_of::ParamEntry::owner`), so a
     /// page can put an item's own first.
     pub fn keys(&self) -> Value {
-        let mode = self.config.render_mode;
+        let mode = self.config().render_mode;
         let mut out: Vec<Value> = controls::CONTROLS
             .iter()
             .filter(|c| c.engines.contains(&mode))
             .map(|c| json!({ "key": c.key, "group": c.group, "label": c.label }))
             .collect();
-        out.extend(params_of::param_entries(&self.config).into_iter().map(|e| {
+        out.extend(params_of::param_entries(self.config()).into_iter().map(|e| {
             json!({ "key": e.path.to_string_key(), "group": e.group, "label": e.def.label, "owner": { "kind": e.owner.0, "name": e.owner.1 } })
         }));
+        // A key an animation's track writes says so.
+        for v in out.iter_mut() {
+            if v["key"].as_str().is_some_and(|k| self.animated(k)) {
+                v["animated"] = true.into();
+            }
+        }
         Value::Array(out)
     }
 
@@ -395,7 +509,7 @@ impl Doc {
     /// pixels (the event's own `w`, `h` first).
     pub fn gesture(&mut self, event: &Value, size: Option<[f32; 2]>) -> Result<Edited, String> {
         let Some(edit) = super::gesture::edit_for(&self.config, event, size)? else {
-            return Ok(Edited { changed: Vec::new(), keys_changed: false });
+            return Ok(Edited { changed: Vec::new(), keys_changed: false, overridden: false });
         };
         let mode = self.config.render_mode;
         let mut next = self.config.clone();
@@ -410,7 +524,8 @@ impl Doc {
             }
         }
         self.commit(next, change)?;
-        let changed = keys.into_iter().map(|k| (k.clone(), self.get(&k).unwrap_or(Value::Null))).collect();
-        Ok(Edited { changed, keys_changed: false })
+        let changed: Vec<(String, Value)> = keys.into_iter().map(|k| (k.clone(), self.get(&k).unwrap_or(Value::Null))).collect();
+        let overridden = changed.iter().any(|(k, _)| self.animated(k));
+        Ok(Edited { changed, keys_changed: false, overridden })
     }
 }

@@ -11,7 +11,6 @@ mod downloads;
 mod texture_sync;
 mod aa_governor;
 mod motion_blur;
-mod effect_timeline;
 mod frame_log;
 mod governor;
 mod render_scale;
@@ -702,7 +701,7 @@ pub struct App {
     pub(super) effect_chain: crate::renderer::effect_chain::EffectChainRunner,
     /// Where the shown picture is in the animation, for the effects
     /// (`effect_timeline`; docs/archive/projects/multipass-effects.md).
-    pub(super) effect_timeline: effect_timeline::EffectTimeline,
+    pub(super) effect_timeline: crate::renderer::effect_timeline::EffectTimeline,
 
     // Fullscreen state (two-stage: window fullscreen, then hide UI)
     pub(super) window_fullscreen: bool,  // Window is in fullscreen mode

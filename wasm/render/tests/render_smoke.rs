@@ -465,3 +465,21 @@ async fn a_terrain_draws_as_a_terrain() {
         session.free();
     }
 }
+
+/// An animation without a session or a GPU: its description, and its
+/// config at a time.
+#[test]
+fn an_animations_info_and_config_at_a_time() {
+    let base = include_str!("../../../tests/visual/configs/escape/mandelbrot-smooth.fae");
+    let anim = r#"{ "name": "dive", "duration": 4.0, "loop_mode": "PingPong", "tracks": { "Escape.ZoomLog2": { "source": { "type": "Keyframes", "keyframes": [
+        { "time": 0.0, "value": 0.0, "easing": "Linear" }, { "time": 4.0, "value": 8.0, "easing": "Linear" } ] }, "interpolation": "Linear" } } }"#;
+    let info: serde_json::Value = serde_json::from_str(&fae_render::animation_info_impl(anim).unwrap()).unwrap();
+    assert_eq!(info["duration"], 4.0);
+    assert_eq!(info["loop_mode"], "pingpong");
+    assert_eq!(info["tracks"][0]["kind"], "keyframes");
+    let at: serde_json::Value = serde_json::from_str(&fae_render::animation_config_impl(anim, Some(base), 1.0).unwrap()).unwrap();
+    let zoom = at["config"]["escape"]["zoom_log2"].as_f64().unwrap();
+    assert!((zoom - 2.0).abs() < 1e-5, "{}", at["config"]["escape"]);
+    assert!(fae_render::animation_config_impl(anim, None, 1.0).is_err(), "no base embedded, none given");
+    assert!(fae_render::animation_info_impl("not json").is_err());
+}

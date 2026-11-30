@@ -106,11 +106,25 @@ pub struct FrameOut {
     pub samples: Option<u32>,
 }
 
-/// The further jittered renders of an escape picture whose supersample
-/// grid was clamped (`EscapeRenderer::affordable_supersample`), as
-/// `render()` averages them: the offsets, and the next to fold in.
+/// Where an animation has a session, for its frames: the time (the effect
+/// clock's moment: playback's small steps carry a temporal effect's
+/// history on, a jump starts a new one, as the app's viewport), and
+/// whether a track drives the simulation's step count -- a target then,
+/// walked to as fast as the budget allows, run again from the seed when
+/// the time goes back.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TimelineFrame {
+    pub time: f64,
+    pub steps_follow_time: bool,
+}
+
+/// The renders an escape picture averages, as `render()` does: further
+/// jittered ones where its supersample grid was clamped
+/// (`EscapeRenderer::affordable_supersample`), at each motion-blur moment
+/// when the animation blurs -- each item a moment (by index; none for the
+/// frame's own config) and an offset -- and the next to fold in.
 struct Accumulation {
-    offsets: Vec<[f32; 2]>,
+    items: Vec<(Option<usize>, [f32; 2])>,
     next: usize,
 }
 
@@ -145,6 +159,8 @@ const SIM_FIRST_STEPS: u32 = 4;
 
 /// Burn-in iterations, as `RenderJob::new`.
 const BURN_IN: u32 = 20;
+/// The range `set_iterations_per_thread` takes.
+pub const ITERATIONS_PER_THREAD: (u32, u32) = (64, 16384);
 const FLAME_WORKGROUPS: u32 = 128;
 /// Dispatches folded into the accumulator at once, as `render_with`.
 const BATCH: u32 = 4;
@@ -164,6 +180,9 @@ pub struct Frames {
     sim_terrain: Option<crate::sim::terrain::SimTerrain>,
     effects: Option<EffectChainRunner>,
     target: Target,
+    /// Iterations a thread in a flame frame's dispatches
+    /// (`set_iterations_per_thread`).
+    ipt: u32,
     /// The work a flame or escape frame does (dispatches, chunks), paced
     /// toward the budget; `None` until the engine's first frame.
     work: Option<f64>,
@@ -187,6 +206,14 @@ pub struct Frames {
     /// whether the last frame was a preview.
     last_edit: Option<web_time::Instant>,
     previewing: bool,
+    /// The animation's frame, if any, and the effect clock it moves.
+    timeline: Option<TimelineFrame>,
+    effect_timeline: crate::renderer::effect_timeline::EffectTimeline,
+    /// Motion blur's moments at the animation's time (`Doc::moments`), drawn
+    /// into the resting picture; and the flame's dispatches into them since
+    /// its samples started, which round-robin the moments.
+    moments: Vec<FractalConfig>,
+    moment_dispatch: usize,
     /// Flame: samples accumulated since the restart; dispatches in a row
     /// that plotted nothing.
     samples: u64,
@@ -221,6 +248,7 @@ impl Frames {
             sim_terrain: None,
             effects: None,
             target: Target::Auto,
+            ipt: 256,
             work: None,
             pace: Pacer::default(),
             engine: None,
@@ -233,6 +261,10 @@ impl Frames {
             sim_ramp: SIM_FIRST_STEPS,
             last_edit: None,
             previewing: false,
+            timeline: None,
+            effect_timeline: Default::default(),
+            moments: Vec::new(),
+            moment_dispatch: 0,
             samples: 0,
             empty: 0,
             settled: false,
@@ -256,6 +288,22 @@ impl Frames {
 
     pub fn target(&self) -> Target {
         self.target
+    }
+
+    /// Iterations a thread in a flame's dispatches, every frame's,
+    /// previews too: 64-16384 (256 to begin with). Orbits persist across
+    /// dispatches, so this slices the work rather than changing the
+    /// picture: a frame's work still follows the budget, counted in
+    /// iterations, in fewer, longer dispatches -- at least one, so a
+    /// preview or a new picture's first frame does the least work, four
+    /// dispatches of 256, or one of the setting where that is more. A
+    /// flame whose orbits restart every dispatch keeps its orbits' length.
+    pub fn set_iterations_per_thread(&mut self, n: u32) {
+        self.ipt = n.clamp(ITERATIONS_PER_THREAD.0, ITERATIONS_PER_THREAD.1);
+    }
+
+    pub fn iterations_per_thread(&self) -> u32 {
+        self.ipt
     }
 
     /// A simulation starts over from its seed at the next frame.
@@ -283,6 +331,21 @@ impl Frames {
 
     pub fn paused(&self) -> bool {
         self.paused
+    }
+
+    /// The motion-blur moments for the frames to come (`Doc::moments`):
+    /// the resting picture is their mean; previews ignore them.
+    pub fn set_moments(&mut self, moments: Vec<FractalConfig>) {
+        self.moments = moments;
+    }
+
+    /// The animation's frame for the frames to come (`Doc::timeline_frame`),
+    /// or none.
+    pub fn set_timeline(&mut self, timeline: Option<TimelineFrame>) {
+        if timeline.is_none() && self.timeline.is_some() {
+            self.effect_timeline.reset();
+        }
+        self.timeline = timeline;
     }
 
     /// Release every GPU resource now (on WebGPU dropping frees nothing).
@@ -363,7 +426,11 @@ impl Frames {
             let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Config") });
             renderer.load_config(device, &mut encoder, queue, config, &config.palette, flame_ipt(config), BURN_IN);
             queue.submit(std::iter::once(encoder.finish()));
-        } else if change == Change::Retone {
+        } else if matches!(change, Change::Retone | Change::View) {
+            // A view edit too: the tone map's `area` is the view's (pixels
+            // per world unit, from the zoom), as the app uploads it each
+            // frame. Left at the load's, a zoom kept the old view's
+            // brightness until the next reload changed it at once.
             let (renderer, ..) = self.renderer.as_mut().expect("built");
             renderer.apply_tone(queue, config, flame_ipt(config));
         }
@@ -399,8 +466,14 @@ impl Frames {
         Ok(out)
     }
 
-    fn clock(&self) -> EffectClock {
-        EffectClock::frame(self.epoch, self.frame, self.started.elapsed().as_secs_f32(), 0.0)
+    /// The effect clock: under an animation, its moment's (the viewport's
+    /// rule: small steps play on, a jump starts over); else this session's
+    /// pictures, a new history each.
+    pub(super) fn clock(&mut self) -> EffectClock {
+        match self.timeline {
+            Some(t) => self.effect_timeline.tick(true, t.time),
+            None => EffectClock::frame(self.epoch, self.frame, self.started.elapsed().as_secs_f32(), 0.0),
+        }
     }
 
     /// The tail on `picture` and the readback.
@@ -430,9 +503,19 @@ impl Frames {
     async fn flame_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, fresh: bool, preview: bool, width: u32, height: u32) -> Result<(FrameOut, Option<f64>), String> {
         let target = self.target.samples(width, height, config.max_iterations);
         let clock = self.clock();
-        let Frames { renderer, effects, work, samples, empty, .. } = self;
+        let Frames { renderer, effects, work, samples, empty, moments, moment_dispatch, ipt, .. } = self;
         let (renderer, ..) = renderer.as_mut().expect("built");
         renderer.set_overwrite_mode(preview);
+        // Motion blur at rest, as `render()` draws it: the dispatches go
+        // round the moments, each uploaded over the last, into one
+        // accumulation. Previews draw the frame's own flame.
+        let moments: &[FractalConfig] = if preview || config.cylinder_targeting { &[] } else { moments };
+        if fresh || preview {
+            *moment_dispatch = 0;
+        }
+        if moments.is_empty() && renderer.holds_moment() {
+            renderer.restore_frame(device, queue, config, flame_ipt(config), BURN_IN);
+        }
         if fresh || preview {
             *samples = 0;
             *empty = 0;
@@ -445,7 +528,7 @@ impl Frames {
             if renderer.shadow_capture_wanted() {
                 for _ in 0..6 {
                     let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Shadow Warmup") });
-                    dispatch(renderer, &mut enc, queue, device, config, true, false);
+                    dispatch(renderer, &mut enc, queue, device, config, flame_ipt(config), true, false);
                     queue.submit(std::iter::once(enc.finish()));
                 }
                 renderer
@@ -491,17 +574,35 @@ impl Frames {
         // nothing, ever (as `render_with` stops on them).
         let stalled = *empty >= 8;
         let mut ran = 0u32;
+        // The dispatches' length: the setting's. The pacer's work stays in
+        // dispatches of the short length, so it means iterations whatever
+        // the setting.
+        let short = flame_ipt(config);
+        let long = if config.resets_orbits() { short } else { *ipt };
+        let scale = f64::from(long) / f64::from(short);
         if *samples < target && !stalled {
             // A restart's frame (an edit, a drag) is a quick first picture
             // at the least work; the frames after it go back to the paced.
-            let paced = work.get_or_insert(FLAME_WORK.0).round().max(1.0) as u32;
-            let n = if restart || preview { FLAME_WORK.0 as u32 } else { paced };
+            let paced = (work.get_or_insert(FLAME_WORK.0).round().max(1.0) / scale).round().max(1.0) as u32;
+            let least = (FLAME_WORK.0 / scale).round().max(1.0) as u32;
+            let n = if restart || preview { least } else { paced };
+            // A whole number of rounds of the moments.
+            let n = if moments.is_empty() { n } else { n.div_ceil(moments.len() as u32) * moments.len() as u32 };
             let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Flame Frame") });
             let (mut batch, mut batch_samples) = (0u32, 0u64);
             for _ in 0..n {
                 let clear_histogram = batch == 0;
                 let clear_paths = *samples == 0 && batch_samples == 0 && clear_histogram;
-                let plotted = dispatch(renderer, &mut enc, queue, device, config, clear_histogram, clear_paths);
+                let view = if moments.is_empty() {
+                    config
+                } else {
+                    let moment = &moments[*moment_dispatch % moments.len()];
+                    renderer.set_moment(device, queue, moment, flame_ipt(config), BURN_IN);
+                    renderer.set_continuing_frame(*moment_dispatch > 0);
+                    *moment_dispatch += 1;
+                    moment
+                };
+                let plotted = dispatch(renderer, &mut enc, queue, device, view, long, clear_histogram, clear_paths);
                 ran += 1;
                 batch += 1;
                 batch_samples += plotted;
@@ -512,7 +613,8 @@ impl Frames {
                     batch = 0;
                     batch_samples = 0;
                 }
-                if *samples + batch_samples >= target {
+                let round_done = moments.is_empty() || *moment_dispatch % moments.len() == 0;
+                if *samples + batch_samples >= target && round_done {
                     break;
                 }
             }
@@ -559,7 +661,7 @@ impl Frames {
             preview,
             samples: None,
         };
-        Ok((out, Some(f64::from(ran))))
+        Ok((out, Some(f64::from(ran) * scale)))
     }
 
     /// One escape frame: the walk's chunks until the picture settles; then
@@ -577,12 +679,14 @@ impl Frames {
         if let Some(t) = self.terrain.take() {
             t.destroy();
         }
-        let Frames { renderer, escape, effects, work, settled, accum, .. } = self;
+        let Frames { renderer, escape, effects, work, settled, accum, moments, .. } = self;
         let (renderer, ..) = renderer.as_mut().expect("built");
         let esc = escape.get_or_insert_with(|| crate::escape::EscapeRenderer::new(device, width, height));
         // A solid path traced renders display pixels: the tracer's jitter
         // is its antialiasing (as `render()`).
         let solid_path = crate::escape::ifs::formula_is_solid(&config.escape.formula) && config.escape.solid_tier != crate::config::escape::RenderTier::Lit;
+        // Motion blur at rest; not a path-traced solid's (not yet).
+        let moments: &[FractalConfig] = if preview || solid_path { &[] } else { moments };
         let asked = if solid_path { 1 } else { config.escape.supersample.max(1) };
         let mut start_over = restart;
         if restart {
@@ -610,12 +714,27 @@ impl Frames {
         }
         if start_over {
             *settled = false;
+            // A walk of the moments left the last moment's flame or texture
+            // in the renderer: the frame's own again, as `render()` begins.
+            if !restart && accum.as_ref().is_some_and(|a| a.items.iter().any(|(m, _)| m.is_some_and(|m| m > 0))) {
+                crate::renderer::render::prepare_escape(esc, device, queue, config).await;
+            }
             // What the clamped grid could not give, made up by
-            // accumulation as `render()` does: `extra` per axis.
+            // accumulation as `render()` does: `extra` per axis; and every
+            // offset again at each moment.
             let extra = asked.div_ceil(esc.effective_supersample().max(1)).max(1);
-            *accum = (extra > 1 && !preview).then(|| Accumulation { offsets: crate::escape::EscapeRenderer::sample_grid(extra), next: 0 });
-            esc.set_sample_offset(accum.as_ref().map_or([0.0, 0.0], |a| a.offsets[0]));
+            let offsets = if extra > 1 { crate::escape::EscapeRenderer::sample_grid(extra) } else { vec![[0.0, 0.0]] };
+            let items: Vec<(Option<usize>, [f32; 2])> = if moments.is_empty() {
+                offsets.iter().map(|o| (None, *o)).collect()
+            } else {
+                (0..moments.len()).flat_map(|m| offsets.iter().map(move |o| (Some(m), *o))).collect()
+            };
+            *accum = (items.len() > 1 && !preview).then_some(Accumulation { items, next: 0 });
+            esc.set_sample_offset(accum.as_ref().map_or([0.0, 0.0], |a| a.items[0].1));
         }
+        // The config the walk renders: the current item's moment, or the
+        // frame's own.
+        let current = accum.as_ref().and_then(|a| a.items.get(a.next)).and_then(|(m, _)| *m).map_or(config, |m| &moments[m]);
         let palette = renderer.escape_palette_view(config.escape.palette_map.stepped);
         let mut ran = 0u32;
         if !*settled {
@@ -625,7 +744,7 @@ impl Frames {
             let chunks = if cfg!(target_arch = "wasm32") { work.get_or_insert(ESCAPE_WORK.0).round().max(1.0) as u32 } else { 1 };
             for _ in 0..chunks {
                 let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Escape Chunk") });
-                *settled = esc.render(device, queue, &mut enc, &config.escape, palette, renderer.palette_generation());
+                *settled = esc.render(device, queue, &mut enc, &current.escape, palette, renderer.palette_generation());
                 queue.submit(std::iter::once(enc.finish()));
                 ran += 1;
                 if *settled {
@@ -639,22 +758,27 @@ impl Frames {
         // the last is in -- a part-done average is the mean at part
         // coverage, which would draw faded over the background.
         if let (true, Some(a)) = (walked, accum.as_mut()) {
-            if a.next < a.offsets.len() {
+            if a.next < a.items.len() {
                 let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Escape Accumulate") });
                 if a.next == 0 {
-                    esc.begin_accumulation_of(device, queue, a.offsets.len() as u32);
+                    esc.begin_accumulation_of(device, queue, a.items.len() as u32);
                     esc.present_output(device, &mut enc);
                 }
                 esc.accumulate_sample(device, queue, &mut enc);
                 queue.submit(std::iter::once(enc.finish()));
+                let was = a.items[a.next].0;
                 a.next += 1;
-                if a.next < a.offsets.len() {
-                    esc.set_sample_offset(a.offsets[a.next]);
+                if let Some(&(moment, offset)) = a.items.get(a.next) {
+                    // A new moment's flame or texture first, as `render()`.
+                    if let Some(m) = moment.filter(|m| Some(*m) != was) {
+                        crate::renderer::render::prepare_escape(esc, device, queue, &moments[m]).await;
+                    }
+                    esc.set_sample_offset(offset);
                     *settled = false;
                 }
             }
         }
-        let accumulated = accum.as_ref().is_none_or(|a| a.next >= a.offsets.len());
+        let accumulated = accum.as_ref().is_none_or(|a| a.next >= a.items.len());
         // The path tracer once the walk has settled; the walk's picture
         // while it renders and while edits come in.
         let mut tracing = false;
@@ -672,12 +796,12 @@ impl Frames {
         } else if solid_path && walked {
             Some((f64::from(esc.solid_path_progress()) / f64::from(config.escape.path.samples.max(1))).min(1.0))
         } else if let Some(a) = accum.as_ref() {
-            Some(((a.next as f64 + if *settled { 0.0 } else { walk_progress().unwrap_or(0.0) }) / a.offsets.len() as f64).min(1.0))
+            Some(((a.next as f64 + if *settled { 0.0 } else { walk_progress().unwrap_or(0.0) }) / a.items.len() as f64).min(1.0))
         } else {
             walk_progress()
         };
         let picture = match accum.as_ref() {
-            Some(a) if a.next >= a.offsets.len() => esc.accumulated_view().unwrap_or(esc.output_view()),
+            Some(a) if a.next >= a.items.len() => esc.accumulated_view().unwrap_or(esc.output_view()),
             Some(a) if a.next > 0 => esc.presented_view().unwrap_or(esc.output_view()),
             _ => esc.output_view(),
         };
@@ -720,7 +844,10 @@ impl Frames {
         let palette = renderer.escape_palette_view(config.escape.palette_map.stepped);
         let steps = t.section_ms().map_or(1, |ms| (budget_ms as f32 / ms.max(0.5)).floor().clamp(1.0, 4.0) as u32);
         let filling = t.update(device, queue, config, width, height, palette, renderer.palette_generation(), steps);
-        let drawing = t.render_viewport(device, queue, config);
+        // Motion blur at rest: the tier's passes round the moments' views,
+        // over the frame's ground (the app viewport's way).
+        let blur: &[FractalConfig] = if preview { &[] } else { &self.moments };
+        let drawing = t.render_viewport_moments(device, queue, config, blur);
         let path = config.escape.terrain.tier != crate::config::escape::RenderTier::Lit;
         let samples = path.then(|| t.path_progress().0);
         let missing = t.sections_missing();
@@ -745,6 +872,7 @@ impl Frames {
         let clock = self.clock();
         let reseed = std::mem::take(&mut self.reseed);
         let resumed = std::mem::take(&mut self.resumed);
+        let follow = self.timeline.is_some_and(|t| t.steps_follow_time);
         // A step's cost is the model's, its layers' and parameters': what
         // the frames taught of another model does not hold.
         if restart {
@@ -799,6 +927,8 @@ impl Frames {
             sim_scale,
             #[cfg(feature = "terrain")]
             sim_terrain,
+            #[cfg(feature = "terrain")]
+            moments,
             ..
         } = self;
         let (renderer, ..) = renderer.as_mut().expect("built");
@@ -821,19 +951,27 @@ impl Frames {
         // goes on past it until the cap changes or the run starts over.
         let from = if reseed || s.will_reseed(&config.sim) { 0 } else { s.step_index() };
         let cap = config.sim.steps;
+        // Under an animation's step track the count is a target: back past
+        // it, the run starts again from the seed (it cannot run backward).
+        let back = follow && from > cap;
+        if back {
+            s.request_seed();
+        }
+        let from = if back { 0 } else { from };
         if from == 0 {
             *run_past = None;
         }
         if resumed && cap > 0 && from >= cap {
             *run_past = Some(cap);
         }
-        let capped = cap > 0 && *run_past != Some(cap);
-        let running = !*paused && !(capped && from >= cap);
+        let capped = follow || (cap > 0 && *run_past != Some(cap));
+        let running = if follow { from < cap } else { !*paused && !(capped && from >= cap) };
         // The steps a frame, under the ceiling once the step cost is
         // known, and a few doubling each frame until it is.
         let mut n = 0;
         if running {
-            n = asked;
+            // A target: as many as fit the frame, not the panel's speed.
+            n = if follow { pace.allowed(budget_ms).map_or(cap - from, |fits| (fits.floor() as u32).max(1)).min(cap - from) } else { asked };
             if let Some(most) = pace.ceiling(budget_ms) {
                 n = n.min((most.floor() as u32).max(1));
             }
@@ -852,7 +990,7 @@ impl Frames {
             s.request_seed();
         }
         // `advance_steps` seeds first when the seed identity changed.
-        if reseed || n > 0 || s.will_reseed(&config.sim) {
+        if reseed || back || n > 0 || s.will_reseed(&config.sim) {
             s.advance_steps(device, queue, &config.sim, target, None);
         }
         s.color(device, queue, &config.sim, renderer.palette_view());
@@ -868,7 +1006,7 @@ impl Frames {
             let t = sim_terrain.get_or_insert_with(|| crate::sim::terrain::SimTerrain::new(device, width, height));
             t.resize(device, width, height);
             t.update(device, queue, s, config, renderer.palette_view());
-            terrain_busy = t.render_viewport(device, queue, config);
+            terrain_busy = t.render_viewport_moments(device, queue, config, moments);
             if crate::sim::terrain::SimTerrain::path_traces(config) {
                 samples = Some(t.path_progress().0);
             }
@@ -886,14 +1024,14 @@ impl Frames {
             pixels,
             width,
             height,
-            converged: (*paused || (capped && step >= cap)) && !terrain_busy,
+            converged: ((*paused && !follow) || (capped && step >= cap)) && !terrain_busy,
             progress: capped.then(|| (f64::from(step) / f64::from(cap)).min(1.0)),
             restarted: restart,
             iterations: None,
             step: Some(step),
             steps_run: Some(ran),
             grid_scale: ceiling.map(|c| sim_scale.map_or(1.0, |g| g / c.max(1e-6))),
-            paused: *paused,
+            paused: *paused && !follow,
             preview: false,
             samples,
         };
@@ -939,14 +1077,16 @@ fn reset(renderer: &mut FlameRenderer, enc: &mut wgpu::CommandEncoder, queue: &Q
     );
 }
 
-/// One flame dispatch at the config's view: the samples it plotted.
-fn dispatch(renderer: &mut FlameRenderer, enc: &mut wgpu::CommandEncoder, queue: &Queue, device: &Device, c: &FractalConfig, clear_histogram: bool, clear_paths: bool) -> u64 {
+/// One flame dispatch at the config's view, `ipt` iterations a thread:
+/// the samples it plotted.
+#[allow(clippy::too_many_arguments)]
+fn dispatch(renderer: &mut FlameRenderer, enc: &mut wgpu::CommandEncoder, queue: &Queue, device: &Device, c: &FractalConfig, ipt: u32, clear_histogram: bool, clear_paths: bool) -> u64 {
     renderer.compute_pass(
         enc,
         queue,
         device,
         FLAME_WORKGROUPS,
-        flame_ipt(c),
+        ipt,
         BURN_IN,
         c.zoom,
         c.pan_x as f32,

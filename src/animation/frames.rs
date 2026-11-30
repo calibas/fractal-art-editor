@@ -121,14 +121,32 @@ impl FrameSource {
     /// Frame `frame`'s config: the tracks at its time on the base.
     /// Evaluated in order, as smoothing keeps state.
     pub fn config(&mut self, frame: u32) -> FractalConfig {
-        let time = self.time(frame);
-        let values = match &self.signals {
-            Some(s) => self.controller.evaluate_at_time_with_signals(time, Some(s), &self.base),
-            None => self.controller.evaluate_at_time(time, &self.base),
-        };
+        self.config_at_time(self.time(frame))
+    }
+
+    /// The config at `time` seconds: the tracks at that time on the base.
+    /// Keyframes and script tracks give the same at any time in any order;
+    /// signal smoothing follows the order of the calls.
+    pub fn config_at_time(&mut self, time: f64) -> FractalConfig {
+        let values = self.values_at_time(time);
         let mut config = self.base.clone();
         apply_animation_values(&mut config, &values);
         config
+    }
+
+    /// The tracks' values at `time` seconds (target, key, value), before
+    /// they are applied to the base.
+    pub fn values_at_time(&mut self, time: f64) -> Vec<(crate::config::EditingTarget, String, serde_json::Value)> {
+        match &self.signals {
+            Some(s) => self.controller.evaluate_at_time_with_signals(time, Some(s), &self.base),
+            None => self.controller.evaluate_at_time(time, &self.base),
+        }
+    }
+
+    /// The motion-blur moments at `time` seconds: the configs within the
+    /// shutter about it (none without motion blur).
+    pub fn moments_at_time(&self, time: f64) -> Vec<FractalConfig> {
+        moment_configs(&self.base, &self.controller, time, self.signals.as_ref())
     }
 
     /// Frame `frame`'s config and its motion-blur moments (none without

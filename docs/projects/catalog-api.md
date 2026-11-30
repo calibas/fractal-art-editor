@@ -309,6 +309,15 @@ reshaped **in this pass**, by the same conventions (**decision C**): in
 place, launching with two conventions would mean fixing the second after
 launch. Reports gain palettes (and every kind with public text).
 
+**Since reshaped again (2026-11-30):** favourites and collections became
+one mark and one list (ffapi migration 130; the plan is ffapi's
+`docs/favorites-and-collections-plan.md`, the route map for the browser
+`docs/BROWSER_APP_COLLECTIONS.md`). The five per-kind favourite stacks
+and gallery saves are one route set, `/favorites/{kind}/{id}` and
+`/users/me/favorites`, scripts favouritable too; rooms are collections
+(their ids kept), whose entries are any kind of the owner's own
+favourites. What follows names rooms and saves as this pass left them.
+
 ## The database
 
 - `palettes` (new): the published-palette item above; `user_palettes`

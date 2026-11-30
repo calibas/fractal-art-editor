@@ -25,6 +25,7 @@ pub struct SessionCore {
     reseed: Cell<bool>,
     /// A simulation held (`set_paused`), applied at the next frame.
     paused: Cell<bool>,
+    iterations_per_thread: Cell<u32>,
     /// The last frame's size, which a gesture is measured against.
     size: Cell<Option<[f32; 2]>>,
     freed: Cell<bool>,
@@ -46,6 +47,7 @@ impl SessionCore {
             target: Cell::new(None),
             reseed: Cell::new(false),
             paused: Cell::new(false),
+            iterations_per_thread: Cell::new(256),
             size: Cell::new(None),
             freed: Cell::new(false),
         }))
@@ -95,6 +97,27 @@ impl SessionCore {
         self.doc()?.config_json()
     }
 
+    /// An animation over the config (its base), or none: its description
+    /// as JSON (`fae::session::Doc::set_animation`).
+    pub fn set_animation(&self, animation: Option<&str>, fps: Option<u32>) -> Result<String, String> {
+        Ok(self.doc()?.set_animation(animation, fps)?.to_string())
+    }
+
+    /// Motion blur on or off over the animation's own setting.
+    pub fn set_motion_blur(&self, on: bool) -> Result<(), String> {
+        self.doc()?.set_motion_blur(on)
+    }
+
+    /// The animation at `t` seconds, from the next frame.
+    pub fn set_time(&self, t: f64) -> Result<(), String> {
+        self.doc()?.set_time(t)
+    }
+
+    /// The animation's time (wrapped by its loop mode), if there is one.
+    pub fn time(&self) -> Result<Option<f64>, String> {
+        Ok(self.doc()?.time())
+    }
+
     /// A script being edited in place of the one of its kind the config
     /// runs (`fae::session::Doc::set_source`): the check's JSON.
     pub fn set_source(&self, source: &str) -> Result<String, String> {
@@ -129,6 +152,20 @@ impl SessionCore {
         Ok(self.paused.get())
     }
 
+    /// A flame's iterations a thread, 64-16384 (clamped), from the next
+    /// frame (`Frames::set_iterations_per_thread`).
+    pub fn set_iterations_per_thread(&self, n: u32) -> Result<(), String> {
+        self.live()?;
+        let (lo, hi) = fae::session::ITERATIONS_PER_THREAD;
+        self.iterations_per_thread.set(n.clamp(lo, hi));
+        Ok(())
+    }
+
+    pub fn iterations_per_thread(&self) -> Result<u32, String> {
+        self.live()?;
+        Ok(self.iterations_per_thread.get())
+    }
+
     /// One frame at `width x height` within about `budget_ms`.
     pub async fn frame(self: Rc<Self>, width: u32, height: u32, budget_ms: f64) -> Result<FrameOut, String> {
         self.live()?;
@@ -140,10 +177,13 @@ impl SessionCore {
             frames.reseed();
         }
         frames.set_paused(self.paused.get());
-        let (config, change) = {
+        frames.set_iterations_per_thread(self.iterations_per_thread.get());
+        let (config, change, timeline, moments) = {
             let mut doc = self.doc.borrow_mut();
-            (doc.config().clone(), doc.take_change())
+            (doc.config().clone(), doc.take_change(), doc.timeline_frame(), doc.moments())
         };
+        frames.set_timeline(timeline);
+        frames.set_moments(moments);
         let outcome = Self::draw(&mut frames, &config, change, width, height, budget_ms).await;
         if outcome.is_err() {
             // What the edits asked is still owed to the next frame.

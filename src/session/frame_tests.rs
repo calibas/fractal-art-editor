@@ -31,6 +31,8 @@ const W: u32 = 96;
 const H: u32 = 72;
 
 fn frame(frames: &mut Frames, device: &Device, queue: &Queue, doc: &mut Doc, budget: f64) -> FrameOut {
+    frames.set_timeline(doc.timeline_frame());
+    frames.set_moments(doc.moments());
     let change = doc.take_change();
     pollster::block_on(frames.frame(device, queue, doc.config(), change, W, H, budget)).expect("a frame")
 }
@@ -632,4 +634,239 @@ fn a_simulation_terrain_converges_to_the_still() {
         assert!(last.pixels == still(&device, &queue, &doc), "{tier}: the session's terrain is the still");
         frames.destroy();
     }
+}
+
+/// A flame under an animation: while the time moves frame to frame, the
+/// frames are previews (as during an edit); at rest the picture converges
+/// to the config at that time.
+#[test]
+fn an_animation_plays_as_previews_and_rests_on_the_still() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let mut doc = flame_doc();
+    let anim = r#"{ "name": "zoom", "duration": 2.0, "loop_mode": "Loop", "tracks": { "Zoom": { "source": { "type": "Keyframes", "keyframes": [
+        { "time": 0.0, "value": 1.0, "easing": "Linear" }, { "time": 2.0, "value": 1.6, "easing": "Linear" } ] }, "interpolation": "Linear" } } }"#;
+    doc.set_animation(Some(anim), None).unwrap();
+    let mut frames = Frames::new();
+    frames.set_target(Target::Iterations(4_000_000));
+    frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    let mut played = Vec::new();
+    for i in 1..6 {
+        doc.set_time(f64::from(i) / 30.0).unwrap();
+        played.push(frame(&mut frames, &device, &queue, &mut doc, 1.0e6));
+    }
+    assert!(played.iter().all(|f| f.preview && f.restarted && !f.converged), "playback is previews");
+    std::thread::sleep(std::time::Duration::from_millis((EDIT_WINDOW_MS * 1.5) as u64));
+    let rest = settle(&mut frames, &device, &queue, &mut doc);
+    assert!(!rest.preview);
+    let mut job_doc = Doc::new(doc.config().clone()).unwrap();
+    let mut alone = Frames::new();
+    alone.set_target(Target::Iterations(4_000_000));
+    let reference = settle(&mut alone, &device, &queue, &mut job_doc);
+    // Not exactly: orbits persist across view edits by design, so the
+    // played session's samples are another stream than a cold one's --
+    // the same picture, other noise. Much nearer it than the picture at
+    // another time.
+    let (near, _) = apart(&rest.pixels, &reference.pixels);
+    let mut other = flame_doc();
+    other.set_animation(Some(anim), None).unwrap();
+    other.set_time(1.5).unwrap();
+    let mut elsewhere = Frames::new();
+    elsewhere.set_target(Target::Iterations(4_000_000));
+    let then = settle(&mut elsewhere, &device, &queue, &mut other);
+    let (far, _) = apart(&rest.pixels, &then.pixels);
+    assert!(near < 3.0 && far > 3.0 * near, "at rest, the config at the time: {near} against {far} at another time");
+    elsewhere.destroy();
+    frames.destroy();
+    alone.destroy();
+}
+
+/// A simulation under an animation's step track: the count at the time is
+/// a target, walked to over frames; back before it, the run starts again
+/// from the seed -- and lands where a run straight to that count does.
+#[test]
+fn a_simulation_follows_its_step_track() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let fixture = include_str!("../../tests/visual/configs/sim/brusselator-turing.fae");
+    let anim = r#"{ "name": "run", "duration": 2.0, "loop_mode": "Once", "tracks": { "Sim.Steps": { "source": { "type": "Keyframes", "keyframes": [
+        { "time": 0.0, "value": 0.0, "easing": "Linear" }, { "time": 2.0, "value": 200.0, "easing": "Linear" } ] }, "interpolation": "Linear" } } }"#;
+    let mut doc = Doc::from_json(fixture).unwrap();
+    doc.set_animation(Some(anim), None).unwrap();
+    assert!(doc.timeline_frame().unwrap().steps_follow_time);
+    let mut frames = Frames::new();
+    doc.set_time(1.0).unwrap();
+    let ahead = settle(&mut frames, &device, &queue, &mut doc);
+    assert_eq!(ahead.step, Some(100));
+    doc.set_time(0.5).unwrap();
+    let back = settle(&mut frames, &device, &queue, &mut doc);
+    assert_eq!(back.step, Some(50), "back: from the seed again");
+    let mut cold = Doc::from_json(fixture).unwrap();
+    cold.set("Sim.Steps", &json!(50)).unwrap();
+    let mut alone = Frames::new();
+    let straight = settle(&mut alone, &device, &queue, &mut cold);
+    assert!(back.pixels == straight.pixels, "the run back is the run straight there");
+    frames.destroy();
+    alone.destroy();
+}
+
+/// Under an animation the effect clock is the moment's, as the app's
+/// viewport: a small step plays on (a temporal effect's history carries),
+/// the same moment re-reads it, a jump starts a new one.
+#[test]
+fn the_effect_clock_follows_the_animation() {
+    let mut frames = Frames::new();
+    let at = |frames: &mut Frames, t: f64| {
+        frames.set_timeline(Some(TimelineFrame { time: t, steps_follow_time: false }));
+        frames.clock()
+    };
+    let a = at(&mut frames, 0.0);
+    let b = at(&mut frames, 1.0 / 30.0);
+    let same = at(&mut frames, 1.0 / 30.0);
+    let jump = at(&mut frames, 1.5);
+    assert_eq!((b.epoch, b.frame), (a.epoch, a.frame + 1), "played on");
+    assert_eq!((same.epoch, same.frame), (b.epoch, b.frame), "the same moment");
+    assert_ne!(jump.epoch, b.epoch, "a jump starts over");
+}
+
+/// An escape animation blurred at rest: the picture is the mean over the
+/// shutter, as the one-off render draws it with the same moments; sharp
+/// with motion blur off.
+#[test]
+fn an_escape_picture_blurs_at_rest() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let anim = r#"{ "name": "dive", "duration": 2.0, "loop_mode": "Once",
+        "motion_blur": { "enabled": true, "shutter": 0.5, "samples": 4 },
+        "tracks": { "Escape.Rotation": { "source": { "type": "Keyframes", "keyframes": [
+        { "time": 0.0, "value": 0.0, "easing": "Linear" }, { "time": 2.0, "value": 3.0, "easing": "Linear" } ] }, "interpolation": "Linear" } } }"#;
+    let mut doc = Doc::from_json(include_str!("../../tests/visual/configs/escape/mandelbrot-smooth.fae")).unwrap();
+    doc.set_animation(Some(anim), None).unwrap();
+    doc.set_time(1.0).unwrap();
+    assert_eq!(doc.moments().len(), 4);
+    let mut frames = Frames::new();
+    let blurred = settle(&mut frames, &device, &queue, &mut doc);
+    let moments = doc.moments();
+    let reference = pollster::block_on(crate::renderer::render::render(
+        &device,
+        &queue,
+        crate::renderer::render::RenderJob::new(doc.config(), W, H).with_moments(&moments),
+        &mut crate::renderer::render::NoProgress,
+    ))
+    .unwrap()
+    .rgba_data;
+    assert!(blurred.pixels == reference, "the mean over the shutter, as render() draws it");
+    doc.set_motion_blur(false).unwrap();
+    assert!(doc.moments().is_empty());
+    let sharp = settle(&mut frames, &device, &queue, &mut doc);
+    assert!(sharp.pixels == still(&device, &queue, &doc) && sharp.pixels != blurred.pixels, "off: the sharp still");
+    frames.destroy();
+}
+
+/// A flame animation blurred at rest: the dispatches go round the moments
+/// into one accumulation, as `render()` does -- nearer the one-off blurred
+/// render than the sharp picture is.
+#[test]
+fn a_flame_blurs_at_rest() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let anim = r#"{ "name": "spin", "duration": 2.0, "loop_mode": "Once",
+        "motion_blur": { "enabled": true, "shutter": 0.4, "samples": 4 },
+        "tracks": { "Rotation": { "source": { "type": "Keyframes", "keyframes": [
+        { "time": 0.0, "value": 0.0, "easing": "Linear" }, { "time": 2.0, "value": 2.0, "easing": "Linear" } ] }, "interpolation": "Linear" } } }"#;
+    let mut doc = flame_doc();
+    doc.set_animation(Some(anim), None).unwrap();
+    doc.set_time(1.0).unwrap();
+    let mut frames = Frames::new();
+    frames.set_target(Target::Iterations(8_000_000));
+    let blurred = settle(&mut frames, &device, &queue, &mut doc);
+    doc.set_motion_blur(false).unwrap();
+    let sharp = settle(&mut frames, &device, &queue, &mut doc);
+    doc.set_motion_blur(true).unwrap();
+    let moments = doc.moments();
+    let reference = pollster::block_on(crate::renderer::render::render(
+        &device,
+        &queue,
+        crate::renderer::render::RenderJob::new(doc.config(), W, H).with_iterations(8_000_000).with_moments(&moments),
+        &mut crate::renderer::render::NoProgress,
+    ))
+    .unwrap()
+    .rgba_data;
+    let (near, _) = apart(&blurred.pixels, &reference);
+    let (far, _) = apart(&sharp.pixels, &reference);
+    assert!(near < far, "blurred: {near} from render()'s blur, the sharp picture {far}");
+    frames.destroy();
+}
+
+/// The mean of a picture's colour channels.
+fn brightness(pixels: &[u8]) -> f64 {
+    let (sum, n) = pixels.chunks(4).fold((0u64, 0u64), |(s, n), p| (s + u64::from(p[0]) + u64::from(p[1]) + u64::from(p[2]), n + 3));
+    sum as f64 / n.max(1) as f64
+}
+
+/// A flame zoomed and left to rest is as bright as a session started at
+/// the new view: the tone map's `area` (pixels per world unit) follows the
+/// view, not the view the flame was last loaded at -- once it held the
+/// load's, and a later reload (a quality change) moved the brightness.
+#[test]
+fn a_zoomed_flame_is_as_bright_as_one_started_there() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let target = Target::Iterations(6_000_000);
+    let mut doc = flame_doc();
+    let mut frames = Frames::new();
+    frames.set_target(target);
+    settle(&mut frames, &device, &queue, &mut doc);
+    doc.gesture(&json!({ "type": "zoom", "factor": 0.4, "x": W / 2, "y": H / 2, "w": W, "h": H }), None).unwrap();
+    let zoomed = settle(&mut frames, &device, &queue, &mut doc);
+
+    let mut cold = Doc::new(doc.config().clone()).unwrap();
+    let mut fresh = Frames::new();
+    fresh.set_target(target);
+    let started = settle(&mut fresh, &device, &queue, &mut cold);
+    let (a, b) = (brightness(&zoomed.pixels), brightness(&started.pixels));
+    assert!((a - b).abs() <= 0.05 * b.max(1.0), "zoomed {a:.2}, started at the view {b:.2}");
+    frames.destroy();
+    fresh.destroy();
+}
+
+/// Long dispatches slice the same picture: a flame at 4096 iterations a
+/// thread, previews and all, converges to its target as bright as at 256
+/// (the samples counted, the pacer's work in iterations); clamped to
+/// 64-16384.
+#[test]
+fn iterations_per_thread_slices_the_same_picture() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let target = Target::Iterations(6_000_000);
+    let mut pictures = Vec::new();
+    for ipt in [256, 4096] {
+        let mut doc = flame_doc();
+        let mut frames = Frames::new();
+        frames.set_target(target);
+        frames.set_iterations_per_thread(ipt);
+        let out = settle(&mut frames, &device, &queue, &mut doc);
+        assert!(out.iterations.unwrap() >= 6_000_000);
+        pictures.push(brightness(&out.pixels));
+        frames.destroy();
+    }
+    let (a, b) = (pictures[0], pictures[1]);
+    assert!((a - b).abs() <= 0.05 * a.max(1.0), "256: {a:.2}, 4096: {b:.2}");
+    let mut frames = Frames::new();
+    frames.set_iterations_per_thread(1);
+    assert_eq!(frames.iterations_per_thread(), 64);
+    frames.set_iterations_per_thread(100_000);
+    assert_eq!(frames.iterations_per_thread(), 16384);
 }

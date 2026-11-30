@@ -56,7 +56,7 @@ pub struct Options {
     pub render: bool,
     /// PUT to the server what it lacks or has from another render.
     pub upload: bool,
-    /// The server, e.g. `http://localhost:3000`.
+    /// The server, e.g. `http://127.0.0.1:3000`.
     pub api: String,
     /// Render and upload everything, stale or not.
     pub force: bool,
@@ -355,7 +355,12 @@ fn upload(opts: &Options, index: &[Indexed]) -> Result<(), String> {
     let token = std::env::var("FFAPI_TOKEN").map_err(|_| "--upload needs FFAPI_TOKEN, an admin's token".to_string())?;
     let api = opts.api.trim_end_matches('/');
     let auth = format!("Bearer {token}");
-    let listed: Vec<serde_json::Value> = ureq::get(&format!("{api}/api/v1/admin/previews"))
+    // One agent for the run, its connection kept: the free functions open
+    // one a request, and on Windows `localhost` tries `::1` first -- where
+    // an IPv4-only server is not -- for about two seconds each time.
+    let agent = ureq::AgentBuilder::new().build();
+    let listed: Vec<serde_json::Value> = agent
+        .get(&format!("{api}/api/v1/admin/previews"))
         .set("Authorization", &auth)
         .call()
         .map_err(|e| format!("the server's previews: {e}"))?
@@ -399,14 +404,14 @@ fn upload(opts: &Options, index: &[Indexed]) -> Result<(), String> {
             same += 1;
             // The picture is current; its config may not be there yet.
             if !with_config.contains(&key) && !configs_refused {
-                match send_config(opts, api, &auth, x) {
+                match send_config(&agent, opts, api, &auth, x) {
                     Ok(true) => configs += 1,
                     Ok(false) => {}
                     Err(Refused) => configs_refused = true,
                 }
             }
             if !with_og.contains(&key) && !ogs_refused {
-                match send_og(opts, api, &auth, x) {
+                match send_og(&agent, opts, api, &auth, x) {
                     Ok(true) => ogs += 1,
                     Ok(false) => {}
                     Err(Refused) => ogs_refused = true,
@@ -423,19 +428,19 @@ fn upload(opts: &Options, index: &[Indexed]) -> Result<(), String> {
             }
         };
         let url = format!("{api}/api/v1/admin/previews/{}/{}?source_hash={}", x.kind, x.name, x.source_hash);
-        match ureq::put(&url).set("Authorization", &auth).set("Content-Type", "image/jpeg").send_bytes(&bytes) {
+        match agent.put(&url).set("Authorization", &auth).set("Content-Type", "image/jpeg").send_bytes(&bytes) {
             Ok(_) => {
                 sent += 1;
                 println!("  sent   {}/{}", x.kind, x.name);
                 if !configs_refused {
-                    match send_config(opts, api, &auth, x) {
+                    match send_config(&agent, opts, api, &auth, x) {
                         Ok(true) => configs += 1,
                         Ok(false) => {}
                         Err(Refused) => configs_refused = true,
                     }
                 }
                 if !ogs_refused {
-                    match send_og(opts, api, &auth, x) {
+                    match send_og(&agent, opts, api, &auth, x) {
                         Ok(true) => ogs += 1,
                         Ok(false) => {}
                         Err(Refused) => ogs_refused = true,
@@ -466,7 +471,7 @@ struct Refused;
 
 /// PUT `x`'s Open Graph image, under its picture's source hash: as
 /// [`send_config`].
-fn send_og(opts: &Options, api: &str, auth: &str, x: &Indexed) -> Result<bool, Refused> {
+fn send_og(agent: &ureq::Agent, opts: &Options, api: &str, auth: &str, x: &Indexed) -> Result<bool, Refused> {
     if x.og.is_empty() {
         return Ok(false);
     }
@@ -475,7 +480,7 @@ fn send_og(opts: &Options, api: &str, auth: &str, x: &Indexed) -> Result<bool, R
         return Ok(false);
     };
     let url = format!("{api}/api/v1/admin/previews/{}/{}/og?source_hash={}", x.kind, x.name, x.source_hash);
-    match ureq::put(&url).set("Authorization", auth).set("Content-Type", "image/jpeg").send_bytes(&body) {
+    match agent.put(&url).set("Authorization", auth).set("Content-Type", "image/jpeg").send_bytes(&body) {
         Ok(_) => Ok(true),
         Err(ureq::Error::Status(404 | 405, _)) if !opts.force => Err(Refused),
         Err(e) => {
@@ -488,7 +493,7 @@ fn send_og(opts: &Options, api: &str, auth: &str, x: &Indexed) -> Result<bool, R
 /// PUT the config beside `x`'s picture, under its source hash. `Ok(false)`
 /// when there is none to send or sending failed (said, not fatal: the
 /// picture is up); `Err(Refused)` when the server has no such route.
-fn send_config(opts: &Options, api: &str, auth: &str, x: &Indexed) -> Result<bool, Refused> {
+fn send_config(agent: &ureq::Agent, opts: &Options, api: &str, auth: &str, x: &Indexed) -> Result<bool, Refused> {
     if x.config.is_empty() {
         return Ok(false);
     }
@@ -497,7 +502,7 @@ fn send_config(opts: &Options, api: &str, auth: &str, x: &Indexed) -> Result<boo
         return Ok(false);
     };
     let url = format!("{api}/api/v1/admin/previews/{}/{}/config?source_hash={}", x.kind, x.name, x.source_hash);
-    match ureq::put(&url).set("Authorization", auth).set("Content-Type", "application/json").send_bytes(&body) {
+    match agent.put(&url).set("Authorization", auth).set("Content-Type", "application/json").send_bytes(&body) {
         Ok(_) => Ok(true),
         Err(ureq::Error::Status(404 | 405, _)) if !opts.force => Err(Refused),
         Err(e) => {

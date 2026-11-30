@@ -369,3 +369,86 @@ fn keys_name_their_owners() {
     assert!(keys.as_array().unwrap().iter().any(|k| k["owner"]["kind"] == "sim_model"), "{keys}");
     assert!(keys.as_array().unwrap().iter().filter(|k| k["group"] == "view").all(|k| k.get("owner").is_none()), "controls have none");
 }
+
+/// An animation over the flame (`flame()`): Zoom keyframed 1 to 2 over two
+/// seconds, looping, and a script adding a turn of Rotation a second.
+const ANIMATION: &str = r#"{
+    "name": "session", "duration": 2.0, "loop_mode": "Loop",
+    "tracks": {
+        "Zoom": { "source": { "type": "Keyframes", "keyframes": [
+            { "time": 0.0, "value": 1.0, "easing": "Linear" },
+            { "time": 2.0, "value": 2.0, "easing": "Linear" } ] }, "interpolation": "Linear" },
+        "Rotation": { "source": { "type": "Script", "source": "const TARGETS = #{ \"Rotation\": \"add\" };\nfn value(t, p, ctx) { 0.5 * t }" } }
+    }
+}"#;
+
+/// A session at a time: the frames draw the base with the tracks applied;
+/// moving the time asks what the moved keys' edits would; a key a track
+/// writes is marked, and an edit of it goes to the base and is overridden;
+/// the time wraps by the loop mode; taking the animation off shows the base.
+#[test]
+fn a_session_draws_its_animation_at_a_time() {
+    let mut d = flame();
+    let info = d.set_animation(Some(ANIMATION), None).unwrap();
+    assert_eq!(info["duration"], json!(2.0));
+    assert_eq!(info["loop_mode"], json!("loop"));
+    let tracks: Vec<(&str, &str)> = info["tracks"].as_array().unwrap().iter().map(|t| (t["target"].as_str().unwrap(), t["kind"].as_str().unwrap())).collect();
+    assert!(tracks.contains(&("Zoom", "keyframes")) && tracks.contains(&("Rotation", "script")), "{info}");
+    assert_eq!(d.take_change(), Change::Restart);
+    assert!((d.config().zoom - 1.0).abs() < 1e-6);
+
+    d.set_time(1.0).unwrap();
+    assert!((d.config().zoom - 1.5).abs() < 1e-5, "{}", d.config().zoom);
+    assert_eq!(d.take_change(), Change::View, "a zoom and a rotation are view edits");
+    // The same config `animation_config` gives (FrameSource at the time).
+    let mut source = crate::animation::frames::FrameSource::new(&crate::animation::Animation::from_json(ANIMATION).unwrap(), d.config_base().clone(), 30, &Default::default());
+    assert_eq!(serde_json::to_value(source.config_at_time(1.0)).unwrap(), serde_json::to_value(d.config()).unwrap());
+
+    let keys = d.keys();
+    let zoom = keys.as_array().unwrap().iter().find(|k| k["key"] == "Zoom").unwrap();
+    assert_eq!(zoom["animated"], json!(true));
+    assert_eq!(d.describe("Zoom").unwrap()["animated"], json!(true));
+    assert!(d.describe("PanX").unwrap().get("animated").is_none());
+
+    let e = d.set("Zoom", &json!(3.0)).unwrap();
+    assert!(e.overridden, "{:?}", e);
+    assert_eq!(e.to_json()["overridden"], json!(true));
+    assert!((d.config().zoom - 1.5).abs() < 1e-5, "the track's value shows");
+    assert!((d.config_base().zoom - 3.0).abs() < 1e-6, "the edit is in the base");
+    assert!(!d.set("PanX", &json!(0.2)).unwrap().overridden);
+
+    d.set_time(5.0).unwrap();
+    assert_eq!(d.time(), Some(1.0), "wrapped: 5 s of a 2 s loop");
+    assert!(d.set_time(f64::NAN).is_ok());
+
+    d.set_animation(None, None).unwrap();
+    assert!((d.config().zoom - 3.0).abs() < 1e-6, "the base again");
+    assert!(d.set_time(1.0).is_err(), "no animation");
+}
+
+/// A stateful script track is the same at a time whatever came before:
+/// a scrub straight to 1.5 s and a walk through 0.5 and 1.0 agree.
+#[test]
+fn a_scrub_is_the_walk() {
+    let springy = include_str!("../../assets/formulas/track-springy-zoom.rhai");
+    // The spring follows a keyframed zoom under it.
+    let anim = serde_json::json!({
+        "name": "springy", "duration": 3.0, "loop_mode": "Once",
+        "tracks": [
+            { "target": "Zoom", "source": { "type": "Keyframes", "keyframes": [
+                { "time": 0.0, "value": 1.0, "easing": "Linear" }, { "time": 1.0, "value": 2.0, "easing": "Linear" } ] }, "interpolation": "Linear" },
+            { "target": "Zoom", "source": { "type": "Script", "source": springy } }
+        ]
+    })
+    .to_string();
+    let (mut a, mut b) = (flame(), flame());
+    a.set_animation(Some(&anim), None).unwrap();
+    b.set_animation(Some(&anim), None).unwrap();
+    a.set_time(1.5).unwrap();
+    for t in [0.5, 1.0, 1.5] {
+        b.set_time(t).unwrap();
+    }
+    assert_eq!(serde_json::to_value(a.config()).unwrap(), serde_json::to_value(b.config()).unwrap());
+    let keyframed = 1.0 + 1.0f32.min(1.5) * 1.0;
+    assert!((a.config().zoom - keyframed).abs() > 1e-4 && (a.config().zoom - 1.0).abs() > 1e-4, "the spring lags the keyframes: {}", a.config().zoom);
+}
