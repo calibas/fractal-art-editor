@@ -464,8 +464,12 @@ s.free();                                           // its GPU memory, now
   time in any order; signal smoothing follows the order of the calls; an
   audio file's signal holds still, with a warning. `animation_info` and
   `animation_config` give the same without a session or a GPU.
-- Not yet: simulations and temporal effects across an animation's
-  frames; motion blur (docs/projects/session-animation.md).
+- **Under an animation**, a simulation whose `Sim.Steps` a track drives
+  walks to the count at the time (a target: as many steps as fit a
+  frame), and back before it runs again from the seed. A temporal effect
+  (trails) carries its history over playback's small steps and starts a
+  new one at a jump, as the app's viewport.
+- Not yet: motion blur (docs/projects/session-animation.md).
 
 ## Minimal end-to-end example
 

@@ -192,6 +192,19 @@ the new animation and keeps its time.
   across view edits by design. The test holds it to that picture
   against another time's.
 
+**Phase 2 built 2026-11-29:**
+- **Simulations:** a track on `Sim.Steps` makes the count a target
+  (`TimelineFrame::steps_follow_time`). The frames walk to it, as many
+  steps as fit the frame. Going back before it reseeds and walks again,
+  landing exactly where a run straight there does. Pause does not apply.
+- **Temporal effects:** the effect clock under an animation is the app's
+  viewport's (`renderer::effect_timeline`, moved from the app). A small
+  step plays on, the same moment re-reads, and a jump starts a new
+  history. This replaces 2.4's warmup: a scrub does not render the
+  remembered frames, as the viewport does not (the trail effect
+  remembers 240). The video export still warms up, and its frames are
+  exact.
+
 ## 6. The questions as they were put
 
 - **D1. Where tracks run:** in the renderer module (recommended:

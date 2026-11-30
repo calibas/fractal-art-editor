@@ -236,6 +236,12 @@ impl Doc {
         self.timeline.as_ref().map(|t| t.fps())
     }
 
+    /// The animation's frame, for `Frames::set_timeline`: its time, and
+    /// whether a track drives the simulation's step count.
+    pub fn timeline_frame(&self) -> Option<super::TimelineFrame> {
+        self.timeline.as_ref().map(|t| super::TimelineFrame { time: t.time(), steps_follow_time: t.animates("Sim.Steps") })
+    }
+
     /// Whether an animation's track writes `key`.
     pub fn animated(&self, key: &str) -> bool {
         self.timeline.as_ref().is_some_and(|t| t.animates(key))

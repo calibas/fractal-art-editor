@@ -106,6 +106,18 @@ pub struct FrameOut {
     pub samples: Option<u32>,
 }
 
+/// Where an animation has a session, for its frames: the time (the effect
+/// clock's moment: playback's small steps carry a temporal effect's
+/// history on, a jump starts a new one, as the app's viewport), and
+/// whether a track drives the simulation's step count -- a target then,
+/// walked to as fast as the budget allows, run again from the seed when
+/// the time goes back.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TimelineFrame {
+    pub time: f64,
+    pub steps_follow_time: bool,
+}
+
 /// The further jittered renders of an escape picture whose supersample
 /// grid was clamped (`EscapeRenderer::affordable_supersample`), as
 /// `render()` averages them: the offsets, and the next to fold in.
@@ -187,6 +199,9 @@ pub struct Frames {
     /// whether the last frame was a preview.
     last_edit: Option<web_time::Instant>,
     previewing: bool,
+    /// The animation's frame, if any, and the effect clock it moves.
+    timeline: Option<TimelineFrame>,
+    effect_timeline: crate::renderer::effect_timeline::EffectTimeline,
     /// Flame: samples accumulated since the restart; dispatches in a row
     /// that plotted nothing.
     samples: u64,
@@ -233,6 +248,8 @@ impl Frames {
             sim_ramp: SIM_FIRST_STEPS,
             last_edit: None,
             previewing: false,
+            timeline: None,
+            effect_timeline: Default::default(),
             samples: 0,
             empty: 0,
             settled: false,
@@ -283,6 +300,15 @@ impl Frames {
 
     pub fn paused(&self) -> bool {
         self.paused
+    }
+
+    /// The animation's frame for the frames to come (`Doc::timeline_frame`),
+    /// or none.
+    pub fn set_timeline(&mut self, timeline: Option<TimelineFrame>) {
+        if timeline.is_none() && self.timeline.is_some() {
+            self.effect_timeline.reset();
+        }
+        self.timeline = timeline;
     }
 
     /// Release every GPU resource now (on WebGPU dropping frees nothing).
@@ -399,8 +425,14 @@ impl Frames {
         Ok(out)
     }
 
-    fn clock(&self) -> EffectClock {
-        EffectClock::frame(self.epoch, self.frame, self.started.elapsed().as_secs_f32(), 0.0)
+    /// The effect clock: under an animation, its moment's (the viewport's
+    /// rule: small steps play on, a jump starts over); else this session's
+    /// pictures, a new history each.
+    pub(super) fn clock(&mut self) -> EffectClock {
+        match self.timeline {
+            Some(t) => self.effect_timeline.tick(true, t.time),
+            None => EffectClock::frame(self.epoch, self.frame, self.started.elapsed().as_secs_f32(), 0.0),
+        }
     }
 
     /// The tail on `picture` and the readback.
@@ -745,6 +777,7 @@ impl Frames {
         let clock = self.clock();
         let reseed = std::mem::take(&mut self.reseed);
         let resumed = std::mem::take(&mut self.resumed);
+        let follow = self.timeline.is_some_and(|t| t.steps_follow_time);
         // A step's cost is the model's, its layers' and parameters': what
         // the frames taught of another model does not hold.
         if restart {
@@ -821,19 +854,27 @@ impl Frames {
         // goes on past it until the cap changes or the run starts over.
         let from = if reseed || s.will_reseed(&config.sim) { 0 } else { s.step_index() };
         let cap = config.sim.steps;
+        // Under an animation's step track the count is a target: back past
+        // it, the run starts again from the seed (it cannot run backward).
+        let back = follow && from > cap;
+        if back {
+            s.request_seed();
+        }
+        let from = if back { 0 } else { from };
         if from == 0 {
             *run_past = None;
         }
         if resumed && cap > 0 && from >= cap {
             *run_past = Some(cap);
         }
-        let capped = cap > 0 && *run_past != Some(cap);
-        let running = !*paused && !(capped && from >= cap);
+        let capped = follow || (cap > 0 && *run_past != Some(cap));
+        let running = if follow { from < cap } else { !*paused && !(capped && from >= cap) };
         // The steps a frame, under the ceiling once the step cost is
         // known, and a few doubling each frame until it is.
         let mut n = 0;
         if running {
-            n = asked;
+            // A target: as many as fit the frame, not the panel's speed.
+            n = if follow { pace.allowed(budget_ms).map_or(cap - from, |fits| (fits.floor() as u32).max(1)).min(cap - from) } else { asked };
             if let Some(most) = pace.ceiling(budget_ms) {
                 n = n.min((most.floor() as u32).max(1));
             }
@@ -852,7 +893,7 @@ impl Frames {
             s.request_seed();
         }
         // `advance_steps` seeds first when the seed identity changed.
-        if reseed || n > 0 || s.will_reseed(&config.sim) {
+        if reseed || back || n > 0 || s.will_reseed(&config.sim) {
             s.advance_steps(device, queue, &config.sim, target, None);
         }
         s.color(device, queue, &config.sim, renderer.palette_view());
@@ -886,14 +927,14 @@ impl Frames {
             pixels,
             width,
             height,
-            converged: (*paused || (capped && step >= cap)) && !terrain_busy,
+            converged: ((*paused && !follow) || (capped && step >= cap)) && !terrain_busy,
             progress: capped.then(|| (f64::from(step) / f64::from(cap)).min(1.0)),
             restarted: restart,
             iterations: None,
             step: Some(step),
             steps_run: Some(ran),
             grid_scale: ceiling.map(|c| sim_scale.map_or(1.0, |g| g / c.max(1e-6))),
-            paused: *paused,
+            paused: *paused && !follow,
             preview: false,
             samples,
         };

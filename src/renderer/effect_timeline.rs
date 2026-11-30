@@ -1,4 +1,5 @@
-//! The viewport's effect clock (docs/archive/projects/multipass-effects.md, T1-T2):
+//! The viewport's effect clock (docs/archive/projects/multipass-effects.md, T1-T2),
+//! and a live session's under an animation (docs/projects/session-animation.md):
 //! where the shown picture is in the animation, for the effects that read
 //! the time and a temporal effect's history.
 //!
@@ -15,7 +16,7 @@ use crate::renderer::effect_chain::EffectClock;
 const LARGEST_STEP: f64 = 0.5;
 
 #[derive(Default)]
-pub(crate) struct EffectTimeline {
+pub struct EffectTimeline {
     epoch: u64,
     frame: u64,
     /// The moment the last viewport frame showed; `None` before one, and
@@ -25,7 +26,7 @@ pub(crate) struct EffectTimeline {
 
 impl EffectTimeline {
     /// The clock for the viewport frame showing `time`, `playing` or not.
-    pub(crate) fn tick(&mut self, playing: bool, time: f64) -> EffectClock {
+    pub fn tick(&mut self, playing: bool, time: f64) -> EffectClock {
         let mut dt = 0.0;
         match self.last {
             Some(t) if t == time => {}
@@ -43,7 +44,7 @@ impl EffectTimeline {
     }
 
     /// Start a new history at the next frame (the Effects panel's Reset).
-    pub(crate) fn reset(&mut self) {
+    pub fn reset(&mut self) {
         self.last = None;
     }
 }

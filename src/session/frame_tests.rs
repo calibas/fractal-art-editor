@@ -31,6 +31,7 @@ const W: u32 = 96;
 const H: u32 = 72;
 
 fn frame(frames: &mut Frames, device: &Device, queue: &Queue, doc: &mut Doc, budget: f64) -> FrameOut {
+    frames.set_timeline(doc.timeline_frame());
     let change = doc.take_change();
     pollster::block_on(frames.frame(device, queue, doc.config(), change, W, H, budget)).expect("a frame")
 }
@@ -679,4 +680,54 @@ fn an_animation_plays_as_previews_and_rests_on_the_still() {
     elsewhere.destroy();
     frames.destroy();
     alone.destroy();
+}
+
+/// A simulation under an animation's step track: the count at the time is
+/// a target, walked to over frames; back before it, the run starts again
+/// from the seed -- and lands where a run straight to that count does.
+#[test]
+fn a_simulation_follows_its_step_track() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let fixture = include_str!("../../tests/visual/configs/sim/brusselator-turing.fae");
+    let anim = r#"{ "name": "run", "duration": 2.0, "loop_mode": "Once", "tracks": { "Sim.Steps": { "source": { "type": "Keyframes", "keyframes": [
+        { "time": 0.0, "value": 0.0, "easing": "Linear" }, { "time": 2.0, "value": 200.0, "easing": "Linear" } ] }, "interpolation": "Linear" } } }"#;
+    let mut doc = Doc::from_json(fixture).unwrap();
+    doc.set_animation(Some(anim), None).unwrap();
+    assert!(doc.timeline_frame().unwrap().steps_follow_time);
+    let mut frames = Frames::new();
+    doc.set_time(1.0).unwrap();
+    let ahead = settle(&mut frames, &device, &queue, &mut doc);
+    assert_eq!(ahead.step, Some(100));
+    doc.set_time(0.5).unwrap();
+    let back = settle(&mut frames, &device, &queue, &mut doc);
+    assert_eq!(back.step, Some(50), "back: from the seed again");
+    let mut cold = Doc::from_json(fixture).unwrap();
+    cold.set("Sim.Steps", &json!(50)).unwrap();
+    let mut alone = Frames::new();
+    let straight = settle(&mut alone, &device, &queue, &mut cold);
+    assert!(back.pixels == straight.pixels, "the run back is the run straight there");
+    frames.destroy();
+    alone.destroy();
+}
+
+/// Under an animation the effect clock is the moment's, as the app's
+/// viewport: a small step plays on (a temporal effect's history carries),
+/// the same moment re-reads it, a jump starts a new one.
+#[test]
+fn the_effect_clock_follows_the_animation() {
+    let mut frames = Frames::new();
+    let at = |frames: &mut Frames, t: f64| {
+        frames.set_timeline(Some(TimelineFrame { time: t, steps_follow_time: false }));
+        frames.clock()
+    };
+    let a = at(&mut frames, 0.0);
+    let b = at(&mut frames, 1.0 / 30.0);
+    let same = at(&mut frames, 1.0 / 30.0);
+    let jump = at(&mut frames, 1.5);
+    assert_eq!((b.epoch, b.frame), (a.epoch, a.frame + 1), "played on");
+    assert_eq!((same.epoch, same.frame), (b.epoch, b.frame), "the same moment");
+    assert_ne!(jump.epoch, b.epoch, "a jump starts over");
 }

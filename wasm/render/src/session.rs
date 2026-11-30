@@ -156,10 +156,11 @@ impl SessionCore {
             frames.reseed();
         }
         frames.set_paused(self.paused.get());
-        let (config, change) = {
+        let (config, change, timeline) = {
             let mut doc = self.doc.borrow_mut();
-            (doc.config().clone(), doc.take_change())
+            (doc.config().clone(), doc.take_change(), doc.timeline_frame())
         };
+        frames.set_timeline(timeline);
         let outcome = Self::draw(&mut frames, &config, change, width, height, budget_ms).await;
         if outcome.is_err() {
             // What the edits asked is still owed to the next frame.
