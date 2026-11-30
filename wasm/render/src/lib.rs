@@ -667,6 +667,12 @@ mod wasm {
         pub fn preview(&self) -> bool {
             self.inner.preview
         }
+        /// A solid path traced (Path Traced or Auto): its samples so far,
+        /// toward the config's `path.samples`.
+        #[wasm_bindgen(getter)]
+        pub fn samples(&self) -> Option<u32> {
+            self.inner.samples
+        }
     }
 
     /// A finished tile. `pixels` is RGBA8, `width * height * 4` bytes —

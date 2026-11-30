@@ -346,6 +346,7 @@ ctx.putImageData(new ImageData(new Uint8ClampedArray(f.pixels), f.width, f.heigh
 // f.iterations a flame's samples;  f.step       a simulation's step
 // f.steps_run  the steps this frame ran;  f.grid_scale  the governed grid's share;  f.paused
 // f.preview    a quick frame drawn while edits come in; the full picture follows
+// f.samples    a path-traced solid's samples so far
 
 s.set("Escape.MaxIter", "500");                    // JSON value; track or file names
 s.set("Escape.Formula", '"weierstrass"');           // a pick does the panel's work
@@ -433,8 +434,16 @@ s.free();                                           // its GPU memory, now
 - **One device** serves every session and `render()`; `free()` releases
   exactly one session's renderers, and `release()` frees the device only
   when no session is alive. Every method throws rather than traps.
-- Not yet: a path-traced solid draws in the lit tier; escape antialiasing
-  beyond the affordable supersample, and motion blur.
+- **A solid in Path Traced or Auto** renders its lit walk, then path
+  traces a call a frame (the tracer sizes its own calls on the GPU) to
+  its `path.samples`; Auto shows the walk's picture until 8 samples.
+  `samples` counts them; the converged frame is `render()`'s still.
+- **An escape picture whose supersample the device cannot hold** at the
+  canvas's size (in a browser often, its storage limit being small) is
+  made up as `render()` makes it: further jittered renders, averaged, one
+  at a time after the first settles. The first settled render shows
+  until the last is in; the converged frame is `render()`'s still.
+- Not yet: motion blur (with animation at a time t).
 
 ## Minimal end-to-end example
 

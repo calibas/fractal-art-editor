@@ -416,3 +416,97 @@ fn freeing_a_session_leaves_the_others() {
     b.destroy();
     let _ = FractalConfig::default();
 }
+
+/// Frames to convergence (a generous budget), the last returned.
+fn settle(frames: &mut Frames, device: &Device, queue: &Queue, doc: &mut Doc) -> FrameOut {
+    let mut last = frame(frames, device, queue, doc, 1.0e6);
+    for _ in 0..100_000 {
+        if last.converged {
+            break;
+        }
+        last = frame(frames, device, queue, doc, 1.0e6);
+    }
+    assert!(last.converged, "converged");
+    last
+}
+
+/// The one-off render of `doc`'s config at the session tests' size.
+fn still(device: &Device, queue: &Queue, doc: &Doc) -> Vec<u8> {
+    pollster::block_on(crate::renderer::render::render(device, queue, crate::renderer::render::RenderJob::new(doc.config(), W, H), &mut crate::renderer::render::NoProgress))
+        .expect("the still")
+        .rgba_data
+}
+
+/// A solid in Path Traced, and in Auto, traces once the walk settles,
+/// a call a frame (a tight budget: a small frame otherwise fits whole in
+/// one call), to the config's samples: the converged frame is the
+/// one-off render's still. Auto shows the walk's picture until 8 samples.
+#[test]
+fn a_path_traced_solid_converges_to_the_still() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    for tier in ["path_traced", "auto"] {
+        let mut doc = Doc::from_json(include_str!("../../tests/visual/configs/escape/ifs-solid-tetrahedron-path.fae")).unwrap();
+        let mut json: serde_json::Value = serde_json::from_str(&doc.config_json().unwrap()).unwrap();
+        json["escape"]["solid_tier"] = json!(tier);
+        doc = Doc::from_json(&json.to_string()).unwrap();
+        let mut frames = Frames::new();
+        let mut seen = Vec::new();
+        let mut last = frame(&mut frames, &device, &queue, &mut doc, 0.1);
+        for _ in 0..100_000 {
+            seen.push((last.samples.unwrap_or(0), last.pixels.clone()));
+            if last.converged {
+                break;
+            }
+            last = frame(&mut frames, &device, &queue, &mut doc, 0.1);
+        }
+        assert!(last.converged && last.samples == Some(16), "{tier}: {:?}", last.samples);
+        assert!(seen.iter().any(|(s, _)| (1..16).contains(s)), "{tier}: traced over frames, not in one");
+        assert!(last.pixels == still(&device, &queue, &doc), "{tier}: the converged frame is the still");
+        if tier == "auto" {
+            // Before 8 samples the walk's picture shows, the same frame to frame.
+            let early: Vec<&Vec<u8>> = seen.iter().filter(|(s, _)| (1..8).contains(s)).map(|(_, p)| p).collect();
+            assert!(early.windows(2).all(|w| w[0] == w[1]), "auto: the lit picture until 8 samples");
+        }
+        frames.destroy();
+    }
+}
+
+/// Where the supersample grid is clamped, the session makes up the rest
+/// as `render()` does, a jittered render at a time: the settled frame is
+/// the still, and until the last render is in, the first settled one
+/// shows (not a faded part-mean).
+#[test]
+fn a_clamped_grid_is_made_up_by_accumulation() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let mut doc = Doc::from_json(include_str!("../../tests/visual/configs/escape/mandelbrot-smooth.fae")).unwrap();
+    doc.set("Escape.Supersample", &json!(3)).unwrap();
+    // A grid of at most 2x the canvas's pixels: 1x of the 3x asked.
+    crate::escape::renderer::RENDER_PX_CAP.with(|c| c.set(Some(u64::from(W * H) * 2)));
+    let reference = still(&device, &queue, &doc);
+    let mut frames = Frames::new();
+    let mut shown = Vec::new();
+    let mut last = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    for _ in 0..100_000 {
+        shown.push(last.pixels.clone());
+        if last.converged {
+            break;
+        }
+        last = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    }
+    crate::escape::renderer::RENDER_PX_CAP.with(|c| c.set(None));
+    assert!(last.converged);
+    assert!(last.pixels == reference, "the settled frame is the still's average");
+    // Nine renders: more frames than one, and the ones before the last
+    // show one picture, the first settled render.
+    assert!(shown.len() >= 9, "{} frames", shown.len());
+    let middle = &shown[shown.len() - 4..shown.len() - 1];
+    assert!(middle.windows(2).all(|w| w[0] == w[1]), "the first render shows meanwhile");
+    assert!(middle[0] != last.pixels, "the average is not the first render");
+    frames.destroy();
+}

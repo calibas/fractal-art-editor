@@ -49,6 +49,13 @@ A session's escape frame, for a solid in Path Traced or Auto:
   rows were banded. If it turns out to, the test compares within a
   tolerance and says why.
 
+**Built 2026-11-29**: as above. The walk of a path-traced solid renders
+at supersample 1. The tracer's calls get the session's budget, and its
+frames are not the pacer's to learn from (`None` work). The converged
+frame equals `render()`'s still in Path Traced and in Auto (the band
+partition changes nothing). A test with a tight budget checks that the
+trace spreads over frames.
+
 ## 2. Antialiasing past the affordable grid
 
 `render()` asks for the config's supersample; the escape renderer clamps
@@ -75,6 +82,10 @@ The session does the same, progressively:
 - **The check:** a session's settled frame equals `render()`'s at a size
   and supersample where the grid is clamped (a test hook lowers the
   budget, rather than allocating gigabytes).
+
+**Built 2026-11-29**: as above. A test-only cap on the render pixels
+(`escape::renderer::RENDER_PX_CAP`, per thread) clamps the grid without
+gigabytes; the settled frame equals `render()`'s average exactly.
 
 ## 3. Motion blur belongs to E4 (decided, D1)
 

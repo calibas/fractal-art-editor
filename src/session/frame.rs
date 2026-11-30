@@ -102,6 +102,16 @@ pub struct FrameOut {
     /// block (a quarter of the walks, still in chunks). The full picture
     /// follows once the edits stop.
     pub preview: bool,
+    /// A solid path traced (Path Traced or Auto): its samples so far.
+    pub samples: Option<u32>,
+}
+
+/// The further jittered renders of an escape picture whose supersample
+/// grid was clamped (`EscapeRenderer::affordable_supersample`), as
+/// `render()` averages them: the offsets, and the next to fold in.
+struct Accumulation {
+    offsets: Vec<[f32; 2]>,
+    next: usize,
 }
 
 /// How long after an edit frames stay previews, as the editor's
@@ -176,8 +186,9 @@ pub struct Frames {
     /// that plotted nothing.
     samples: u64,
     empty: u32,
-    /// Escape: the picture is final.
+    /// Escape: the picture is final; the accumulation past a clamped grid.
     settled: bool,
+    accum: Option<Accumulation>,
     /// The last frame's picture, for a frame with nothing to add.
     last: Option<FrameOut>,
     /// Restarts so far (the effects' epoch) and frames since the last.
@@ -216,6 +227,7 @@ impl Frames {
             samples: 0,
             empty: 0,
             settled: false,
+            accum: None,
             last: None,
             epoch: 0,
             frame: 0,
@@ -351,7 +363,7 @@ impl Frames {
         let elapsed = t0.elapsed().as_secs_f64() * 1000.0;
         // A restart's frame pays loads and compiles no budget can split:
         // only a frame that went on teaches the pacer.
-        if !restart {
+        if let (false, Some(work)) = (restart, work) {
             self.pace.observe(work, elapsed);
             let range = match config.render_mode {
                 RenderMode::Escape => Some(ESCAPE_WORK),
@@ -395,7 +407,7 @@ impl Frames {
     /// `fresh`: the samples start over; `preview`: the editor's overwrite
     /// mode, each frame's samples replacing the last's at the least work.
     #[allow(clippy::too_many_arguments)]
-    async fn flame_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, fresh: bool, preview: bool, width: u32, height: u32) -> Result<(FrameOut, f64), String> {
+    async fn flame_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, fresh: bool, preview: bool, width: u32, height: u32) -> Result<(FrameOut, Option<f64>), String> {
         let target = self.target.samples(width, height, config.max_iterations);
         let clock = self.clock();
         let Frames { renderer, effects, work, samples, empty, .. } = self;
@@ -525,20 +537,30 @@ impl Frames {
             grid_scale: None,
             paused: false,
             preview,
+            samples: None,
         };
-        Ok((out, f64::from(ran)))
+        Ok((out, Some(f64::from(ran))))
     }
 
+    /// One escape frame: the walk's chunks until the picture settles; then
+    /// for a solid in Path Traced or Auto, the path tracer, a call a
+    /// frame; or, where the supersample grid was clamped, the further
+    /// jittered renders `render()` averages, one at a time. The work it
+    /// reports for the pacer is the walk's chunks, `None` on a frame the
+    /// tracer drew (its own model sizes its calls).
     #[allow(clippy::too_many_arguments)]
-    async fn escape_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, preview: bool, width: u32, height: u32, budget_ms: f64) -> Result<(FrameOut, f64), String> {
+    async fn escape_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, preview: bool, width: u32, height: u32, budget_ms: f64) -> Result<(FrameOut, Option<f64>), String> {
         let clock = self.clock();
-        let Frames { renderer, escape, effects, work, settled, .. } = self;
+        let Frames { renderer, escape, effects, work, settled, accum, .. } = self;
         let (renderer, ..) = renderer.as_mut().expect("built");
         let esc = escape.get_or_insert_with(|| crate::escape::EscapeRenderer::new(device, width, height));
+        // A solid path traced renders display pixels: the tracer's jitter
+        // is its antialiasing (as `render()`).
+        let solid_path = crate::escape::ifs::formula_is_solid(&config.escape.formula) && config.escape.solid_tier != crate::config::escape::RenderTier::Lit;
+        let asked = if solid_path { 1 } else { config.escape.supersample.max(1) };
+        let mut start_over = restart;
         if restart {
-            // The affordable supersample: the escape renderer's extra
-            // antialiasing by accumulation beyond it is a later step.
-            esc.resize(device, width, height, config.escape.supersample.max(1));
+            esc.resize(device, width, height, asked);
             esc.set_pixel_scale(1.0);
             // A browser has no blocking wait, so the adaptive chunk sizer,
             // which times the gap between calls, would read every chunk as
@@ -546,20 +568,29 @@ impl Frames {
             #[cfg(target_arch = "wasm32")]
             esc.set_fixed_chunk(true);
             crate::renderer::render::prepare_escape(esc, device, queue, config).await;
-            *settled = false;
+            esc.reset_solid_path();
         }
         // While edits come in, a pixel in each 2x2 block (the app's drag
         // preview); off again, the full picture is walked afresh.
         if esc.set_preview(preview) {
-            *settled = false;
+            start_over = true;
         }
         // The measure colouring's coarse pass, started by the restart: in
         // a browser it lands between frames, so each frame asks, as the
         // app does, and the picture is walked again with it. Never asked,
         // it stayed pending -- the picture black and never converged.
         if esc.coarse_pending() && esc.ensure_coarse(device, queue, &config.escape, &config.flame) {
-            *settled = false;
+            start_over = true;
         }
+        if start_over {
+            *settled = false;
+            // What the clamped grid could not give, made up by
+            // accumulation as `render()` does: `extra` per axis.
+            let extra = asked.div_ceil(esc.effective_supersample().max(1)).max(1);
+            *accum = (extra > 1 && !preview).then(|| Accumulation { offsets: crate::escape::EscapeRenderer::sample_grid(extra), next: 0 });
+            esc.set_sample_offset(accum.as_ref().map_or([0.0, 0.0], |a| a.offsets[0]));
+        }
+        let palette = renderer.escape_palette_view(config.escape.palette_map.stepped);
         let mut ran = 0u32;
         if !*settled {
             esc.set_chunk_time_target(budget_ms as f32);
@@ -568,7 +599,7 @@ impl Frames {
             let chunks = if cfg!(target_arch = "wasm32") { work.get_or_insert(ESCAPE_WORK.0).round().max(1.0) as u32 } else { 1 };
             for _ in 0..chunks {
                 let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Escape Chunk") });
-                *settled = esc.render(device, queue, &mut enc, &config.escape, renderer.escape_palette_view(config.escape.palette_map.stepped), renderer.palette_generation());
+                *settled = esc.render(device, queue, &mut enc, &config.escape, palette, renderer.palette_generation());
                 queue.submit(std::iter::once(enc.finish()));
                 ran += 1;
                 if *settled {
@@ -576,18 +607,64 @@ impl Frames {
                 }
             }
         }
-        let converged = *settled && !esc.coarse_pending();
-        let progress = if converged { Some(1.0) } else { crate::escape::renderer::render_progress().map(|(d, w)| f64::from(d) / f64::from(w.max(1))) };
-        let pixels = Self::finish(renderer, effects, device, queue, config, (width, height), None, Picture::Image(esc.output_view()), 1.0, clock).await?;
-        let converged = converged && !preview;
-        let out = FrameOut { pixels, width, height, converged, progress, restarted: restart, iterations: None, step: None, steps_run: None, grid_scale: None, paused: false, preview };
-        Ok((out, f64::from(ran)))
+        let walked = *settled && !esc.coarse_pending() && !preview;
+        // The accumulation: each settled render folded in, the next offset
+        // walked after it. The first settled render is what shows until
+        // the last is in -- a part-done average is the mean at part
+        // coverage, which would draw faded over the background.
+        if let (true, Some(a)) = (walked, accum.as_mut()) {
+            if a.next < a.offsets.len() {
+                let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Escape Accumulate") });
+                if a.next == 0 {
+                    esc.begin_accumulation_of(device, queue, a.offsets.len() as u32);
+                    esc.present_output(device, &mut enc);
+                }
+                esc.accumulate_sample(device, queue, &mut enc);
+                queue.submit(std::iter::once(enc.finish()));
+                a.next += 1;
+                if a.next < a.offsets.len() {
+                    esc.set_sample_offset(a.offsets[a.next]);
+                    *settled = false;
+                }
+            }
+        }
+        let accumulated = accum.as_ref().is_none_or(|a| a.next >= a.offsets.len());
+        // The path tracer once the walk has settled; the walk's picture
+        // while it renders and while edits come in.
+        let mut tracing = false;
+        if solid_path {
+            if walked {
+                tracing = esc.trace_solid_viewport(device, queue, config, palette, budget_ms as f32);
+            } else {
+                esc.show_solid_path(false);
+            }
+        }
+        let converged = walked && *settled && accumulated && !tracing;
+        let walk_progress = || crate::escape::renderer::render_progress().map(|(d, w)| f64::from(d) / f64::from(w.max(1)));
+        let progress = if converged {
+            Some(1.0)
+        } else if solid_path && walked {
+            Some((f64::from(esc.solid_path_progress()) / f64::from(config.escape.path.samples.max(1))).min(1.0))
+        } else if let Some(a) = accum.as_ref() {
+            Some(((a.next as f64 + if *settled { 0.0 } else { walk_progress().unwrap_or(0.0) }) / a.offsets.len() as f64).min(1.0))
+        } else {
+            walk_progress()
+        };
+        let picture = match accum.as_ref() {
+            Some(a) if a.next >= a.offsets.len() => esc.accumulated_view().unwrap_or(esc.output_view()),
+            Some(a) if a.next > 0 => esc.presented_view().unwrap_or(esc.output_view()),
+            _ => esc.output_view(),
+        };
+        let pixels = Self::finish(renderer, effects, device, queue, config, (width, height), None, Picture::Image(picture), 1.0, clock).await?;
+        let samples = solid_path.then(|| esc.solid_path_samples());
+        let out = FrameOut { pixels, width, height, converged, progress, restarted: restart, iterations: None, step: None, steps_run: None, grid_scale: None, paused: false, preview, samples };
+        Ok((out, (!tracing).then_some(f64::from(ran))))
     }
 
     /// One simulation frame: its steps a frame through the grid governor
     /// and the ceiling, unless held or at its step cap; then the colouring.
     #[allow(clippy::too_many_arguments)]
-    async fn sim_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, width: u32, height: u32, budget_ms: f64) -> Result<(FrameOut, f64), String> {
+    async fn sim_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, width: u32, height: u32, budget_ms: f64) -> Result<(FrameOut, Option<f64>), String> {
         use crate::config::sim::SimGrid;
         let clock = self.clock();
         let reseed = std::mem::take(&mut self.reseed);
@@ -707,8 +784,9 @@ impl Frames {
             grid_scale: ceiling.map(|c| sim_scale.map_or(1.0, |g| g / c.max(1e-6))),
             paused: *paused,
             preview: false,
+            samples: None,
         };
-        Ok((out, f64::from(ran)))
+        Ok((out, Some(f64::from(ran))))
     }
 }
 
