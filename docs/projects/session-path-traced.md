@@ -76,13 +76,13 @@ The session does the same, progressively:
   and supersample where the grid is clamped (a test hook lowers the
   budget, rather than allocating gigabytes).
 
-## 3. Motion blur belongs to E4 (proposed, D1)
+## 3. Motion blur belongs to E4 (decided, D1)
 
 `render()` blurs only when its job carries moments, and moments are an
 animation's frames around a time t (`animation::export::moment_configs`,
 over an `AnimationController`). A session has no timeline until E4's
 `set_time(t)`. Motion blur is planned with E4, where a time and a shutter
-exist.
+exist (the user, 2026-11-29).
 
 ## 4. Terrains in the gallery module (D2)
 
@@ -106,18 +106,51 @@ feature costs 199 KB of the module's 13.31 MB (+1.5%), 67 KB gzipped of
   progressive passes and their tiers (lit, path-traced, Auto), and
   their 3D camera's gestures. That is a branch's worth.
 
-The options:
+The options were: a, refuse terrains; b, turn the feature on for
+`render()` only; c, b plus live terrain sessions. **Decided: c** (the
+user, 2026-11-29: "It doesn't seem like too much extra work if we're
+already talking about supporting path-traced solids").
 
-- **a. Refuse terrains** in the gallery, with a message, as a formula
-  this build lacks is refused. Small.
-- **b. Turn the feature on for `render()`**, made right on the web, and
-  refuse terrains in sessions for now: the browser's static pictures and
-  thumbnails come out right, and the live canvas falls back to them.
-  Live terrains follow as their own step.
-- **c. b, and live terrain sessions** in this branch.
+### The design
 
-Recommended: b. It fixes what the browser shows today, costs 67 KB, and
-leaves the larger session work to be planned on its own.
+Both terrains are progressive already, as the app's viewport drives
+them:
+
+- **Escape terrain** (`escape::footprint::EscapeTerrain`): `update`
+  renders the sections the view wants, a few a call, and
+  `render_viewport` draws a frame of its tier. The lit tier folds the
+  export's own jittered passes into its accumulation; Path Traced traces
+  to `path.samples`; Auto draws lit while the view moves and traces when
+  it rests, showing it from 8 samples. Any change to the view or the
+  ground restarts them. Each says whether there is more.
+- **Simulation terrain** (`sim::terrain::SimTerrain`): `update` makes the
+  ground from the field after each colouring, and `render_viewport` does
+  the same as the escape terrain's.
+
+So:
+
+- **A session's terrain frame** is one turn: the sections (escape) or the
+  ground (simulation, after its steps and colouring), then
+  `render_viewport`, then the tail on `output_view`. **Converged** when
+  neither has more, and for a simulation when the run is held or at its
+  cap. The measure colouring's coarse pass is asked for each frame, as
+  the app does.
+- **Gestures** already go through `camera::gesture`, which has the
+  terrain cameras (`ViewKind::EscapeTerrain`, `SimTerrain`). They come
+  with the feature.
+- **`render()` in a browser** cannot take the desktop's still path: its
+  loops wait on the GPU through blocking polls and synchronous callbacks,
+  which return at once in a browser (the measure colouring's trap). On
+  wasm it runs the session's loop to the end, awaiting the GPU between
+  turns (a `queue.on_submitted_work_done` future). The desktop keeps the
+  still path.
+- **The check:** a session's converged terrain frame against the desktop
+  `render()` still, lit and path-traced, for an escape and a simulation
+  terrain: equal, or within a stated tolerance if the viewport's and the
+  still's passes are ordered differently.
+- **Allocation:** a terrain's size check (`EscapeTerrain::
+  allocation_error`) refuses a canvas the device cannot hold, as
+  `render()` does, rather than drawing black.
 
 ## 5. Tests
 
@@ -132,20 +165,22 @@ Native, skipping without a GPU:
 - **Accumulation:** a clamped grid's settled frame equals `render()`'s;
   the picture before the last offset is the first render, not a faded
   mean.
-- **Terrains (b):** the gallery crate's tests (`--profile gallery-test`)
-  render an escape and a simulation terrain through `render()` and get a
-  picture that is not the flat one; a `Session` on a terrain config
-  refuses it with a message.
+- **Terrains:** an escape and a simulation terrain session each
+  converge to the desktop still, lit and path-traced; a camera gesture
+  restarts it; the gallery crate's tests (built with `terrain` now)
+  render a terrain through `render()` and get the terrain, not the flat
+  picture.
 
 ## 6. Steps
 
-1. The path-traced tier (1).
+1. The path-traced solid tier (1).
 2. The accumulation (2).
-3. Terrains, per D2.
-4. `wasm/README.md`; the smoke test.
+3. Terrains: the feature in the gallery module; terrain frames in the
+   session, escape and simulation; `render()`'s terrain on wasm through
+   the progressive loop (4).
+4. `wasm/README.md`; the smoke tests.
 
-## 7. Decisions
+## 7. Decisions (the user, 2026-11-29)
 
-- **D1.** Motion blur moves to the E4 branch (recommended), or stays here
-  with no way to use it until E4.
-- **D2.** Terrains in the gallery: a, b (recommended) or c.
+- **D1.** Motion blur moves to the E4 branch.
+- **D2.** Terrains in the gallery, live in sessions too (c).
