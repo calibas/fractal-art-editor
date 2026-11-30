@@ -4617,6 +4617,26 @@ impl EscapeRenderer {
         }
     }
 
+    /// [`Self::ensure_coarse_now`] for an async render: in a browser, which
+    /// cannot block on a map, it awaits the coarse pass's readback (the
+    /// event loop runs meanwhile) and lands it. Without this the browser's
+    /// one-off render drew the measure colouring black: the pass was
+    /// started and never collected.
+    pub async fn ensure_coarse_awaited(
+        &mut self,
+        device: &Device,
+        queue: &Queue,
+        escape: &EscapeConfig,
+        flame: &crate::scene::transforms::Flame,
+    ) {
+        self.ensure_coarse_now(device, queue, escape, flame);
+        #[cfg(target_arch = "wasm32")]
+        if let Some((_, job)) = self.ifs_coarse_job.as_mut() {
+            job.landed().await;
+            self.ensure_coarse(device, queue, escape, flame);
+        }
+    }
+
     /// What the measure's density needs multiplying by for this view
     /// to look like the last one.
     ///

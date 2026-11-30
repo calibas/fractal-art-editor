@@ -18,7 +18,12 @@ const PARAMS = #{
     radius: #{ value: 1000.0, min: 0.0, caption: "Radius", hint: "An orbit that goes this far from the origin stops" },
 };
 
-const INFO = #{ title: "Hopalong (Orbits)", center: complex(0.5, 0.5), magn: 1.0, maxiter: 200 };
+const INFO = #{
+    title: "Hopalong (Orbits)",
+    description: "Hopalong's orbits as an escape-time picture, for orbit trapping: they never escape, so it is seen through an orbit colouring -- Orbit Trap, which picking it sets, or the orbit averages. An escape-time colouring draws it black.",
+    center: complex(0.5, 0.5), magn: 1.0, maxiter: 200,
+    coloring: "orbit_trap", coloring_params: #{ scale: 5.0 },
+};
 
 // Fractint's sign: 0 at 0.
 fn hopalong_sign(x) {

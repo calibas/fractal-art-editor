@@ -537,6 +537,21 @@ mod wasm {
             self.core.config_json().map_err(js)
         }
 
+        /// A Rhai script being edited, in place of the one of its kind the
+        /// config runs (a formula, colouring, field, solid, variation,
+        /// effect, simulation model or colouring), from the next frame.
+        /// JSON, as `compile()`: `{ ok, errors: [{ line, column, message,
+        /// stage }], parameters? }`; with errors the config is left as it
+        /// was, so the last good version keeps drawing. `id_minted` when a
+        /// variation or effect without an id of its own (a copy of a
+        /// built-in's twin) was given one -- the same at every call of the
+        /// session -- to write into the copy. Throws for a source with no
+        /// picture of its own, or one this config has nothing to put in
+        /// place of.
+        pub fn set_source(&self, source: &str) -> Result<String, JsValue> {
+            self.core.set_source(source).map_err(js)
+        }
+
         /// When a flame counts as converged: `{ samples_per_pixel }`,
         /// `{ iterations }`, or `null` for automatic.
         pub fn set_target(&self, target_json: &str) -> Result<(), JsValue> {
@@ -546,6 +561,18 @@ mod wasm {
         /// A simulation starts over from its seed at the next frame.
         pub fn reseed(&self) -> Result<(), JsValue> {
             self.core.reseed().map_err(js)
+        }
+
+        /// Hold a simulation: frames still colour, tone and follow edits
+        /// (so keep calling `frame()`), but take no steps. Let go at its
+        /// step cap, a run goes on past it until the cap changes.
+        pub fn set_paused(&self, paused: bool) -> Result<(), JsValue> {
+            self.core.set_paused(paused).map_err(js)
+        }
+
+        /// Whether the simulation is held.
+        pub fn paused(&self) -> Result<bool, JsValue> {
+            self.core.paused().map_err(js)
         }
 
         /// One frame at `width x height` within about `budget_ms` (default
@@ -610,6 +637,35 @@ mod wasm {
         #[wasm_bindgen(getter)]
         pub fn step(&self) -> Option<u32> {
             self.inner.step
+        }
+        /// A simulation: the steps this frame ran. Fewer than its steps a
+        /// frame when they do not fit the frame even on the coarsest grid
+        /// (the run then plays slower than asked).
+        #[wasm_bindgen(getter)]
+        pub fn steps_run(&self) -> Option<u32> {
+            self.inner.steps_run
+        }
+        /// A simulation on a bound grid: the grid's scale the governor
+        /// picked, as a share of the config's (1 the config's own; under 1
+        /// a coarser grid, so the steps fit the frame). None on a fixed
+        /// grid, which has no scale to give.
+        #[wasm_bindgen(getter)]
+        pub fn grid_scale(&self) -> Option<f32> {
+            self.inner.grid_scale
+        }
+        /// A simulation held by `set_paused`.
+        #[wasm_bindgen(getter)]
+        pub fn paused(&self) -> bool {
+            self.inner.paused
+        }
+        /// A quick frame drawn while edits come in (within 100 ms of the
+        /// last): a flame's samples of this frame alone (the edited view
+        /// whole), an escape picture a pixel in each 2x2 block (a quarter
+        /// of the work, still rendered in chunks). The full picture
+        /// follows once the edits stop. Never `converged`.
+        #[wasm_bindgen(getter)]
+        pub fn preview(&self) -> bool {
+            self.inner.preview
         }
     }
 

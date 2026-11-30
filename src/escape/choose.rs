@@ -105,6 +105,60 @@ pub fn enter(cfg: &mut FractalConfig) {
     }
 }
 
+/// What picking the Rhai formula `source` sets beside it, from its
+/// `INFO`: its starting view (`center`, `magn`, `maxiter`; "view settings
+/// that become the entry's preset", which a built-in's first preset is)
+/// and the colouring a fresh pick takes (`coloring`) at the values it
+/// names (`coloring_params`) -- a formula whose orbits never escape draws
+/// black in the default colouring. Nothing for a source that is not a
+/// formula or does not compile.
+pub fn info_changes(source: &str) -> Vec<(crate::config::ConfigPath, crate::config::ConfigValue)> {
+    let Ok(program) = crate::lang::rhai::program(source) else { return Vec::new() };
+    let mut changes = view_changes(&program.view);
+    changes.extend(coloring_changes(source));
+    changes
+}
+
+/// A formula's own view (its `INFO`, or a UF entry's `default:`) as
+/// changes: the centre, the iterations, and the magnification as the app
+/// defines it -- `4 / span`, what a running formula reads as `ctx.magn`
+/// (UF's `#magn`) -- so a plane `4 / magn` high, `2^zoom = magn`.
+pub fn view_changes(view: &crate::lang::ir::ViewSettings) -> Vec<(crate::config::ConfigPath, crate::config::ConfigValue)> {
+    use crate::config::{ConfigPath, ConfigValue};
+    let mut changes = Vec::new();
+    if let Some((re, im)) = view.center.filter(|(re, im)| re.is_finite() && im.is_finite()) {
+        changes.push((ConfigPath::EscapeCenterRe, ConfigValue::String(format!("{re}"))));
+        changes.push((ConfigPath::EscapeCenterIm, ConfigValue::String(format!("{im}"))));
+    }
+    if let Some(magn) = view.magn.filter(|m| m.is_finite() && *m > 0.0) {
+        changes.push((ConfigPath::EscapeZoomLog2, ConfigValue::Double(magn.log2())));
+    }
+    if let Some(n) = view.maxiter {
+        changes.push((ConfigPath::EscapeMaxIter, ConfigValue::UInt(n)));
+    }
+    changes
+}
+
+/// The colouring a Rhai formula's `INFO` names for a fresh pick
+/// (`coloring`) at its values (`coloring_params`), as changes; none when
+/// it names none.
+pub fn coloring_changes(source: &str) -> Vec<(crate::config::ConfigPath, crate::config::ConfigValue)> {
+    use crate::config::{ConfigPath, ConfigValue};
+    let mut changes = Vec::new();
+    if let Some(coloring) = crate::lang::rhai::info_string(source, "coloring").filter(|c| super::find_coloring(c).is_some()) {
+        changes.push((ConfigPath::EscapeColoring, ConfigValue::String(coloring)));
+        if let Some(serde_json::Value::Object(params)) = crate::lang::rhai::info_json(source, "coloring_params") {
+            for (param, v) in params {
+                let v = v.as_f64().or_else(|| v.as_bool().map(|b| if b { 1.0 } else { 0.0 }));
+                if let Some(v) = v {
+                    changes.push((ConfigPath::EscapeColoringParam { param }, ConfigValue::Float(v as f32)));
+                }
+            }
+        }
+    }
+    changes
+}
+
 /// The colouring set as a fresh pick in the panel sets it: its parameters
 /// start over, and an escape-time colouring of an escape-time formula
 /// takes what the pick takes (debanded averages, the bailout it is best
@@ -174,4 +228,37 @@ pub fn choose_formula(cfg: &mut FractalConfig, name: &str, custom: Option<crate:
     }
     let look = crate::config::mode::look_3d(&before, cfg);
     apply(cfg, look);
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::config::{ConfigPath, ConfigValue};
+
+    /// A formula's `INFO` names the colouring a fresh pick takes, and its
+    /// starting view: the orbit examples, which never escape, are drawn
+    /// through Orbit Trap rather than black.
+    #[test]
+    fn a_formulas_info_names_its_colouring_and_view() {
+        let hopalong = include_str!("../../assets/formulas/orbits-hopalong.rhai");
+        let changes = super::info_changes(hopalong);
+        let has = |p: &ConfigPath, v: &ConfigValue| changes.iter().any(|(a, b)| a == p && b == v);
+        assert!(has(&ConfigPath::EscapeColoring, &ConfigValue::String("orbit_trap".into())), "{changes:?}");
+        assert!(has(&ConfigPath::EscapeColoringParam { param: "scale".into() }, &ConfigValue::Float(5.0)), "{changes:?}");
+        assert!(has(&ConfigPath::EscapeCenterRe, &ConfigValue::String("0.5".into())), "{changes:?}");
+        assert!(has(&ConfigPath::EscapeMaxIter, &ConfigValue::UInt(200)), "{changes:?}");
+        assert!(has(&ConfigPath::EscapeZoomLog2, &ConfigValue::Double(0.0)), "magn 1: {changes:?}");
+        // Every orbit example's names a colouring that has the parameters it sets.
+        for (file, source) in crate::storage::formula_store::EXAMPLES.iter().filter(|(f, _)| f.starts_with("orbits-")) {
+            for (path, _) in super::info_changes(source) {
+                if let ConfigPath::EscapeColoringParam { param } = path {
+                    let coloring = crate::lang::rhai::info_string(source, "coloring").unwrap();
+                    let def = super::super::find_coloring(&coloring).unwrap();
+                    assert!(def.parameters.iter().any(|p| p.name == param), "{file}: {coloring} has no `{param}`");
+                }
+            }
+        }
+        // A colouring that is not one is refused where the source is checked.
+        let bad = hopalong.replace("coloring: \"orbit_trap\"", "coloring: \"no_such_coloring\"");
+        assert!(crate::lang::rhai::program(&bad).is_err());
+    }
 }

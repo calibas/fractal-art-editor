@@ -9,10 +9,12 @@ mod controls;
 mod edit;
 mod frame;
 mod gesture;
+mod pace;
+mod source;
 
 pub use controls::{control, Control, ControlKind, CONTROLS};
 pub use edit::{Change, Doc, Edited};
-pub use frame::{FrameOut, Frames, Target, AUTO_SAMPLES_PER_PIXEL};
+pub use frame::{FrameOut, Frames, Target, AUTO_SAMPLES_PER_PIXEL, EDIT_WINDOW_MS};
 pub use gesture::edit_for as gesture_edit;
 
 #[cfg(test)]

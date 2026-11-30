@@ -12,8 +12,16 @@
 //! frame goes on, tone-maps again what it has (a tone or effect edit
 //! keeps the samples), or starts a new picture. The work a frame does
 //! follows a time budget, measured over whole frames: the web cannot time
-//! GPU work as it goes, but a frame's readback waits for it.
+//! GPU work as it goes, but a frame's readback waits for it ([`Pacer`]).
+//!
+//! A simulation's work is not the session's to choose: its steps a frame
+//! are the content's speed. They are honoured through the app's grid
+//! governor (`sim::governor::sim_pick`: a coarser grid when the steps do
+//! not fit the frame), and under a ceiling no setting passes
+//! ([`super::pace::ceiling_ms`]): when even the coarsest grid cannot fit them,
+//! the run plays slower than asked rather than let a frame run long.
 
+use super::pace::Pacer;
 use super::Change;
 use crate::config::FractalConfig;
 use crate::renderer::compute_kernel::FlameRenderer;
@@ -81,7 +89,24 @@ pub struct FrameOut {
     pub iterations: Option<u64>,
     /// A simulation's step drawn.
     pub step: Option<u32>,
+    /// A simulation: the steps this frame ran (fewer than its steps a
+    /// frame when they do not fit), and its grid's scale where the
+    /// governor picked one (1 the config's own).
+    pub steps_run: Option<u32>,
+    pub grid_scale: Option<f32>,
+    /// A simulation held by [`Frames::set_paused`].
+    pub paused: bool,
+    /// A quick frame drawn while edits come in ([`EDIT_WINDOW_MS`]): a
+    /// flame's samples of this frame alone (the editor's overwrite mode:
+    /// the edited view whole), an escape picture a pixel in each 2x2
+    /// block (a quarter of the walks, still in chunks). The full picture
+    /// follows once the edits stop.
+    pub preview: bool,
 }
+
+/// How long after an edit frames stay previews, as the editor's
+/// overwrite window (`app/gpu_updates.rs`).
+pub const EDIT_WINDOW_MS: f64 = 100.0;
 
 /// Dispatches a flame frame starts at, and the most it grows to.
 const FLAME_WORK: (f64, f64) = (4.0, 256.0);
@@ -101,6 +126,13 @@ fn flame_ipt(config: &FractalConfig) -> u32 {
     }
 }
 
+/// A simulation's steps a frame, at most (the control's range).
+const MAX_SIM_STEPS: u32 = 4096;
+/// The steps a simulation frame may take before the step cost is known,
+/// doubled each frame: a few, so an expensive model's first frames are
+/// short, and they find the cost in a handful of frames.
+const SIM_FIRST_STEPS: u32 = 4;
+
 /// Burn-in iterations, as `RenderJob::new`.
 const BURN_IN: u32 = 20;
 const FLAME_WORKGROUPS: u32 = 128;
@@ -117,9 +149,29 @@ pub struct Frames {
     sim: Option<crate::sim::SimRenderer>,
     effects: Option<EffectChainRunner>,
     target: Target,
-    /// The work a frame does (dispatches, chunks, steps), grown and shrunk
+    /// The work a flame or escape frame does (dispatches, chunks), paced
     /// toward the budget; `None` until the engine's first frame.
     work: Option<f64>,
+    /// Recent frames' work and time, and the engine they were of.
+    pace: Pacer,
+    engine: Option<RenderMode>,
+    /// Simulation: held (no steps); the step cap a resumed run went past
+    /// (the app's Run stops at the cap once, and goes on when asked);
+    /// the governed grid's scale and what it was picked for (the step
+    /// cost's identity, the steps a frame, the config's scale); the step
+    /// cost's identity now; the steps a frame may take before the step
+    /// cost is known, doubled each frame from a few.
+    paused: bool,
+    resumed: bool,
+    run_past: Option<u32>,
+    sim_scale: Option<f32>,
+    sim_picked: Option<(u64, u32, u32)>,
+    sim_identity: u64,
+    sim_ramp: u32,
+    /// The last edit that moved the picture (a view or a restart), and
+    /// whether the last frame was a preview.
+    last_edit: Option<web_time::Instant>,
+    previewing: bool,
     /// Flame: samples accumulated since the restart; dispatches in a row
     /// that plotted nothing.
     samples: u64,
@@ -150,6 +202,17 @@ impl Frames {
             effects: None,
             target: Target::Auto,
             work: None,
+            pace: Pacer::default(),
+            engine: None,
+            paused: false,
+            resumed: false,
+            run_past: None,
+            sim_scale: None,
+            sim_picked: None,
+            sim_identity: 0,
+            sim_ramp: SIM_FIRST_STEPS,
+            last_edit: None,
+            previewing: false,
             samples: 0,
             empty: 0,
             settled: false,
@@ -182,6 +245,25 @@ impl Frames {
         }
     }
 
+    /// Hold a simulation (frames still colour, tone and follow the view,
+    /// but take no steps), or let it go on. A run held at its step cap
+    /// goes on past it when let go, as the app's Run does; a new cap
+    /// stops it again.
+    pub fn set_paused(&mut self, paused: bool) {
+        if self.paused != paused {
+            if let Some(last) = self.last.as_mut() {
+                last.converged = false;
+            }
+            // Let go: the next frame decides whether that is past the cap.
+            self.resumed = !paused;
+        }
+        self.paused = paused;
+    }
+
+    pub fn paused(&self) -> bool {
+        self.paused
+    }
+
     /// Release every GPU resource now (on WebGPU dropping frees nothing).
     pub fn destroy(&mut self) {
         if let Some((r, ..)) = self.renderer.take() {
@@ -199,17 +281,6 @@ impl Frames {
         self.last = None;
     }
 
-    /// The next work size from the last frame's time against the budget.
-    fn adapt(&mut self, elapsed_ms: f64, budget_ms: f64, (_, max): (f64, f64)) {
-        if let Some(w) = self.work.as_mut() {
-            if elapsed_ms < budget_ms * 0.7 {
-                *w = (*w * 1.4).ceil().min(max);
-            } else if elapsed_ms > budget_ms * 1.3 {
-                *w = (*w * 0.6).floor().max(1.0);
-            }
-        }
-    }
-
     /// One frame of `config` at `width x height`: `change` is what the
     /// edits since the last frame ask ([`super::Doc::take_change`]),
     /// `budget_ms` the time it should take.
@@ -221,13 +292,31 @@ impl Frames {
         let flame = !config.render_mode.is_non_flame();
         let resized = !matches!(&self.renderer, Some((_, w, h, f)) if *w == width && *h == height && *f == flame);
         let restart = resized || change == Change::Restart || self.last.is_none();
+        // While edits come in, frames are previews; the frame after the
+        // last of them starts the full picture.
+        // (The first picture and a new size are not edits.)
+        let now = web_time::Instant::now();
+        if change >= Change::View && self.last.is_some() && !resized {
+            self.last_edit = Some(now);
+        }
+        let editing = self.last_edit.is_some_and(|t| now.duration_since(t).as_secs_f64() * 1000.0 < EDIT_WINDOW_MS);
+        let preview = editing && config.render_mode != RenderMode::Simulation;
+        let settle = std::mem::replace(&mut self.previewing, preview) && !preview;
         // Nothing to add and nothing asked: the last picture stands.
-        if !restart && change == Change::None && !self.reseed {
+        if !restart && change == Change::None && !self.reseed && !settle {
             if let Some(last) = self.last.as_ref().filter(|l| l.converged) {
                 return Ok(FrameOut { restarted: false, ..last.clone() });
             }
         }
         let t0 = web_time::Instant::now();
+        // The work's unit changed: what the frames taught no longer holds.
+        if resized || self.engine != Some(config.render_mode) {
+            self.engine = Some(config.render_mode);
+            self.pace.reset();
+            self.work = None;
+            self.sim_ramp = SIM_FIRST_STEPS;
+            self.sim_picked = None;
+        }
         if resized {
             if let Some((old, ..)) = self.renderer.take() {
                 old.destroy();
@@ -248,21 +337,30 @@ impl Frames {
             let (renderer, ..) = self.renderer.as_mut().expect("built");
             renderer.apply_tone(queue, config, flame_ipt(config));
         }
-        let out = match config.render_mode {
-            RenderMode::Escape => self.escape_frame(device, queue, config, restart, width, height, budget_ms).await?,
-            RenderMode::Simulation => self.sim_frame(device, queue, config, restart, width, height).await?,
-            RenderMode::TwoD | RenderMode::ThreeD => self.flame_frame(device, queue, config, restart, width, height).await?,
+        let (out, work) = match config.render_mode {
+            RenderMode::Escape => self.escape_frame(device, queue, config, restart, preview, width, height, budget_ms).await?,
+            RenderMode::Simulation => self.sim_frame(device, queue, config, restart, width, height, budget_ms).await?,
+            RenderMode::TwoD | RenderMode::ThreeD => {
+                // The samples start over: a new config, a new view, or
+                // the edits just stopped (the previews' samples were each
+                // frame's alone).
+                let fresh = restart || change == Change::View || settle;
+                self.flame_frame(device, queue, config, restart, fresh, preview, width, height).await?
+            }
         };
         let elapsed = t0.elapsed().as_secs_f64() * 1000.0;
         // A restart's frame pays loads and compiles no budget can split:
-        // only a frame that went on teaches the work size.
+        // only a frame that went on teaches the pacer.
         if !restart {
+            self.pace.observe(work, elapsed);
             let range = match config.render_mode {
-                RenderMode::Escape => ESCAPE_WORK,
-                RenderMode::Simulation => (1.0, 4096.0),
-                _ => FLAME_WORK,
+                RenderMode::Escape => Some(ESCAPE_WORK),
+                RenderMode::Simulation => None,
+                _ => Some(FLAME_WORK),
             };
-            self.adapt(elapsed, budget_ms, range);
+            if let (Some(range), Some(current)) = (range, self.work) {
+                self.work = Some(self.pace.next(current, budget_ms, range));
+            }
         }
         self.frame += 1;
         self.last = Some(out.clone());
@@ -293,17 +391,25 @@ impl Frames {
         Ok(pixels)
     }
 
-    async fn flame_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, width: u32, height: u32) -> Result<FrameOut, String> {
+    /// One flame frame. `restart`: the config was loaded this frame;
+    /// `fresh`: the samples start over; `preview`: the editor's overwrite
+    /// mode, each frame's samples replacing the last's at the least work.
+    #[allow(clippy::too_many_arguments)]
+    async fn flame_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, fresh: bool, preview: bool, width: u32, height: u32) -> Result<(FrameOut, f64), String> {
         let target = self.target.samples(width, height, config.max_iterations);
         let clock = self.clock();
         let Frames { renderer, effects, work, samples, empty, .. } = self;
         let (renderer, ..) = renderer.as_mut().expect("built");
-        if restart {
+        renderer.set_overwrite_mode(preview);
+        if fresh || preview {
             *samples = 0;
             *empty = 0;
+        }
+        if fresh && !preview {
             // The shadow map's fit needs the flame's real bounds, which only
             // the chaos game shows: a few dispatches, the bounds read back,
-            // the fit frozen, the accumulation started again.
+            // the fit frozen, the accumulation started again. Not for a
+            // preview: a drag would wait on a readback every frame.
             if renderer.shadow_capture_wanted() {
                 for _ in 0..6 {
                     let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Shadow Warmup") });
@@ -341,19 +447,30 @@ impl Frames {
                     config.speed_factor,
                 );
                 queue.submit(std::iter::once(enc.finish()));
+            } else if !restart {
+                // A new view, or the previews over: the accumulation from
+                // nothing (a load clears it itself).
+                let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Flame Reset") });
+                reset(renderer, &mut enc, queue, config);
+                queue.submit(std::iter::once(enc.finish()));
             }
         }
         // Stalled: restarted orbits whose burn-in outlasts a dispatch plot
         // nothing, ever (as `render_with` stops on them).
         let stalled = *empty >= 8;
+        let mut ran = 0u32;
         if *samples < target && !stalled {
-            let n = work.get_or_insert(FLAME_WORK.0).round().max(1.0) as u32;
+            // A restart's frame (an edit, a drag) is a quick first picture
+            // at the least work; the frames after it go back to the paced.
+            let paced = work.get_or_insert(FLAME_WORK.0).round().max(1.0) as u32;
+            let n = if restart || preview { FLAME_WORK.0 as u32 } else { paced };
             let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Flame Frame") });
             let (mut batch, mut batch_samples) = (0u32, 0u64);
             for _ in 0..n {
                 let clear_histogram = batch == 0;
                 let clear_paths = *samples == 0 && batch_samples == 0 && clear_histogram;
                 let plotted = dispatch(renderer, &mut enc, queue, device, config, clear_histogram, clear_paths);
+                ran += 1;
                 batch += 1;
                 batch_samples += plotted;
                 *empty = if plotted == 0 { *empty + 1 } else { 0 };
@@ -394,21 +511,26 @@ impl Frames {
         let dof_ran = renderer.run_dof_pass(device, queue, &mut enc, shade_ran, config.zoom);
         let density_mean = renderer.mean_density();
         let pixels = Self::finish(renderer, effects, device, queue, config, (width, height), Some(enc), Picture::flame(shade_ran, dof_ran), density_mean, clock).await?;
-        let converged = *samples >= target || *empty >= 8;
-        Ok(FrameOut {
+        let converged = !preview && (*samples >= target || *empty >= 8);
+        let out = FrameOut {
             pixels,
             width,
             height,
             converged,
-            progress: Some((*samples as f64 / target as f64).min(1.0)),
-            restarted: restart,
+            progress: (!preview).then(|| (*samples as f64 / target as f64).min(1.0)),
+            restarted: fresh,
             iterations: Some(*samples),
             step: None,
-        })
+            steps_run: None,
+            grid_scale: None,
+            paused: false,
+            preview,
+        };
+        Ok((out, f64::from(ran)))
     }
 
     #[allow(clippy::too_many_arguments)]
-    async fn escape_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, width: u32, height: u32, budget_ms: f64) -> Result<FrameOut, String> {
+    async fn escape_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, preview: bool, width: u32, height: u32, budget_ms: f64) -> Result<(FrameOut, f64), String> {
         let clock = self.clock();
         let Frames { renderer, escape, effects, work, settled, .. } = self;
         let (renderer, ..) = renderer.as_mut().expect("built");
@@ -426,6 +548,19 @@ impl Frames {
             crate::renderer::render::prepare_escape(esc, device, queue, config).await;
             *settled = false;
         }
+        // While edits come in, a pixel in each 2x2 block (the app's drag
+        // preview); off again, the full picture is walked afresh.
+        if esc.set_preview(preview) {
+            *settled = false;
+        }
+        // The measure colouring's coarse pass, started by the restart: in
+        // a browser it lands between frames, so each frame asks, as the
+        // app does, and the picture is walked again with it. Never asked,
+        // it stayed pending -- the picture black and never converged.
+        if esc.coarse_pending() && esc.ensure_coarse(device, queue, &config.escape, &config.flame) {
+            *settled = false;
+        }
+        let mut ran = 0u32;
         if !*settled {
             esc.set_chunk_time_target(budget_ms as f32);
             // Natively a chunk sizes itself to the budget; on the web the
@@ -435,6 +570,7 @@ impl Frames {
                 let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Escape Chunk") });
                 *settled = esc.render(device, queue, &mut enc, &config.escape, renderer.escape_palette_view(config.escape.palette_map.stepped), renderer.palette_generation());
                 queue.submit(std::iter::once(enc.finish()));
+                ran += 1;
                 if *settled {
                     break;
                 }
@@ -443,49 +579,157 @@ impl Frames {
         let converged = *settled && !esc.coarse_pending();
         let progress = if converged { Some(1.0) } else { crate::escape::renderer::render_progress().map(|(d, w)| f64::from(d) / f64::from(w.max(1))) };
         let pixels = Self::finish(renderer, effects, device, queue, config, (width, height), None, Picture::Image(esc.output_view()), 1.0, clock).await?;
-        Ok(FrameOut { pixels, width, height, converged, progress, restarted: restart, iterations: None, step: None })
+        let converged = converged && !preview;
+        let out = FrameOut { pixels, width, height, converged, progress, restarted: restart, iterations: None, step: None, steps_run: None, grid_scale: None, paused: false, preview };
+        Ok((out, f64::from(ran)))
     }
 
-    async fn sim_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, width: u32, height: u32) -> Result<FrameOut, String> {
+    /// One simulation frame: its steps a frame through the grid governor
+    /// and the ceiling, unless held or at its step cap; then the colouring.
+    #[allow(clippy::too_many_arguments)]
+    async fn sim_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, width: u32, height: u32, budget_ms: f64) -> Result<(FrameOut, f64), String> {
+        use crate::config::sim::SimGrid;
         let clock = self.clock();
         let reseed = std::mem::take(&mut self.reseed);
-        let Frames { renderer, sim, effects, work, .. } = self;
-        let (renderer, ..) = renderer.as_mut().expect("built");
-        let s = sim.get_or_insert_with(|| crate::sim::SimRenderer::new(device, &config.sim, width, height));
+        let resumed = std::mem::take(&mut self.resumed);
+        // A step's cost is the model's, its layers' and parameters': what
+        // the frames taught of another model does not hold.
         if restart {
-            s.resize(device, &config.sim, width, height);
+            let identity = crate::sim::governor::sim_cost_identity(&config.sim);
+            if identity != self.sim_identity {
+                self.sim_identity = identity;
+                self.pace.reset();
+                self.sim_ramp = SIM_FIRST_STEPS;
+            }
+        }
+        let asked = config.sim.steps_per_frame.clamp(1, MAX_SIM_STEPS);
+        // The grid governor, for a bound grid (a fixed one has no scale to
+        // give): picked once the step cost is known, and held -- each pick
+        // resamples the field, a visible change -- until the steps a frame,
+        // the config's scale or the model change.
+        let ceiling = match config.sim.grid {
+            SimGrid::Viewport { scale } => Some(scale),
+            SimGrid::Fixed { .. } => None,
+        };
+        let mut regrid = false;
+        match ceiling {
+            None => self.sim_scale = None,
+            Some(ceiling) => {
+                if let (Some((unit, _)), Some(work_ms)) = (self.pace.fit(), self.pace.work_ms(budget_ms)) {
+                    let key = (self.sim_identity, asked, ceiling.to_bits());
+                    if self.sim_picked != Some(key) {
+                        self.sim_picked = Some(key);
+                        let now = self.sim_scale.unwrap_or(ceiling);
+                        let pick = crate::sim::governor::sim_pick(ceiling, now, unit, f64::from(asked), work_ms);
+                        if (pick - now).abs() > 1e-6 {
+                            self.sim_scale = Some(pick);
+                            regrid = true;
+                        }
+                    }
+                }
+            }
+        }
+        let governed = self.sim_scale.map(|scale| {
+            let mut c = config.sim.clone();
+            c.grid = SimGrid::Viewport { scale };
+            c
+        });
+        let grid_cfg = governed.as_ref().unwrap_or(&config.sim);
+        let Frames { renderer, sim, effects, pace, sim_ramp, paused, run_past, sim_scale, .. } = self;
+        let (renderer, ..) = renderer.as_mut().expect("built");
+        let s = sim.get_or_insert_with(|| crate::sim::SimRenderer::new(device, grid_cfg, width, height));
+        if regrid {
+            // Carried into the new grid as a scale edit is; its steps cost
+            // another amount, which the next frames find.
+            s.request_resample();
+            pace.reset();
+            *sim_ramp = SIM_FIRST_STEPS;
+        }
+        if restart || regrid {
+            s.resize(device, grid_cfg, width, height);
             if config.sim.use_transforms {
                 s.set_layer_transforms(device, queue, &config.flame);
             }
         }
+        // Where the run is, and its cap: the config's step count, 0 for
+        // none. The app's Run stops at the cap once; let go there, the run
+        // goes on past it until the cap changes or the run starts over.
+        let from = if reseed || s.will_reseed(&config.sim) { 0 } else { s.step_index() };
+        let cap = config.sim.steps;
+        if from == 0 {
+            *run_past = None;
+        }
+        if resumed && cap > 0 && from >= cap {
+            *run_past = Some(cap);
+        }
+        let capped = cap > 0 && *run_past != Some(cap);
+        let running = !*paused && !(capped && from >= cap);
+        // The steps a frame, under the ceiling once the step cost is
+        // known, and a few doubling each frame until it is.
+        let mut n = 0;
+        if running {
+            n = asked;
+            if let Some(most) = pace.ceiling(budget_ms) {
+                n = n.min((most.floor() as u32).max(1));
+            }
+            if pace.fit().is_none() {
+                n = n.min(*sim_ramp);
+                *sim_ramp = sim_ramp.saturating_mul(2).min(MAX_SIM_STEPS);
+                // Lost the step cost with the steps held: half of them
+                // once, for a line through the two.
+                if pace.wants_spread() {
+                    n = n.div_ceil(2);
+                }
+            }
+        }
+        let target = if capped { from.saturating_add(n).min(cap) } else { from.saturating_add(n) };
         if reseed {
             s.request_seed();
         }
-        let cap = config.sim.steps;
-        // Stepping on to the cap, the config's step count, as the app's
-        // Run stops there. `advance_steps` seeds when the seed identity
-        // changed or the field is past the target.
-        let n = work.get_or_insert(f64::from(config.sim.steps_per_frame.max(1))).round().max(1.0) as u32;
-        // From the seed after a reseed, else from where the field is.
-        let from = if reseed { 0 } else { s.step_index() };
-        let target = from.saturating_add(n).min(cap);
-        if reseed || s.step_index() < cap || s.will_reseed(&config.sim) {
+        // `advance_steps` seeds first when the seed identity changed.
+        if reseed || n > 0 || s.will_reseed(&config.sim) {
             s.advance_steps(device, queue, &config.sim, target, None);
         }
         s.color(device, queue, &config.sim, renderer.palette_view());
         let step = s.step_index();
+        let ran = step.saturating_sub(from);
         let pixels = Self::finish(renderer, effects, device, queue, config, (width, height), None, Picture::Image(s.output_view()), 1.0, clock).await?;
-        Ok(FrameOut {
+        let out = FrameOut {
             pixels,
             width,
             height,
-            converged: step >= cap,
-            progress: Some(if cap == 0 { 1.0 } else { (f64::from(step) / f64::from(cap)).min(1.0) }),
+            converged: *paused || (capped && step >= cap),
+            progress: capped.then(|| (f64::from(step) / f64::from(cap)).min(1.0)),
             restarted: restart,
             iterations: None,
             step: Some(step),
-        })
+            steps_run: Some(ran),
+            grid_scale: ceiling.map(|c| sim_scale.map_or(1.0, |g| g / c.max(1e-6))),
+            paused: *paused,
+            preview: false,
+        };
+        Ok((out, f64::from(ran)))
     }
+}
+
+/// The accumulation cleared for the config's view, its counters zeroed.
+fn reset(renderer: &mut FlameRenderer, enc: &mut wgpu::CommandEncoder, queue: &Queue, c: &FractalConfig) {
+    renderer.reset(
+        enc,
+        queue,
+        flame_ipt(c),
+        c.zoom,
+        c.pan_x as f32,
+        c.pan_y as f32,
+        c.rotation,
+        c.camera_rotation_x,
+        c.camera_rotation_y,
+        c.camera_bank,
+        c.camera_x,
+        c.camera_y,
+        c.camera_z,
+        c.speed_factor,
+    );
 }
 
 /// One flame dispatch at the config's view: the samples it plotted.

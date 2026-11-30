@@ -19,6 +19,9 @@ pub enum Change {
     /// The tail again on the picture as it is: a tone-map or effect edit
     /// (a flame's lighting too) keeps its samples.
     Retone,
+    /// A flame seen from elsewhere (zoom, pan, rotation, the 3D camera):
+    /// the samples start over, the flame as loaded. Other engines restart.
+    View,
     /// A new picture.
     Restart,
 }
@@ -31,6 +34,7 @@ impl Change {
             // A flame's solid lighting is its shade pass alone; an escape
             // solid's lighting is in its picture.
             UpdateType::ShadingOnly if matches!(mode, RenderMode::TwoD | RenderMode::ThreeD) => Change::Retone,
+            UpdateType::ViewOnly if matches!(mode, RenderMode::TwoD | RenderMode::ThreeD) => Change::View,
             _ => Change::Restart,
         }
     }
@@ -62,6 +66,13 @@ pub struct Doc {
     config: FractalConfig,
     generation: u64,
     pending: Change,
+    /// The ids `set_source` gave sources of each kind (a copy of a
+    /// built-in's twin has none of its own), kept so each edit is a
+    /// version of one script.
+    minted: Vec<(crate::lang::EntryKind, String)>,
+    /// The kind of the last source `set_source` took (its wire name): a
+    /// source that does not parse is checked as that kind.
+    source_kind: Option<&'static str>,
 }
 
 /// The names a config gives that it cannot draw, as one message.
@@ -149,7 +160,7 @@ impl Doc {
         if let Some(why) = undrawable(&config) {
             return Err(why);
         }
-        Ok(Doc { config, generation: 0, pending: Change::Restart })
+        Ok(Doc { config, generation: 0, pending: Change::Restart, minted: Vec::new(), source_kind: None })
     }
 
     /// [`Doc::new`] from a config's JSON (a `.fae` file's).
@@ -177,6 +188,44 @@ impl Doc {
     /// had taken (`take_change`) and did not draw.
     pub fn require(&mut self, change: Change) {
         self.pending = self.pending.max(change);
+    }
+
+    /// `set_source(source)`: a script being edited in place of the one
+    /// of its kind the config runs (`session::source`). Checked first as
+    /// `compile()` checks it: with errors, the config is left as it was
+    /// (the last good version keeps drawing) and the check is the answer,
+    /// `{ ok: false, errors: [{ line, column, message, stage }] }`. Else
+    /// `{ ok: true, ... }`, with `id_minted` when a variation or effect
+    /// was given an id of its own to have versions under. An error for a
+    /// source with no picture (a generator, modifier, track or planner) or
+    /// one this config has nothing to put in place of.
+    pub fn set_source(&mut self, source: &str) -> Result<Value, String> {
+        // Checked first, as the kind it says it is -- or, mid-typing, when
+        // it does not parse and so says nothing, as the kind last set: the
+        // errors, with their lines, are what the editor shows.
+        let wire = crate::storage::library::rhai_kind(source).wire().or(self.source_kind).unwrap_or_default();
+        let checked = crate::storage::library::compile_json_gpu(wire, source);
+        let mut answer: Value = serde_json::from_str(&checked).map_err(|e| format!("the check's answer: {e}"))?;
+        if answer.get("ok").and_then(Value::as_bool) != Some(true) {
+            return Ok(answer);
+        }
+        let Some(kind) = crate::lang::rhai::kind_of(source) else {
+            return Err(match crate::storage::library::rhai_kind(source).wire() {
+                Some(k) => format!("a {k} has no picture of its own: it runs in the script module"),
+                None => "not a script this renderer draws: it has none of the functions a kind is known by".into(),
+            });
+        };
+        let minted = self.minted.iter().find(|(k, _)| *k == kind).map(|(_, id)| id.clone());
+        let swapped = super::source::swap(&self.config, kind, source, minted.as_deref())?;
+        self.commit(swapped.config, Change::Restart)?;
+        self.source_kind = crate::storage::library::rhai_kind(source).wire();
+        if let Some(id) = swapped.minted {
+            if minted.is_none() {
+                self.minted.push((kind, id.clone()));
+            }
+            answer["id_minted"] = Value::String(id);
+        }
+        Ok(answer)
     }
 
     /// The whole config, as a file holds it.
@@ -326,7 +375,9 @@ impl Doc {
     }
 
     /// The controls and parameters this config has, in panel order:
-    /// `[{ key, group, label }]`.
+    /// `[{ key, group, label, owner? }]` -- a parameter's `owner` is what
+    /// it is of, `{ kind, name }` (`params_of::ParamEntry::owner`), so a
+    /// page can put an item's own first.
     pub fn keys(&self) -> Value {
         let mode = self.config.render_mode;
         let mut out: Vec<Value> = controls::CONTROLS
@@ -334,7 +385,9 @@ impl Doc {
             .filter(|c| c.engines.contains(&mode))
             .map(|c| json!({ "key": c.key, "group": c.group, "label": c.label }))
             .collect();
-        out.extend(params_of::param_entries(&self.config).into_iter().map(|e| json!({ "key": e.path.to_string_key(), "group": e.group, "label": e.def.label })));
+        out.extend(params_of::param_entries(&self.config).into_iter().map(|e| {
+            json!({ "key": e.path.to_string_key(), "group": e.group, "label": e.def.label, "owner": { "kind": e.owner.0, "name": e.owner.1 } })
+        }));
         Value::Array(out)
     }
 

@@ -74,7 +74,7 @@ const FLAME_THREADS: u64 = 128 * 64;
 
 /// A bound simulation grid's field scales, and the two step counts whose
 /// difference is timed.
-const SIM_SCALES: &[f32] = &[1.0, 0.75, 0.5, 0.375, 0.25, 0.1875, 0.125];
+const SIM_SCALES: &[f32] = &crate::sim::governor::SIM_SCALES;
 const SIM_STEPS: (u32, u32) = (20, 220);
 
 fn env_size() -> (u32, u32) {

@@ -171,6 +171,41 @@ fn plane_palette() -> crate::scene::palette::Palette {
     fire
 }
 
+/// The camera's pitch for a z-only variation's preview, radians: enough to
+/// see its relief over the plane.
+const DEPTH_PITCH: f32 = -0.9;
+
+/// The config the Flame Attractor `name` is previewed on: it draws the
+/// config's flame, and a default config has none (its previews were
+/// blank). In 2D the Sierpinski Gasket preset, a Flame Attractor framed
+/// already; in 3D the Sierpinski tetrahedron the solid's tests draw (four
+/// half-scale `linear3D` maps), which a flat flame has no volume for.
+fn attractor_config(name: &str) -> Option<FractalConfig> {
+    if name != "ifs_flame_3d" {
+        return crate::resources::presets::load_embedded_presets().ok()?.into_iter().find(|c| c.flame.name == "Sierpinski Gasket");
+    }
+    let mut c = FractalConfig::default();
+    c.flame.name = "Sierpinski Tetrahedron".into();
+    c.flame.transforms = [(0.0, 0.0, 0.0, 0.08), (1.0, 1.0, 0.0, 0.36), (1.0, 0.0, 1.0, 0.64), (0.0, 1.0, 1.0, 0.92)]
+        .into_iter()
+        .map(|(e, f, g, color)| {
+            let mut t = crate::scene::transforms::Transform::new();
+            t.variations.clear();
+            t.set_variation("linear3D", 0.5);
+            (t.e, t.f, t.g, t.color) = (e, f, g, color);
+            t
+        })
+        .collect();
+    c.flame.final_transforms.clear();
+    c.escape.cam_pitch = -0.15;
+    c.escape.cam_yaw = 2.6;
+    Some(c)
+}
+
+fn is_attractor(name: &str) -> bool {
+    name.starts_with("ifs_flame")
+}
+
 /// The config that shows `e`, through what Use does; `None` for a kind
 /// with no picture of its own.
 fn configs(e: &Entry, ctx: &egui::Context, palettes: &[crate::scene::palette::Palette]) -> Option<Vec<FractalConfig>> {
@@ -180,8 +215,22 @@ fn configs(e: &Entry, ctx: &egui::Context, palettes: &[crate::scene::palette::Pa
     match e.kind {
         Kind::Variation if usable => {
             let name = plugin.as_ref().map(|p| p.key.clone()).or_else(|| super::inventory::applied_name(e))?;
-            let three_d = crate::variations::global_registry().get(&name).is_some_and(|v| v.category == crate::variations::VariationCategory::Only3D);
-            Some(vec![plane(&name, three_d, ctx)?])
+            // A 3D variation in 3D: drawn flat, a z-only one (`Depth3D`)
+            // put every point at the origin and a full 3D one lost what
+            // it does -- their previews were blank.
+            use crate::variations::VariationCategory as C;
+            let category = crate::variations::global_registry().get(&name).map(|v| v.category);
+            let three_d = matches!(category, Some(C::Only3D | C::Full3D | C::Depth3D));
+            let mut config = plane(&name, three_d, ctx)?;
+            if category == Some(C::Depth3D) {
+                // Its z alone moves: x and y carried through beside it,
+                // and the camera tilted to see the relief.
+                if let Some(fin) = config.flame.final_transforms.first_mut() {
+                    fin.variations.entry("linear".into()).or_insert(1.0);
+                }
+                config.camera_rotation_x = DEPTH_PITCH;
+            }
+            Some(vec![config])
         }
         Kind::Effect if usable => {
             let before = reference();
@@ -224,17 +273,24 @@ fn configs(e: &Entry, ctx: &egui::Context, palettes: &[crate::scene::palette::Pa
                     }
                 }
                 Kind::SolidColoring => {
-                    // A solid it draws -- not the flame attractor, which a
-                    // default config has no flame for.
+                    // A solid it draws: a built-in solid where it colours
+                    // one, else the Flame Attractor (Measure reads the
+                    // flame's density) on the attractor's flame.
                     let name = super::inventory::applied_name(e).unwrap_or_default();
                     let coloring = crate::escape::ifs::IFS_COLORINGS.iter().find(|c| c.name == name);
-                    let solid = crate::escape::ifs::IFS_DEFS
-                        .iter()
-                        .filter(|d| !d.name.starts_with("ifs_flame"))
-                        .find(|d| coloring.is_none_or(|c| crate::escape::ifs::coloring_applies(d, c)));
+                    let applies = |d: &&&crate::escape::ifs::IfsDef| coloring.is_none_or(|c| crate::escape::ifs::coloring_applies(d, c));
+                    let solid = crate::escape::ifs::IFS_DEFS.iter().filter(|d| !is_attractor(d.name)).find(applies).or_else(|| {
+                        crate::escape::ifs::IFS_DEFS.iter().filter(|d| is_attractor(d.name)).find(applies)
+                    });
                     if let Some(d) = solid {
+                        if is_attractor(d.name) {
+                            cm = ConfigManager::new(attractor_config(d.name)?);
+                        }
                         super::escape_panel::choose_solid(&mut cm, d);
                     }
+                }
+                Kind::Solid if super::inventory::applied_name(e).is_some_and(|n| is_attractor(&n)) => {
+                    cm = ConfigManager::new(attractor_config(&super::inventory::applied_name(e).unwrap_or_default())?);
                 }
                 _ => {}
             }

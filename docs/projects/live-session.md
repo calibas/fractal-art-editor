@@ -312,7 +312,10 @@ All native, skipping without a GPU, beside the existing smoke tests:
    `wasm/README.md`.
 4. **Then**: the path-traced tier (decided: the session supports
    everything), escape antialiasing beyond the supersample and motion
-   blur, lighter flame restarts, `set_time` for animations.
+   blur, lighter flame restarts, `set_time` for animations. Lighter
+   restarts and the fixes from the first browser test are planned in
+   [live-previews-2.md](live-previews-2.md); the rest get branches of
+   their own after it.
 
 ## 6. Decisions (the user's, 2026-11-28)
 

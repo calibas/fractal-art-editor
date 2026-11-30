@@ -90,6 +90,153 @@ fn a_flame_accumulates_and_restarts_on_an_edit() {
     frames.destroy();
 }
 
+/// While edits come in a flame's frames are previews -- each frame's
+/// samples alone, the edited view whole, never converged -- and a view
+/// edit does not reload the flame; once the edits stop, the samples start
+/// over and accumulate to the target.
+#[test]
+fn edits_draw_previews_then_the_picture() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let mut doc = flame_doc();
+    let mut frames = Frames::new();
+    frames.set_target(Target::Iterations(20_000_000));
+    let first = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    assert!(first.restarted && !first.preview, "the first picture is not an edit's");
+    let mut drag = Vec::new();
+    for i in 0..5 {
+        doc.gesture(&json!({ "type": "pan", "dx": 3.0 + i as f64, "dy": 0.0, "w": W, "h": H }), None).unwrap();
+        drag.push(frame(&mut frames, &device, &queue, &mut doc, 1.0e6));
+    }
+    assert!(drag.iter().all(|f| f.preview && f.restarted && !f.converged && f.progress.is_none()), "every drag frame a preview");
+    let one = drag[0].iterations.unwrap();
+    assert!(drag.iter().all(|f| f.iterations.unwrap() <= one * 2), "each frame's own samples: {:?}", drag.iter().map(|f| f.iterations).collect::<Vec<_>>());
+    std::thread::sleep(std::time::Duration::from_millis((EDIT_WINDOW_MS * 1.5) as u64));
+    let settled = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    assert!(!settled.preview && settled.restarted, "the edits stopped: the picture starts over");
+    let mut last = settled;
+    for _ in 0..400 {
+        if last.converged {
+            break;
+        }
+        last = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+        assert!(!last.preview && !last.restarted);
+    }
+    assert!(last.converged && last.iterations.unwrap() >= 20_000_000);
+    frames.destroy();
+}
+
+/// A lit 3D flame with shadows: the previews skip the shadow map's fit
+/// (a readback each frame), and the picture after them takes it again,
+/// so it settles to what a session that never moved draws.
+#[test]
+fn a_shadowed_solid_previews_and_settles_as_if_unmoved() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let fixture = include_str!("../../tests/visual/configs/solid/solid-shadows.fae");
+    let settle = |frames: &mut Frames, doc: &mut Doc| {
+        let mut last = frame(frames, &device, &queue, doc, 1.0e6);
+        for _ in 0..400 {
+            if last.converged {
+                break;
+            }
+            last = frame(frames, &device, &queue, doc, 1.0e6);
+        }
+        assert!(last.converged);
+        last
+    };
+    let mut doc = Doc::from_json(fixture).unwrap();
+    let mut frames = Frames::new();
+    frames.set_target(Target::Iterations(4_000_000));
+    settle(&mut frames, &mut doc);
+    let rot = doc.config().camera_rotation_y;
+    for d in [0.05, -0.05] {
+        doc.set("CameraRotationY", &json!(rot + d)).unwrap();
+        let f = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+        assert!(f.preview && f.pixels.chunks(4).any(|p| p[0] > 0 || p[1] > 0 || p[2] > 0), "a preview that draws");
+    }
+    std::thread::sleep(std::time::Duration::from_millis((EDIT_WINDOW_MS * 1.5) as u64));
+    let moved = settle(&mut frames, &mut doc);
+
+    let mut fresh_doc = Doc::from_json(fixture).unwrap();
+    fresh_doc.set("CameraRotationY", &json!(rot - 0.05)).unwrap();
+    let mut fresh = Frames::new();
+    fresh.set_target(Target::Iterations(4_000_000));
+    let unmoved = settle(&mut fresh, &mut fresh_doc);
+    let lit = |p: &[u8]| p.chunks(4).filter(|p| p[0].max(p[1]).max(p[2]) > 24).count() as f64;
+    let (a, b) = (lit(&moved.pixels), lit(&unmoved.pixels));
+    assert!(a > 0.0 && (a - b).abs() / b < 0.05, "lit pixels {a} vs {b}");
+    frames.destroy();
+    fresh.destroy();
+}
+
+/// An escape edit's frames are the drag preview (a pixel in each 2x2
+/// block); once the edits stop, the picture is the one-off render's.
+#[test]
+fn an_escape_edit_previews_then_settles() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let mut doc = Doc::from_json(include_str!("../../tests/visual/configs/escape/mandelbrot-smooth.fae")).unwrap();
+    let mut frames = Frames::new();
+    frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    doc.gesture(&json!({ "type": "zoom", "factor": 1.5, "x": 40, "y": 30, "w": W, "h": H }), None).unwrap();
+    let edited = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    assert!(edited.preview && edited.restarted && !edited.converged);
+    std::thread::sleep(std::time::Duration::from_millis((EDIT_WINDOW_MS * 1.5) as u64));
+    let mut last = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    for _ in 0..100_000 {
+        if last.converged {
+            break;
+        }
+        last = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    }
+    assert!(last.converged && !last.preview);
+    let still = pollster::block_on(crate::renderer::render::render(&device, &queue, crate::renderer::render::RenderJob::new(doc.config(), W, H), &mut crate::renderer::render::NoProgress))
+        .expect("the still")
+        .rgba_data;
+    assert_eq!(last.pixels, still, "the settled picture is the still");
+    frames.destroy();
+}
+
+/// `set_source` redraws: an escape session given another formula's
+/// source draws that formula, and errors leave the picture as it was.
+#[test]
+fn a_new_source_redraws() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let mut doc = Doc::from_json(include_str!("../../tests/visual/configs/escape/mandelbrot-smooth.fae")).unwrap();
+    let mut frames = Frames::new();
+    let settle = |frames: &mut Frames, doc: &mut Doc| {
+        let mut last = frame(frames, &device, &queue, doc, 1.0e6);
+        for _ in 0..100_000 {
+            if last.converged {
+                break;
+            }
+            last = frame(frames, &device, &queue, doc, 1.0e6);
+        }
+        last
+    };
+    let before = settle(&mut frames, &mut doc);
+    let other = crate::escape::twins::TWINS.iter().find(|(n, _)| *n != doc.config().escape.formula.as_str() && *n == "burning_ship").or_else(|| crate::escape::twins::TWINS.iter().find(|(n, _)| *n != doc.config().escape.formula.as_str())).map(|(_, s)| *s).unwrap();
+    assert_eq!(doc.set_source(other).unwrap()["ok"], json!(true));
+    std::thread::sleep(std::time::Duration::from_millis((EDIT_WINDOW_MS * 1.5) as u64));
+    let after = settle(&mut frames, &mut doc);
+    assert!(after.converged && after.pixels != before.pixels, "another formula, another picture");
+    let bad = doc.set_source("fn step(s, p, ctx) { s.z = ; s }").unwrap();
+    assert_eq!(bad["ok"], json!(false));
+    let again = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    assert_eq!(again.pixels, after.pixels, "the last good version stands");
+    frames.destroy();
+}
+
 /// An escape picture renders a chunk at a time until it is final, and
 /// the final frame is exactly what the one-off render draws: the session
 /// changes the path, not the picture.
@@ -144,6 +291,75 @@ fn a_simulation_steps_on_to_its_cap() {
     frames.reseed();
     let f = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
     assert!(f.step.unwrap() < 300, "started over: {:?}", f.step);
+    frames.destroy();
+}
+
+/// Steps a frame is the run's speed: once the step cost is known (a few
+/// frames, from a few steps up), every frame runs exactly that many --
+/// the session's budget used to decide instead, and an edit did nothing.
+/// (A generous budget: the ceiling is the pacer's tests', and GPU tests
+/// running beside this one make its frames' times noise.)
+#[test]
+fn a_simulation_runs_its_steps_a_frame() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let mut doc = Doc::from_json(include_str!("../../tests/visual/configs/sim/brusselator-turing.fae")).unwrap();
+    doc.set("Sim.Steps", &json!(0)).unwrap();
+    doc.set("Sim.StepsPerFrame", &json!(24)).unwrap();
+    let mut frames = Frames::new();
+    let runs: Vec<u32> = (0..12).map(|_| frame(&mut frames, &device, &queue, &mut doc, 1.0e6).steps_run.unwrap()).collect();
+    assert!(runs[0] <= 24 && runs[1..].iter().all(|&r| r > 0), "{runs:?}");
+    assert!(runs[8..].iter().all(|&r| r == 24), "honoured: {runs:?}");
+    doc.set("Sim.StepsPerFrame", &json!(40)).unwrap();
+    let runs: Vec<u32> = (0..4).map(|_| frame(&mut frames, &device, &queue, &mut doc, 1.0e6).steps_run.unwrap()).collect();
+    assert_eq!(runs, [40, 40, 40, 40], "uncapped (0), a new speed at once");
+    frames.destroy();
+}
+
+/// Paused, a run takes no steps but still shows an edit; let go at its
+/// cap, it goes on past it until the cap is changed.
+#[test]
+fn a_paused_simulation_holds_and_goes_past_its_cap_when_let_go() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let mut doc = Doc::from_json(include_str!("../../tests/visual/configs/sim/brusselator-turing.fae")).unwrap();
+    doc.set("Sim.Steps", &json!(60)).unwrap();
+    doc.set("Sim.StepsPerFrame", &json!(20)).unwrap();
+    let mut frames = Frames::new();
+    let first = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    frames.set_paused(true);
+    let held = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    assert!(held.paused && held.converged && held.steps_run == Some(0), "{:?}", (held.paused, held.converged, held.steps_run));
+    assert_eq!(held.step, first.step);
+    // An edit while held shows, without a step.
+    doc.set("Exposure", &json!(doc.config().exposure * 2.0 + 0.5)).unwrap();
+    let edited = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    assert_eq!((edited.step, edited.steps_run), (first.step, Some(0)));
+    assert!(edited.pixels != held.pixels, "the edit shows");
+    // Let go: on to the cap, where it stops.
+    frames.set_paused(false);
+    let mut last = edited;
+    for _ in 0..40 {
+        last = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+        if last.converged {
+            break;
+        }
+    }
+    assert_eq!((last.step, last.converged, last.paused), (Some(60), true, false));
+    // Let go at the cap: past it.
+    frames.set_paused(true);
+    frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    frames.set_paused(false);
+    let past = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    assert!(past.step.unwrap() > 60 && !past.converged && past.progress.is_none(), "{:?}", past.step);
+    // A new cap stops it again.
+    doc.set("Sim.Steps", &json!(past.step.unwrap())).unwrap();
+    let stopped = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    assert!(stopped.converged && stopped.steps_run == Some(0), "{:?}", (stopped.step, stopped.steps_run));
     frames.destroy();
 }
 

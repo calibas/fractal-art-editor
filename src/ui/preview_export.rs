@@ -112,13 +112,15 @@ fn blank(img: &image::RgbaImage) -> bool {
 }
 
 /// The API's kind for an inventory kind, `None` for one with no
-/// published form (a solid's colouring, a palette, ...).
+/// published form (a palette, ...). A solid's colouring is the API's
+/// `coloring`, as the engine catalog files it (`catalog.rs`): left out,
+/// its entries there had no picture.
 fn api_kind(kind: Kind) -> Option<&'static str> {
     Some(match kind {
         Kind::Variation => "variation",
         Kind::Effect => "effect",
         Kind::Formula => "formula",
-        Kind::Coloring => "coloring",
+        Kind::Coloring | Kind::SolidColoring => "coloring",
         Kind::Field => "field",
         Kind::FieldColoring => "field_coloring",
         Kind::Solid => "solid",

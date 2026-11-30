@@ -534,14 +534,29 @@ pub struct Checked {
     pub title: Option<String>,
     pub errors: Vec<Problem>,
     pub parameters: Vec<serde_json::Value>,
+    /// An effect's stage, `density` or `color` ([`effect_category`]),
+    /// which the API stores with the script; `None` for another kind.
+    pub category: Option<&'static str>,
+}
+
+/// An effect source's stage as the API spells it: `density` when its
+/// `INFO.category` says so, else `color` -- as the app registers it
+/// (`effects::custom::compile`).
+pub fn effect_category(source: &str) -> &'static str {
+    if crate::lang::rhai::info_string(source, "category").as_deref() == Some("density") {
+        "density"
+    } else {
+        "color"
+    }
 }
 
 impl Checked {
     /// The report as JSON, the gallery modules' `compile()`:
     /// `{ ok, kind, title, errors: [{ line, column, message, stage }],
-    /// warnings: [], parameters: [...] }`.
+    /// warnings: [], parameters: [...], category? }` -- `category` an
+    /// effect's, to send with it when it is saved.
     pub fn to_json(&self) -> serde_json::Value {
-        serde_json::json!({
+        let mut v = serde_json::json!({
             "ok": self.errors.is_empty(),
             "kind": self.kind.wire(),
             "title": self.title,
@@ -550,7 +565,11 @@ impl Checked {
             })).collect::<Vec<_>>(),
             "warnings": [],
             "parameters": self.parameters,
-        })
+        });
+        if let Some(c) = self.category {
+            v["category"] = c.into();
+        }
+        v
     }
 }
 
@@ -642,6 +661,7 @@ pub fn check_with(source: &str, expected: Option<Kind>, scripts: Option<ScriptCh
         title,
         errors: vec![Problem { line: None, column: None, message, stage: "kind" }],
         parameters: Vec::new(),
+        category: None,
     };
     if read.is_entry() && read != kind {
         let wire = |k: Kind| k.wire().unwrap_or("unknown");
@@ -733,7 +753,8 @@ pub fn check_with(source: &str, expected: Option<Kind>, scripts: Option<ScriptCh
             Err(e) => errors.push(Problem::rendered(&e, "check")),
         }
     }
-    Checked { kind, title, errors, parameters }
+    let category = (kind == Kind::Effect).then(|| effect_category(source));
+    Checked { kind, title, errors, parameters, category }
 }
 
 fn register_kind(kind: Kind, title: &str, source: &str) -> Result<(String, crate::config::escape::CustomSource), String> {
@@ -1001,6 +1022,18 @@ fn value(t, p, ctx) { #{ rotation: t } }";
         assert_eq!(json["errors"][0]["stage"], "kind", "{json}");
         let json: serde_json::Value = serde_json::from_str(&compile_json("generator", generator)).unwrap();
         assert_eq!(json["ok"], true, "{json}");
+    }
+
+    /// `compile()` reports an effect's stage, which the API stores with
+    /// it: `density` when its INFO says so, else `color`; another kind has
+    /// none.
+    #[test]
+    fn an_effects_category_is_reported() {
+        let twin = |n: &str| crate::effects::custom::BUILTIN_TWINS.iter().find(|(k, _)| *k == n).map(|(_, s)| *s).unwrap();
+        let json = |kind: &str, src: &str| serde_json::from_str::<serde_json::Value>(&compile_json_gpu(kind, src)).unwrap();
+        assert_eq!(json("effect", twin("density_blur"))["category"], "density");
+        assert_eq!(json("effect", twin("vignette"))["category"], "color");
+        assert!(json("formula", crate::escape::twins::source("phoenix").unwrap()).get("category").is_none());
     }
 
     /// A rendered compiler message keeps its position.

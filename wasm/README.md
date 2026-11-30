@@ -253,6 +253,9 @@ const r = JSON.parse(render.compile("formula", source));   // "" reads the kind 
 - `parameters` are what a script published from this source carries
   (ffapi stores them as sent), including a GPU kind's, which
   `collect_params` refuses.
+- `category`, an effect's alone: `density` when its `INFO.category` says
+  so, else `color`. Send it with the script when saving (ffapi files the
+  effect under it, migration 128).
 - A shader the compiler produced that the GPU then refuses is not found
   here (the web build has no WGSL validator): `render()` reports it, as
   "the GPU refused the render".
@@ -341,6 +344,8 @@ ctx.putImageData(new ImageData(new Uint8ClampedArray(f.pixels), f.width, f.heigh
 // f.converged  nothing more to add until the next edit: stop calling
 // f.progress   0..1 or undefined;  f.restarted  this frame began a new picture
 // f.iterations a flame's samples;  f.step       a simulation's step
+// f.steps_run  the steps this frame ran;  f.grid_scale  the governed grid's share;  f.paused
+// f.preview    a quick frame drawn while edits come in; the full picture follows
 
 s.set("Escape.MaxIter", "500");                    // JSON value; track or file names
 s.set("Escape.Formula", '"weierstrass"');           // a pick does the panel's work
@@ -348,6 +353,8 @@ s.set("Palette", '"Fire"');                         // a library name, or the pa
 s.get("Escape.ZoomLog2");  s.describe("Escape.Coloring");  s.keys();
 s.gesture('{"type":"zoom","wheel":-120,"x":300,"y":200}');
 s.set_target('{"samples_per_pixel":400}');          // a flame's convergence; "null" = automatic
+s.set_paused(true);  s.paused();                   // a simulation held; keep calling frame()
+s.set_source(rhaiText);                            // the Rhai editor's preview: JSON as compile()
 s.reseed();  s.config_json();
 s.free();                                           // its GPU memory, now
 ```
@@ -355,21 +362,68 @@ s.free();                                           // its GPU memory, now
 - **A frame** goes on from the last one: a flame keeps accumulating to
   its target (automatic: about 115 samples a pixel, never past the
   config's `max_iterations`), an escape picture renders a chunk at a time
-  until it is final, a simulation steps on to `sim.steps`, its cap. The
-  work a frame does follows the budget. A converged frame returns the
-  last picture without GPU work.
-- **An edit** restarts the picture at the next frame -- except a tone or
+  until it is final, a simulation steps on to `sim.steps`, its cap (0:
+  none). A flame's or escape picture's work follows the budget: the
+  session fits a line through recent frames' times against their work,
+  so the fixed costs of a frame (the tail, the readback) do not starve
+  the work -- it keeps at least half the budget. A converged frame
+  returns the last picture without GPU work.
+- **While edits come in** (within 100 ms of the last), frames are
+  previews (`preview: true`, never `converged`), as the app draws a drag:
+  a flame's frame shows its own samples alone at the least work (the
+  editor's overwrite mode), the edited view whole; an escape picture
+  renders a pixel in each 2x2 block, a quarter of the work, still in
+  chunks. The frame after the edits stop starts
+  the full picture (`restarted: true`) and it refines from there. A
+  flame's view edit (zoom, pan, rotation, the 3D camera) starts the
+  samples over without reloading the flame; the first picture and a new
+  size are not edits.
+- **A simulation** runs its steps a frame (`Sim.StepsPerFrame`, 1-4096)
+  exactly: it is the run's speed. From a few steps at a run's start,
+  doubling until the step cost is known; then, on a bound grid, the grid
+  governor picks a coarser grid if the steps do not fit the frame (once,
+  held for the run: each pick resamples the field), and under a ceiling
+  no setting passes (four budgets, at least 100 ms of predicted work) the
+  run plays slower than asked rather than let a frame run long --
+  `steps_run` and `grid_scale` say so. `set_paused(true)` holds it:
+  frames still colour, tone and follow edits, but take no steps, and are
+  `converged` (so a page can stop calling until something changes).
+  Let go at its cap, a run goes on past it until the cap changes, as the
+  app's Run does; `reseed()` starts over.
+- **An edit** restarts the picture at the next frame (`restarted`) -- except a tone or
   effect edit (exposure, gamma, an effect's parameter), which tone-maps
   the samples it has again. Edits made while a frame is in flight apply
   to the next one; a second `frame()` on the same session while one is
   in flight is an error. Resizing is calling `frame()` at a new size.
+- **`set_source(source)`** puts a Rhai script being edited in place of
+  the one of its kind the config runs: an escape formula, field or solid
+  in the formula's place, a colouring in the colouring's, a simulation
+  model or colouring in the base layer's (and every layer's that ran the
+  one replaced); a variation or effect moves every instance of an
+  earlier version of it, or of the built-in its twin is a copy of, to
+  the new version, weights and parameters kept. It is checked first, as
+  `compile()` checks it; with errors the config is left as it was (the
+  last good version keeps drawing) and the answer is the check's,
+  `{ ok: false, errors }`. A source that does not parse mid-typing is
+  checked as the kind last set. A variation or effect without an id of
+  its own is given one, the same for the session, returned as
+  `id_minted`. Debounce it: each call compiles.
 - **`set` and `gesture`** return `{ changed: [{ key, value }],
   keys_changed }`; `keys_changed` means the controls to show moved (a
   formula picked: its parameters replace the old ones), so call `keys()`
   again. `describe` returns `{ type, key, label, default?, min?, max?,
-  options?, angle? }` -- `type` one of `float`, `int`, `bool`, `choice`,
-  `decimal` (an exact escape centre), `palette`, `text`, `color`; an angle
-  says its stored unit (`"radians"`, `"degrees"`), shown in degrees.
+  options?, angle?, wrap?, step? | step_factor? }` -- `type` one of
+  `float`, `int`, `bool`, `choice`, `decimal` (an exact escape centre),
+  `palette`, `text`, `color`; an angle says its stored unit
+  (`"radians"`, `"degrees"`), shown in degrees, and the view's angles are
+  ranged a half turn either way with `wrap: true`. `step` is added per
+  step (an angle's is a degree; a pan's is a twentieth of what shows, so
+  describe it again after a zoom); a log-scaled control's `step_factor`
+  multiplies. A palette's `options` are `{ name, colors }`, 32 colours
+  (`#rrggbb`) along each for a strip. `keys()` gives each parameter its
+  `owner`, `{ kind, name }` (`variation`, `formula`, `field`, `solid`,
+  `coloring`, `sim_model`, `sim_coloring`, `effect`), so a page can put
+  an item's own first.
 - **Gestures**, in canvas pixels from the top left: `{type:"pan", dx, dy}`,
   `{type:"zoom", wheel (DOM deltaY in pixels) or factor, x, y}`,
   `{type:"turn", dx, dy, x, y}` (a secondary or Ctrl drag),
