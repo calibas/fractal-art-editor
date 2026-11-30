@@ -624,10 +624,9 @@ impl SimMatte {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SimUpscale {
-    /// Cells stay cells. The honest default: a 256² Gray–Scott shown
-    /// at 1080p is 256² of information, and blurring it does not add
-    /// any.
-    #[default]
+    /// Cells stay cells: a 256² Gray–Scott shown at 1080p is 256² of
+    /// information, and blurring it does not add any. The default until
+    /// config v8, which kept it for the files that relied on it.
     Nearest,
     /// The state of the four surrounding cells, interpolated, then
     /// coloured once (derived-fields plan, phase A). Continuous, with
@@ -637,7 +636,9 @@ pub enum SimUpscale {
     /// through the cell centres as well as between them, so a
     /// magnified blob is a blob rather than a rounded square. It can
     /// overshoot a sharp step by a few percent, which the colourings'
-    /// clamps absorb and a matte cutoff does not mind.
+    /// clamps absorb and a matte cutoff does not mind. The default
+    /// (config v8).
+    #[default]
     Bicubic,
     /// FSR 1 (AMD FidelityFX Super Resolution, `shaders/upscale_fsr.wgsl`):
     /// the field coloured at about a cell a pixel, through the view, then
@@ -678,22 +679,31 @@ impl SimUpscale {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SimDownscale {
-    /// Average the covered cells. Correct, and cheap at the ratios a
-    /// bound grid produces.
-    #[default]
+    /// The cells the output pixel covers, each weighted by how much of
+    /// the pixel it covers (an exact box). Sharp, but a fine periodic
+    /// pattern can shimmer as the zoom moves. The default until config
+    /// v8, which kept it for the files that relied on it.
     Box,
     /// Nearest cell — aliased, but it keeps single-cell structure
     /// visible in models whose subject is the lattice itself.
     Nearest,
+    /// A Mitchell–Netravali filter (B = C = 1/3) scaled to the pixel's
+    /// footprint, reaching two pixels each way: smooth, with the slight
+    /// sharpening of its negative lobes, and steady under a moving zoom.
+    /// The default (config v8).
+    #[default]
+    Mitchell,
 }
 
 impl SimDownscale {
-    pub const NAMES: &'static [&'static str] = &["box", "nearest"];
+    /// Append-only: a new name goes on the end.
+    pub const NAMES: &'static [&'static str] = &["box", "nearest", "mitchell"];
 
     pub fn name(&self) -> &'static str {
         match self {
             SimDownscale::Box => "box",
             SimDownscale::Nearest => "nearest",
+            SimDownscale::Mitchell => "mitchell",
         }
     }
 
@@ -701,6 +711,7 @@ impl SimDownscale {
         Some(match s {
             "box" => SimDownscale::Box,
             "nearest" => SimDownscale::Nearest,
+            "mitchell" => SimDownscale::Mitchell,
             _ => return None,
         })
     }
@@ -811,9 +822,6 @@ fn is_identity_warp(v: &SimWarp) -> bool {
         && !v.cull
         && v.layers & 15 == 15
 }
-fn is_default_upscale(v: &SimUpscale) -> bool {
-    *v == SimUpscale::default()
-}
 /// How the grid is framed in the output: scaled to show it whole or to
 /// fill the output, or shown at its own size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -876,9 +884,6 @@ impl SimFit {
 
 fn is_default_fit(v: &SimFit) -> bool {
     *v == SimFit::default()
-}
-fn is_default_downscale(v: &SimDownscale) -> bool {
-    *v == SimDownscale::default()
 }
 fn is_empty_map(m: &BTreeMap<String, f32>) -> bool {
     m.is_empty()
@@ -987,12 +992,15 @@ pub struct SimConfig {
     #[serde(default, skip_serializing_if = "is_default_matte")]
     pub matte: SimMatte,
 
-    /// Resolve filter when the grid is smaller than the output.
-    #[serde(default, skip_serializing_if = "is_default_upscale")]
+    /// Resolve filter when the grid is smaller than the output. Always
+    /// written: the default changed in v8 (nearest to bicubic), and an
+    /// older reader would fill a missing one with its own.
+    #[serde(default)]
     pub upscale: SimUpscale,
 
-    /// Resolve filter when the grid is larger than the output.
-    #[serde(default, skip_serializing_if = "is_default_downscale")]
+    /// Resolve filter when the grid is larger than the output. Always
+    /// written, as `upscale` (v8: box to mitchell).
+    #[serde(default)]
     pub downscale: SimDownscale,
 
     /// How the grid is framed when the output's aspect differs.
@@ -1809,13 +1817,13 @@ mod tests {
         assert_eq!(cfg, two, "two colour layers must survive a demotion attempt");
     }
 
-    /// A default SimConfig writes its grid alone (always written: the
-    /// default changed in v8), and a config whose sim block is all default
+    /// A default SimConfig writes its grid and resolve filters alone (always
+    /// written: their defaults changed in v8), and a config whose sim block is all default
     /// leaves the block out, so a flame's file is as it was.
     #[test]
-    fn default_serialises_to_its_grid_alone() {
+    fn default_serialises_to_its_grid_and_filters_alone() {
         let json = serde_json::to_string(&SimConfig::default()).unwrap();
-        assert_eq!(json, r#"{"grid":{"fixed":{"width":512,"height":512}}}"#);
+        assert_eq!(json, r#"{"grid":{"fixed":{"width":512,"height":512}},"upscale":"bicubic","downscale":"mitchell"}"#);
         assert!(SimConfig::default().is_default());
     }
 

@@ -147,8 +147,11 @@ mod tests {
     /// gained it (2026-11-03), and the docs archive rewrote the doc paths
     /// in shader comments (2026-11-11) -- comments, which move no pixel.
     /// And the colour pass gained the actual-size fit (2026-11-30), a
-    /// branch a recipe never takes: `as_recipe` forces Letterbox.
-    const PINNED_ENGINE: &str = "d9c30fe13b23ee50";
+    /// branch a recipe never takes: `as_recipe` forces Letterbox. Then the
+    /// minifying filters were redone and the default upscale became
+    /// bicubic (2026-11-30): a recipe renders at its grid's size, 1:1,
+    /// where it never minifies and Catmull-Rom returns each cell exactly.
+    const PINNED_ENGINE: &str = "b55c2892bdaceef6";
 
     /// When this fails, the simulation's shaders or the tone map changed,
     /// and a cached texture may no longer be what its recipe makes. If

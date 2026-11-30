@@ -101,7 +101,10 @@ fn json_is_solid(esc: &serde_json::Map<String, serde_json::Value>) -> bool {
 /// grid bound to the viewport (`{"viewport": {"scale"}}`, and the old
 /// default, scale 1) is gone, and the default is 512x512. The v7->v8 arm
 /// fixes a bound grid at the config's `image_size` times its scale -- what
-/// Export PNG rendered it at ([`migrate_bound_grid`]).
+/// Export PNG rendered it at ([`migrate_bound_grid`]). v8 also changes a
+/// simulation's resolve defaults -- bicubic to magnify (was nearest),
+/// Mitchell to minify (was box) -- and the same arm writes the old ones
+/// where a sim block omitted them.
 pub const CURRENT_CONFIG_VERSION: u32 = 8;
 
 /// The lowest config version whose readers read what this build writes
@@ -1473,6 +1476,8 @@ pub(crate) fn for_each_stash(obj: &mut serde_json::Map<String, serde_json::Value
 /// sim block without one, and in a simulation with no sim block at all
 /// (everything at its default). A non-simulation config without a sim
 /// block is left alone: it takes the new default when it enters the mode.
+/// A sim block also keeps the resolve filters it had by default, nearest
+/// and box (the defaults are now bicubic and Mitchell).
 fn migrate_bound_grid(obj: &mut serde_json::Map<String, serde_json::Value>) {
     let simulation = obj.get("render_mode").and_then(|m| m.as_str()) == Some("simulation");
     let image = obj
@@ -1487,6 +1492,10 @@ fn migrate_bound_grid(obj: &mut serde_json::Map<String, serde_json::Value>) {
         obj.insert("sim".to_string(), serde_json::json!({}));
     }
     let Some(sim) = obj.get_mut("sim").and_then(|s| s.as_object_mut()) else { return };
+    // The resolve defaults changed too (bicubic up, Mitchell down): a
+    // block that omitted them meant nearest and box.
+    sim.entry("upscale").or_insert(serde_json::json!("nearest"));
+    sim.entry("downscale").or_insert(serde_json::json!("box"));
     let scale = match sim.get("grid") {
         None => Some(1.0),
         Some(grid) => grid.get("viewport").map(|v| v.get("scale").and_then(|s| s.as_f64()).unwrap_or(1.0)),
@@ -1748,7 +1757,10 @@ impl FractalConfig {
             // default changed in v8, and an older reader would fill a
             // missing grid with its own (docs/projects/sim-grid.md, D2).
             if self.render_mode == crate::scene::transforms::RenderMode::Simulation && !obj.contains_key("sim") {
-                obj.insert("sim".to_string(), serde_json::json!({ "grid": self.sim.grid }));
+                obj.insert(
+                    "sim".to_string(),
+                    serde_json::json!({ "grid": self.sim.grid, "upscale": self.sim.upscale, "downscale": self.sim.downscale }),
+                );
             }
             // Build ordered object with version first, then the lowest
             // version that reads it (kept higher when a newer config's
@@ -2493,6 +2505,8 @@ mod tests {
             "image_size": [1000, 600], "sim": {"grid": {"viewport": {"scale": 0.5}}, "steps": 9}
         }));
         assert_eq!(bound.sim.grid, SimGrid::new(500, 300));
+        use crate::config::sim::{SimDownscale, SimUpscale};
+        assert_eq!((bound.sim.upscale, bound.sim.downscale), (SimUpscale::Nearest, SimDownscale::Box), "the old resolve defaults kept");
         let clamped = load(serde_json::json!({
             "version": 7, "render_mode": "simulation", "flame": {"name": "t", "transforms": []},
             "sim": {"grid": {"viewport": {"scale": 8.0}}, "steps": 9}
@@ -2510,12 +2524,20 @@ mod tests {
             "sim": {"grid": {"fixed": {"width": 300, "height": 200}}, "steps": 9}
         }));
         assert_eq!(fixed.sim.grid, SimGrid::new(300, 200));
+        assert_eq!((fixed.sim.upscale, fixed.sim.downscale), (SimUpscale::Nearest, SimDownscale::Box), "with a fixed grid too");
+        let chosen = load(serde_json::json!({
+            "version": 7, "render_mode": "simulation", "flame": {"name": "t", "transforms": []},
+            "sim": {"grid": {"fixed": {"width": 300, "height": 200}}, "upscale": "fsr", "downscale": "nearest"}
+        }));
+        assert_eq!((chosen.sim.upscale, chosen.sim.downscale), (SimUpscale::Fsr, SimDownscale::Nearest), "a choice is kept");
         let flame = load(serde_json::json!({"version": 7, "render_mode": "2d", "flame": {"name": "t", "transforms": []}}));
         assert_eq!(flame.sim.grid, SimGrid::new(512, 512), "the new default, when it enters the mode");
         let v8 = load(serde_json::json!({"version": 8, "render_mode": "simulation", "flame": {"name": "t", "transforms": []}}));
         assert_eq!(v8.sim.grid, SimGrid::new(512, 512), "a v8 file is not migrated");
+        assert_eq!((v8.sim.upscale, v8.sim.downscale), (SimUpscale::Bicubic, SimDownscale::Mitchell), "the new defaults");
         let written: serde_json::Value = serde_json::from_str(&v8.to_json().unwrap()).unwrap();
         assert_eq!(written["sim"]["grid"], serde_json::json!({"fixed": {"width": 512, "height": 512}}), "a default simulation says its grid");
+        assert_eq!((written["sim"]["upscale"].as_str(), written["sim"]["downscale"].as_str()), (Some("bicubic"), Some("mitchell")), "and its filters");
         let flame_written: serde_json::Value = serde_json::from_str(&flame.to_json().unwrap()).unwrap();
         assert!(flame_written.get("sim").is_none(), "a flame's file is as it was");
     }

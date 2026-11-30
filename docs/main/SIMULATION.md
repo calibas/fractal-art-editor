@@ -320,7 +320,7 @@ batch freely while a still stays reproducible.
 | --- | --- |
 | the run | `model`, `model_params`, `seed`, `init` (`Noise`, `Blob`, `Blobs`, `Ring`, `Line`, `Center`, `BrokenWave`), `steps`, `steps_per_frame`, `dt`, `boundary` |
 | the grid | `grid`: a width and a height in cells (512x512 by default; always written, `{"fixed": {...}}` on the wire) |
-| the resolve | `upscale` (`Nearest`/`Bilinear`/`Bicubic`/`Fsr`), `downscale` (`Box`/`Nearest`), `fit` (`Letterbox`/`Cover`/`Actual`: the whole grid with bars, the output filled and the grid cropped, or the grid at its own size -- a cell a rendered pixel at zoom 1, cropped where larger than the output; `SimFit::scale`) |
+| the resolve | `upscale` (`Nearest`/`Bilinear`/`Bicubic`/`Fsr`; `Bicubic` by default since v8, which kept a file's `Nearest`), `downscale` (`Mitchell`/`Box`/`Nearest`: a Mitchell–Netravali filter reaching two pixels, the default since v8; an exact box, each cell weighted by its coverage; the nearest cell -- at most 16 taps an axis, past which a tap stands for a run of cells), `fit` (`Letterbox`/`Cover`/`Actual`: the whole grid with bars, the output filled and the grid cropped, or the grid at its own size -- a cell a rendered pixel at zoom 1, cropped where larger than the output; `SimFit::scale`) |
 | the view | `view`: `center_x`, `center_y` (fractions of the grid), `zoom` (over the fit), `rotation`, `tile` |
 | the picture | `coloring`, `coloring_params`, `matte` (`channel`, `cutoff`, `softness`, `invert`, `edge`) |
 | motion | `warp`: `zoom`, `rotation`, `pan_x`, `pan_y`, `flow`, `filter` (`Bilinear`/`Nearest`/`Bicubic`), `mode` (`Continuous`/`Octaves`), `cull`, `layers` (channel mask) |

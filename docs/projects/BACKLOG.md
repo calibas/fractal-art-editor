@@ -262,6 +262,16 @@ and [v0.6.0-release.md](v0.6.0-release.md).
   functions later. [escape-sim-followups.md](../archive/projects/escape-sim-followups.md) §"D2".
 - **A simulation terrain has no surface texture.**
   [surface-textures.md](../archive/projects/surface-textures.md).
+- **Colour a simulation once, then resample the picture** (proposed
+  2026-11-30, deferred by the user). The colour pass shades every cell
+  each output pixel's filter covers, up to 16x16 a pixel
+  (`resolve_body`, `src/sim/assembler.rs`), so the minifying filters are
+  capped at 16 taps an axis: past it a tap stands for a run of cells and a
+  fine pattern aliases again -- from 16 cells a pixel for the box, from 4
+  for Mitchell (it reaches two pixels each way). Colouring the grid once
+  at its own size (one shade a cell) and resampling that picture (a mip
+  chain, or any filter over a coloured texture) is cheaper and has no
+  cap. The upscale path is unaffected.
 
 ## 3D: solids, terrains, lighting, path tracer
 

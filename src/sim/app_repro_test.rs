@@ -6744,6 +6744,105 @@ fn the_bicubic_upscale_reconstructs_a_smooth_field_better() {
     );
 }
 
+/// The minifying filters, each held to what it promises.
+///
+/// The exact box: every output pixel is the share of its footprint an
+/// edge's bright side covers, to rounding -- the analytic box integral of
+/// a step field. Before, a pixel took every cell it touched at equal
+/// weight, so the edge's pixel read a third or a half wherever its true
+/// coverage was, and a third cell slipped in or out every few pixels:
+/// the bands and jagged edges that came and went with the zoom.
+///
+/// Mitchell: columns of 0 and 1, the finest pattern a grid holds. Where
+/// the stripes are well past what the output can show (a reduction of
+/// 1.5 or more), they come out close to flat grey. Near 1 they sit just
+/// past the output's Nyquist limit, where no practical filter removes
+/// them -- a box beats between nearly 0 and nearly 1 -- and Mitchell only
+/// has to beat the box. Past the 16-tap cap (Mitchell reaches two pixels,
+/// so from 4 cells a pixel) a tap stands for a run of cells and fine
+/// patterns alias again: the limit colouring once and resampling the
+/// picture would lift (BACKLOG.md), held here only to a constant field.
+///
+/// Both keep a constant field constant (the weights normalised).
+#[test]
+fn the_minifying_filters_hold_a_fine_pattern_steady() {
+    let Some((device, queue)) = repro_device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    use crate::config::sim::SimDownscale;
+    let palette = test_palette(&device, &queue);
+    let mut cfg = SimConfig::default();
+    cfg.coloring = "channel".into();
+    cfg.steps = 0;
+    cfg.coloring_params.insert("channel".into(), 0.0);
+    cfg.coloring_params.insert("scale".into(), 1.0);
+    cfg.coloring_params.insert("offset".into(), 0.0);
+    let render = |cfg: &SimConfig, g: u32, out: u32, value: &dyn Fn(u32) -> f32| -> Vec<f32> {
+        let mut r = SimRenderer::new(&device, cfg, out, out);
+        r.seed(&device, &queue, cfg);
+        let mut texels = Vec::with_capacity((g * g * 4) as usize);
+        for _y in 0..g {
+            for x in 0..g {
+                texels.extend_from_slice(&[value(x), 0.0, 0.0, 0.0]);
+            }
+        }
+        queue.write_texture(
+            TexelCopyTextureInfo { texture: r.field_texture(), mip_level: 0, origin: Origin3d::ZERO, aspect: TextureAspect::All },
+            bytemuck::cast_slice(&texels),
+            TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(g * 16), rows_per_image: Some(g) },
+            Extent3d { width: g, height: g, depth_or_array_layers: 1 },
+        );
+        r.color(&device, &queue, cfg, &palette);
+        let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
+        read_rgba32f(&device, &queue, r.output_texture(), out, out).iter().map(|p| p[0]).collect()
+    };
+    // The worst departure from `want(x)` away from the edges (two output
+    // pixels in, where a filter reaches past the grid).
+    let worst = |img: &[f32], out: u32, want: &dyn Fn(u32) -> f32| -> f32 {
+        let mut w = 0.0f32;
+        for y in 2..out - 2 {
+            for x in 2..out - 2 {
+                w = w.max((img[(y * out + x) as usize] - want(x)).abs());
+            }
+        }
+        w
+    };
+    for (g, out) in [(200u32, 190u32), (200, 120), (400, 20)] {
+        let cells_a_px = g as f32 / out as f32;
+        for down in [SimDownscale::Box, SimDownscale::Mitchell] {
+            cfg.downscale = down;
+            cfg.grid = SimGrid::new(g, g);
+            let flat = worst(&render(&cfg, g, out, &|_| 0.7), out, &|_| 0.7);
+            assert!(flat < 1.0e-4, "{down:?} at {g}->{out}: a constant field moved by {flat}");
+        }
+        // The box on a step at a fraction of a cell's width: the bright
+        // side's coverage of each pixel's footprint, exactly (within the
+        // 16-tap cap, where every cell is a tap).
+        if cells_a_px <= 16.0 {
+            cfg.downscale = SimDownscale::Box;
+            let edge = g / 2 - 7;
+            let img = render(&cfg, g, out, &|x| if x < edge { 1.0 } else { 0.0 });
+            let coverage = |x: u32| ((edge as f32 - x as f32 * cells_a_px) / cells_a_px).clamp(0.0, 1.0);
+            let e = worst(&img, out, &coverage);
+            assert!(e < 1.0e-3, "box at {g}->{out}: a pixel is {e:.4} off its edge coverage");
+        }
+        // Mitchell on the finest stripes, within its cap: near flat grey.
+        if 4.0 * cells_a_px + 1.0 > 16.0 {
+            continue;
+        }
+        cfg.downscale = SimDownscale::Mitchell;
+        let stripes = worst(&render(&cfg, g, out, &|x| (x % 2) as f32), out, &|_| 0.5);
+        cfg.downscale = SimDownscale::Box;
+        let boxed = worst(&render(&cfg, g, out, &|x| (x % 2) as f32), out, &|_| 0.5);
+        println!("{g} cells to {out} px: the stripes depart from grey by {stripes:.3} under mitchell, {boxed:.3} under box");
+        assert!(stripes < boxed, "mitchell at {g}->{out}: {stripes:.3} from flat grey, the box {boxed:.3}");
+        if cells_a_px >= 1.5 {
+            assert!(stripes < 0.1, "mitchell at {g}->{out}: the stripes depart {stripes:.3} from flat grey");
+        }
+    }
+}
+
 /// Phase C of the derived-fields plan: the distance-field matte.
 ///
 /// A disc of occupied cells is written into a 32-cell field and
