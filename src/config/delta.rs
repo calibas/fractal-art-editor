@@ -486,7 +486,7 @@ pub enum ConfigPath {
     SimUpscale,
     /// Resolve filter when the grid is larger than the output.
     SimDownscale,
-    /// Letterbox or cover (`SimFit`). Not animatable.
+    /// Letterbox, cover or actual size (`SimFit`). Not animatable.
     SimFit,
     /// One model parameter, by name.
     SimModelParam { param: String },

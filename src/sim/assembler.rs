@@ -106,8 +106,11 @@ fn sim_view_zoom() -> f32 {
 
 // The scale from grid cells to output pixels, by the fit: the smaller
 // ratio shows the whole grid with bars, the larger fills the output
-// and crops.
+// and crops, and actual size is a cell a pixel (`SimFit::scale`).
 fn sim_fit_scale() -> f32 {
+    if (params.view.y >= 1.5) {
+        return 1.0;
+    }
     let r = vec2<f32>(params.out_size) / vec2<f32>(sim_grid());
     return select(min(r.x, r.y), max(r.x, r.y), params.view.y >= 0.5);
 }

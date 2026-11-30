@@ -205,11 +205,7 @@ mod sim_view {
         let (gw, gh) = crate::sim::SimRenderer::grid_for(&config.sim);
         let (gw, gh) = (gw.max(1) as f64, gh.max(1) as f64);
         let (rx, ry) = (panel[0].max(1.0) as f64 / gw, panel[1].max(1.0) as f64 / gh);
-        let fit = match config.sim.fit {
-            crate::config::sim::SimFit::Letterbox => rx.min(ry),
-            crate::config::sim::SimFit::Cover => rx.max(ry),
-        };
-        (fit * config.sim.view.zoom.max(1.0e-6) as f64, gw, gh)
+        (config.sim.fit.scale(rx, ry) * config.sim.view.zoom.max(1.0e-6) as f64, gw, gh)
     }
 
     /// A screen offset as a grid offset, in cells, at `s` pixels a cell.

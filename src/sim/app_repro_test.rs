@@ -7869,8 +7869,54 @@ fn the_letterbox_frame_holds_at_every_view_magnification() {
             crate::config::sim::SimFit::Cover => {
                 assert_eq!(in_bars + inside, (W * H) as usize, "cover should draw every pixel");
             }
+            crate::config::sim::SimFit::Actual => unreachable!("not in this loop"),
         }
     }
+}
+
+/// The actual-size fit shows the grid at its own size, a cell an output
+/// pixel at zoom 1: a grid smaller than the output is drawn in the middle
+/// at its own size with empty bars around it, a larger one is cropped and
+/// fills the output; a zoom of 2 shows a cell over two pixels.
+#[test]
+fn the_actual_fit_shows_a_cell_a_pixel() {
+    let Some((device, queue)) = repro_device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    const W: u32 = 96;
+    const H: u32 = 72;
+    let palette = test_palette(&device, &queue);
+    let drawn = |cfg: &SimConfig| -> Vec<bool> {
+        let mut r = SimRenderer::new(&device, cfg, W, H);
+        r.seed(&device, &queue, cfg);
+        r.color(&device, &queue, cfg, &palette);
+        let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
+        read_rgba32f(&device, &queue, r.output_texture(), W, H).iter().map(|p| p[3] > 0.0).collect()
+    };
+    let box_of = |d: &[bool]| -> (u32, u32, u32, u32) {
+        let (mut x0, mut y0, mut x1, mut y1) = (W, H, 0, 0);
+        for y in 0..H {
+            for x in 0..W {
+                if d[(y * W + x) as usize] {
+                    (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x + 1), y1.max(y + 1));
+                }
+            }
+        }
+        (x0, y0, x1, y1)
+    };
+    let mut cfg = small_config();
+    cfg.boundary = SimBoundary::Clamp;
+    cfg.fit = crate::config::sim::SimFit::Actual;
+    cfg.grid = SimGrid::new(40, 30);
+    let small = drawn(&cfg);
+    assert_eq!(box_of(&small), (28, 21, 68, 51), "40x30 cells drawn as 40x30 pixels, centred");
+    assert_eq!(small.iter().filter(|&&d| d).count(), 40 * 30);
+    cfg.view.zoom = 2.0;
+    assert_eq!(box_of(&drawn(&cfg)), (8, 6, 88, 66), "at zoom 2 a cell is two pixels");
+    cfg.view.zoom = 1.0;
+    cfg.grid = SimGrid::new(200, 150);
+    assert!(drawn(&cfg).iter().all(|&d| d), "a larger grid is cropped, filling the output");
 }
 
 /// Culling the off-screen cells does not change what is shown. The

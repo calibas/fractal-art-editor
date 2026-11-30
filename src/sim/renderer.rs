@@ -267,7 +267,8 @@ struct SimParamsGpu {
     matte: [f32; 4],
     /// x: the view magnification the colour pass applies about the
     /// grid's centre -- the octave mode's accumulated zoom, 1
-    /// otherwise. y: the fit, 0 letterbox, 1 cover. z: 1 when the step
+    /// otherwise. y: the fit, 0 letterbox, 1 cover, 2 actual size
+    /// (`SimFit::code`). z: 1 when the step
     /// freezes cells outside the visible window (octave mode with
     /// `cull`). w: the halo around that window, in cells.
     view: [f32; 4],
@@ -1717,6 +1718,10 @@ impl SimRenderer {
     /// grid magnifies it).
     fn magnifying(&self, cfg: &SimConfig) -> bool {
         let z = cfg.view.zoom.max(1.0e-6) as f64;
+        // At its own size the grid is magnified by the zoom alone.
+        if cfg.fit == crate::config::sim::SimFit::Actual {
+            return z >= 1.0;
+        }
         self.out_w as f64 * z >= self.grid_w as f64 && self.out_h as f64 * z >= self.grid_h as f64
     }
 
@@ -1734,11 +1739,7 @@ impl SimRenderer {
             self.out_w as f64 / self.grid_w.max(1) as f64,
             self.out_h as f64 / self.grid_h.max(1) as f64,
         );
-        let fit = match cfg.fit {
-            crate::config::sim::SimFit::Letterbox => rx.min(ry),
-            crate::config::sim::SimFit::Cover => rx.max(ry),
-        };
-        let m = fit * cfg.view.zoom.max(1.0e-6) as f64;
+        let m = cfg.fit.scale(rx, ry) * cfg.view.zoom.max(1.0e-6) as f64;
         if m <= 1.0 {
             return None;
         }
@@ -2215,10 +2216,7 @@ impl SimRenderer {
                     crate::config::sim::SimWarpMode::Continuous => 1.0,
                     crate::config::sim::SimWarpMode::Octaves => cfg.warp.octave(step_index).view,
                 },
-                match cfg.fit {
-                    crate::config::sim::SimFit::Letterbox => 0.0,
-                    crate::config::sim::SimFit::Cover => 1.0,
-                },
+                cfg.fit.code(),
                 if cfg.warp.cull && cfg.warp.mode == crate::config::sim::SimWarpMode::Octaves {
                     1.0
                 } else {

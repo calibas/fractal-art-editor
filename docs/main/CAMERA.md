@@ -64,7 +64,7 @@ whether the escape formula is a solid (`escape::ifs::formula_is_solid`).
 | `EscapePlane` | `escape.center_re`, `center_im` (exact decimal strings), `zoom_log2` (f64), `rotation` | the height spans `4 / 2^zoom_log2`, Im up | none | `rotation` |
 | `Solid` (mode D) | `escape.cam_target_x/y/z` (decimal strings; empty is the attractor's centre), `cam_pitch`, `cam_yaw`, `cam_bank`, `cam_fov`, `zoom_log2`, `rotation` | the eye is `3.2 r / 2^zoom_log2` from the target, `r` the attractor's measured radius | pitch 0 is the horizon | `rotation`, inside the chain |
 | `EscapeTerrain` | no fields of its own: the target is `center_re/im` on the relief's top, lifted by `terrain.target_lift`; mode D's `cam_*` angles; `zoom_log2` sets the world's unit | the eye is 1.3 view widths from the target (`footprint::FRAME_DISTANCE`) | pitch 0 is the horizon; yaw 0 looks up the 2D picture | none: `rotation` turns the heading |
-| `Sim2d` | `sim.view`: `center_x/y` (grid fractions), `zoom` (over the fit), `rotation`, `tile` | `zoom` over the letterbox or cover fit | none | `sim.view.rotation` |
+| `Sim2d` | `sim.view`: `center_x/y` (grid fractions), `zoom` (over the fit), `rotation`, `tile` | `zoom` over the letterbox, cover or actual-size fit | none | `sim.view.rotation` |
 | `SimTerrain` | `sim.terrain`: `target_x/y` (grid fractions), `target_lift`, `cam_pitch`, `cam_yaw`, `cam_bank`, `cam_fov`, `cam_distance` (grid widths) | `cam_distance` | pitch 0 is the horizon; yaw 0 looks north | none |
 
 `ViewKind::is_3d` is true for `Flame3d`, `Solid`, `EscapeTerrain` and

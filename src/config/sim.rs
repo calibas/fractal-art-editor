@@ -814,7 +814,8 @@ fn is_identity_warp(v: &SimWarp) -> bool {
 fn is_default_upscale(v: &SimUpscale) -> bool {
     *v == SimUpscale::default()
 }
-/// How the grid is framed in an output of a different aspect.
+/// How the grid is framed in the output: scaled to show it whole or to
+/// fill the output, or shown at its own size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SimFit {
@@ -825,15 +826,20 @@ pub enum SimFit {
     /// fit. What an inflating run wants: the frame stays the frame and
     /// the content zooms inside it.
     Cover,
+    /// The grid at its own size: a cell an output pixel at zoom 1, neither
+    /// scaled up nor down. A grid larger than the output is cropped, a
+    /// smaller one has bars around it.
+    Actual,
 }
 
 impl SimFit {
-    pub const NAMES: &'static [&'static str] = &["letterbox", "cover"];
+    pub const NAMES: &'static [&'static str] = &["letterbox", "cover", "actual"];
 
     pub fn name(&self) -> &'static str {
         match self {
             SimFit::Letterbox => "letterbox",
             SimFit::Cover => "cover",
+            SimFit::Actual => "actual",
         }
     }
 
@@ -841,8 +847,30 @@ impl SimFit {
         Some(match s {
             "letterbox" => SimFit::Letterbox,
             "cover" => SimFit::Cover,
+            "actual" => SimFit::Actual,
             _ => return None,
         })
+    }
+
+    /// Output pixels a cell, before the view's zoom, for an output that
+    /// is `rx` and `ry` times the grid on each axis. Mirrored by the
+    /// colour pass's `sim_fit_scale` (`sim::assembler`), which reads the
+    /// fit as `code()`.
+    pub fn scale(&self, rx: f64, ry: f64) -> f64 {
+        match self {
+            SimFit::Letterbox => rx.min(ry),
+            SimFit::Cover => rx.max(ry),
+            SimFit::Actual => 1.0,
+        }
+    }
+
+    /// The fit as the colour pass's uniform carries it.
+    pub fn code(&self) -> f32 {
+        match self {
+            SimFit::Letterbox => 0.0,
+            SimFit::Cover => 1.0,
+            SimFit::Actual => 2.0,
+        }
     }
 }
 
