@@ -125,7 +125,11 @@ fn write_og(out: &Path, kind: &str, name: &str, config: &crate::config::FractalC
     let (w, h) = OG_SIZE;
     let config = og_config(config);
     let img = pollster::block_on(crate::renderer::render_preview_sized_async(device, queue, &config, w, h));
-    if blank(&img) {
+    // Blank by the square's measure: a thin curve lights as many pixels at
+    // the wider shape, a smaller share of them (seven variations' images
+    // read as blank by the card's own area).
+    let lit = img.pixels().filter(|p| p.0[0].max(p.0[1]).max(p.0[2]) > 24).count();
+    if lit * 500 < (SIZE * SIZE) as usize {
         return Ok(String::new());
     }
     let file = format!("{kind}/{}.og.jpg", name.to_ascii_lowercase());

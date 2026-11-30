@@ -56,6 +56,16 @@ Rendered with the preview recipe at 1200×630 (`export_previews --og
   `source_hash`. It sends an image the server lacks or holds under
   another hash; a server without the route is said once.
 
+**Built 2026-11-29.** A run over the whole set (`export_previews --og`
+into `output/server-previews`): 898 images, 105 MB of JPEGs (about 118 KB
+each).
+- An image counts as blank by the square's measure, lit pixels against
+  512²: by the card's own area, seven thin-line variations read as blank.
+- `variation/q_ode`'s image is under even that, so its page keeps the
+  small card.
+- A random sample of 40 was looked at: they fill or centre as the per-kind
+  check found.
+
 ## 4. ffapi
 
 - **Migration 129**: `previews.og_path` and `og_source_hash`.
@@ -79,6 +89,11 @@ Rendered with the preview recipe at 1200×630 (`export_previews --og
 - ffapi: upload, served, refused at another size; stale hash not served;
   the page head carries the large card with an image and the small one
   without; delete removes it.
+
+**Built 2026-11-29** on ffapi branch `og-images`, as above: migration
+129, the routes, `has_og`, the pages' large card. Its whole suite passes;
+`previews_access::a_preview_carries_its_open_graph_image` checks the page
+through a curated fractal.
 
 ## 6. Steps
 
