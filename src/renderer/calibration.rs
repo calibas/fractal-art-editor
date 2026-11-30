@@ -16,8 +16,8 @@
 //! render that compiles the shaders. Render scale does not exist yet, so
 //! a rung below full size is rendered smaller and the script upscales it.
 //! A simulation has no reference -- its field is content, so a smaller
-//! grid is another run -- and is timed per step instead, at each field
-//! scale of a bound grid.
+//! grid is another run -- and is timed per step instead, on grids of the
+//! picture's size times each of `SIM_SCALES`.
 
 use crate::config::FractalConfig;
 
@@ -74,7 +74,15 @@ const FLAME_THREADS: u64 = 128 * 64;
 
 /// A bound simulation grid's field scales, and the two step counts whose
 /// difference is timed.
-const SIM_SCALES: &[f32] = &crate::sim::governor::SIM_SCALES;
+/// The grids a simulation is timed on, as fractions of the picture's size
+/// (the ladder the governor once picked a bound grid's scale from).
+const SIM_SCALES: &[f32] = &[1.0, 0.75, 0.5, 0.375, 0.25, 0.1875, 0.125];
+
+/// A grid of `size` times `scale`.
+fn sim_grid(size: (u32, u32), scale: f32) -> crate::config::sim::SimGrid {
+    let side = |n: u32| ((n as f32 * scale).round() as u32).max(1);
+    crate::config::sim::SimGrid::new(side(size.0), side(size.1))
+}
 const SIM_STEPS: (u32, u32) = (20, 220);
 
 fn env_size() -> (u32, u32) {
@@ -206,8 +214,8 @@ fn governor_calibration() {
                 // the readback cancel.
                 let at = |h: &mut Harness, scale: f32| {
                     let mut c = config.clone();
-                    c.sim.grid = crate::config::sim::SimGrid::Viewport { scale };
-                    let (gw, gh) = c.sim.grid.cells_for(size.0, size.1);
+                    c.sim.grid = sim_grid(size, scale);
+                    let (gw, gh) = c.sim.grid.cells();
                     c.sim.steps = SIM_STEPS.0;
                     let (t0, _) = h.time(&c, size, None, None);
                     c.sim.steps = SIM_STEPS.1;
@@ -221,7 +229,7 @@ fn governor_calibration() {
                     ]);
                 };
                 let mut warm = config.clone();
-                warm.sim.grid = crate::config::sim::SimGrid::Viewport { scale: 0.125 };
+                warm.sim.grid = sim_grid(size, 0.125);
                 warm.sim.steps = SIM_STEPS.0;
                 h.time(&warm, size, None, None);
                 for &scale in SIM_SCALES {

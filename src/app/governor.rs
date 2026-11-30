@@ -710,85 +710,17 @@ mod tests {
         assert_eq!(g.rung, 0, "back to the top: {after:?}");
     }
 
-    /// A simulation picks the best grid its steps fit at, from the
-    /// plan's scales, and never above the config's.
+    /// The governor caps Steps per Frame at what fits, never above the
+    /// setting, never below one step; ungoverned, the setting.
     #[test]
-    fn a_simulation_picks_the_grid_its_steps_fit() {
-        // Lenia at 1080p: 27 ms a step. Two steps a frame in the 11.7 ms
-        // share of 60 Hz fit at 37.5% (7.6 ms), not 50% (13.5).
-        assert_eq!(sim_pick(1.0, 1.0, 27.0, 2.0, 11.7), 0.375);
-        // Cheap: the config's own scale.
-        assert_eq!(sim_pick(1.0, 1.0, 0.3, 4.0, 11.7), 1.0);
-        // A config at 60% picks from 60% and below.
-        assert_eq!(sim_pick(0.6, 0.6, 1.0, 4.0, 11.7), 0.6);
-        assert_eq!(sim_pick(0.6, 0.6, 5.0, 4.0, 11.7), 0.375);
-        // Measured on a smaller grid, predicted up: 1.7 ms at 25% is
-        // 27 at full size.
-        assert_eq!(sim_pick(1.0, 0.25, 1.7, 2.0, 11.7), 0.375);
-        // Nothing fits: below the step's floor a smaller grid saves
-        // nothing, so it stops where the cost stops falling.
-        let s = sim_pick(1.0, 1.0, 400.0, 200.0, 11.7);
-        assert!(s <= 0.1875, "{s}");
-    }
-
-    /// Held through a run: picked on its first measured frame, kept
-    /// while it is not far wrong, picked again after a while far wrong,
-    /// never while edits come; the config's scale on stop.
-    #[test]
-    fn a_simulation_holds_its_pick_for_the_run() {
-        let id = 7;
-        let full = 1920.0 * 1080.0;
+    fn a_simulation_caps_its_steps_a_frame() {
         let mut g = SimGovernor::default();
-        assert_eq!(g.frame(id, 1.0, full, 11.7, 16.7, false), None, "nothing measured");
-        g.steps = Some(2.0);
-        // The first batch reads high; the cost is the median of four.
-        let mut batch = 0;
-        let mut time = |g: &mut SimGovernor, ms: f64, cells: f64| {
-            batch += 1;
-            g.measured(id, batch, ms, cells);
-        };
-        for ms in [60.0, 27.0, 27.0] {
-            time(&mut g, ms, full);
-            assert_eq!(g.frame(id, 1.0, full, 11.7, 16.7, false), None, "not yet");
-        }
-        time(&mut g, 27.0, full);
-        assert_eq!(g.frame(id, 1.0, full, 11.7, 16.7, false), Some((0.375, true)));
-        let held = full * 0.375 * 0.375;
-        // The same cost at the held grid: held.
-        for _ in 0..500 {
-            time(&mut g, 27.0 * 0.375 * 0.375, held);
-            assert_eq!(g.frame(id, 1.0, held, 11.7, 16.7, false), Some((0.375, false)));
-        }
-        // The content gets six times dearer (46 ms of steps a frame, under
-        // half the target rate): too slow, but an edit holds
-        // the pick until it stops.
-        let mut changed = None;
-        for i in 0..400 {
-            time(&mut g, 6.0 * 27.0 * 0.375 * 0.375, held);
-            let editing = i < 200;
-            if let Some((s, true)) = g.frame(id, 1.0, held, 11.7, 16.7, editing) {
-                changed = Some((i, s));
-                break;
-            }
-        }
-        let (at, s) = changed.expect("picked again");
-        assert!(at >= 200 + SIM_FAR_FRAMES as usize - 1, "not while editing: {at}");
-        assert!(s < 0.375, "{s}");
-        assert!(g.release(1.0), "let go: the field is carried back");
-        assert!(g.step_ms(id, full).is_some(), "the cost is kept");
-        assert!(!g.release(1.0));
-    }
-
-    /// The timeline's steps a frame come from its step rate, at the
-    /// budget's frame, whatever the frames come at now.
-    #[test]
-    fn a_timelines_steps_a_frame_follow_its_rate() {
-        let mut g = SimGovernor::default();
-        // 600 steps a second, the frames coming at 20 fps.
-        for i in 0..40 {
-            g.timeline(i as f64 * 0.05, i * 30, 1000.0 / 60.0);
-        }
-        assert!((g.steps.unwrap() - 10.0).abs() < 1e-6, "{:?}", g.steps);
+        assert_eq!(g.steps(40), 40, "ungoverned");
+        g.fits = Some(12);
+        assert_eq!(g.steps(40), 12, "what fits");
+        assert_eq!(g.steps(5), 5, "never above the setting");
+        g.fits = Some(0);
+        assert_eq!(g.steps(40), 1, "a step a frame at least");
     }
 
     /// A CPU-bound frame is not shed for.
@@ -1003,139 +935,26 @@ mod tests {
     }
 }
 
-/// A held pick is far wrong when the steps take over this many frame
-/// budgets (frames under half the target rate) ...
-const SIM_TOO_SLOW: f64 = 2.0;
-/// ... or under this share of the GPU share with a better scale left.
-const SIM_ROOM: f64 = 0.25;
-/// Frames a pick must be far wrong in a row, with no edit, before it is
-/// picked again: each pick resamples the field, a visible change.
-const SIM_FAR_FRAMES: u32 = 120;
-/// Timed batches on a grid before its cost is taken: their median. The
-/// first after a new grid or kernel reads high (the pipeline's creation
-/// and the seed in flight), and picked from it a run held 50% where 75%
-/// fit (2026-10-30).
-const SIM_SAMPLES: usize = 4;
-/// The batches a grid's median is of, at most.
-const SIM_SAMPLES_KEPT: usize = 16;
+pub(crate) use crate::sim::governor::sim_cap;
 
-pub(crate) use crate::sim::governor::{sim_cost_identity, sim_pick, SIM_SCALES, SIM_STEP_FLOOR_MS};
-
-/// A simulation's governor (D6): a bound grid's scale, picked when a run
-/// starts from the measured cost of a step and held for the run, picked
-/// again only when far wrong; let go on stop. The cost a cell-step is
-/// remembered for the model, so the next run starts on its pick.
+/// A simulation's governor (docs/projects/sim-grid.md, D4): while a run
+/// plays (the transport, or the timeline driving its steps) with the
+/// governor on, a cap on Steps per Frame -- the steps whose measured cost
+/// fits the frame's GPU share, at least one ([`sim_cap`]) -- and the
+/// timeline walk's budget. Never the grid: the grid is the run.
 #[derive(Debug, Default)]
 pub(crate) struct SimGovernor {
-    /// The grid scale the run holds, once picked.
-    pub scale: Option<f32>,
-    /// The config's scale it was picked under.
-    ceiling: f32,
-    /// ms a cell-step, for the model it was measured on.
-    cost: Option<(u64, f64)>,
-    /// The batches timed on the current grid (ms a step, raw), the grid's
-    /// cells and model, and the renderer's count of batches last seen.
-    samples: std::collections::VecDeque<f64>,
-    sampled: (u64, f64),
-    batches: u64,
-    /// The steps a frame the run asks for, once known.
-    pub steps: Option<f64>,
-    /// The timeline's step rate (steps a second, smoothed) and its last
-    /// playhead and step count.
-    rate: Option<f64>,
-    last: Option<(f64, u32)>,
-    far: u32,
+    /// The steps the frame's GPU share holds, as the renderer measured
+    /// them, while governed.
+    pub fits: Option<u32>,
     /// The timeline walk's budget a frame while governed, ms.
     pub walk_ms: Option<f64>,
 }
 
 impl SimGovernor {
-    /// The renderer's last timed batch: its count of batches, the batch's
-    /// ms a step, on a grid of `cells`, for `identity`. A new count is a
-    /// sample; once `SIM_SAMPLES` are in on a grid, their median is the
-    /// cost a cell-step, kept across grids and runs.
-    pub fn measured(&mut self, identity: u64, batches: u64, ms: f64, cells: f64) {
-        if batches == self.batches || !(ms > 0.0) || !(cells > 0.0) {
-            return;
-        }
-        self.batches = batches;
-        if self.sampled != (identity, cells) {
-            self.sampled = (identity, cells);
-            self.samples.clear();
-        }
-        self.samples.push_back(ms);
-        while self.samples.len() > SIM_SAMPLES_KEPT {
-            self.samples.pop_front();
-        }
-        if self.samples.len() >= SIM_SAMPLES {
-            let mut v: Vec<f64> = self.samples.iter().copied().collect();
-            v.sort_by(f64::total_cmp);
-            self.cost = Some((identity, v[v.len() / 2] / cells));
-        }
-    }
-
-    /// A step's cost on a grid of `cells`, for `identity`, if measured.
-    pub fn step_ms(&self, identity: u64, cells: f64) -> Option<f64> {
-        self.cost.filter(|(id, _)| *id == identity).map(|(_, c)| (c * cells).max(SIM_STEP_FLOOR_MS))
-    }
-
-    /// The timeline's playhead `t` (s) and step count this frame: the
-    /// steps a frame it asks for at `budget_ms` a frame.
-    pub fn timeline(&mut self, t: f64, steps: u32, budget_ms: f64) {
-        if let Some((t0, s0)) = self.last {
-            if t > t0 && steps >= s0 {
-                let r = (steps - s0) as f64 / (t - t0);
-                self.rate = Some(self.rate.map_or(r, |old| old + 0.1 * (r - old)));
-            }
-        }
-        self.last = Some((t, steps));
-        self.steps = self.rate.map(|r| r * budget_ms / 1000.0);
-    }
-
-    /// One frame of an active run, on a grid of `cells_now` cells at the
-    /// scale it holds (or the config's, `ceiling`, before a pick): the
-    /// scale to hold, and whether it changed. Nothing before a step has
-    /// been measured or the steps a frame are known.
-    pub fn frame(&mut self, identity: u64, ceiling: f32, cells_now: f64, allowance_ms: f64, budget_ms: f64, editing: bool) -> Option<(f32, bool)> {
-        let scale_now = self.scale.unwrap_or(ceiling);
-        let ms_now = self.step_ms(identity, cells_now)?;
-        let steps = self.steps?;
-        // A run's first frame, or the config's scale edited: picked at once.
-        if self.scale.is_none() || (ceiling - self.ceiling).abs() > 1e-6 {
-            let pick = sim_pick(ceiling, scale_now, ms_now, steps, allowance_ms);
-            self.ceiling = ceiling;
-            self.far = 0;
-            let changed = (pick - scale_now).abs() > 1e-6;
-            self.scale = Some(pick);
-            return Some((pick, changed));
-        }
-        // Held, unless far wrong for a while with nothing being edited.
-        let now = steps * ms_now;
-        let lowest = SIM_SCALES[SIM_SCALES.len() - 1].min(ceiling);
-        let slow = now > SIM_TOO_SLOW * budget_ms && scale_now > lowest + 1e-6;
-        let roomy = now < SIM_ROOM * allowance_ms && scale_now < ceiling - 1e-6;
-        self.far = if (slow || roomy) && !editing { self.far + 1 } else { 0 };
-        if self.far >= SIM_FAR_FRAMES {
-            self.far = 0;
-            let pick = sim_pick(ceiling, scale_now, ms_now, steps, allowance_ms);
-            if (pick - scale_now).abs() > 1e-6 {
-                self.scale = Some(pick);
-                return Some((pick, true));
-            }
-        }
-        Some((scale_now, false))
-    }
-
-    /// The run stopped: the config's scale again. True if the held one
-    /// was another, so the field is carried back. The cost is kept.
-    pub fn release(&mut self, ceiling: f32) -> bool {
-        let held = self.scale.take();
-        self.steps = None;
-        self.rate = None;
-        self.last = None;
-        self.far = 0;
-        self.walk_ms = None;
-        held.is_some_and(|s| (s - ceiling).abs() > 1e-6)
+    /// The steps a frame a run of `steps_per_frame` takes this frame.
+    pub fn steps(&self, steps_per_frame: u32) -> u32 {
+        self.fits.map_or(steps_per_frame, |fits| sim_cap(steps_per_frame, fits))
     }
 }
 
@@ -1193,7 +1012,7 @@ pub(crate) struct GovernorState {
     /// governed frame to (the frame log's), if it did.
     pub batch_cap: BatchCap,
     pub flame_cap: Option<f64>,
-    /// A simulation's grid scale (`SimGovernor`).
+    /// A simulation's cap on its steps a frame (`SimGovernor`).
     pub sim: SimGovernor,
     /// While escape-time is governed without a GPU timer
     /// (`fallback_rung`): the ladder's length, the walker's ceiling, and
@@ -1333,72 +1152,31 @@ impl GovernorState {
 }
 
 impl super::App {
-    /// A simulation's grid scale this frame (`SimGovernor`, D6): while a
-    /// bound grid's run is active (the transport running, or the timeline
-    /// driving its steps), with the governor on, picked as the run starts
-    /// from the measured cost of a step, held, and picked again only when
-    /// far wrong; the config's scale again when it stops, the field carried
-    /// back. Never during a background export, which has the GPU. Also
-    /// *Fit to target*'s scale, for the Simulation panel.
+    /// A simulation's steps a frame this frame (`SimGovernor`, D4):
+    /// while a run is active (the transport running, or the timeline
+    /// driving its steps), with the governor on, capped at the steps the
+    /// frame's GPU share holds, as the renderer measured a step. Never
+    /// during a background export, which has the GPU.
     pub(super) fn govern_sim(&mut self) {
-        use crate::config::sim::SimGrid;
         if self.export_status.lock().map(|s| s.active).unwrap_or(false) {
             return;
         }
         let c = self.config_manager.active_config();
-        let identity = sim_cost_identity(&c.sim);
-        let bound = match c.sim.grid {
-            SimGrid::Viewport { scale } => Some(scale),
-            SimGrid::Fixed { .. } => None,
-        };
+        let steps_per_frame = c.sim.steps_per_frame;
         let timeline = self.timeline_owns_sim();
         let on = c.render_mode == crate::scene::transforms::RenderMode::Simulation
             && (self.sim_running || timeline)
             && self.config_manager.system_settings().frame_governor;
-        let editing = self.sim_last_edit.is_some_and(|t| t.elapsed() < super::ESCAPE_INTERACTION_WINDOW);
-        let (steps_per_frame, steps_now) = (c.sim.steps_per_frame, c.sim.steps);
-        let t = self.animation_controller.current_time;
-        let refresh = self.governor_budget_ms();
-        let budget = self.governor.capped.unwrap_or(refresh);
+        let budget = self.governor.capped.unwrap_or(self.governor_budget_ms());
         let allowance = GPU_SHARE * budget;
-        let grid = self.sim_renderer.as_ref().map(|s| {
-            let (w, h) = s.grid_size();
-            (w as f64 * h as f64, s.last_step())
-        });
+        let fits = self.sim_renderer.as_ref().map(|s| s.steps_in(allowance));
         let g = &mut self.governor.sim;
-        if let Some((cells, (batches, ms))) = grid {
-            g.measured(identity, batches, ms, cells);
-        }
-        match bound.filter(|_| on) {
-            None => {
-                if g.release(bound.unwrap_or(1.0)) {
-                    self.sim_resample = true;
-                }
-            }
-            Some(ceiling) => {
-                if timeline {
-                    g.timeline(t, steps_now, budget);
-                } else {
-                    g.steps = Some(steps_per_frame as f64);
-                }
-                g.walk_ms = Some(allowance);
-                if let Some((cells, _)) = grid {
-                    if let Some((_, true)) = g.frame(identity, ceiling, cells, allowance, budget, editing) {
-                        self.sim_resample = true;
-                    }
-                }
-            }
-        }
-        // Fit to target: the best scale for Steps per Frame at the target,
-        // from 100% (or the config's, when above) down, as measured.
-        let g = &self.governor.sim;
-        let fit = bound.zip(grid).and_then(|(config, (cells, _))| {
-            let ms = g.step_ms(identity, cells)?;
-            let steps = g.steps.unwrap_or(steps_per_frame as f64);
-            Some(sim_pick(config.max(1.0), g.scale.unwrap_or(config), ms, steps, allowance))
-        });
-        let held = g.scale.filter(|s| bound.is_some_and(|b| (s - b).abs() > 1e-6));
-        self.egui_layer.set_sim_governor(crate::ui::SimGovernorUi { held, fit });
+        g.fits = fits.filter(|_| on);
+        g.walk_ms = on.then_some(allowance);
+        // The transport's cap, for the Simulation panel: the steps a frame
+        // a run takes while fewer than the setting.
+        let capped = Some(g.steps(steps_per_frame)).filter(|&n| on && !timeline && n < steps_per_frame);
+        self.egui_layer.set_sim_governor(crate::ui::SimGovernorUi { capped });
     }
 
     /// An escape terrain's render scale this frame (`terrain_ladder`), or

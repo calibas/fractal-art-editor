@@ -344,7 +344,7 @@ ctx.putImageData(new ImageData(new Uint8ClampedArray(f.pixels), f.width, f.heigh
 // f.converged  nothing more to add until the next edit: stop calling
 // f.progress   0..1 or undefined;  f.restarted  this frame began a new picture
 // f.iterations a flame's samples;  f.step       a simulation's step
-// f.steps_run  the steps this frame ran;  f.grid_scale  the governed grid's share;  f.paused
+// f.steps_run  the steps this frame ran;  f.paused
 // f.preview    a quick frame drawn while edits come in; the full picture follows
 // f.samples    a path-traced solid's samples so far
 
@@ -383,14 +383,16 @@ s.free();                                           // its GPU memory, now
   flame's view edit (zoom, pan, rotation, the 3D camera) starts the
   samples over without reloading the flame; the first picture and a new
   size are not edits.
-- **A simulation** runs its steps a frame (`Sim.StepsPerFrame`, 1-4096)
-  exactly: it is the run's speed. From a few steps at a run's start,
-  doubling until the step cost is known; then, on a bound grid, the grid
-  governor picks a coarser grid if the steps do not fit the frame (once,
-  held for the run: each pick resamples the field), and under a ceiling
-  no setting passes (four budgets, at least 100 ms of predicted work) the
-  run plays slower than asked rather than let a frame run long --
-  `steps_run` and `grid_scale` say so. `set_paused(true)` holds it:
+- **A simulation** runs on its config's grid (`sim.grid`, 512x512 when
+  a file names none), whatever the canvas: the canvas only changes how
+  the field is shown, so a session, the app and an export at any size run
+  the same simulation. It runs its steps a frame (`Sim.StepsPerFrame`,
+  1-4096) capped at what fits the frame budget, at least one -- from a
+  few steps at a run's start, doubling until the step cost is known --
+  so each frame shows a new step and the run plays slower than asked
+  rather than let a frame run long; `steps_run` says how many ran. A
+  page wanting the setting's full speed passes a larger budget.
+  `set_paused(true)` holds it:
   frames still colour, tone and follow edits, but take no steps, and are
   `converged` (so a page can stop calling until something changes).
   Let go at its cap, a run goes on past it until the cap changes, as the

@@ -9949,6 +9949,7 @@
     },
     "render_mode": "simulation",
     "sim": {
+      "grid": {"fixed": {"width": 512, "height": 512}},
       "boundary": "clamp",
       "coloring_params": {
         "channel": 2.0,
@@ -10037,6 +10038,7 @@
     },
     "render_mode": "simulation",
     "sim": {
+      "grid": {"fixed": {"width": 512, "height": 512}},
       "boundary": "clamp",
       "color_layers": [
         {

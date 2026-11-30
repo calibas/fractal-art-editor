@@ -47,11 +47,13 @@ pub struct SimUiState<'a> {
     /// being held, when there is no target and the grid must still not
     /// be moved by a button.
     pub timeline_driven: bool,
-    /// Grid actually in use, which a bound grid makes non-obvious.
+    /// The grid the renderer holds, in cells.
     pub grid: (u32, u32),
-    /// The quality governor's grid scale while it holds one, and *Fit to
-    /// target*'s (app/governor.rs).
+    /// The quality governor's cap on Steps per Frame while it caps them
+    /// (app/governor.rs).
     pub governor: super::SimGovernorUi,
+    /// The viewport's size in pixels, for Resize to Viewport.
+    pub sizes: super::ScreenSizes,
     /// The Formula Editor, which Edit as Rhai gives a model or a colouring
     /// to (P7 step 5), and whether the app should open it.
     pub rhai_editor: &'a mut Option<super::rhai_editor::RhaiEditorPanel>,
@@ -82,10 +84,7 @@ fn save_as_texture_row(ui: &mut egui::Ui, config: &crate::config::FractalConfig,
             if state.step_index > 0 {
                 recipe.sim.steps = state.step_index;
             }
-            if let crate::config::sim::SimGrid::Viewport { .. } = recipe.sim.grid {
-                recipe.sim.grid = crate::config::sim::SimGrid::Fixed { width: state.grid.0, height: state.grid.1 };
-            }
-            let status = match crate::textures::save_user(&name, &recipe, state.grid) {
+            let status = match crate::textures::save_user(&name, &recipe) {
                 Ok(stored) => {
                     let status = t!("sim_panel.texture_saved", name = stored).to_string();
                     *state.saved_texture = Some(stored);
@@ -207,6 +206,11 @@ pub fn render_sim_content(
         if spf_changed {
             let _ = config_manager.update_param(ConfigPath::SimStepsPerFrame, spf.into());
         }
+        // The governor's cap while it holds the run below the setting.
+        if let Some(steps) = state.governor.capped {
+            ui.label(egui::RichText::new(t!("sim_panel.steps_capped", steps = steps).as_ref()).small().weak())
+                .on_hover_text(t!("sim_panel.steps_capped_tip"));
+        }
 
         ui.separator();
     }
@@ -237,79 +241,63 @@ pub fn render_sim_content(
                 .default_open(false)
                 .show(ui, |ui| {
                 // ---- Grid ----
-                // The control that most needs explaining, so it says what it will
-                // do rather than only what it is: a bound grid re-simulates on
-                // resize and on export at a different size.
-                let mut bound = sim.grid.is_bound();
-                if ui
-                    .checkbox(&mut bound, t!("sim_panel.bind_grid").as_ref())
-                    .on_hover_text(t!("sim_panel.bind_grid_tip"))
-                    .changed()
-                {
-                    let _ = config_manager.update_param(
-                        ConfigPath::SimGridMode,
-                        if bound { "viewport" } else { "fixed" }.to_string().into(),
+                // The grid is the run (docs/projects/sim-grid.md): its size is
+                // set here alone, never by the window, and not while a run
+                // is active -- a new size starts the run again from its seed.
+                // Committed when a drag ends: every value it passed through
+                // would rebuild the field (`slow_controls`).
+                let active = *state.running || state.timeline_driven;
+                let (gw, gh) = (sim.grid.width, sim.grid.height);
+                let resize = |config_manager: &mut ConfigManager, reseed: &mut bool, size: (u32, u32)| {
+                    let grid = SimGrid::clamped(size);
+                    let _ = config_manager.update_batch(
+                        vec![(ConfigPath::SimGridWidth, grid.width.into()), (ConfigPath::SimGridHeight, grid.height.into())],
+                        "history.action.sim_grid_resize".to_string(),
                     );
-                    *state.reseed = true;
-                }
-                match sim.grid {
-                    // The grid's size is committed when a drag ends: every
-                    // value it passes through would rebuild the field, and the
-                    // run with it (`slow_controls`).
-                    SimGrid::Viewport { scale } => {
-                        let mut v = scale;
-                        let id = ui.id().with("sim_grid_scale");
-                        let (_, changed) = super::slow_controls::on_release(ui, id, &mut v, |ui, v| {
-                            ui.add(egui::Slider::new(v, 0.125..=4.0).text(t!("sim_panel.grid_scale").as_ref()))
-                                .on_hover_text(t!("sim_panel.grid_scale_tip"))
-                        });
-                        if changed {
-                            let _ = config_manager.update_param(ConfigPath::SimGridScale, v.into());
+                    *reseed = true;
+                };
+                ui.add_enabled_ui(!active, |ui| {
+                    ui.horizontal(|ui| {
+                        let (lo, hi) = crate::config::sim::SIM_GRID_SIDE;
+                        let mut w = gw;
+                        let mut h = gh;
+                        ui.label(t!("sim_panel.grid_size").as_ref()).on_hover_text(t!("sim_panel.grid_size_tip"));
+                        let id = ui.id().with("sim_grid_width");
+                        if super::slow_controls::on_release(ui, id, &mut w, |ui, v| ui.add(egui::DragValue::new(v).range(lo..=hi))).1 {
+                            let _ = config_manager.update_param(ConfigPath::SimGridWidth, w.into());
+                            *state.reseed = true;
                         }
-                        // The governor's grid while a run plays, and the
-                        // scale that would play at the target, to keep.
-                        if let Some(held) = state.governor.held {
-                            ui.label(
-                                egui::RichText::new(t!("sim_panel.governed_scale", scale = (held * 100.0).round()).as_ref())
-                                    .small()
-                                    .weak(),
-                            )
-                            .on_hover_text(t!("sim_panel.governed_scale_tip"));
+                        ui.label("×");
+                        let id = ui.id().with("sim_grid_height");
+                        if super::slow_controls::on_release(ui, id, &mut h, |ui, v| ui.add(egui::DragValue::new(v).range(lo..=hi))).1 {
+                            let _ = config_manager.update_param(ConfigPath::SimGridHeight, h.into());
+                            *state.reseed = true;
                         }
-                        let fit = state.governor.fit;
-                        let label = match fit {
-                            Some(f) => t!("sim_panel.fit_to_target_at", scale = (f * 100.0).round()),
-                            None => t!("sim_panel.fit_to_target"),
-                        };
-                        let button = ui.add_enabled(fit.is_some_and(|f| (f - scale).abs() > 1e-4), egui::Button::new(label.as_ref()).small());
-                        let button = if fit.is_some() {
-                            button.on_hover_text(t!("sim_panel.fit_to_target_tip"))
-                        } else {
-                            button.on_disabled_hover_text(t!("sim_panel.fit_to_target_unmeasured"))
-                        };
-                        if let (true, Some(f)) = (button.clicked(), fit) {
-                            let _ = config_manager.update_param(ConfigPath::SimGridScale, f.into());
-                        }
-                    }
-                    SimGrid::Fixed { width, height } => {
-                        ui.horizontal(|ui| {
-                            let mut w = width;
-                            let mut h = height;
-                            ui.label(t!("sim_panel.grid_size").as_ref());
-                            let id = ui.id().with("sim_grid_width");
-                            if super::slow_controls::on_release(ui, id, &mut w, |ui, v| ui.add(egui::DragValue::new(v).range(16..=8192))).1 {
-                                let _ = config_manager.update_param(ConfigPath::SimGridWidth, w.into());
-                                *state.reseed = true;
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        if let Some(size) = state.sizes.viewport {
+                            let target = SimGrid::clamped(size);
+                            let button = ui
+                                .add_enabled((target.width, target.height) != (gw, gh), egui::Button::new(t!("sim_panel.resize_to_viewport").as_ref()).small())
+                                .on_hover_text(t!("sim_panel.resize_to_viewport_tip", width = target.width, height = target.height));
+                            if button.clicked() {
+                                resize(config_manager, state.reseed, size);
                             }
-                            ui.label("x");
-                            let id = ui.id().with("sim_grid_height");
-                            if super::slow_controls::on_release(ui, id, &mut h, |ui, v| ui.add(egui::DragValue::new(v).range(16..=8192))).1 {
-                                let _ = config_manager.update_param(ConfigPath::SimGridHeight, h.into());
-                                *state.reseed = true;
-                            }
-                        });
-                    }
-                }
+                        }
+                        let target = SimGrid::clamped(config.image_size);
+                        let button = ui
+                            .add_enabled((target.width, target.height) != (gw, gh), egui::Button::new(t!("sim_panel.resize_to_output").as_ref()).small())
+                            .on_hover_text(t!("sim_panel.resize_to_output_tip", width = target.width, height = target.height));
+                        if button.clicked() {
+                            resize(config_manager, state.reseed, config.image_size);
+                        }
+                    });
+                })
+                .response
+                .on_disabled_hover_text(t!("sim_panel.grid_locked_tip"));
+                // The grid and the view's zoom, at a glance.
+                let zoom = format!("{:.2}", sim.view.zoom);
+                ui.label(egui::RichText::new(t!("sim_panel.grid_readout", width = gw, height = gh, zoom = zoom).as_ref()).small().weak());
 
                 // How the grid is shown -- the resolve filters, the fit, the
                 // view -- is the View panel's (camera-unification C5).

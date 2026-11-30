@@ -857,7 +857,7 @@ async fn render_sim(
     progress: &mut dyn RenderProgress,
     start_time: web_time::Instant,
 ) -> Result<RenderOutput, RenderError> {
-    let (grid_w, grid_h) = crate::sim::SimRenderer::grid_for(&job.config.sim, job.width, job.height);
+    let (grid_w, grid_h) = crate::sim::SimRenderer::grid_for(&job.config.sim);
     log::info!(
         "Render: simulation {}x{} output, {}x{} grid, model {:?}, coloring {:?}, {} steps",
         job.width,
@@ -2120,10 +2120,12 @@ mod motion_tests {
         escape.destroy();
     }
 
-    /// Gray-Scott at `steps`, linear tone mapping (as `view`).
+    /// Gray-Scott at `steps` on a grid of the picture's size (a cell a
+    /// pixel), linear tone mapping (as `view`).
     fn grid(steps: u32) -> FractalConfig {
         let mut c = FractalConfig::default();
         c.render_mode = crate::scene::transforms::RenderMode::Simulation;
+        c.sim.grid = crate::config::sim::SimGrid::new(W, H);
         c.tonemap_mode = crate::scene::tonemap::ToneMapMode::Linear;
         c.exposure = 1.0;
         c.gamma = 1.0;

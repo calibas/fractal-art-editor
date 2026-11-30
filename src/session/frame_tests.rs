@@ -870,3 +870,29 @@ fn iterations_per_thread_slices_the_same_picture() {
     frames.set_iterations_per_thread(100_000);
     assert_eq!(frames.iterations_per_thread(), 16384);
 }
+
+/// A simulation runs on its config's grid whatever the canvas
+/// (docs/projects/sim-grid.md): a session's picture of a 40x30 grid on a
+/// 96x72 canvas -- another size and shape -- is the one-off render's of the
+/// same config, and a grid edit starts the run over on the new grid.
+#[test]
+fn a_simulation_runs_on_its_grid_not_the_canvas() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let mut doc = Doc::from_json(include_str!("../../tests/visual/configs/sim/brusselator-turing.fae")).unwrap();
+    doc.set("Sim.GridWidth", &json!(40)).unwrap();
+    doc.set("Sim.GridHeight", &json!(30)).unwrap();
+    doc.set("Sim.Steps", &json!(120)).unwrap();
+    let mut frames = Frames::new();
+    let out = settle(&mut frames, &device, &queue, &mut doc);
+    assert_eq!(out.step, Some(120));
+    assert!(out.pixels == still(&device, &queue, &doc), "the session's run is render()'s");
+    doc.set("Sim.GridWidth", &json!(48)).unwrap();
+    let f = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    assert!(f.step.unwrap() < 120, "a new grid starts over: {:?}", f.step);
+    let out = settle(&mut frames, &device, &queue, &mut doc);
+    assert!(out.pixels == still(&device, &queue, &doc), "and runs on it");
+    frames.destroy();
+}

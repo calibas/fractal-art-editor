@@ -326,8 +326,8 @@ of the mode rather than quirks:
 * **The grid is not the output size.** A simulation's behaviour depends
   on its cell count — Gray–Scott at 256² and 2048² are different
   pictures, not one picture at two resolutions — so `sim.grid(w, h)`
-  sets a cell count that renders identically at any export size, and
-  `sim.grid_viewport(scale)` binds it to the window instead.
+  sets a cell count that renders identically at any export size
+  (512×512 when a script sets none).
 * **`steps` is a contract, not a hint.** A still is the state at
   exactly that many steps from the seed, which is what makes a picture
   of a model that never settles reproducible at all.
@@ -342,8 +342,7 @@ of the mode rather than quirks:
 | `sim.param(name, value)` | — | A model parameter. On a layered simulation, the first layer's (as are `sim.model` and `sim.preset`). |
 | `sim.coloring_param(name, value)` | — | A colouring parameter. Under a colour stack, the first colour layer's (as is `sim.coloring`). |
 | `sim.preset(name)` | — | Applies a named preset of the current model as a whole recipe, as the panel does: `dt` reset to the model's default, the parameters, **the measured step count** (the numbers without the steps show the pattern half-formed), the init and the colouring with its parameters when the preset names them, and the matte and warp (cleared when the preset has none). Throws if the current model has no such preset. |
-| `sim.grid(w, h)` | — | A fixed cell count, 16–8192 per side. Reproducible at any output size: the resolve pass scales the coloured grid to the export, letterboxed to the grid's aspect. |
-| `sim.grid_viewport(scale)` | — | Bind the grid to the output instead: `round(output × scale)` cells, 0.125–4. Fills the window, and **re-simulates** at a different export size. |
+| `sim.grid(w, h)` | — | The grid's cell count, 16–8192 per side (512×512 by default). Reproducible at any output size: the resolve pass scales the coloured grid to the export, letterboxed to the grid's aspect. |
 | `sim.seed(n)` | — | Seed for the initial field and every stochastic model. With the model, the init and the step count, this is what makes a still reproducible. |
 | `sim.init(kind)` | — | The initial field: `"noise"`, `"blob"`, `"blobs"`, `"ring"`, `"line"`, `"center"` or `"broken_wave"`. The shape's SIZE matters — measured, 12-cell blobs die at Gray–Scott's mitosis parameters where 24-cell blobs survive. |
 | `sim.steps(n)` | — | How many steps a still is. **This is also the animation target that drives the run** — see below. |

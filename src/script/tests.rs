@@ -4688,7 +4688,6 @@ fn sim_numbers_accept_ints() {
         sim.param("feed", 1);
         sim.coloring_param("scale", 2);
         sim.dt(1);
-        sim.grid_viewport(1);
         "#,
         1,
     )

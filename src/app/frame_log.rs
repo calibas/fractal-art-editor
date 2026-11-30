@@ -77,10 +77,10 @@ pub(crate) struct FrameState {
     /// The simulation's grid and its step, zeros without one.
     pub sim_grid: (u32, u32),
     pub sim_step: u32,
-    /// The last timed batch's ms a step, raw, and the grid scale the
-    /// governor holds (governor.rs), if it holds one.
+    /// The last timed batch's ms a step, raw, and the steps a frame the
+    /// governor finds fit, while it caps them (governor.rs).
     pub sim_step_ms: f64,
-    pub sim_scale: Option<f32>,
+    pub sim_fits: Option<u32>,
 }
 
 /// A scripted run without the frame timer (`FAE_FRAME_LOG_NO_GPU_TIMER`,
@@ -201,7 +201,7 @@ impl super::App {
             sim_grid,
             sim_step,
             sim_step_ms,
-            sim_scale: self.governor.sim.scale,
+            sim_fits: self.governor.sim.fits,
         }
     }
 }
@@ -253,7 +253,7 @@ impl FrameLog {
             out,
             "frame,t_ms,interval_ms,cpu_ms,ui_cpu_ms,acquire_ms,present_ms,gpu_ui_ms,gpu_engine_ms,mode,view_w,view_h,\
              render_w,render_h,playing,interacting,escape_ss,escape_partial,escape_done,gov_rung,gov_picture_ms,gov_picture_frames,gov_fixed,gov_budget_ms,refresh_hz,\
-             iter_scale,flame_workgroups,flame_ipt,flame_samples,sim_grid_w,sim_grid_h,sim_step,sim_step_ms,sim_scale,flame_cap"
+             iter_scale,flame_workgroups,flame_ipt,flame_samples,sim_grid_w,sim_grid_h,sim_step,sim_step_ms,sim_fits,flame_cap"
         );
         log::info!(
             "Frame log: {path}{}",
@@ -362,7 +362,7 @@ impl FrameLog {
             s.sim_grid.1,
             s.sim_step,
             s.sim_step_ms,
-            s.sim_scale.map_or(String::new(), |v| format!("{v:.4}")),
+            s.sim_fits.map_or(String::new(), |v| v.to_string()),
             s.flame_cap.map_or(String::new(), |v| format!("{v:.4}")),
         );
     }

@@ -513,15 +513,11 @@ impl ExportRung {
     }
 
     /// A frame's config (or a moment's) at this rung: escape-time's
-    /// supersampling capped, a simulation's bound grid scaled.
+    /// supersampling capped. A simulation's grid is its run, never a
+    /// rung's (docs/projects/sim-grid.md).
     pub fn apply(&self, config: &mut FractalConfig) {
         if let Some(n) = self.escape_supersample {
             config.escape.supersample = config.escape.supersample.min(n.max(1));
-        }
-        if config.render_mode == crate::scene::transforms::RenderMode::Simulation && self.scale() < 1.0 {
-            if let crate::config::sim::SimGrid::Viewport { scale } = &mut config.sim.grid {
-                *scale *= self.scale();
-            }
         }
     }
 }
@@ -2204,7 +2200,7 @@ mod rung_tests {
         let mut c = FractalConfig::default();
         c.render_mode = mode;
         c.escape.supersample = 4;
-        c.sim.grid = SimGrid::Viewport { scale: 0.5 };
+        c.sim.grid = SimGrid::new(300, 200);
         c
     }
 
@@ -2222,11 +2218,10 @@ mod rung_tests {
     }
 
     /// A flame or escape-time frame renders smaller; a simulation's frame
-    /// renders at the video's size, its bound grid scaled instead, and a
-    /// fixed grid is left alone. Escape-time's supersampling is capped,
-    /// never raised.
+    /// renders at the video's size, its grid left alone. Escape-time's
+    /// supersampling is capped, never raised.
     #[test]
-    fn a_rung_renders_smaller_or_scales_the_grid() {
+    fn a_rung_renders_smaller_and_leaves_a_grid_alone() {
         let rung = ExportRung { render_scale: 0.5, escape_supersample: Some(2), ..ExportRung::default() };
         for mode in [RenderMode::TwoD, RenderMode::ThreeD, RenderMode::Escape] {
             assert_eq!(rung.render_size(&config(mode), (1920, 1080)), (960, 540), "{mode:?}");
@@ -2242,11 +2237,7 @@ mod rung_tests {
         let mut sim = config(RenderMode::Simulation);
         assert_eq!(rung.render_size(&sim, (1920, 1080)), (1920, 1080));
         rung.apply(&mut sim);
-        assert_eq!(sim.sim.grid, SimGrid::Viewport { scale: 0.25 });
-        let mut fixed = config(RenderMode::Simulation);
-        fixed.sim.grid = SimGrid::Fixed { width: 300, height: 200 };
-        rung.apply(&mut fixed);
-        assert_eq!(fixed.sim.grid, SimGrid::Fixed { width: 300, height: 200 });
+        assert_eq!(sim.sim.grid, SimGrid::new(300, 200));
 
         // Within a quarter to full size.
         let tiny = ExportRung { render_scale: 0.01, ..ExportRung::default() };

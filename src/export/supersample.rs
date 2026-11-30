@@ -62,21 +62,19 @@ pub fn scale_config_for_supersample(config: &FractalConfig) -> FractalConfig {
 /// the config to render and the scale to render it at -- 2, boxed down
 /// after (`downsample_2x_firefly`), or 1, nothing to box.
 ///
-/// Rendering every engine at twice the size changed what two of them
-/// draw, not only how smoothly:
-/// - an escape picture's pixel-measured colourings (a distance estimate
-///   in pixels, the relief's slope) are in the RENDER's pixels, so at
-///   twice the size the palette shifted. Its own antialiasing measures
-///   them in display pixels: doubled, at the output's size, the picture
-///   is the config's at that factor.
-/// - a simulation bound to the window ran on twice the cells: another
-///   simulation. Its grid is pinned to the output's, and the doubled
-///   render resolves the same field.
+/// Rendering every engine at twice the size changed what one of them
+/// draws, not only how smoothly: an escape picture's pixel-measured
+/// colourings (a distance estimate in pixels, the relief's slope) are in
+/// the RENDER's pixels, so at twice the size the palette shifted. Its own
+/// antialiasing measures them in display pixels: doubled, at the output's
+/// size, the picture is the config's at that factor. A simulation's grid
+/// is its own at any size (docs/projects/sim-grid.md): the doubled render
+/// resolves the same field.
 ///
 /// A flame scales its filter and iterations (`scale_config_for_supersample`);
 /// a terrain renders at twice the size, its sections finer as they would
 /// be for a larger output.
-pub fn supersample_plan(config: &FractalConfig, out_w: u32, out_h: u32) -> (FractalConfig, u32) {
+pub fn supersample_plan(config: &FractalConfig, _out_w: u32, _out_h: u32) -> (FractalConfig, u32) {
     use crate::scene::transforms::RenderMode;
     match config.render_mode {
         RenderMode::Escape if !config.escape.terrain_active() => {
@@ -85,19 +83,9 @@ pub fn supersample_plan(config: &FractalConfig, out_w: u32, out_h: u32) -> (Frac
             (c, 1)
         }
         RenderMode::Escape => (config.clone(), 2),
-        RenderMode::Simulation => {
-            let mut c = config.clone();
-            // The grid a plain export at the OUTPUT size would run, by the
-            // same rule (`cells_for`: the scale clamped to 0.125-4, a NaN
-            // read as 1), so 2x AA renders the same simulation finer
-            // rather than a different one. It once rounded the raw scale
-            // with a floor of 16 cells.
-            if c.sim.grid.is_bound() {
-                let (width, height) = c.sim.grid.cells_for(out_w, out_h);
-                c.sim.grid = crate::config::sim::SimGrid::Fixed { width, height };
-            }
-            (c, 2)
-        }
+        // The grid is the config's at any output size, so 2x AA renders
+        // the same simulation finer.
+        RenderMode::Simulation => (config.clone(), 2),
         RenderMode::TwoD | RenderMode::ThreeD => (scale_config_for_supersample(config), 2),
     }
 }
@@ -173,24 +161,6 @@ fn downsample_row(rgba: &[u8], w2: usize, ow: usize, oy: usize, row: &mut [u8]) 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// 2x AA runs the simulation a plain export would, whatever the
-    /// grid scale says -- out of range and NaN included.
-    #[test]
-    fn a_simulation_under_2x_runs_the_plain_exports_grid() {
-        use crate::config::sim::SimGrid;
-        let mut c = FractalConfig::default();
-        c.render_mode = crate::scene::transforms::RenderMode::Simulation;
-        for scale in [0.05f32, 0.5, 4.0, 8.0, f32::NAN] {
-            for (w, h) in [(640u32, 480u32), (10, 10)] {
-                c.sim.grid = SimGrid::Viewport { scale };
-                let (plan, factor) = supersample_plan(&c, w, h);
-                assert_eq!(factor, 2);
-                let (pw, ph) = c.sim.grid.cells_for(w, h);
-                assert_eq!(plan.sim.grid, SimGrid::Fixed { width: pw, height: ph }, "scale {scale}, {w}x{h}");
-            }
-        }
-    }
 
     fn quad_image(quads: &[[[u8; 4]; 4]], w: u32) -> Vec<u8> {
         // Lay out `quads` left to right on a (2w × 2) image.
@@ -301,10 +271,10 @@ mod plan_tests {
 
         let mut sim = FractalConfig::default();
         sim.render_mode = RenderMode::Simulation;
-        sim.sim.grid = crate::config::sim::SimGrid::Viewport { scale: 0.5 };
+        sim.sim.grid = crate::config::sim::SimGrid::new(300, 200);
         let (c, scale) = supersample_plan(&sim, 800, 600);
         assert_eq!(scale, 2);
-        assert_eq!(c.sim.grid, crate::config::sim::SimGrid::Fixed { width: 400, height: 300 });
+        assert_eq!(c.sim.grid, sim.sim.grid, "the same run at twice the size");
 
         let flame = FractalConfig::default();
         let (c, scale) = supersample_plan(&flame, 800, 600);

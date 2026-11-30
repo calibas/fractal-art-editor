@@ -129,11 +129,10 @@ fn stored_path(name: &str) -> std::path::PathBuf {
     }
 }
 
-/// Save a Simulation-mode config as a user texture. `viewport` is the
-/// output size the simulation is shown at, which a viewport-scaled grid
-/// is fixed from (see [`as_recipe`]). Returns the name it was stored
-/// under: the sanitised name, numbered if a texture already has it.
-pub fn save_user(name: &str, config: &FractalConfig, viewport: (u32, u32)) -> anyhow::Result<String> {
+/// Save a Simulation-mode config as a user texture (see [`as_recipe`]).
+/// Returns the name it was stored under: the sanitised name, numbered if
+/// a texture already has it.
+pub fn save_user(name: &str, config: &FractalConfig) -> anyhow::Result<String> {
     let base = sanitize_name(name);
     let taken: Vec<String> = TextureLibrary::load().entries.into_iter().map(|e| e.name).collect();
     let mut stored = base.clone();
@@ -142,7 +141,7 @@ pub fn save_user(name: &str, config: &FractalConfig, viewport: (u32, u32)) -> an
         stored = format!("{base} {n}");
         n += 1;
     }
-    let json = as_recipe(config, viewport).to_json()?;
+    let json = as_recipe(config).to_json()?;
     crate::storage::backend::write_file(&user_path(&stored), &json).map_err(|e| anyhow::anyhow!("{e:?}"))?;
     library_changed();
     Ok(stored)
@@ -159,39 +158,45 @@ pub fn delete_user(name: &str) -> anyhow::Result<()> {
 pub fn rename_user(old: &str, new: &str) -> anyhow::Result<String> {
     let json = crate::storage::backend::read_file(&stored_path(old)).map_err(|e| anyhow::anyhow!("{e:?}"))?;
     let config = FractalConfig::from_json(&json)?;
-    let size = texture_size(&config);
-    let stored = save_user(new, &config, size)?;
+    let stored = save_user(new, &config)?;
     delete_user(old)?;
     Ok(stored)
 }
 
 /// A Simulation-mode config made into a texture recipe:
-/// - a viewport-scaled grid becomes a fixed one, at the size it has at
-///   `viewport`, so the texture's size belongs to the recipe;
-/// - the grid is capped at [`MAX_TEXTURE_SIDE`] on its longer side;
+/// - its grid, the texture's size, capped at [`MAX_TEXTURE_SIDE`] on its
+///   longer side;
 /// - letterboxed, so at its own size the grid fills the image edge to
 ///   edge and a periodic run tiles;
 /// - any texture of its own is dropped: textures do not nest.
-pub fn as_recipe(config: &FractalConfig, viewport: (u32, u32)) -> FractalConfig {
+pub fn as_recipe(config: &FractalConfig) -> FractalConfig {
     let mut recipe = config.clone();
     recipe.render_mode = RenderMode::Simulation;
-    let (mut w, mut h) = recipe.sim.grid.cells_for(viewport.0.max(1), viewport.1.max(1));
+    let (mut w, mut h) = recipe.sim.grid.cells();
     let longer = w.max(h);
     if longer > MAX_TEXTURE_SIDE {
         let k = MAX_TEXTURE_SIDE as f64 / longer as f64;
         w = ((w as f64 * k).round() as u32).max(1);
         h = ((h as f64 * k).round() as u32).max(1);
     }
-    recipe.sim.grid = SimGrid::Fixed { width: w, height: h };
+    recipe.sim.grid = SimGrid { width: w, height: h };
     recipe.sim.fit = crate::config::sim::SimFit::Letterbox;
     recipe.escape.texture = None;
     recipe
 }
 
-/// The size a recipe generates at: its grid, as [`as_recipe`] fixed it
-/// (a recipe that somehow kept a viewport grid is read at 512²).
+/// The default config's recipe on a `side x side` grid: the escape tests'
+/// small texture (they once had it from a grid bound to a 64x64 view).
+#[cfg(test)]
+pub(crate) fn small_recipe(side: u32) -> FractalConfig {
+    let mut config = FractalConfig::default();
+    config.sim.grid = SimGrid::new(side, side);
+    as_recipe(&config)
+}
+
+/// The size a recipe generates at: its grid, as [`as_recipe`] capped it.
 pub fn texture_size(config: &FractalConfig) -> (u32, u32) {
-    let (w, h) = config.sim.grid.cells_for(512, 512);
+    let (w, h) = config.sim.grid.cells();
     (w.clamp(1, MAX_TEXTURE_SIDE), h.clamp(1, MAX_TEXTURE_SIDE))
 }
 
@@ -276,7 +281,7 @@ mod tests {
         for (name, json) in TEXTURE_PRESETS {
             let config = FractalConfig::from_json(json).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert_eq!(config.render_mode, RenderMode::Simulation, "{name} is not a simulation");
-            assert!(matches!(config.sim.grid, SimGrid::Fixed { .. }), "{name} does not fix its grid");
+            assert!(matches!(config.sim.grid, SimGrid { .. }), "{name} does not fix its grid");
             assert!(config.escape.texture.is_none(), "{name} nests a texture");
             let (w, h) = texture_size(&config);
             assert!(w <= MAX_TEXTURE_SIDE && h <= MAX_TEXTURE_SIDE, "{name} is {w}x{h}");
@@ -284,16 +289,16 @@ mod tests {
     }
 
     #[test]
-    fn a_recipe_fixes_its_grid_caps_it_and_drops_nested_textures() {
+    fn a_recipe_caps_its_grid_and_drops_nested_textures() {
         let mut config = FractalConfig::default();
-        config.sim.grid = SimGrid::Viewport { scale: 2.0 };
+        config.sim.grid = SimGrid::new(3200, 1800);
         config.escape.texture = Some(crate::config::escape::EscapeTexture {
             name: "inner".to_string(),
             config: Box::new(FractalConfig::default()),
         });
-        let recipe = as_recipe(&config, (1600, 900));
+        let recipe = as_recipe(&config);
         assert_eq!(recipe.render_mode, RenderMode::Simulation);
-        assert_eq!(recipe.sim.grid, SimGrid::Fixed { width: 2048, height: 1152 });
+        assert_eq!(recipe.sim.grid, SimGrid { width: 2048, height: 1152 });
         assert!(recipe.escape.texture.is_none());
         assert_eq!(texture_size(&recipe), (2048, 1152));
     }
@@ -344,7 +349,7 @@ mod tests {
             c.sim.matte = pre.matte.unwrap_or_default();
             c.sim.warp = pre.warp.unwrap_or_default();
             c.sim.boundary = crate::config::sim::SimBoundary::Periodic;
-            c.sim.grid = SimGrid::Fixed { width: 512, height: 512 };
+            c.sim.grid = SimGrid { width: 512, height: 512 };
             c.sim.fit = crate::config::sim::SimFit::Letterbox;
             let path = dir.join(format!("{name}.{EXT}"));
             std::fs::write(&path, c.to_json().unwrap() + "\n").unwrap();

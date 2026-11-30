@@ -412,20 +412,12 @@ impl App {
             }
         }
 
-        // Simulation: the three actions differ in how much of the run
-        // survives, and only the strongest needs recording -- the frame
+        // Simulation: the two actions differ in how much of the run
+        // survives, and only the reseed needs recording -- the frame
         // loop recolours every frame regardless, so `rerender_sim`
-        // needs no flag at all. Reseed is checked before resample
-        // because it subsumes it.
+        // needs no flag at all.
         if actions.reseed_sim {
             self.sim_reseed = true;
-        } else if actions.resample_sim {
-            self.sim_resample = true;
-        }
-        // An edit, not a frame of playback: a governed run's pick waits
-        // for the edits to stop (governor.rs).
-        if (actions.rerender_sim || actions.reseed_sim || actions.resample_sim) && !self.animation_controller.is_playing() {
-            self.sim_last_edit = Some(web_time::Instant::now());
         }
 
         // Clear pending actions after executing them

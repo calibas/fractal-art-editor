@@ -25,9 +25,11 @@ pub fn angle_slider(ui: &mut egui::Ui, radians: f32, label: &str) -> Option<f32>
 
 /// The picture's size (`FractalConfig::image_size`, undoable): what the
 /// PNG and video exports render at, with the common sizes a click away
-/// and a swap for portrait. Then whether the viewport letterboxes to its
-/// shape -- a device setting, saved at once, outside the history.
-pub fn output_size(ui: &mut egui::Ui, config_manager: &mut ConfigManager) {
+/// -- the screen's among them, `screen` in physical pixels where the
+/// platform says (docs/projects/sim-grid.md, D7) -- and a swap for
+/// portrait. Then whether the viewport letterboxes to its shape -- a
+/// device setting, saved at once, outside the history.
+pub fn output_size(ui: &mut egui::Ui, config_manager: &mut ConfigManager, screen: Option<(u32, u32)>) {
     use crate::config::{MAX_IMAGE_DIM, MIN_IMAGE_DIM};
     let (w, h) = config_manager.active_config().image_size;
     let tip = t!("view.output_size_tip");
@@ -63,6 +65,15 @@ pub fn output_size(ui: &mut egui::Ui, config_manager: &mut ConfigManager) {
                 set_both(config_manager, size.0, size.1);
             }
         }
+        // The screen this window is on, in physical pixels.
+        if let Some(size) = screen.map(|(sw, sh)| (sw.clamp(MIN_IMAGE_DIM, MAX_IMAGE_DIM), sh.clamp(MIN_IMAGE_DIM, MAX_IMAGE_DIM))) {
+            let label = ui
+                .selectable_label((w, h) == size, t!("view.output_size_screen").as_ref())
+                .on_hover_text(t!("view.output_size_screen_tip", width = size.0, height = size.1));
+            if label.clicked() && (w, h) != size {
+                set_both(config_manager, size.0, size.1);
+            }
+        }
     });
     let mut letterbox = config_manager.system_settings().viewport_letterbox;
     if ui.checkbox(&mut letterbox, t!("view.letterbox").as_ref()).on_hover_text(t!("view.letterbox_tip")).changed() {
@@ -73,20 +84,9 @@ pub fn output_size(ui: &mut egui::Ui, config_manager: &mut ConfigManager) {
 }
 
 /// The shape the viewport letterboxes to this frame, if any: the
-/// picture's (`image_size`) with the letterbox setting on; an active
-/// simulation's grid (`SimLock`) while the viewport is not the size the
-/// run began at (D7). `natural` is the size the viewport reports when it
-/// is not letterboxed.
-pub fn letterbox_shape(
-    setting: bool,
-    image_size: (u32, u32),
-    lock: Option<super::SimLock>,
-    natural: (u32, u32),
-) -> Option<(u32, u32)> {
-    if setting {
-        return Some(image_size);
-    }
-    lock.filter(|l| l.viewport != natural).map(|l| l.grid)
+/// picture's (`image_size`) with the letterbox setting on.
+pub fn letterbox_shape(setting: bool, image_size: (u32, u32)) -> Option<(u32, u32)> {
+    setting.then_some(image_size)
 }
 
 /// The largest rect of the picture's shape (`image_size`) inside `panel`,
@@ -598,7 +598,7 @@ pub fn camera_3d(ui: &mut egui::Ui, config_manager: &mut ConfigManager, fly_mode
             // The eye in grid widths from the grid's corner. A grid bound
             // to the window is read at 1080p: its angles are the
             // window's, its numbers near enough.
-            let (gw, gh) = crate::sim::SimRenderer::grid_for(&config.sim, 1920, 1080);
+            let (gw, gh) = crate::sim::SimRenderer::grid_for(&config.sim);
             let cam = crate::sim::terrain::sim_terrain_camera(&config, gw, gh);
             let w = gw.max(2) as f64;
             position_readout(ui, [cam.eye[0] / w, cam.eye[1] / w, cam.eye[2] / w], 3, &t!("view.position_tip_sim"));

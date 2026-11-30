@@ -974,10 +974,7 @@ fn render_export_settings(
                 });
             });
             gated(ui, Control::ExportSimGrid, mode, tone, |ui| {
-                ui.small(match picture.sim.grid {
-                    crate::config::sim::SimGrid::Viewport { .. } => t!("animation_panel.render_scale_sim_bound"),
-                    crate::config::sim::SimGrid::Fixed { .. } => t!("animation_panel.render_scale_sim_fixed"),
-                });
+                ui.small(t!("animation_panel.render_scale_sim"));
             });
         }
         gated(ui, Control::ExportEscapeAntialiasing, mode, tone, |ui| {

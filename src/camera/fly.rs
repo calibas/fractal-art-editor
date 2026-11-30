@@ -374,7 +374,7 @@ fn pivot_moved(config: &FractalConfig, kind: ViewKind, v: [f64; 3], panel: [f32;
         #[cfg(feature = "terrain")]
         ViewKind::SimTerrain => {
             let t = &config.sim.terrain;
-            let (gw, gh) = crate::sim::SimRenderer::grid_for(&config.sim, panel[0].max(1.0) as u32, panel[1].max(1.0) as u32);
+            let (gw, gh) = crate::sim::SimRenderer::grid_for(&config.sim);
             // In grid widths, the target's distance; the target in cells
             // over (n − 1).
             let d = t.cam_distance.max(1.0e-3) as f64;
@@ -633,7 +633,7 @@ mod tests {
         s.render_mode = RenderMode::Simulation;
         s.sim.terrain.enabled = true;
         s.sim.terrain.cam_pitch = 0.5;
-        let (gw, gh) = crate::sim::SimRenderer::grid_for(&s.sim, PANEL[0] as u32, PANEL[1] as u32);
+        let (gw, gh) = crate::sim::SimRenderer::grid_for(&s.sim);
         let w = gw.max(2) as f64;
         let sim_eye_z = |s: &FractalConfig| crate::sim::terrain::sim_terrain_camera(s, gw, gh).eye[2];
         let rest = 0.5 * s.sim.terrain.height as f64 * w;
@@ -715,7 +715,7 @@ mod tests {
             }
             #[cfg(feature = "terrain")]
             ViewKind::SimTerrain => {
-                let (gw, gh) = crate::sim::SimRenderer::grid_for(&c.sim, PANEL[0] as u32, PANEL[1] as u32);
+                let (gw, gh) = crate::sim::SimRenderer::grid_for(&c.sim);
                 crate::sim::terrain::sim_terrain_camera(c, gw, gh).eye
             }
             _ => unreachable!(),

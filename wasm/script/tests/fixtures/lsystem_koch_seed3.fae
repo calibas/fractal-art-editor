@@ -56,6 +56,7 @@
       }
     ]
   },
+  "min_reader": 7,
   "palette": {
     "locked": false,
     "name": "Fire",
@@ -104,7 +105,6 @@
   },
   "preserve_z": false,
   "render_mode": "2d",
-  "version": 7,
-  "min_reader": 7,
+  "version": 8,
   "zoom": 2.7
 }

@@ -128,7 +128,7 @@
             }
           ]
         },
-        "version": 7,
+        "version": 8,
         "zoom": 1.795
       },
       "name": "preset 0",
@@ -167,7 +167,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "flame",
         "min_reader": 7,
@@ -238,7 +238,7 @@
         "rotation": -0.06981317,
         "saturation": 3.0,
         "speed_factor": 1.0,
-        "version": 7,
+        "version": 8,
         "zoom": 18.468197
       },
       "name": "preset 1",
@@ -261,7 +261,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "flame",
         "min_reader": 7,
@@ -332,7 +332,7 @@
         "render_mode": "2d",
         "saturation": 1.5,
         "speed_factor": 1.0,
-        "version": 7,
+        "version": 8,
         "vibrancy": 6.1,
         "zoom": 0.87470096
       },
@@ -380,7 +380,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "flame",
         "min_reader": 7,
@@ -507,7 +507,7 @@
           ]
         },
         "use_curve": false,
-        "version": 7,
+        "version": 8,
         "zoom": 1.875
       },
       "name": "preset 3",
@@ -538,7 +538,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "flame",
         "min_reader": 7,
@@ -683,7 +683,7 @@
           ]
         },
         "use_curve": false,
-        "version": 7,
+        "version": 8,
         "zoom": 0.6198344
       },
       "name": "preset 4",
@@ -714,7 +714,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "flame",
         "min_reader": 7,
@@ -856,7 +856,7 @@
         "pan_y": -0.075398594,
         "render_mode": "3d",
         "rotation": 3.1415927,
-        "version": 7,
+        "version": 8,
         "zoom": 1.2570001
       },
       "name": "preset 5",
@@ -903,7 +903,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "flame",
         "min_reader": 7,
@@ -1038,7 +1038,7 @@
             }
           ]
         },
-        "version": 7,
+        "version": 8,
         "zoom": 4.863264
       },
       "name": "preset 6",
@@ -1069,7 +1069,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "flame",
         "min_reader": 7,
@@ -1201,7 +1201,7 @@
         "pan_y": 0.05721458,
         "render_mode": "2d",
         "saturation": 1.05,
-        "version": 7,
+        "version": 8,
         "zoom": 4.2984166
       },
       "name": "preset 7",
@@ -1232,7 +1232,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "flame",
         "min_reader": 7,
@@ -1340,7 +1340,7 @@
             }
           ]
         },
-        "version": 7,
+        "version": 8,
         "zoom": 0.5
       },
       "name": "preset 8",
@@ -1355,7 +1355,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "flame",
         "min_reader": 7,
@@ -1459,7 +1459,7 @@
           ]
         },
         "render_mode": "2d",
-        "version": 7,
+        "version": 8,
         "zoom": 0.8
       },
       "name": "preset 9",
@@ -1482,7 +1482,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "flame",
         "min_reader": 7,
@@ -1595,7 +1595,7 @@
         },
         "palette_rotation": 0.26,
         "render_mode": "2d",
-        "version": 7,
+        "version": 8,
         "zoom": 1.2
       },
       "name": "preset 10",
@@ -1618,7 +1618,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "flame",
         "min_reader": 7,
@@ -1725,7 +1725,7 @@
           ]
         },
         "render_mode": "2d",
-        "version": 7,
+        "version": 8,
         "zoom": 0.8
       },
       "name": "preset 11",
@@ -1748,7 +1748,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "flame",
         "min_reader": 7,
@@ -1881,7 +1881,7 @@
         "pan_x": -0.11697059,
         "pan_y": 0.04846602,
         "render_mode": "3d",
-        "version": 7,
+        "version": 8,
         "zoom": 1.4204298
       },
       "name": "preset 12",
@@ -1912,7 +1912,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "flame",
         "min_reader": 7,
@@ -2079,7 +2079,7 @@
           "ssao_strength": 0.6
         },
         "surface_thickness": 0.28,
-        "version": 7,
+        "version": 8,
         "zoom": 0.5
       },
       "name": "preset 13",
@@ -2102,7 +2102,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "flame",
         "min_reader": 7,
@@ -2169,7 +2169,7 @@
         "render_mode": "escape",
         "tonemap_mode": "linear",
         "use_curve": false,
-        "version": 7
+        "version": 8
       },
       "name": "preset 14",
       "summary": {
@@ -2191,7 +2191,7 @@
             "role": "formula"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "escape",
         "min_reader": 7,
@@ -2328,7 +2328,7 @@
         "preserve_z": false,
         "render_mode": "escape",
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 15",
       "summary": {
@@ -2358,7 +2358,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "escape",
         "min_reader": 7,
@@ -2600,7 +2600,7 @@
         "preserve_z": false,
         "render_mode": "escape",
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 16",
       "summary": {
@@ -2630,7 +2630,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "escape",
         "min_reader": 7,
@@ -2749,7 +2749,7 @@
         "preserve_z": false,
         "render_mode": "escape",
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 17",
       "summary": {
@@ -2779,7 +2779,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "escape",
         "min_reader": 7,
@@ -2940,7 +2940,7 @@
         "preserve_z": false,
         "render_mode": "escape",
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 18",
       "summary": {
@@ -2970,7 +2970,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "escape",
         "min_reader": 7,
@@ -3065,7 +3065,7 @@
         "preserve_z": false,
         "render_mode": "escape",
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 19",
       "summary": {
@@ -3095,7 +3095,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "escape",
         "min_reader": 7,
@@ -3190,7 +3190,7 @@
         "preserve_z": false,
         "render_mode": "escape",
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 20",
       "summary": {
@@ -3220,7 +3220,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "escape",
         "min_reader": 7,
@@ -3342,7 +3342,7 @@
         "preserve_z": false,
         "render_mode": "escape",
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 21",
       "summary": {
@@ -3372,7 +3372,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "escape",
         "min_reader": 7,
@@ -3520,7 +3520,7 @@
         "preserve_z": false,
         "render_mode": "escape",
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 22",
       "summary": {
@@ -3558,7 +3558,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "escape",
         "min_reader": 7,
@@ -3702,7 +3702,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 23",
       "summary": {
@@ -3724,7 +3724,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -3876,7 +3876,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 24",
       "summary": {
@@ -3898,7 +3898,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -4074,7 +4074,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 25",
       "summary": {
@@ -4096,7 +4096,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -4251,7 +4251,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 26",
       "summary": {
@@ -4273,7 +4273,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -4426,7 +4426,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 27",
       "summary": {
@@ -4448,7 +4448,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -4601,7 +4601,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 28",
       "summary": {
@@ -4623,7 +4623,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -4775,7 +4775,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 29",
       "summary": {
@@ -4797,7 +4797,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -4949,7 +4949,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 30",
       "summary": {
@@ -4971,7 +4971,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -5123,7 +5123,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 31",
       "summary": {
@@ -5145,7 +5145,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -5293,7 +5293,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 32",
       "summary": {
@@ -5315,7 +5315,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -5464,7 +5464,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 33",
       "summary": {
@@ -5486,7 +5486,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -5594,7 +5594,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 34",
       "summary": {
@@ -5616,7 +5616,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -5765,7 +5765,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 35",
       "summary": {
@@ -5787,7 +5787,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -5933,7 +5933,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 36",
       "summary": {
@@ -5955,7 +5955,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -6100,7 +6100,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 37",
       "summary": {
@@ -6122,7 +6122,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -6268,7 +6268,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 38",
       "summary": {
@@ -6290,7 +6290,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -6441,7 +6441,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 39",
       "summary": {
@@ -6463,7 +6463,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -6615,7 +6615,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 40",
       "summary": {
@@ -6637,7 +6637,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -6785,7 +6785,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 41",
       "summary": {
@@ -6807,7 +6807,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -6906,7 +6906,7 @@
         "preserve_z": false,
         "render_mode": "escape",
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 42",
       "summary": {
@@ -6926,7 +6926,7 @@
             "role": "formula"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "escape",
         "min_reader": 7,
@@ -7004,7 +7004,7 @@
         "preserve_z": false,
         "render_mode": "escape",
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 43",
       "summary": {
@@ -7025,7 +7025,7 @@
             "role": "formula"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "escape",
         "min_reader": 7,
@@ -7095,7 +7095,7 @@
         "preserve_z": false,
         "render_mode": "escape",
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 44",
       "summary": {
@@ -7116,7 +7116,7 @@
             "role": "formula"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "escape",
         "min_reader": 7,
@@ -7316,7 +7316,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 45",
       "summary": {
@@ -7337,7 +7337,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -7537,7 +7537,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 46",
       "summary": {
@@ -7558,7 +7558,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -7758,7 +7758,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 47",
       "summary": {
@@ -7779,7 +7779,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -7979,7 +7979,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 48",
       "summary": {
@@ -8000,7 +8000,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -8200,7 +8200,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 49",
       "summary": {
@@ -8221,7 +8221,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -8421,7 +8421,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 50",
       "summary": {
@@ -8442,7 +8442,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -8585,7 +8585,7 @@
         "perspective_strength": 0.15,
         "render_mode": "3d",
         "solid_strength": 1.0,
-        "version": 7,
+        "version": 8,
         "zoom": 1.2
       },
       "name": "preset 51",
@@ -8600,7 +8600,7 @@
             "version": "da35d22e"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "flame",
         "min_reader": 7,
@@ -8743,7 +8743,7 @@
         "perspective_strength": 0.15,
         "render_mode": "3d",
         "solid_strength": 1.0,
-        "version": 7,
+        "version": 8,
         "zoom": 0.75
       },
       "name": "preset 52",
@@ -8758,7 +8758,7 @@
             "version": "da35d22e"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "flame",
         "min_reader": 7,
@@ -8854,7 +8854,7 @@
         "pan_x": 0.5,
         "pan_y": 0.5,
         "render_mode": "2d",
-        "version": 7,
+        "version": 8,
         "zoom": 3.0
       },
       "name": "preset 53",
@@ -8869,7 +8869,7 @@
             "version": "74bfa243"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "flame",
         "min_reader": 7,
@@ -8965,7 +8965,7 @@
         "pan_x": 0.5,
         "pan_y": 0.5,
         "render_mode": "2d",
-        "version": 7,
+        "version": 8,
         "zoom": 3.0
       },
       "name": "preset 54",
@@ -8980,7 +8980,7 @@
             "version": "74bfa243"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "flame",
         "min_reader": 7,
@@ -9076,7 +9076,7 @@
         "pan_x": 0.5,
         "pan_y": 0.5,
         "render_mode": "2d",
-        "version": 7,
+        "version": 8,
         "zoom": 3.0
       },
       "name": "preset 55",
@@ -9091,7 +9091,7 @@
             "version": "74bfa243"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "flame",
         "min_reader": 7,
@@ -9187,7 +9187,7 @@
         "pan_x": 0.5,
         "pan_y": 0.5,
         "render_mode": "2d",
-        "version": 7,
+        "version": 8,
         "zoom": 3.0
       },
       "name": "preset 56",
@@ -9202,7 +9202,7 @@
             "version": "74bfa243"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "flame",
         "min_reader": 7,
@@ -9298,7 +9298,7 @@
         "pan_x": 0.5,
         "pan_y": 0.5,
         "render_mode": "2d",
-        "version": 7,
+        "version": 8,
         "zoom": 3.0
       },
       "name": "preset 57",
@@ -9313,7 +9313,7 @@
             "version": "74bfa243"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "flame",
         "min_reader": 7,
@@ -9409,7 +9409,7 @@
         "pan_x": 0.5,
         "pan_y": 0.5,
         "render_mode": "2d",
-        "version": 7,
+        "version": 8,
         "zoom": 3.0
       },
       "name": "preset 58",
@@ -9424,7 +9424,7 @@
             "version": "74bfa243"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "flame",
         "min_reader": 7,
@@ -9573,7 +9573,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 59",
       "summary": {
@@ -9594,7 +9594,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -9748,7 +9748,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 60",
       "summary": {
@@ -9769,7 +9769,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -9923,7 +9923,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 61",
       "summary": {
@@ -9944,7 +9944,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -10098,7 +10098,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 62",
       "summary": {
@@ -10119,7 +10119,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -10268,7 +10268,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 63",
       "summary": {
@@ -10289,7 +10289,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -10443,7 +10443,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 64",
       "summary": {
@@ -10464,7 +10464,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -10613,7 +10613,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 65",
       "summary": {
@@ -10634,7 +10634,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -10788,7 +10788,7 @@
           "ssao_strength": 0.6
         },
         "tonemap_mode": "linear",
-        "version": 7
+        "version": 8
       },
       "name": "preset 66",
       "summary": {
@@ -10809,7 +10809,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -10906,7 +10906,7 @@
         },
         "tonemap_mode": "linear",
         "use_curve": false,
-        "version": 7
+        "version": 8
       },
       "name": "preset 67",
       "summary": {
@@ -10928,7 +10928,7 @@
             "role": "model"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "simulation",
         "min_reader": 7,
@@ -11034,7 +11034,7 @@
         },
         "tonemap_mode": "linear",
         "use_curve": false,
-        "version": 7
+        "version": 8
       },
       "name": "preset 68",
       "summary": {
@@ -11056,7 +11056,7 @@
             "role": "model"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "simulation",
         "min_reader": 7,
@@ -11179,7 +11179,7 @@
         },
         "tonemap_mode": "linear",
         "use_curve": false,
-        "version": 7
+        "version": 8
       },
       "name": "preset 69",
       "summary": {
@@ -11201,7 +11201,7 @@
             "role": "model"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "simulation",
         "min_reader": 7,
@@ -11318,7 +11318,7 @@
         },
         "tonemap_mode": "linear",
         "use_curve": false,
-        "version": 7
+        "version": 8
       },
       "name": "preset 70",
       "summary": {
@@ -11340,7 +11340,7 @@
             "role": "model"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "simulation",
         "min_reader": 7,
@@ -11447,7 +11447,7 @@
         },
         "tonemap_mode": "linear",
         "use_curve": false,
-        "version": 7
+        "version": 8
       },
       "name": "preset 71",
       "summary": {
@@ -11469,7 +11469,7 @@
             "role": "model"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "simulation",
         "min_reader": 7,
@@ -11573,7 +11573,7 @@
         },
         "tonemap_mode": "linear",
         "use_curve": false,
-        "version": 7
+        "version": 8
       },
       "name": "preset 72",
       "summary": {
@@ -11595,7 +11595,7 @@
             "role": "model"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "simulation",
         "min_reader": 7,
@@ -11695,7 +11695,7 @@
         },
         "tonemap_mode": "linear",
         "use_curve": false,
-        "version": 7
+        "version": 8
       },
       "name": "preset 73",
       "summary": {
@@ -11717,7 +11717,7 @@
             "role": "model"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "simulation",
         "min_reader": 7,
@@ -11837,7 +11837,7 @@
         },
         "tonemap_mode": "linear",
         "use_curve": false,
-        "version": 7
+        "version": 8
       },
       "name": "preset 74",
       "summary": {
@@ -11859,7 +11859,7 @@
             "role": "model"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "simulation",
         "min_reader": 7,
@@ -11975,7 +11975,7 @@
         },
         "tonemap_mode": "linear",
         "use_curve": false,
-        "version": 7
+        "version": 8
       },
       "name": "preset 75",
       "summary": {
@@ -11997,7 +11997,7 @@
             "role": "model"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "simulation",
         "min_reader": 7,
@@ -12077,7 +12077,7 @@
         },
         "tonemap_mode": "linear",
         "use_curve": false,
-        "version": 7
+        "version": 8
       },
       "name": "preset 76",
       "summary": {
@@ -12099,7 +12099,7 @@
             "role": "model"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "simulation",
         "min_reader": 7,
@@ -12207,7 +12207,7 @@
         },
         "tonemap_mode": "linear",
         "use_curve": false,
-        "version": 7
+        "version": 8
       },
       "name": "preset 77",
       "summary": {
@@ -12229,7 +12229,7 @@
             "role": "model"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "simulation",
         "min_reader": 7,
@@ -12306,6 +12306,12 @@
             "offset": 0.0,
             "scale": 1.0
           },
+          "grid": {
+            "fixed": {
+              "height": 512,
+              "width": 512
+            }
+          },
           "init": "center",
           "model": "snowfake",
           "model_params": {
@@ -12323,7 +12329,7 @@
         },
         "tonemap_mode": "linear",
         "use_curve": false,
-        "version": 7
+        "version": 8
       },
       "name": "preset 78",
       "summary": {
@@ -12345,7 +12351,7 @@
             "role": "model"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "simulation",
         "min_reader": 7,
@@ -12454,6 +12460,12 @@
             "offset": 0.0,
             "scale": 1.0
           },
+          "grid": {
+            "fixed": {
+              "height": 512,
+              "width": 512
+            }
+          },
           "init": "center",
           "model": "snowfake",
           "model_params": {
@@ -12543,7 +12555,7 @@
         },
         "tonemap_mode": "linear",
         "use_curve": false,
-        "version": 7
+        "version": 8
       },
       "name": "preset 79",
       "summary": {
@@ -12581,7 +12593,7 @@
             "role": "model"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "simulation",
         "min_reader": 7,
@@ -12700,7 +12712,7 @@
         },
         "tonemap_mode": "linear",
         "use_curve": false,
-        "version": 7
+        "version": 8
       },
       "name": "preset 80",
       "summary": {
@@ -12722,7 +12734,7 @@
             "role": "model"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "simulation",
         "min_reader": 7,
@@ -12832,7 +12844,7 @@
         },
         "tonemap_mode": "linear",
         "use_curve": false,
-        "version": 7
+        "version": 8
       },
       "name": "preset 81",
       "summary": {
@@ -12854,7 +12866,7 @@
             "role": "model"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "simulation",
         "min_reader": 7,
@@ -12989,7 +13001,7 @@
         },
         "tonemap_mode": "linear",
         "use_curve": false,
-        "version": 7
+        "version": 8
       },
       "name": "preset 82",
       "summary": {
@@ -13011,7 +13023,7 @@
             "role": "model"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "simulation",
         "min_reader": 7,
@@ -13121,7 +13133,7 @@
         },
         "tonemap_mode": "linear",
         "use_curve": false,
-        "version": 7
+        "version": 8
       },
       "name": "preset 83",
       "summary": {
@@ -13143,7 +13155,7 @@
             "role": "model"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "simulation",
         "min_reader": 7,
@@ -13219,7 +13231,7 @@
         },
         "preserve_z": false,
         "render_mode": "escape",
-        "version": 7
+        "version": 8
       },
       "name": "the Mandelbrot twin, unedited",
       "summary": {
@@ -13241,7 +13253,7 @@
             "role": "formula"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "escape",
         "min_reader": 7,
@@ -13317,7 +13329,7 @@
         },
         "preserve_z": false,
         "render_mode": "escape",
-        "version": 7
+        "version": 8
       },
       "name": "the Mandelbrot twin, edited",
       "summary": {
@@ -13338,7 +13350,7 @@
             "role": "formula"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "escape",
         "min_reader": 7,
@@ -13414,7 +13426,7 @@
         },
         "preserve_z": false,
         "render_mode": "escape",
-        "version": 7
+        "version": 8
       },
       "name": "a Mandelbrot of the user's own (an id)",
       "summary": {
@@ -13436,7 +13448,7 @@
             "version": "55b7f45f"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "escape",
         "min_reader": 7,
@@ -13512,7 +13524,7 @@
         },
         "preserve_z": false,
         "render_mode": "escape",
-        "version": 7
+        "version": 8
       },
       "name": "the mandelbox_solid twin (a solid)",
       "summary": {
@@ -13534,7 +13546,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -13610,7 +13622,7 @@
         },
         "preserve_z": false,
         "render_mode": "escape",
-        "version": 7
+        "version": 8
       },
       "name": "the weierstrass twin (a field)",
       "summary": {
@@ -13632,7 +13644,7 @@
             "role": "field"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "escape",
         "min_reader": 7,
@@ -13706,7 +13718,7 @@
         },
         "preserve_z": false,
         "render_mode": "escape",
-        "version": 7
+        "version": 8
       },
       "name": "an escape terrain",
       "summary": {
@@ -13728,7 +13740,7 @@
             "role": "formula"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -13799,7 +13811,7 @@
         },
         "preserve_z": false,
         "render_mode": "escape",
-        "version": 7
+        "version": 8
       },
       "name": "a built-in solid (quaternion_julia_solid)",
       "summary": {
@@ -13821,7 +13833,7 @@
             "role": "solid"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -13916,7 +13928,7 @@
         },
         "preserve_z": false,
         "render_mode": "escape",
-        "version": 7
+        "version": 8
       },
       "name": "the Flame Attractor (it draws its flame)",
       "summary": {
@@ -13946,7 +13958,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "escape",
         "min_reader": 7,
@@ -14021,7 +14033,7 @@
         },
         "preserve_z": false,
         "render_mode": "escape",
-        "version": 7
+        "version": 8
       },
       "name": "a lens and a layer colouring",
       "summary": {
@@ -14059,7 +14071,7 @@
             "role": "lens"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "escape",
         "min_reader": 7,
@@ -14123,11 +14135,17 @@
         "preserve_z": false,
         "render_mode": "simulation",
         "sim": {
+          "grid": {
+            "fixed": {
+              "height": 512,
+              "width": 512
+            }
+          },
           "terrain": {
             "enabled": true
           }
         },
-        "version": 7
+        "version": 8
       },
       "name": "a simulation terrain",
       "summary": {
@@ -14149,7 +14167,7 @@
             "role": "model"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "simulation",
         "min_reader": 7,
@@ -14218,9 +14236,15 @@
             "entry": "",
             "source": "// Gray–Scott reaction–diffusion, in Karl Sims' discretisation.\n//\n// The Rhai twin of the built-in `gray_scott` model (src/sim/models.rs;\n// docs/projects/rhai-plugins.md, P4): the same parameters, presets and\n// working values, and the same field.\n//\n//   dA/dt = D_A lap(A) - A B^2 + F (1 - A)\n//   dB/dt = D_B lap(B) + A B^2 - (F + k) B\n//\n// Channels: x = A, y = B, z = the step the cell last changed\n// appreciably (for the age colouring), w spare. Explicit Euler on the\n// Sims stencil is stable while dt * D * 1.6 < 2: with D_A = 1, dt < 1.25.\n\nconst PARAMS = #{\n    feed: #{\n        value: 0.0545, min: 0.0, max: 0.11, caption: \"Feed (F)\",\n        hint: \"Rate at which A is replenished. With kill, selects the pattern class: the interesting band is roughly 0.01–0.07.\",\n    },\n    kill: #{\n        value: 0.062, min: 0.0, max: 0.073, caption: \"Kill (k)\",\n        hint: \"Rate at which B is removed. Small changes cross between spots, worms and mazes; most of the plane outside 0.04–0.07 decays to empty.\",\n    },\n    diffusion_a: #{\n        value: 1.0, min: 0.0, max: 1.0, caption: \"Diffusion A\",\n        hint: \"How fast A spreads. 1.0 is the standard scheme; the explicit solver is unstable above it at dt = 1.\",\n    },\n    diffusion_b: #{\n        value: 0.5, min: 0.0, max: 1.0, caption: \"Diffusion B\",\n        hint: \"How fast B spreads. The A:B ratio sets the feature size; equal rates give no pattern at all.\",\n    },\n};\nconst INFO = #{\n    title: \"Gray–Scott\",\n    id: \"gray_scott\",\n    description: \"Two-species reaction–diffusion. Pearson's (F, k) plane holds spots, worms, mazes and mitosis — the classic reaction–diffusion patterns.\",\n    dt: 1.0,\n    max_dt: 1.25,\n    steps: 10000,\n    diffusion: [\"diffusion_a\", \"diffusion_b\"],\n    presets: [\n        #{\n            name: \"mitosis\",\n            title: \"Mitosis\",\n            params: #{ feed: 0.0367, kill: 0.0649 },\n            steps: 10000,\n            boundary: \"periodic\",\n            init: #{ blobs: #{ count: 6, radius: 24 } },\n            coloring: \"channel\",\n            coloring_params: #{ channel: 1.0, scale: 3.0, offset: 0.0, wrap: 0.0 },\n        },\n        #{\n            name: \"coral\",\n            title: \"Coral\",\n            params: #{ feed: 0.0545, kill: 0.062 },\n            steps: 10000,\n            boundary: \"periodic\",\n            init: #{ blobs: #{ count: 6, radius: 24 } },\n            coloring: \"channel\",\n            coloring_params: #{ channel: 1.0, scale: 3.0, offset: 0.0, wrap: 0.0 },\n        },\n        #{\n            name: \"maze\",\n            title: \"Maze\",\n            params: #{ feed: 0.03, kill: 0.057 },\n            steps: 10000,\n            boundary: \"periodic\",\n            init: #{ blobs: #{ count: 6, radius: 24 } },\n            coloring: \"channel\",\n            coloring_params: #{ channel: 1.0, scale: 3.0, offset: 0.0, wrap: 0.0 },\n        },\n        #{\n            name: \"worms\",\n            title: \"Worms\",\n            params: #{ feed: 0.046, kill: 0.065 },\n            steps: 10000,\n            boundary: \"periodic\",\n            init: #{ blobs: #{ count: 6, radius: 24 } },\n            coloring: \"channel\",\n            coloring_params: #{ channel: 1.0, scale: 3.0, offset: 0.0, wrap: 0.0 },\n        },\n    ],\n};\n\nfn cell_step(cell, p, ctx) {\n    // Karl Sims' 3x3 weights: centre -1, edge 0.2, corner 0.05.\n    let up = read(0, -1);\n    let dn = read(0, 1);\n    let lf = read(-1, 0);\n    let rt = read(1, 0);\n    let ul = read(-1, -1);\n    let ur = read(1, -1);\n    let dl = read(-1, 1);\n    let dr = read(1, 1);\n    let lap_a = -cell.x + 0.2 * (up.x + dn.x + lf.x + rt.x) + 0.05 * (ul.x + ur.x + dl.x + dr.x);\n    let lap_b = -cell.y + 0.2 * (up.y + dn.y + lf.y + rt.y) + 0.05 * (ul.y + ur.y + dl.y + dr.y);\n    let a = cell.x;\n    let b = cell.y;\n    let abb = a * b * b;\n    // Clamped to the physical range: an overshoot below zero would feed\n    // b * b with the wrong sign and reach NaN.\n    let na = clamp(a + (p.diffusion_a * lap_a - abb + p.feed * (1.0 - a)) * ctx.dt, 0.0, 1.0);\n    let nb = clamp(b + (p.diffusion_b * lap_b + abb - (p.kill + p.feed) * b) * ctx.dt, 0.0, 1.0);\n    // The step the cell last changed appreciably: held, not counted.\n    let age = if abs(nb - b) > 0.0001 { ctx.step } else { cell.z };\n    vec4(na, nb, age, 0.0)\n}\n\n// A = 1 everywhere, B = 1 inside the init shape.\nfn cell_seed(inside, noise) {\n    vec4(1.0, inside, 0.0, 0.0)\n}\n"
           },
+          "grid": {
+            "fixed": {
+              "height": 512,
+              "width": 512
+            }
+          },
           "model": "custom-99ace8a821f41c88"
         },
-        "version": 7
+        "version": 8
       },
       "name": "the gray_scott model twin",
       "summary": {
@@ -14242,7 +14266,7 @@
             "role": "model"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 2,
         "engine": "simulation",
         "min_reader": 7,
@@ -14341,7 +14365,7 @@
         },
         "preserve_z": false,
         "render_mode": "3d",
-        "version": 7
+        "version": 8
       },
       "name": "a 3D flame with a variation twin and an effect",
       "summary": {
@@ -14371,7 +14395,7 @@
             "role": "variation"
           }
         ],
-        "config_version": 7,
+        "config_version": 8,
         "dimension": 3,
         "engine": "flame",
         "min_reader": 7,
