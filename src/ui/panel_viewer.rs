@@ -339,9 +339,8 @@ pub struct PanelContext<'a> {
     /// Set by the viewport: whether it letterboxed this frame (the tab
     /// bar's cover reads it).
     pub viewport_letterboxed: &'a mut bool,
-    /// An active simulation's hold on its grid (`SimLock`), which the
-    /// viewport letterboxes to once its size is not the run's.
-    pub sim_lock: Option<super::SimLock>,
+    /// The viewport's and the screen's sizes (`ScreenSizes`).
+    pub sizes: super::ScreenSizes,
     /// The governor's part in a simulation (`SimGovernorUi`).
     pub sim_governor: super::SimGovernorUi,
     /// Tab bar height from previous frame, used to inflate fractal texture size
@@ -824,6 +823,7 @@ impl<'a> PanelViewer<'a> {
                         timeline_holding: self.context.sim_timeline_holding,
                         timeline_driven: self.context.sim_timeline_driven,
                         governor: self.context.sim_governor,
+                        sizes: self.context.sizes,
                         rhai_editor: self.context.rhai_editor,
                         open_rhai_editor: self.context.open_rhai_editor,
                     },
@@ -1001,6 +1001,7 @@ impl<'a> PanelViewer<'a> {
             self.context.deep_zoom,
             self.context.escape_aa,
             self.context.open_lighting_panel,
+            self.context.sizes.screen,
         );
     }
 
@@ -1276,19 +1277,9 @@ impl<'a> PanelViewer<'a> {
             // centred, and none of it under the tab bar (the cover is black
             // then too). Everything below -- the renderer's size, a drag, a
             // zoom at the cursor -- is that rect's.
-            // Or to an active simulation's grid (`SimLock`), once the
-            // viewport is not the size the run began at: its field keeps
-            // its cells, and the picture its shape (D7). Compared with the
-            // size it reports unletterboxed, the tab bar's strip included.
-            let natural = {
-                let a = ui.available_size();
-                (a.x.max(1.0) as u32, (a.y + self.context.viewport_tab_bar_height).max(1.0) as u32)
-            };
             let shape = super::view_controls::letterbox_shape(
                 self.context.config_manager.system_settings().viewport_letterbox,
                 self.context.config_manager.active_config().image_size,
-                self.context.sim_lock,
-                natural,
             );
             *self.context.viewport_letterboxed = shape.is_some();
             let letterbox = shape.map(|shape| {

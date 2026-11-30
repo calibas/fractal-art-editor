@@ -14,12 +14,11 @@
 //! follows a time budget, measured over whole frames: the web cannot time
 //! GPU work as it goes, but a frame's readback waits for it ([`Pacer`]).
 //!
-//! A simulation's work is not the session's to choose: its steps a frame
-//! are the content's speed. They are honoured through the app's grid
-//! governor (`sim::governor::sim_pick`: a coarser grid when the steps do
-//! not fit the frame), and under a ceiling no setting passes
-//! ([`super::pace::ceiling_ms`]): when even the coarsest grid cannot fit them,
-//! the run plays slower than asked rather than let a frame run long.
+//! A simulation's steps a frame are capped, never its grid
+//! (docs/projects/sim-grid.md, D4): as many as the measured step cost fits
+//! the frame, up to the config's, at least one -- and under a ceiling no
+//! setting passes ([`super::pace::ceiling_ms`]): the run plays slower than
+//! asked rather than let a frame run long. The grid is the config's.
 
 use super::pace::Pacer;
 use super::Change;
@@ -90,10 +89,8 @@ pub struct FrameOut {
     /// A simulation's step drawn.
     pub step: Option<u32>,
     /// A simulation: the steps this frame ran (fewer than its steps a
-    /// frame when they do not fit), and its grid's scale where the
-    /// governor picked one (1 the config's own).
+    /// frame when they do not fit).
     pub steps_run: Option<u32>,
-    pub grid_scale: Option<f32>,
     /// A simulation held by [`Frames::set_paused`].
     pub paused: bool,
     /// A quick frame drawn while edits come in ([`EDIT_WINDOW_MS`]): a
@@ -198,8 +195,6 @@ pub struct Frames {
     paused: bool,
     resumed: bool,
     run_past: Option<u32>,
-    sim_scale: Option<f32>,
-    sim_picked: Option<(u64, u32, u32)>,
     sim_identity: u64,
     sim_ramp: u32,
     /// The last edit that moved the picture (a view or a restart), and
@@ -255,8 +250,6 @@ impl Frames {
             paused: false,
             resumed: false,
             run_past: None,
-            sim_scale: None,
-            sim_picked: None,
             sim_identity: 0,
             sim_ramp: SIM_FIRST_STEPS,
             last_edit: None,
@@ -408,7 +401,6 @@ impl Frames {
             self.pace.reset();
             self.work = None;
             self.sim_ramp = SIM_FIRST_STEPS;
-            self.sim_picked = None;
         }
         if resized {
             if let Some((old, ..)) = self.renderer.take() {
@@ -656,7 +648,6 @@ impl Frames {
             iterations: Some(*samples),
             step: None,
             steps_run: None,
-            grid_scale: None,
             paused: false,
             preview,
             samples: None,
@@ -807,7 +798,7 @@ impl Frames {
         };
         let pixels = Self::finish(renderer, effects, device, queue, config, (width, height), None, Picture::Image(picture), 1.0, clock).await?;
         let samples = solid_path.then(|| esc.solid_path_samples());
-        let out = FrameOut { pixels, width, height, converged, progress, restarted: restart, iterations: None, step: None, steps_run: None, grid_scale: None, paused: false, preview, samples };
+        let out = FrameOut { pixels, width, height, converged, progress, restarted: restart, iterations: None, step: None, steps_run: None, paused: false, preview, samples };
         Ok((out, (!tracing).then_some(f64::from(ran))))
     }
 
@@ -860,7 +851,7 @@ impl Frames {
             None
         };
         let pixels = Self::finish(renderer, effects, device, queue, config, (width, height), None, Picture::Image(t.output_view()), 1.0, clock).await?;
-        let out = FrameOut { pixels, width, height, converged, progress, restarted: restart, iterations: None, step: None, steps_run: None, grid_scale: None, paused: false, preview, samples };
+        let out = FrameOut { pixels, width, height, converged, progress, restarted: restart, iterations: None, step: None, steps_run: None, paused: false, preview, samples };
         Ok((out, None))
     }
 
@@ -868,15 +859,20 @@ impl Frames {
     /// and the ceiling, unless held or at its step cap; then the colouring.
     #[allow(clippy::too_many_arguments)]
     async fn sim_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, width: u32, height: u32, budget_ms: f64) -> Result<(FrameOut, Option<f64>), String> {
-        use crate::config::sim::SimGrid;
         let clock = self.clock();
         let reseed = std::mem::take(&mut self.reseed);
         let resumed = std::mem::take(&mut self.resumed);
         let follow = self.timeline.is_some_and(|t| t.steps_follow_time);
-        // A step's cost is the model's, its layers' and parameters': what
-        // the frames taught of another model does not hold.
+        // A step's cost is the model's, its layers' and parameters', on
+        // its grid: what the frames taught of another model or another
+        // grid does not hold.
         if restart {
-            let identity = crate::sim::governor::sim_cost_identity(&config.sim);
+            let identity = {
+                use std::hash::{Hash, Hasher};
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                (crate::sim::governor::sim_cost_identity(&config.sim), config.sim.grid.cells()).hash(&mut h);
+                h.finish()
+            };
             if identity != self.sim_identity {
                 self.sim_identity = identity;
                 self.pace.reset();
@@ -884,38 +880,6 @@ impl Frames {
             }
         }
         let asked = config.sim.steps_per_frame.clamp(1, MAX_SIM_STEPS);
-        // The grid governor, for a bound grid (a fixed one has no scale to
-        // give): picked once the step cost is known, and held -- each pick
-        // resamples the field, a visible change -- until the steps a frame,
-        // the config's scale or the model change.
-        let ceiling = match config.sim.grid {
-            SimGrid::Viewport { scale } => Some(scale),
-            SimGrid::Fixed { .. } => None,
-        };
-        let mut regrid = false;
-        match ceiling {
-            None => self.sim_scale = None,
-            Some(ceiling) => {
-                if let (Some((unit, _)), Some(work_ms)) = (self.pace.fit(), self.pace.work_ms(budget_ms)) {
-                    let key = (self.sim_identity, asked, ceiling.to_bits());
-                    if self.sim_picked != Some(key) {
-                        self.sim_picked = Some(key);
-                        let now = self.sim_scale.unwrap_or(ceiling);
-                        let pick = crate::sim::governor::sim_pick(ceiling, now, unit, f64::from(asked), work_ms);
-                        if (pick - now).abs() > 1e-6 {
-                            self.sim_scale = Some(pick);
-                            regrid = true;
-                        }
-                    }
-                }
-            }
-        }
-        let governed = self.sim_scale.map(|scale| {
-            let mut c = config.sim.clone();
-            c.grid = SimGrid::Viewport { scale };
-            c
-        });
-        let grid_cfg = governed.as_ref().unwrap_or(&config.sim);
         let Frames {
             renderer,
             sim,
@@ -924,7 +888,6 @@ impl Frames {
             sim_ramp,
             paused,
             run_past,
-            sim_scale,
             #[cfg(feature = "terrain")]
             sim_terrain,
             #[cfg(feature = "terrain")]
@@ -932,16 +895,9 @@ impl Frames {
             ..
         } = self;
         let (renderer, ..) = renderer.as_mut().expect("built");
-        let s = sim.get_or_insert_with(|| crate::sim::SimRenderer::new(device, grid_cfg, width, height));
-        if regrid {
-            // Carried into the new grid as a scale edit is; its steps cost
-            // another amount, which the next frames find.
-            s.request_resample();
-            pace.reset();
-            *sim_ramp = SIM_FIRST_STEPS;
-        }
-        if restart || regrid {
-            s.resize(device, grid_cfg, width, height);
+        let s = sim.get_or_insert_with(|| crate::sim::SimRenderer::new(device, &config.sim, width, height));
+        if restart {
+            s.resize(device, &config.sim, width, height);
             if config.sim.use_transforms {
                 s.set_layer_transforms(device, queue, &config.flame);
             }
@@ -971,9 +927,12 @@ impl Frames {
         let mut n = 0;
         if running {
             // A target: as many as fit the frame, not the panel's speed.
-            n = if follow { pace.allowed(budget_ms).map_or(cap - from, |fits| (fits.floor() as u32).max(1)).min(cap - from) } else { asked };
-            if let Some(most) = pace.ceiling(budget_ms) {
-                n = n.min((most.floor() as u32).max(1));
+            n = if follow { cap - from } else { asked };
+            // The governor (D4): capped at the steps that fit the frame,
+            // at least one, so a frame shows a new step without waiting on
+            // more than it can do. A page wanting more passes more budget.
+            if let Some(fits) = pace.allowed(budget_ms) {
+                n = n.min((fits.floor() as u32).max(1));
             }
             if pace.fit().is_none() {
                 n = n.min(*sim_ramp);
@@ -1030,7 +989,6 @@ impl Frames {
             iterations: None,
             step: Some(step),
             steps_run: Some(ran),
-            grid_scale: ceiling.map(|c| sim_scale.map_or(1.0, |g| g / c.max(1e-6))),
             paused: *paused && !follow,
             preview: false,
             samples,

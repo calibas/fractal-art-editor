@@ -1553,17 +1553,8 @@ fn register_sim(engine: &mut Engine) {
     engine.register_fn("grid", |e: &mut SimHandle, w: i64, h: i64| {
         let mut cfg = e.cfg.borrow_mut();
         enter(&mut cfg);
-        cfg.sim.grid = crate::config::sim::SimGrid::Fixed {
-            width: (w.clamp(16, 8192)) as u32,
-            height: (h.clamp(16, 8192)) as u32,
-        };
-    });
-    engine.register_fn("grid_viewport", |e: &mut SimHandle, scale: Dynamic| -> Result<(), Box<EvalAltResult>> {
-        let s = num(&scale, "scale")? as f32;
-        let mut cfg = e.cfg.borrow_mut();
-        enter(&mut cfg);
-        cfg.sim.grid = crate::config::sim::SimGrid::Viewport { scale: s.clamp(0.125, 4.0) };
-        Ok(())
+        let side = |n: i64| n.clamp(0, i64::from(u32::MAX)) as u32;
+        cfg.sim.grid = crate::config::sim::SimGrid::clamped((side(w), side(h)));
     });
     engine.register_fn("seed", |e: &mut SimHandle, n: i64| {
         let mut cfg = e.cfg.borrow_mut();

@@ -808,25 +808,19 @@ use winit::{event::WindowEvent, window::Window};
 /// Simulation panel. Set by the app each frame.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct SimGovernorUi {
-    /// The grid scale a governed run holds, while it is not the config's.
-    pub held: Option<f32>,
-    /// *Fit to target*'s scale: the best at which Steps per Frame fit the
-    /// Target Frame Rate, as measured; None before a step has been.
-    pub fit: Option<f32>,
+    /// The steps a frame a playing run takes while the governor caps them
+    /// below Steps per Frame (docs/projects/sim-grid.md, D4).
+    pub capped: Option<u32>,
 }
 
-/// An active simulation's hold on its grid (docs/archive/projects/quality-governor.md,
-/// D7): while a run is active, a resize never changes its field, so the
-/// viewport letterboxes to the grid's shape instead, once its size is no
-/// longer the one the run began at. Set by the app each frame
-/// (`app/sim_lock.rs`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SimLock {
-    /// The run's grid, in cells: the shape the viewport keeps.
-    pub grid: (u32, u32),
-    /// The viewport's size when the run began, as it reports it
-    /// unletterboxed: while it is that size, nothing is letterboxed.
-    pub viewport: (u32, u32),
+/// Sizes in physical pixels, for the buttons that set a size from them:
+/// the viewport's picture (the Simulation panel's Resize to Viewport) and
+/// the screen it is on (the View panel's Current screen). Set by the app
+/// each frame; None where the platform will not say.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ScreenSizes {
+    pub viewport: Option<(u32, u32)>,
+    pub screen: Option<(u32, u32)>,
 }
 
 /// The antialiasing the escape viewport is drawn at this frame, and why
@@ -976,8 +970,8 @@ pub struct EguiLayer {
     deep_zoom: DeepZoom,
     /// The escape viewport's antialiasing, while in escape mode.
     escape_aa: Option<EscapeAa>,
-    /// An active simulation's hold on its grid, while there is one.
-    sim_lock: Option<SimLock>,
+    /// The viewport's and the screen's sizes (`ScreenSizes`).
+    sizes: ScreenSizes,
     /// The governor's part in a simulation (`SimGovernorUi`).
     sim_governor: SimGovernorUi,
     /// The frame rate the governor holds now, for the Rendering menu.
@@ -1137,7 +1131,7 @@ impl EguiLayer {
             density_histogram: crate::renderer::DensityHistogram::default(),
             deep_zoom: DeepZoom::default(),
             escape_aa: None,
-            sim_lock: None,
+            sizes: ScreenSizes::default(),
             sim_governor: SimGovernorUi::default(),
             governor_fps: 60.0,
             render_progress: RenderProgress::Idle,
@@ -1724,8 +1718,6 @@ impl EguiLayer {
                             let shape = view_controls::letterbox_shape(
                                 config_manager.system_settings().viewport_letterbox,
                                 config_manager.active_config().image_size,
-                                self.sim_lock,
-                                (panel.width() as u32, panel.height() as u32),
                             );
                             let rect = if let Some(shape) = shape {
                                 ui.painter().rect_filled(panel, 0.0, egui::Color32::BLACK);
@@ -1903,7 +1895,7 @@ impl EguiLayer {
                         fractal_texture_id,
                         fractal_viewport_size: &mut fractal_viewport_size,
                         viewport_letterboxed: &mut viewport_letterboxed,
-                        sim_lock: self.sim_lock,
+                        sizes: self.sizes,
                         sim_governor: self.sim_governor,
                         fly_mouse_drag: &mut fly_mouse_drag,
                         fly_mode_toggle_requested: &mut fly_mode_toggle_requested,
@@ -2893,12 +2885,9 @@ impl EguiLayer {
         self.deep_zoom = deep_zoom;
     }
 
-    /// The escape viewport's antialiasing this frame (`None` outside
-    /// escape mode).
-    /// An active simulation's hold on its grid, for the viewport's
-    /// letterbox (`SimLock`).
-    pub fn set_sim_lock(&mut self, lock: Option<SimLock>) {
-        self.sim_lock = lock;
+    /// The viewport's and the screen's sizes this frame (`ScreenSizes`).
+    pub fn set_sizes(&mut self, sizes: ScreenSizes) {
+        self.sizes = sizes;
     }
 
     /// The governor's part in a simulation, for the Simulation panel.

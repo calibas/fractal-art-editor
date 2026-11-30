@@ -68,7 +68,6 @@ const ALPHA_BLEND_INERT: &str = "visibility.alpha_blend_inert";
 const TWO_D_ONLY: &str = "visibility.two_d_only";
 const LIGHT_FLAME: &str = "visibility.light_flame";
 /// A simulation's grid scale is its render scale.
-const SIM_GRID_SCALE: &str = "visibility.sim_grid_scale";
 const POINT_LIGHT_TERRAIN: &str = "visibility.point_light_terrain";
 /// A 3D flame's lights turn with its camera, always.
 const LIGHT_FRAME_FLAME: &str = "visibility.light_frame_flame";
@@ -445,13 +444,9 @@ pub fn control(c: Control, m: RenderMode, tone: ToneMapMode) -> Vis {
                 Vis::Hide
             }
         }
-        C::RenderScale => {
-            if matches!(m, RenderMode::Simulation) {
-                Vis::Grey(SIM_GRID_SCALE)
-            } else {
-                Vis::Show
-            }
-        }
+        // Every mode's: a simulation's grid is the config's, so the
+        // render scale changes only how its field is shown.
+        C::RenderScale => Vis::Show,
         C::OrbitCache => {
             if matches!(m, RenderMode::Escape) {
                 Vis::Show

@@ -11,6 +11,7 @@ pub fn render_view_content(
     deep_zoom: &super::DeepZoom,
     escape_aa: Option<super::EscapeAa>,
     open_lighting_panel: &mut bool,
+    screen: Option<(u32, u32)>,
 ) {
     // Clone config to avoid borrow conflicts
     let config = config_manager.active_config().clone();
@@ -36,7 +37,7 @@ pub fn render_view_content(
     // and the shape the viewport can letterbox to.
     egui::CollapsingHeader::new(t!("view.output_size").as_ref())
         .default_open(true)
-        .show(ui, |ui| super::view_controls::output_size(ui, config_manager));
+        .show(ui, |ui| super::view_controls::output_size(ui, config_manager, screen));
 
     // ── Camera: the 2D views, and a 3D flame's picture after its
     // projection (its pan, zoom and roll).
@@ -297,7 +298,7 @@ mod tests {
                 let _ = ctx.run_ui(Default::default(), |ui| {
                     egui::CentralPanel::default().show_inside(ui, |ui| {
                         let mut open = false;
-                        render_view_content(ui, &mut manager, &flame, false, &mut toggle, &deep, None, &mut open);
+                        render_view_content(ui, &mut manager, &flame, false, &mut toggle, &deep, None, &mut open, None);
                         ui.separator();
                         use super::super::view_controls as vc;
                         vc::atmosphere_3d(ui, &mut manager);
@@ -380,7 +381,7 @@ mod tests {
                 let _ = ctx.run_ui(Default::default(), |ui| {
                     egui::CentralPanel::default().show_inside(ui, |ui| {
                         let mut open = false;
-                        render_view_content(ui, &mut manager, &flame, false, &mut toggle, &deep, None, &mut open);
+                        render_view_content(ui, &mut manager, &flame, false, &mut toggle, &deep, None, &mut open, None);
                         super::super::lighting_panel::render_lighting_panel_content(ui, &mut manager);
                     });
                 });
@@ -413,21 +414,6 @@ mod tests {
         assert_eq!(r.size(), egui::vec2(500.0, 281.0), "bars above and below: {r:?}");
         let same = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1280.0, 720.0));
         assert_eq!(letterbox_rect(same, (1920, 1080)), same);
-    }
-
-    /// The shape the viewport letterboxes to: the picture's with the
-    /// setting on; an active simulation's grid only once the viewport is
-    /// not the size its run began at (D7), so starting a run moves nothing.
-    #[test]
-    fn a_running_simulation_letterboxes_only_after_a_resize() {
-        use super::super::view_controls::letterbox_shape;
-        use super::super::SimLock;
-        let lock = SimLock { grid: (540, 528), viewport: (1079, 1056) };
-        assert_eq!(letterbox_shape(false, (1920, 1080), None, (1079, 1056)), None);
-        assert_eq!(letterbox_shape(true, (1920, 1080), None, (1079, 1056)), Some((1920, 1080)));
-        assert_eq!(letterbox_shape(false, (1920, 1080), Some(lock), (1079, 1056)), None, "the size the run began at");
-        assert_eq!(letterbox_shape(false, (1920, 1080), Some(lock), (1920, 1080)), Some((540, 528)), "after a resize");
-        assert_eq!(letterbox_shape(true, (1920, 1080), Some(lock), (1920, 1080)), Some((1920, 1080)), "the setting first");
     }
 
     /// The Output Size edits the picture's size through the history: a side

@@ -164,7 +164,6 @@ fn supports_coalescing(path: &ConfigPath) -> bool {
         | ConfigPath::SimModel
         | ConfigPath::SimColoring
         | ConfigPath::SimInitKind
-        | ConfigPath::SimGridMode
         | ConfigPath::SimBoundary
         | ConfigPath::SimWarpFilter
         | ConfigPath::SimWarpMode
@@ -267,8 +266,6 @@ pub struct UpdateAction {
     /// a colouring or resolve change must not disturb a run that may be
     /// thousands of steps deep.
     pub rerender_sim: bool,
-    /// Resample the live field into a new grid, keeping the run.
-    pub resample_sim: bool,
     /// Restart the simulation from its seed. Subsumes both of the
     /// above, so `merge` sets them independently and the app checks
     /// reseed first.
@@ -324,7 +321,6 @@ impl UpdateAction {
                 // A flame-side full update says nothing about the
                 // simulation; its own update types drive those.
                 rerender_sim: false,
-                resample_sim: false,
                 reseed_sim: false,
             },
 
@@ -335,10 +331,6 @@ impl UpdateAction {
 
             UpdateType::SimRerender => Self {
                 rerender_sim: true,
-                ..Default::default()
-            },
-            UpdateType::SimResample => Self {
-                resample_sim: true,
                 ..Default::default()
             },
             UpdateType::SimReseed => Self {
@@ -360,7 +352,6 @@ impl UpdateAction {
         self.structural_changed |= other.structural_changed;
         self.rerender_escape |= other.rerender_escape;
         self.rerender_sim |= other.rerender_sim;
-        self.resample_sim |= other.resample_sim;
         self.reseed_sim |= other.reseed_sim;
     }
 }
@@ -995,7 +986,7 @@ impl ConfigManager {
     fn changes_more_than_itself(path: &ConfigPath) -> bool {
         matches!(
             path,
-            ConfigPath::SimModel | ConfigPath::SimLayerModel { .. } | ConfigPath::SimGridMode | ConfigPath::SimInitKind
+            ConfigPath::SimModel | ConfigPath::SimLayerModel { .. } | ConfigPath::SimInitKind
         )
     }
 
@@ -1901,25 +1892,8 @@ impl ConfigManager {
             ConfigPath::SimColoring => Ok(ConfigValue::String(config.sim.coloring.clone())),
             ConfigPath::SimCustomColoring => Ok(ConfigValue::String(custom_source_json(&config.sim.custom_coloring))),
             ConfigPath::SimCustomModel => Ok(ConfigValue::String(custom_source_json(&config.sim.custom_model))),
-            ConfigPath::SimGridMode => Ok(ConfigValue::String(
-                match config.sim.grid {
-                    crate::config::sim::SimGrid::Fixed { .. } => "fixed",
-                    crate::config::sim::SimGrid::Viewport { .. } => "viewport",
-                }
-                .to_string(),
-            )),
-            ConfigPath::SimGridWidth => Ok(ConfigValue::UInt(match config.sim.grid {
-                crate::config::sim::SimGrid::Fixed { width, .. } => width,
-                crate::config::sim::SimGrid::Viewport { .. } => 512,
-            })),
-            ConfigPath::SimGridHeight => Ok(ConfigValue::UInt(match config.sim.grid {
-                crate::config::sim::SimGrid::Fixed { height, .. } => height,
-                crate::config::sim::SimGrid::Viewport { .. } => 512,
-            })),
-            ConfigPath::SimGridScale => Ok(ConfigValue::Float(match config.sim.grid {
-                crate::config::sim::SimGrid::Viewport { scale } => scale,
-                crate::config::sim::SimGrid::Fixed { .. } => 1.0,
-            })),
+            ConfigPath::SimGridWidth => Ok(ConfigValue::UInt(config.sim.grid.width)),
+            ConfigPath::SimGridHeight => Ok(ConfigValue::UInt(config.sim.grid.height)),
             // The whole seed: a script or a file can carry one past 32
             // bits, and undoing an edit of it put back the low half.
             ConfigPath::SimSeed => Ok(ConfigValue::UInt64(config.sim.seed)),

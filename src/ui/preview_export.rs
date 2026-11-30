@@ -103,18 +103,17 @@ pub struct Indexed {
 
 /// `config` as its Open Graph image draws it. Every kind shows more of its
 /// plane at the wider shape -- a flame's or an escape picture's view is
-/// set by its height -- except a simulation on a fixed grid, which would
-/// be a square between black bars: its grid widens to the card's shape at
-/// the same cell size (its rows kept), a wider field of the same run.
+/// set by its height -- except a simulation, whose grid would be a square
+/// between black bars: its grid widens to the card's shape at the same cell
+/// size (its rows kept), a wider field of the same run.
 fn og_config(config: &crate::config::FractalConfig) -> crate::config::FractalConfig {
     use crate::config::sim::SimGrid;
     let mut c = config.clone();
     if c.render_mode == crate::scene::transforms::RenderMode::Simulation {
-        if let SimGrid::Fixed { width, height } = c.sim.grid {
-            let (w, h) = OG_SIZE;
-            let wide = (f64::from(height) * f64::from(w) / f64::from(h)).round() as u32;
-            c.sim.grid = SimGrid::Fixed { width: wide.max(width), height };
-        }
+        let SimGrid { width, height } = c.sim.grid;
+        let (w, h) = OG_SIZE;
+        let wide = (f64::from(height) * f64::from(w) / f64::from(h)).round() as u32;
+        c.sim.grid = SimGrid { width: wide.max(width), height };
     }
     c
 }
@@ -524,11 +523,9 @@ mod tests {
         use crate::config::sim::SimGrid;
         let mut sim = crate::config::FractalConfig::default();
         sim.render_mode = crate::scene::transforms::RenderMode::Simulation;
-        sim.sim.grid = SimGrid::Fixed { width: 400, height: 400 };
+        sim.sim.grid = SimGrid { width: 400, height: 400 };
         let og = og_config(&sim);
-        assert_eq!(og.sim.grid, SimGrid::Fixed { width: 762, height: 400 });
-        sim.sim.grid = SimGrid::Viewport { scale: 0.5 };
-        assert_eq!(og_config(&sim).sim.grid, SimGrid::Viewport { scale: 0.5 }, "a bound grid follows the canvas already");
+        assert_eq!(og.sim.grid, SimGrid { width: 762, height: 400 });
         let flame = crate::config::FractalConfig::default();
         assert_eq!(og_config(&flame).to_json().unwrap(), flame.to_json().unwrap());
     }

@@ -3767,7 +3767,7 @@ mod tests {
             let a = if dx * dx + dy * dy < 0.04 { 0 } else { ((1.0 - 0.6 * u * v) * 255.0) as u8 };
             image::Rgba([(u * 230.0 + 20.0) as u8, (v * 200.0 + 40.0) as u8, ((1.0 - u) * 120.0 + v * 100.0) as u8, a])
         });
-        let recipe = crate::textures::as_recipe(&crate::config::FractalConfig::default(), (64, 64));
+        let recipe = crate::textures::small_recipe(64);
         let key = crate::textures::cache::key(&recipe);
         let mut whole = crate::config::escape::EscapeConfig::default();
         whole.formula = "mandelbrot".into();
@@ -3846,7 +3846,7 @@ mod tests {
             &device, &queue, wgpu::TextureFormat::Rgba8Unorm, w, h, &config.flame, config.palette_size,
         );
         let tex = image::RgbaImage::from_fn(32, 32, |x, y| image::Rgba([(x * 8) as u8, (y * 8) as u8, 128, 255]));
-        let recipe = crate::textures::as_recipe(&crate::config::FractalConfig::default(), (64, 64));
+        let recipe = crate::textures::small_recipe(64);
         let key = crate::textures::cache::key(&recipe);
         let mut esc = crate::config::escape::EscapeConfig::default();
         esc.center_re = "-0.6".into();
@@ -12886,7 +12886,7 @@ fn main() {
         esc.contrast.mode = crate::config::escape::ContrastMode::AutoRange;
         esc.texture = Some(crate::config::escape::EscapeTexture {
             name: "agree".to_string(),
-            config: Box::new(crate::textures::as_recipe(&crate::config::FractalConfig::default(), (64, 64))),
+            config: Box::new(crate::textures::small_recipe(64)),
         });
         // At the default escape radius, and at 2: a colouring of the
         // escaping iterate's position is near-random per pixel at a large
@@ -13812,7 +13812,7 @@ fn main() {
             let c = |a: f32| (128.0 + 100.0 * (tau * a).sin()).round() as u8;
             image::Rgba([c(u), c(v), c(u + v), 255])
         });
-        let recipe = crate::textures::as_recipe(&crate::config::FractalConfig::default(), (64, 64));
+        let recipe = crate::textures::small_recipe(64);
         let key = crate::textures::cache::key(&recipe);
 
         let mut config = crate::config::FractalConfig::default();
@@ -13993,7 +13993,7 @@ fn main() {
             image::Rgba([c(u + 0.25 * v), c(2.0 * v), c(u - v), 255])
         });
         let flat = image::RgbaImage::from_pixel(8, 8, image::Rgba([90, 140, 200, 255]));
-        let recipe = crate::textures::as_recipe(&crate::config::FractalConfig::default(), (64, 64));
+        let recipe = crate::textures::small_recipe(64);
         let key = crate::textures::cache::key(&recipe);
 
         let mut config = crate::config::FractalConfig::default();
@@ -14154,7 +14154,7 @@ fn main() {
             let a = if dx * dx + dy * dy < 0.04 { 0 } else { ((1.0 - 0.6 * u * v) * 255.0) as u8 };
             image::Rgba([r, g, b, a])
         });
-        let recipe = crate::textures::as_recipe(&crate::config::FractalConfig::default(), (64, 64));
+        let recipe = crate::textures::small_recipe(64);
         let key = crate::textures::cache::key(&recipe);
 
         let mut config = crate::config::FractalConfig::default();
@@ -14355,7 +14355,7 @@ fn main() {
 
         // Another texture is another picture: it re-iterates, and draws
         // what a fresh renderer draws with it.
-        let mut recipe2 = crate::textures::as_recipe(&crate::config::FractalConfig::default(), (64, 64));
+        let mut recipe2 = crate::textures::small_recipe(64);
         recipe2.sim.seed = recipe2.sim.seed.wrapping_add(1);
         let key2 = crate::textures::cache::key(&recipe2);
         assert_ne!(key, key2);

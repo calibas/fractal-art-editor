@@ -96,7 +96,13 @@ fn json_is_solid(esc: &serde_json::Map<String, serde_json::Value>) -> bool {
 /// derived id (`scripted::derived_id`: nothing before had an `INFO.id`)
 /// and its source give, wherever the config names it
 /// ([`migrate_custom_variation_keys`]).
-pub const CURRENT_CONFIG_VERSION: u32 = 7;
+///
+/// v8 gives a simulation one grid, its own (docs/projects/sim-grid.md): a
+/// grid bound to the viewport (`{"viewport": {"scale"}}`, and the old
+/// default, scale 1) is gone, and the default is 512x512. The v7->v8 arm
+/// fixes a bound grid at the config's `image_size` times its scale -- what
+/// Export PNG rendered it at ([`migrate_bound_grid`]).
+pub const CURRENT_CONFIG_VERSION: u32 = 8;
 
 /// The lowest config version whose readers read what this build writes
 /// correctly: written as every config's `min_reader`
@@ -1460,6 +1466,38 @@ pub(crate) fn for_each_stash(obj: &mut serde_json::Map<String, serde_json::Value
     }
 }
 
+/// The v7→v8 arm: a simulation grid bound to the viewport becomes the
+/// fixed grid Export PNG rendered it at, the config's `image_size` times
+/// its scale (the scale clamped to 0.125-4, as it was; each side to
+/// `SIM_GRID_SIDE`). A missing grid was the old default, scale 1: so in a
+/// sim block without one, and in a simulation with no sim block at all
+/// (everything at its default). A non-simulation config without a sim
+/// block is left alone: it takes the new default when it enters the mode.
+fn migrate_bound_grid(obj: &mut serde_json::Map<String, serde_json::Value>) {
+    let simulation = obj.get("render_mode").and_then(|m| m.as_str()) == Some("simulation");
+    let image = obj
+        .get("image_size")
+        .and_then(|s| s.as_array())
+        .and_then(|a| Some((a.first()?.as_u64()?, a.get(1)?.as_u64()?)))
+        .unwrap_or((default_image_size().0 as u64, default_image_size().1 as u64));
+    if !obj.contains_key("sim") {
+        if !simulation {
+            return;
+        }
+        obj.insert("sim".to_string(), serde_json::json!({}));
+    }
+    let Some(sim) = obj.get_mut("sim").and_then(|s| s.as_object_mut()) else { return };
+    let scale = match sim.get("grid") {
+        None => Some(1.0),
+        Some(grid) => grid.get("viewport").map(|v| v.get("scale").and_then(|s| s.as_f64()).unwrap_or(1.0)),
+    };
+    let Some(scale) = scale else { return };
+    let scale = if scale.is_finite() { scale.clamp(0.125, 4.0) } else { 1.0 };
+    let side = |n: u64| ((n as f64 * scale).round() as u32).max(1);
+    let grid = crate::config::sim::SimGrid::clamped((side(image.0), side(image.1)));
+    sim.insert("grid".to_string(), serde_json::json!(grid));
+}
+
 /// The v6→v7 arm: every Rhai variation a flame (or a subflame) carries
 /// under its `INFO.name` takes its key -- the name's derived id and the
 /// source's version, `scripted::key(scripted::derived_id(name), source)`,
@@ -1705,6 +1743,13 @@ impl FractalConfig {
         let mut value = serde_json::to_value(self)?;
 
         if let Some(obj) = value.as_object_mut() {
+            // A simulation always says its grid, even with every other sim
+            // field at its default (the block is skipped then): the
+            // default changed in v8, and an older reader would fill a
+            // missing grid with its own (docs/projects/sim-grid.md, D2).
+            if self.render_mode == crate::scene::transforms::RenderMode::Simulation && !obj.contains_key("sim") {
+                obj.insert("sim".to_string(), serde_json::json!({ "grid": self.sim.grid }));
+            }
             // Build ordered object with version first, then the lowest
             // version that reads it (kept higher when a newer config's
             // unread values ride along).
@@ -1903,6 +1948,9 @@ impl FractalConfig {
                 // v6 -> v7: a Rhai variation is keyed by its id and version,
                 // not its name.
                 6 => migrate_custom_variation_keys(obj),
+                // v7 -> v8: a simulation's grid is its own, never the
+                // viewport's. Not an engine-owned field, so no stash.
+                7 => migrate_bound_grid(obj),
                 // From here on, an arm also runs inside every engine's
                 // stash (`engine_settings`, which appeared after v7): call
                 // it on `obj`, then `for_each_stash(obj, ..)` with the same
@@ -2427,6 +2475,49 @@ mod tests {
             }
         }
         assert!(solids >= 20, "{solids} solid presets");
+    }
+
+    /// v8 gives a simulation one grid, its own (docs/projects/sim-grid.md):
+    /// a v7 grid bound to the viewport becomes the fixed grid Export PNG
+    /// rendered it at -- the config's `image_size` (its default when
+    /// unsaid) times the scale -- and so does the old default (a sim block
+    /// without a grid, or a simulation with no sim block); a fixed grid and
+    /// a flame without a sim block are left alone; a v8 simulation always
+    /// says its grid.
+    #[test]
+    fn a_v7_bound_grid_becomes_the_grid_it_exported_at() {
+        use crate::config::sim::SimGrid;
+        let load = |v: serde_json::Value| FractalConfig::from_json(&v.to_string()).expect("loads");
+        let bound = load(serde_json::json!({
+            "version": 7, "render_mode": "simulation", "flame": {"name": "t", "transforms": []},
+            "image_size": [1000, 600], "sim": {"grid": {"viewport": {"scale": 0.5}}, "steps": 9}
+        }));
+        assert_eq!(bound.sim.grid, SimGrid::new(500, 300));
+        let clamped = load(serde_json::json!({
+            "version": 7, "render_mode": "simulation", "flame": {"name": "t", "transforms": []},
+            "sim": {"grid": {"viewport": {"scale": 8.0}}, "steps": 9}
+        }));
+        assert_eq!(clamped.sim.grid, SimGrid::new(7680, 4320), "the scale clamped to 4, at the default 1920x1080");
+        let missing = load(serde_json::json!({
+            "version": 7, "render_mode": "simulation", "flame": {"name": "t", "transforms": []},
+            "image_size": [800, 450], "sim": {"steps": 9}
+        }));
+        assert_eq!(missing.sim.grid, SimGrid::new(800, 450), "the old default, scale 1");
+        let no_block = load(serde_json::json!({"version": 7, "render_mode": "simulation", "flame": {"name": "t", "transforms": []}}));
+        assert_eq!(no_block.sim.grid, SimGrid::new(1920, 1080));
+        let fixed = load(serde_json::json!({
+            "version": 7, "render_mode": "simulation", "flame": {"name": "t", "transforms": []},
+            "sim": {"grid": {"fixed": {"width": 300, "height": 200}}, "steps": 9}
+        }));
+        assert_eq!(fixed.sim.grid, SimGrid::new(300, 200));
+        let flame = load(serde_json::json!({"version": 7, "render_mode": "2d", "flame": {"name": "t", "transforms": []}}));
+        assert_eq!(flame.sim.grid, SimGrid::new(512, 512), "the new default, when it enters the mode");
+        let v8 = load(serde_json::json!({"version": 8, "render_mode": "simulation", "flame": {"name": "t", "transforms": []}}));
+        assert_eq!(v8.sim.grid, SimGrid::new(512, 512), "a v8 file is not migrated");
+        let written: serde_json::Value = serde_json::from_str(&v8.to_json().unwrap()).unwrap();
+        assert_eq!(written["sim"]["grid"], serde_json::json!({"fixed": {"width": 512, "height": 512}}), "a default simulation says its grid");
+        let flame_written: serde_json::Value = serde_json::from_str(&flame.to_json().unwrap()).unwrap();
+        assert!(flame_written.get("sim").is_none(), "a flame's file is as it was");
     }
 
     /// A Rhai variation became keyed by its id and version in v7: a v6

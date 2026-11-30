@@ -31,49 +31,81 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// How the simulation grid relates to the output size.
+/// The simulation grid, in cells: part of the run, never of the output
+/// (docs/projects/sim-grid.md, D1). The picture is the same run at any
+/// output size; the resolve pass scales the coloured grid to it.
 ///
-/// Decided with the user 2026-09-01 (master plan D4). Rejected:
-/// viewport-only, which gives no reproducible grid, and config-only,
-/// which gives no fill-the-window behaviour. The enum is both.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SimGrid {
-    /// An exact cell count, independent of the output size. The
-    /// picture is reproducible at any resolution: the resolve pass
-    /// scales the coloured grid to the output.
-    Fixed { width: u32, height: u32 },
-    /// `round(output × scale)` cells. Fills the window, and
-    /// re-simulates when the window resizes — which is why the export
-    /// panel has to say which grid an export will use.
-    Viewport { scale: f32 },
+/// A grid could once be bound to the viewport (`Viewport { scale }`, cells
+/// per pixel); the v7->v8 migration fixes such a grid at the config's
+/// `image_size` times its scale. The wire keeps the old fixed form,
+/// `{"fixed": {"width", "height"}}`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "GridWire", into = "GridWire")]
+pub struct SimGrid {
+    pub width: u32,
+    pub height: u32,
 }
+
+/// A grid's side, the range an edit is clamped to.
+pub const SIM_GRID_SIDE: (u32, u32) = (16, 8192);
+
+/// A config naming no grid gets this one (D2).
+pub const DEFAULT_SIM_GRID: SimGrid = SimGrid { width: 512, height: 512 };
 
 impl Default for SimGrid {
     fn default() -> Self {
-        SimGrid::Viewport { scale: 1.0 }
+        DEFAULT_SIM_GRID
     }
 }
 
 impl SimGrid {
-    /// Cells for a given output size, clamped to something a device
-    /// will accept. The caller still has to ask the renderer whether
-    /// the allocation fits — this only keeps the arithmetic sane.
-    pub fn cells_for(&self, out_w: u32, out_h: u32) -> (u32, u32) {
-        match *self {
-            SimGrid::Fixed { width, height } => (width.max(1), height.max(1)),
-            SimGrid::Viewport { scale } => {
+    pub fn new(width: u32, height: u32) -> Self {
+        SimGrid { width, height }
+    }
+
+    /// The grid's cells, never zero on a side. The caller still has to
+    /// ask the renderer whether the allocation fits.
+    pub fn cells(&self) -> (u32, u32) {
+        (self.width.max(1), self.height.max(1))
+    }
+
+    /// A grid of `size`, each side within [`SIM_GRID_SIDE`]: what the
+    /// resize buttons and the v7->v8 migration set.
+    pub fn clamped(size: (u32, u32)) -> Self {
+        let side = |n: u32| n.clamp(SIM_GRID_SIDE.0, SIM_GRID_SIDE.1);
+        SimGrid { width: side(size.0), height: side(size.1) }
+    }
+}
+
+/// The grid on the wire: the enum it was. Only `Fixed` is written. A
+/// bound grid is fixed by the v7->v8 migration at the config's
+/// `image_size` before it is read; one the migration does not reach (a
+/// config embedded in another, an escape texture's recipe) is read at
+/// 512x512 times its scale, as a texture recipe always read one, rather
+/// than refusing the whole file.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum GridWire {
+    Fixed { width: u32, height: u32 },
+    Viewport { scale: f32 },
+}
+
+impl From<GridWire> for SimGrid {
+    fn from(w: GridWire) -> Self {
+        match w {
+            GridWire::Fixed { width, height } => SimGrid { width, height },
+            GridWire::Viewport { scale } => {
                 let s = if scale.is_finite() { scale.clamp(0.125, 4.0) } else { 1.0 };
-                (
-                    ((out_w as f32 * s).round() as u32).max(1),
-                    ((out_h as f32 * s).round() as u32).max(1),
-                )
+                let side = |n: u32| (n as f32 * s).round() as u32;
+                SimGrid::clamped((side(DEFAULT_SIM_GRID.width), side(DEFAULT_SIM_GRID.height)))
             }
         }
     }
+}
 
-    pub fn is_bound(&self) -> bool {
-        matches!(self, SimGrid::Viewport { .. })
+impl From<SimGrid> for GridWire {
+    fn from(g: SimGrid) -> Self {
+        GridWire::Fixed { width: g.width, height: g.height }
     }
 }
 
@@ -710,9 +742,6 @@ fn is_default_steps_per_frame(v: &u32) -> bool {
 fn is_default_dt(v: &f32) -> bool {
     *v == 1.0
 }
-fn is_default_grid(v: &SimGrid) -> bool {
-    *v == SimGrid::default()
-}
 fn is_default_init(v: &SimInit) -> bool {
     *v == SimInit::default()
 }
@@ -785,7 +814,8 @@ fn is_identity_warp(v: &SimWarp) -> bool {
 fn is_default_upscale(v: &SimUpscale) -> bool {
     *v == SimUpscale::default()
 }
-/// How the grid is framed in an output of a different aspect.
+/// How the grid is framed in the output: scaled to show it whole or to
+/// fill the output, or shown at its own size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SimFit {
@@ -796,15 +826,20 @@ pub enum SimFit {
     /// fit. What an inflating run wants: the frame stays the frame and
     /// the content zooms inside it.
     Cover,
+    /// The grid at its own size: a cell an output pixel at zoom 1, neither
+    /// scaled up nor down. A grid larger than the output is cropped, a
+    /// smaller one has bars around it.
+    Actual,
 }
 
 impl SimFit {
-    pub const NAMES: &'static [&'static str] = &["letterbox", "cover"];
+    pub const NAMES: &'static [&'static str] = &["letterbox", "cover", "actual"];
 
     pub fn name(&self) -> &'static str {
         match self {
             SimFit::Letterbox => "letterbox",
             SimFit::Cover => "cover",
+            SimFit::Actual => "actual",
         }
     }
 
@@ -812,8 +847,30 @@ impl SimFit {
         Some(match s {
             "letterbox" => SimFit::Letterbox,
             "cover" => SimFit::Cover,
+            "actual" => SimFit::Actual,
             _ => return None,
         })
+    }
+
+    /// Output pixels a cell, before the view's zoom, for an output that
+    /// is `rx` and `ry` times the grid on each axis. Mirrored by the
+    /// colour pass's `sim_fit_scale` (`sim::assembler`), which reads the
+    /// fit as `code()`.
+    pub fn scale(&self, rx: f64, ry: f64) -> f64 {
+        match self {
+            SimFit::Letterbox => rx.min(ry),
+            SimFit::Cover => rx.max(ry),
+            SimFit::Actual => 1.0,
+        }
+    }
+
+    /// The fit as the colour pass's uniform carries it.
+    pub fn code(&self) -> f32 {
+        match self {
+            SimFit::Letterbox => 0.0,
+            SimFit::Cover => 1.0,
+            SimFit::Actual => 2.0,
+        }
     }
 }
 
@@ -855,8 +912,10 @@ pub struct SimConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_model: Option<crate::config::escape::CustomSource>,
 
-    /// Cell count, or how to derive it from the output size.
-    #[serde(default, skip_serializing_if = "is_default_grid")]
+    /// The grid, in cells. Always written, even at its default: the
+    /// default changed in v8 (a bound grid to 512x512), and an older
+    /// reader would fill a missing one with its own (docs/projects/sim-grid.md).
+    #[serde(default)]
     pub grid: SimGrid,
 
     /// Seed for the initial field and for every stochastic model. With
@@ -1750,17 +1809,21 @@ mod tests {
         assert_eq!(cfg, two, "two colour layers must survive a demotion attempt");
     }
 
+    /// A default SimConfig writes its grid alone (always written: the
+    /// default changed in v8), and a config whose sim block is all default
+    /// leaves the block out, so a flame's file is as it was.
     #[test]
-    fn default_serialises_to_an_empty_object() {
+    fn default_serialises_to_its_grid_alone() {
         let json = serde_json::to_string(&SimConfig::default()).unwrap();
-        assert_eq!(json, "{}", "a default SimConfig must add nothing to a config file");
+        assert_eq!(json, r#"{"grid":{"fixed":{"width":512,"height":512}}}"#);
+        assert!(SimConfig::default().is_default());
     }
 
     #[test]
     fn round_trips_through_json() {
         let mut c = SimConfig::default();
         c.model = "gray_scott".into();
-        c.grid = SimGrid::Fixed { width: 512, height: 384 };
+        c.grid = SimGrid { width: 512, height: 384 };
         c.seed = 99;
         c.init = SimInit::Blob { radius: 12 };
         c.steps = 12_345;
@@ -1801,26 +1864,22 @@ mod tests {
         assert_eq!(loaded.sim, SimConfig::default());
     }
 
+    /// The grid keeps the wire form it had as an enum, and a default
+    /// grid is written like any other (docs/projects/sim-grid.md, D2).
     #[test]
-    fn viewport_grid_scales_and_fixed_grid_does_not() {
-        let bound = SimGrid::Viewport { scale: 0.5 };
-        assert_eq!(bound.cells_for(1920, 1080), (960, 540));
-        assert!(bound.is_bound());
-        let fixed = SimGrid::Fixed { width: 256, height: 256 };
-        assert_eq!(fixed.cells_for(1920, 1080), (256, 256));
-        assert_eq!(fixed.cells_for(64, 64), (256, 256));
-        assert!(!fixed.is_bound());
-    }
-
-    /// A scale that arrived as NaN from an animation track must not
-    /// produce a zero-sized or absurd grid.
-    #[test]
-    fn a_non_finite_scale_falls_back_rather_than_producing_a_bad_grid() {
-        let bad = SimGrid::Viewport { scale: f32::NAN };
-        assert_eq!(bad.cells_for(800, 600), (800, 600));
-        let huge = SimGrid::Viewport { scale: 1e9 };
-        let (w, h) = huge.cells_for(1920, 1080);
-        assert_eq!((w, h), (7680, 4320), "scale clamps to 4x");
+    fn a_grid_keeps_its_wire_form_and_is_always_written() {
+        let grid = SimGrid::new(300, 200);
+        let json = serde_json::to_value(grid).unwrap();
+        assert_eq!(json, serde_json::json!({ "fixed": { "width": 300, "height": 200 } }));
+        assert_eq!(serde_json::from_value::<SimGrid>(json).unwrap(), grid);
+        // A bound grid the migration did not reach: 512x512 at its scale.
+        let stray = serde_json::from_value::<SimGrid>(serde_json::json!({ "viewport": { "scale": 0.5 } })).unwrap();
+        assert_eq!(stray, SimGrid::new(256, 256));
+        let mut sim = SimConfig::default();
+        sim.steps = 7;
+        let written = serde_json::to_value(&sim).unwrap();
+        assert_eq!(written["grid"], serde_json::json!({ "fixed": { "width": 512, "height": 512 } }));
+        assert_eq!(SimGrid::clamped((4, 100_000)), SimGrid::new(16, 8192));
     }
 
     #[test]
@@ -1866,10 +1925,8 @@ mod tests {
         vec![
             ConfigPath::SimModel,
             ConfigPath::SimColoring,
-            ConfigPath::SimGridMode,
             ConfigPath::SimGridWidth,
             ConfigPath::SimGridHeight,
-            ConfigPath::SimGridScale,
             ConfigPath::SimSeed,
             ConfigPath::SimInitKind,
             ConfigPath::SimInitAmplitude,
@@ -1993,7 +2050,6 @@ mod tests {
         ] {
             assert_eq!(p.update_type(), UpdateType::SimRerender, "{p:?}");
         }
-        assert_eq!(ConfigPath::SimGridScale.update_type(), UpdateType::SimResample);
         for p in [
             ConfigPath::SimModel,
             ConfigPath::SimSeed,
@@ -2001,7 +2057,6 @@ mod tests {
             ConfigPath::SimInitRadius,
             ConfigPath::SimGridWidth,
             ConfigPath::SimGridHeight,
-            ConfigPath::SimGridMode,
             ConfigPath::SimBoundary,
         ] {
             assert_eq!(p.update_type(), UpdateType::SimReseed, "{p:?}");
@@ -2014,8 +2069,6 @@ mod tests {
     #[test]
     fn a_reseed_subsumes_a_rerender_when_merged() {
         assert!(UpdateType::SimReseed > UpdateType::SimRerender);
-        assert!(UpdateType::SimReseed > UpdateType::SimResample);
-        assert!(UpdateType::SimResample > UpdateType::SimRerender);
     }
 
     /// Sim.Steps is the track that animates the simulation itself

@@ -202,14 +202,10 @@ mod sim_view {
     /// Panel pixels a cell at the view's zoom, and the grid's size in
     /// cells, for a panel `panel` in size.
     fn scale(config: &FractalConfig, panel: [f32; 2]) -> (f64, f64, f64) {
-        let (gw, gh) = crate::sim::SimRenderer::grid_for(&config.sim, panel[0].max(1.0) as u32, panel[1].max(1.0) as u32);
+        let (gw, gh) = crate::sim::SimRenderer::grid_for(&config.sim);
         let (gw, gh) = (gw.max(1) as f64, gh.max(1) as f64);
         let (rx, ry) = (panel[0].max(1.0) as f64 / gw, panel[1].max(1.0) as f64 / gh);
-        let fit = match config.sim.fit {
-            crate::config::sim::SimFit::Letterbox => rx.min(ry),
-            crate::config::sim::SimFit::Cover => rx.max(ry),
-        };
-        (fit * config.sim.view.zoom.max(1.0e-6) as f64, gw, gh)
+        (config.sim.fit.scale(rx, ry) * config.sim.view.zoom.max(1.0e-6) as f64, gw, gh)
     }
 
     /// A screen offset as a grid offset, in cells, at `s` pixels a cell.
@@ -1021,7 +1017,7 @@ pub use escape::terrain_pan;
 /// target's depth.
 #[cfg(feature = "terrain")]
 pub fn sim_terrain_pan(config: &FractalConfig, drag: [f32; 2], panel: [f32; 2]) -> Option<CameraEdit> {
-    let (gw, gh) = crate::sim::SimRenderer::grid_for(&config.sim, panel[0].max(1.0) as u32, panel[1].max(1.0) as u32);
+    let (gw, gh) = crate::sim::SimRenderer::grid_for(&config.sim);
     let cam = crate::sim::terrain::sim_terrain_camera(config, gw, gh);
     let s = 2.0 * (f64::from(cam.fov) * 0.5).tan() * cam.distance / f64::from(panel[1].max(1.0));
     let flat = |v: [f64; 3]| {
@@ -1446,7 +1442,7 @@ mod tests {
     /// The simulation's picture point under a screen offset, in grid
     /// fractions: the colour pass's mapping.
     fn sim_point(c: &FractalConfig, panel: [f32; 2], off: [f32; 2]) -> (f64, f64) {
-        let (gw, gh) = crate::sim::SimRenderer::grid_for(&c.sim, panel[0] as u32, panel[1] as u32);
+        let (gw, gh) = crate::sim::SimRenderer::grid_for(&c.sim);
         let fit = (panel[0] as f64 / gw as f64).min(panel[1] as f64 / gh as f64) * c.sim.view.zoom as f64;
         let (sn, cs) = (c.sim.view.rotation as f64).sin_cos();
         let d = [off[0] as f64 / fit, off[1] as f64 / fit];
@@ -1459,7 +1455,7 @@ mod tests {
     fn viewed_sim() -> FractalConfig {
         let mut c = FractalConfig::default();
         c.render_mode = crate::scene::transforms::RenderMode::Simulation;
-        c.sim.grid = crate::config::sim::SimGrid::Fixed { width: 200, height: 120 };
+        c.sim.grid = crate::config::sim::SimGrid { width: 200, height: 120 };
         c.sim.view.zoom = 2.5;
         c.sim.view.rotation = 0.4;
         c.sim.view.center_x = 0.3;

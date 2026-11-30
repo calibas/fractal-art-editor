@@ -9,9 +9,9 @@
 //! (`renderer::upscale`) draws it up to it. At 100% on a 1x screen the
 //! two sizes are one and nothing runs.
 //!
-//! A simulation renders at the logical size whatever the setting: its
-//! grid is the content, a bound grid's cells follow this size, and its
-//! own grid scale is its render scale (`visibility::Control::RenderScale`).
+//! A simulation renders by the same rule: its grid is the config's, never
+//! this size (docs/projects/sim-grid.md), so the render scale changes only
+//! how the field is shown.
 
 use crate::renderer::upscale::scaled_size;
 
@@ -24,18 +24,8 @@ pub(super) fn display_size(viewport: (u32, u32), pixels_per_point: f32, max: u32
 }
 
 /// The size the picture renders at: the logical size, or the display's
-/// with `physical`, at `scale`; a simulation's at the logical size.
-pub(super) fn render_size(
-    viewport: (u32, u32),
-    pixels_per_point: f32,
-    scale: f32,
-    physical: bool,
-    simulation: bool,
-    max: u32,
-) -> (u32, u32) {
-    if simulation {
-        return (viewport.0.clamp(1, max.max(1)), viewport.1.clamp(1, max.max(1)));
-    }
+/// with `physical`, at `scale`.
+pub(super) fn render_size(viewport: (u32, u32), pixels_per_point: f32, scale: f32, physical: bool, max: u32) -> (u32, u32) {
     let base = if physical { display_size(viewport, pixels_per_point, max) } else { viewport };
     let (w, h) = scaled_size(base, scale);
     (w.min(max.max(1)), h.min(max.max(1)))
@@ -69,7 +59,6 @@ impl super::App {
             // alone: the governor holds its frame rate by the dispatch.
             self.user_render_scale().min(self.governor.scale),
             settings.render_physical_pixels,
-            self.config_manager.active_config().render_mode == crate::scene::transforms::RenderMode::Simulation,
             self.gpu.device.limits().max_texture_dimension_2d,
         )
     }
@@ -85,8 +74,8 @@ mod tests {
     fn full_size_on_a_1x_screen_is_the_viewport_and_nothing_upscales() {
         let v = (1079, 1056);
         assert_eq!(display_size(v, 1.0, MAX), v);
-        assert_eq!(render_size(v, 1.0, 1.0, false, false, MAX), v);
-        assert!(!upscales(render_size(v, 1.0, 1.0, false, false, MAX), display_size(v, 1.0, MAX)));
+        assert_eq!(render_size(v, 1.0, 1.0, false, MAX), v);
+        assert!(!upscales(render_size(v, 1.0, 1.0, false, MAX), display_size(v, 1.0, MAX)));
     }
 
     #[test]
@@ -94,27 +83,19 @@ mod tests {
         let v = (1000, 800);
         let display = display_size(v, 1.5, MAX);
         assert_eq!(display, (1500, 1200));
-        let render = render_size(v, 1.5, 1.0, false, false, MAX);
+        let render = render_size(v, 1.5, 1.0, false, MAX);
         assert_eq!(render, v, "points, as before");
         assert!(upscales(render, display), "drawn up by the pass, not by egui");
-        assert_eq!(render_size(v, 1.5, 1.0, true, false, MAX), display, "physical pixels, rendered");
-        assert_eq!(render_size(v, 1.5, 0.5, true, false, MAX), (750, 600));
+        assert_eq!(render_size(v, 1.5, 1.0, true, MAX), display, "physical pixels, rendered");
+        assert_eq!(render_size(v, 1.5, 0.5, true, MAX), (750, 600));
     }
 
     #[test]
     fn a_scale_renders_its_share_of_each_side() {
         let v = (1079, 1056);
-        assert_eq!(render_size(v, 1.0, 0.5, false, false, MAX), (540, 528));
-        assert_eq!(render_size(v, 1.0, 0.75, false, false, MAX), (809, 792));
+        assert_eq!(render_size(v, 1.0, 0.5, false, MAX), (540, 528));
+        assert_eq!(render_size(v, 1.0, 0.75, false, MAX), (809, 792));
         assert!(upscales((540, 528), v));
-    }
-
-    #[test]
-    fn a_simulation_renders_at_the_viewport_whatever_the_setting() {
-        let v = (1079, 1056);
-        assert_eq!(render_size(v, 1.0, 0.5, false, true, MAX), v);
-        assert_eq!(render_size(v, 2.0, 0.5, true, true, MAX), v);
-        assert!(upscales(render_size(v, 2.0, 1.0, false, true, MAX), display_size(v, 2.0, MAX)));
     }
 
     #[test]
@@ -122,13 +103,13 @@ mod tests {
         let v = (1000, 800);
         let display = display_size(v, 0.5, MAX);
         assert_eq!(display, (500, 400));
-        assert!(!upscales(render_size(v, 0.5, 1.0, false, false, MAX), display));
+        assert!(!upscales(render_size(v, 0.5, 1.0, false, MAX), display));
     }
 
     #[test]
     fn sizes_stay_within_the_device() {
         assert_eq!(display_size((4096, 2048), 3.0, MAX), (8192, 6144));
-        assert_eq!(render_size((4096, 2048), 3.0, 1.0, true, false, MAX), (8192, 6144));
+        assert_eq!(render_size((4096, 2048), 3.0, 1.0, true, MAX), (8192, 6144));
         assert_eq!(display_size((0, 0), 1.0, MAX), (1, 1));
         assert_eq!(display_size((100, 100), f32::NAN, MAX), (100, 100));
     }

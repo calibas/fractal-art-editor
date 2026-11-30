@@ -368,44 +368,15 @@ pub fn apply(config: &mut FractalConfig, target: EditingTarget, path: &ConfigPat
                 let s: String = value.try_into()?;
                 config.sim.custom_model = custom_source_from_json(&s)?;
             }
-            ConfigPath::SimGridMode => {
-                let mode = String::try_from(value)?;
-                let (w, h) = match config.sim.grid {
-                    crate::config::sim::SimGrid::Fixed { width, height } => (width, height),
-                    crate::config::sim::SimGrid::Viewport { .. } => (512, 512),
-                };
-                config.sim.grid = if mode == "fixed" {
-                    crate::config::sim::SimGrid::Fixed { width: w, height: h }
-                } else {
-                    crate::config::sim::SimGrid::Viewport { scale: 1.0 }
-                };
-            }
             ConfigPath::SimGridWidth => {
                 let w: u32 = u32::try_from(value)?;
-                let h = match config.sim.grid {
-                    crate::config::sim::SimGrid::Fixed { height, .. } => height,
-                    crate::config::sim::SimGrid::Viewport { .. } => 512,
-                };
-                config.sim.grid = crate::config::sim::SimGrid::Fixed {
-                    width: w.clamp(16, 8192),
-                    height: h,
-                };
+                let (lo, hi) = crate::config::sim::SIM_GRID_SIDE;
+                config.sim.grid.width = w.clamp(lo, hi);
             }
             ConfigPath::SimGridHeight => {
                 let h: u32 = u32::try_from(value)?;
-                let w = match config.sim.grid {
-                    crate::config::sim::SimGrid::Fixed { width, .. } => width,
-                    crate::config::sim::SimGrid::Viewport { .. } => 512,
-                };
-                config.sim.grid = crate::config::sim::SimGrid::Fixed {
-                    width: w,
-                    height: h.clamp(16, 8192),
-                };
-            }
-            ConfigPath::SimGridScale => {
-                let sc: f32 = f32::try_from(value)?;
-                let sc = if sc.is_finite() { sc.clamp(0.125, 4.0) } else { 1.0 };
-                config.sim.grid = crate::config::sim::SimGrid::Viewport { scale: sc };
+                let (lo, hi) = crate::config::sim::SIM_GRID_SIDE;
+                config.sim.grid.height = h.clamp(lo, hi);
             }
             ConfigPath::SimSeed => {
                 config.sim.seed = match value {

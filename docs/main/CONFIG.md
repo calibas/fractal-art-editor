@@ -446,11 +446,10 @@ accumulates the GPU work edits imply.
 | `add_subflame`, `delete_subflame`, `replace_subflame`, `set_editing_target` | subflames (below) |
 | `update_system_setting(path, value)` | `System*` paths: no history, saved to disk at once |
 
-Four simulation setters change more than their own field — choosing a
-model resets its parameters, `dt` and `steps`; the grid mode its sizes;
-the init kind its shape — so `update_param` records `SimModel`,
-`SimLayerModel`, `SimGridMode` and `SimInitKind` as full-config
-snapshots rather than single deltas.
+Three simulation setters change more than their own field — choosing a
+model resets its parameters, `dt` and `steps`; the init kind its shape —
+so `update_param` records `SimModel`, `SimLayerModel` and `SimInitKind`
+as full-config snapshots rather than single deltas.
 
 `System*` paths are not part of `FractalConfig`: passing one to
 `update_param`, `get_value` or the setters panics. Use
@@ -546,7 +545,7 @@ to `Main`.
 | solid lighting | `ShadingStrength`, `SolidAmbient`, `SolidDiffuse`, `SolidSpecular`, `SolidShininess`, `SolidGloss`, `SolidRoughness`, `SolidGlow`, `Ssao*`, `NormalSmoothing`, `GapFill`, `SolidShadowStrength`, `SolidLight*` | `ShadingOnly` |
 | effects | `DensityEffectEnabled`/`Param`, `ColorEffectEnabled`/`Param`, `Add`/`Remove*Effect` | `ToneMappingOnly` |
 | escape-time | 127 `Escape*` paths: formula, view, solid camera, colouring, relief shading, contrast, palette map, texture overlay, terrain, path tracer, lens | `EscapeRerender` |
-| simulation | 93 `Sim*` paths: model, grid, seed, init, steps, warp, view, matte, resolve, layers, couplings, colour layers, terrain, path tracer | `SimRerender`, `SimResample` or `SimReseed` (see [SIMULATION.md](SIMULATION.md)) |
+| simulation | 91 `Sim*` paths: model, grid, seed, init, steps, warp, view, matte, resolve, layers, couplings, colour layers, terrain, path tracer | `SimRerender` or `SimReseed` (see [SIMULATION.md](SIMULATION.md)) |
 | system | 17 `System*` paths | see *SystemSettings* |
 
 What a path supports is spread over several exhaustive matches, so the
@@ -575,8 +574,7 @@ compiler lists every place a new variant needs an arm:
 `merge` takes the maximum, so a change set takes its strongest member:
 
 `None` < `ViewOnly` < `ToneMappingOnly` < `ShadingOnly` < `ColorOnly` <
-`IterationReset` < `EscapeRerender` < `SimRerender` < `SimResample` <
-`SimReseed`
+`IterationReset` < `EscapeRerender` < `SimRerender` < `SimReseed`
 
 `UpdateAction` (`manager.rs`) is what the frame loop acts on: a set of
 flags, unioned across every edit until the loop consumes them
@@ -591,7 +589,7 @@ flags, unioned across every edit until the loop consumes them
 | `ColorOnly` | `update_palette` |
 | `IterationReset` | `update_flame`, `update_palette`, `update_view`, `update_tone_curve`, `update_shading` |
 | `EscapeRerender` | `rerender_escape` |
-| `SimRerender` / `SimResample` / `SimReseed` | `rerender_sim` / `resample_sim` / `reseed_sim` |
+| `SimRerender` / `SimReseed` | `rerender_sim` / `reseed_sim` |
 
 None of these sets `reset_accumulation`. A flame edit is shown through
 overwrite mode instead: while edits arrive, and for 100 ms after the

@@ -734,14 +734,6 @@ mod wasm {
         pub fn steps_run(&self) -> Option<u32> {
             self.inner.steps_run
         }
-        /// A simulation on a bound grid: the grid's scale the governor
-        /// picked, as a share of the config's (1 the config's own; under 1
-        /// a coarser grid, so the steps fit the frame). None on a fixed
-        /// grid, which has no scale to give.
-        #[wasm_bindgen(getter)]
-        pub fn grid_scale(&self) -> Option<f32> {
-            self.inner.grid_scale
-        }
         /// A simulation held by `set_paused`.
         #[wasm_bindgen(getter)]
         pub fn paused(&self) -> bool {

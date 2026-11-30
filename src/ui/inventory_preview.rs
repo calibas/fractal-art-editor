@@ -309,7 +309,7 @@ fn configs(e: &Entry, ctx: &egui::Context, palettes: &[crate::scene::palette::Pa
                 config.sim.steps = config.sim.steps.min(SIM_STEPS);
                 // The grid the presets were measured at the scale of: on
                 // the preview's own 256 cells SmoothLife's gliders die.
-                config.sim.grid = crate::config::sim::SimGrid::Fixed { width: SIM_GRID, height: SIM_GRID };
+                config.sim.grid = crate::config::sim::SimGrid { width: SIM_GRID, height: SIM_GRID };
             }
             // The default palette's black end on the black background hid
             // whatever an entry draws at index 0 (an orbit trap near the

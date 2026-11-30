@@ -353,7 +353,7 @@ mod tests {
     fn config(n: u32, steps: u32) -> FractalConfig {
         let mut c = FractalConfig::default();
         c.render_mode = RenderMode::Simulation;
-        c.sim.grid = SimGrid::Fixed { width: n, height: n };
+        c.sim.grid = SimGrid { width: n, height: n };
         c.sim.steps = steps;
         c.sim.terrain.enabled = true;
         c.background_color = [0.4, 0.5, 0.6];
@@ -517,7 +517,7 @@ mod tests {
         let (_p, palette) = white_palette(&device, &queue);
         let (w, h) = (1920u32, 1080u32);
         let mut c = config(64, 100_000);
-        c.sim.grid = SimGrid::Viewport { scale: 1.0 };
+        c.sim.grid = SimGrid::new(w, h);
         c.sim.terrain.tier = RenderTier::Lit;
         let mut sim = crate::sim::SimRenderer::new(&device, &c.sim, w, h);
         let mut t = SimTerrain::new(&device, w, h);

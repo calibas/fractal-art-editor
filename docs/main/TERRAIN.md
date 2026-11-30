@@ -158,8 +158,9 @@ terrain's render scale to 75% or 50% while an animation plays or the view
 is being moved, in the Lit and Auto tiers, when a moving frame's lit pass
 does not fit the Target Frame Rate. It reads the frames that drew a new
 view's first pass while no sections were arriving: a section's render is
-no cost the render scale moves. A simulation terrain follows the
-simulation's grid scale instead.
+no cost the render scale moves. A simulation terrain's grid is the
+simulation's own, never governed (its steps a frame are capped instead;
+[sim-grid.md](../projects/sim-grid.md)).
 
 **Mode D's viewport** follows the same rule in
 `EscapeRenderer::trace_solid_viewport`. Auto path traces once the walk has

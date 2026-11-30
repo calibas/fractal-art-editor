@@ -401,7 +401,7 @@ pub enum ConfigPath {
     // ---------------------------------------------------------------
     // Simulation mode. Routed to one of three update types by how much
     // of the run survives the change: SimRerender keeps the field,
-    // SimResample interpolates it into a new grid, SimReseed restarts.
+    // SimReseed restarts.
     // ---------------------------------------------------------------
     /// Which model steps, by registry name.
     SimModel,
@@ -413,14 +413,10 @@ pub enum ConfigPath {
     /// A Rhai model's source the config carries (`SimConfig::
     /// custom_model`), as JSON; empty for none.
     SimCustomModel,
-    /// Whether the grid is Fixed or bound to the viewport.
-    SimGridMode,
-    /// Fixed-grid width in cells.
+    /// The grid's width in cells.
     SimGridWidth,
-    /// Fixed-grid height in cells.
+    /// The grid's height in cells.
     SimGridHeight,
-    /// Bound-grid cells per output pixel.
-    SimGridScale,
     /// Seed for the initial field and every stochastic model.
     SimSeed,
     /// Which initial shape (`noise`, `blob`, `blobs`, `ring`, `line`,
@@ -490,7 +486,7 @@ pub enum ConfigPath {
     SimUpscale,
     /// Resolve filter when the grid is larger than the output.
     SimDownscale,
-    /// Letterbox or cover (`SimFit`). Not animatable.
+    /// Letterbox, cover or actual size (`SimFit`). Not animatable.
     SimFit,
     /// One model parameter, by name.
     SimModelParam { param: String },
@@ -1234,10 +1230,8 @@ impl Display for ConfigPath {
             ConfigPath::SimColoring => write!(f, "Simulation Coloring"),
             ConfigPath::SimCustomColoring => write!(f, "Simulation Coloring Source"),
             ConfigPath::SimCustomModel => write!(f, "Simulation Model Source"),
-            ConfigPath::SimGridMode => write!(f, "Simulation Grid Mode"),
             ConfigPath::SimGridWidth => write!(f, "Simulation Grid Width"),
             ConfigPath::SimGridHeight => write!(f, "Simulation Grid Height"),
-            ConfigPath::SimGridScale => write!(f, "Simulation Grid Scale"),
             ConfigPath::SimSeed => write!(f, "Simulation Seed"),
             ConfigPath::SimInitKind => write!(f, "Simulation Init"),
             ConfigPath::SimInitAmplitude => write!(f, "Simulation Init Amplitude"),
@@ -1690,10 +1684,8 @@ impl ConfigPath {
             ConfigPath::SimColoring => I18nKey::simple("history.param.sim_coloring"),
             ConfigPath::SimCustomColoring => I18nKey::simple("history.param.sim_custom_coloring"),
             ConfigPath::SimCustomModel => I18nKey::simple("history.param.sim_custom_model"),
-            ConfigPath::SimGridMode => I18nKey::simple("history.param.sim_grid_mode"),
             ConfigPath::SimGridWidth => I18nKey::simple("history.param.sim_grid_width"),
             ConfigPath::SimGridHeight => I18nKey::simple("history.param.sim_grid_height"),
-            ConfigPath::SimGridScale => I18nKey::simple("history.param.sim_grid_scale"),
             ConfigPath::SimSeed => I18nKey::simple("history.param.sim_seed"),
             ConfigPath::SimInitKind => I18nKey::simple("history.param.sim_init_kind"),
             ConfigPath::SimInitAmplitude => I18nKey::simple("history.param.sim_init_amplitude"),
@@ -3070,9 +3062,6 @@ pub enum UpdateType {
     /// Recolour the simulation from its current field: a colouring,
     /// palette or resolve-filter change that must not disturb the run.
     SimRerender,
-    /// Resample the running field into a new grid (a bound grid's
-    /// scale changed). Keeps the run; interpolates once.
-    SimResample,
     /// Restart the run from the seed: model, seed, init, boundary or a
     /// grid size changed, and none of those can be carried across.
     ///
@@ -3506,11 +3495,6 @@ impl ConfigPath {
             | ConfigPath::SimPathEnvironmentBackdrop
             | ConfigPath::SimColoringParam { .. } => UpdateType::SimRerender,
 
-            // A bound grid's scale change resamples the live field
-            // rather than restarting: the run continues at a new
-            // resolution (pipeline section 7).
-            ConfigPath::SimGridScale => UpdateType::SimResample,
-
             // Nothing here can be carried across: the model's rule, the
             // field's contents, the lattice size or what a step reads
             // at the edges all change what the state MEANS.
@@ -3518,7 +3502,6 @@ impl ConfigPath {
             | ConfigPath::SimCustomModel
             | ConfigPath::SimLayerModel { .. }
             | ConfigPath::SimLayerCustomModel { .. }
-            | ConfigPath::SimGridMode
             | ConfigPath::SimGridWidth
             | ConfigPath::SimGridHeight
             | ConfigPath::SimSeed
@@ -3846,10 +3829,8 @@ impl ConfigPath {
             ConfigPath::SimColoring => "Sim.Coloring".to_string(),
             ConfigPath::SimCustomColoring => "Sim.CustomColoring".to_string(),
             ConfigPath::SimCustomModel => "Sim.CustomModel".to_string(),
-            ConfigPath::SimGridMode => "Sim.GridMode".to_string(),
             ConfigPath::SimGridWidth => "Sim.GridWidth".to_string(),
             ConfigPath::SimGridHeight => "Sim.GridHeight".to_string(),
-            ConfigPath::SimGridScale => "Sim.GridScale".to_string(),
             ConfigPath::SimSeed => "Sim.Seed".to_string(),
             ConfigPath::SimInitKind => "Sim.InitKind".to_string(),
             ConfigPath::SimInitAmplitude => "Sim.InitAmplitude".to_string(),
@@ -4422,10 +4403,8 @@ impl ConfigPath {
                 ["Coloring"] => return Some(ConfigPath::SimColoring),
                 ["CustomColoring"] => return Some(ConfigPath::SimCustomColoring),
                 ["CustomModel"] => return Some(ConfigPath::SimCustomModel),
-                ["GridMode"] => return Some(ConfigPath::SimGridMode),
                 ["GridWidth"] => return Some(ConfigPath::SimGridWidth),
                 ["GridHeight"] => return Some(ConfigPath::SimGridHeight),
-                ["GridScale"] => return Some(ConfigPath::SimGridScale),
                 ["Seed"] => return Some(ConfigPath::SimSeed),
                 ["InitKind"] => return Some(ConfigPath::SimInitKind),
                 ["InitAmplitude"] => return Some(ConfigPath::SimInitAmplitude),
@@ -4972,7 +4951,6 @@ pub fn json_to_config_value(json: &serde_json::Value, path: &ConfigPath) -> Opti
         | ConfigPath::SimColoring
         | ConfigPath::SimCustomColoring
         | ConfigPath::SimCustomModel
-        | ConfigPath::SimGridMode
         | ConfigPath::SimSeed
         | ConfigPath::SimInitKind
         | ConfigPath::SimBoundary
@@ -5221,7 +5199,6 @@ pub fn json_to_config_value(json: &serde_json::Value, path: &ConfigPath) -> Opti
         | ConfigPath::SimPathEmission
         | ConfigPath::SimPathAperture
         | ConfigPath::SimPathFocus
-        | ConfigPath::SimGridScale
         | ConfigPath::SimInitAmplitude
         | ConfigPath::SimWarpZoom
         | ConfigPath::SimWarpRotation

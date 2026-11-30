@@ -14,7 +14,6 @@ mod motion_blur;
 mod frame_log;
 mod governor;
 mod render_scale;
-mod sim_lock;
 mod render_progress;
 pub mod script_cloud;
 mod trust;
@@ -499,9 +498,6 @@ pub struct App {
     /// The simulation's grid and step state. Lazily created on first
     /// use so a flame session never allocates it.
     pub(super) sim_renderer: Option<crate::sim::SimRenderer>,
-    /// An active run's hold on its grid, and the scale it was taken at
-    /// (sim_lock.rs): a resize letterboxes instead of restarting it.
-    pub(super) sim_lock: Option<(crate::ui::SimLock, f32)>,
     /// The simulation's 3D terrain (heightfield plan T4), while the config
     /// draws one.
     #[cfg(feature = "terrain")]
@@ -514,19 +510,8 @@ pub struct App {
     /// A single Step was requested this frame.
     pub(super) sim_step_once: bool,
     /// Restart from the seed before the next frame (a reseed-class
-    /// edit, a device loss, or a grid the field cannot be carried into).
+    /// edit, or a device loss).
     pub(super) sim_reseed: bool,
-    /// A bound grid's scale was edited (`SimResample`), or the quality
-    /// governor picked or let go of one: the resize that changes the grid
-    /// carries the field across (`request_resample`), when its shape is
-    /// the same.
-    pub(super) sim_resample: bool,
-    /// When a simulation's settings were last edited (not by playback): a
-    /// governed run is not picked again meanwhile (governor.rs).
-    pub(super) sim_last_edit: Option<web_time::Instant>,
-    /// The bound grid scale the simulation's grid was last sized at (the
-    /// governor's or the config's); None for a fixed grid.
-    pub(super) sim_grid_at: Option<f32>,
     /// The step count the TIMELINE has committed the grid to.
     ///
     /// `Some` means the timeline owns the step count: the driver walks
@@ -608,6 +593,10 @@ pub struct App {
     // governor's budget; see `frame_budget`.
     pub(super) display_refresh_mhz: Option<u32>,
     pub(super) display_refresh_age: u32,
+    // The screen's size in physical pixels, and a counter that re-queries
+    // it every 120 frames (the View panel's Current screen).
+    pub(super) screen_px: Option<(u32, u32)>,
+    pub(super) screen_px_age: u32,
     pub(super) accumulation_batch_size: u32,  // Process every N frames (1 = normal, 4 = batched)
     pub(super) frames_since_accumulation: u32,
     // The samples the batch's frames plotted so far, each frame's as
@@ -945,7 +934,6 @@ impl App {
             sim_motion: None,
             escape_last_edit: None,
             sim_renderer: None,
-            sim_lock: None,
             #[cfg(feature = "terrain")]
             sim_terrain: None,
             // Runs on entry: a simulation that sits still looks broken,
@@ -953,9 +941,6 @@ impl App {
             sim_running: true,
             sim_step_once: false,
             sim_reseed: true,
-            sim_resample: false,
-            sim_last_edit: None,
-            sim_grid_at: None,
             sim_timeline_target: None,
             paced_anim_pending: 0.0,
             flame,
@@ -979,6 +964,8 @@ impl App {
             governor_batch: None,
             display_refresh_mhz: None,
             display_refresh_age: 0,
+            screen_px: None,
+            screen_px_age: 0,
             accumulation_batch_size: 4, // EXPERIMENT: Test batching
             frames_since_accumulation: 0,
             samples_in_batch: 0,
@@ -1785,11 +1772,16 @@ impl App {
         // PHASE 1: Render UI First
         // ============================================================================
         // UI displays PREVIOUS frame's fractal while we prepare CURRENT frame
-        // An active simulation's grid, which the viewport letterboxes to
-        // after a resize (sim_lock.rs): decided before the UI draws it.
-        // The governor's grid scale first: the lock holds the run's.
+        // A simulation's cap on its steps a frame, which the Simulation
+        // panel shows, and the sizes its resize buttons and the View
+        // panel's Current screen read: decided before the UI draws it.
         self.govern_sim();
-        self.update_sim_lock();
+        if self.screen_px_age == 0 {
+            self.screen_px = screen_size(&self.window);
+        }
+        self.screen_px_age = (self.screen_px_age + 1) % 120;
+        let viewport = (self.fractal_viewport_size != (0, 0)).then(|| self.display_size());
+        self.egui_layer.set_sizes(crate::ui::ScreenSizes { viewport, screen: self.screen_px });
         let t_ui_start = Instant::now();
         let can_undo = self.can_undo();
         let can_redo = self.can_redo();
@@ -2903,42 +2895,13 @@ impl App {
                 if self.sim_renderer.is_none() {
                     self.sim_motion = None;
                 }
-                // An active run's grid is held (sim_lock.rs): resized with
-                // its cells fixed, the viewport letterboxed to their shape,
-                // at the run's scale. Unheld, a governed run's grid is the
-                // config's at the governor's scale (governor.rs).
-                let run_scale = match final_config.sim.grid {
-                    crate::config::sim::SimGrid::Viewport { scale } => Some(self.governor.sim.scale.unwrap_or(scale)),
-                    crate::config::sim::SimGrid::Fixed { .. } => None,
-                };
-                let held_grid = self.sim_lock.map(|(lock, at)| {
-                    let (width, height) = sim_lock::held_grid(lock, at, run_scale.unwrap_or(at));
-                    let mut c = final_config.sim.clone();
-                    c.grid = crate::config::sim::SimGrid::Fixed { width, height };
-                    c
-                });
-                let governed_grid = self.governor.sim.scale.filter(|_| held_grid.is_none() && run_scale.is_some()).map(|scale| {
-                    let mut c = final_config.sim.clone();
-                    c.grid = crate::config::sim::SimGrid::Viewport { scale };
-                    c
-                });
-                let grid_cfg = held_grid.as_ref().or(governed_grid.as_ref()).unwrap_or(&final_config.sim);
-                // The scale the grid is at from here on: the lock is taken
-                // only of a grid at the run's scale (sim_lock.rs).
-                self.sim_grid_at = run_scale;
+                // The grid is the config's (docs/projects/sim-grid.md): the
+                // viewport's size changes only how the field is shown, and
+                // a new grid size starts the run again from its seed.
                 let sim = self.sim_renderer.get_or_insert_with(|| {
-                    crate::sim::SimRenderer::new(&self.gpu.device, grid_cfg, w, h)
+                    crate::sim::SimRenderer::new(&self.gpu.device, &final_config.sim, w, h)
                 });
-                // A scale edit or the governor's pick carries the field into
-                // its new grid (the field resampler), held or not.
-                if self.sim_resample {
-                    sim.request_resample();
-                    self.sim_resample = false;
-                }
-                // A resize may change the grid (bound) or only the
-                // resolve ratio (fixed); the renderer decides which and
-                // reports whether the field survived.
-                sim.resize(&self.gpu.device, grid_cfg, w, h);
+                sim.resize(&self.gpu.device, &final_config.sim, w, h);
                 // The flame's transforms are the layers' maps when the
                 // config asks (simulation-layers plan, section 4).
                 if final_config.sim.use_transforms {
@@ -3074,8 +3037,9 @@ impl App {
                     );
                     self.sim_step_once = false;
                 } else {
+                    // Steps per Frame, capped by the governor (D4).
                     let steps = if self.sim_running {
-                        final_config.sim.steps_per_frame
+                        self.governor.sim.steps(final_config.sim.steps_per_frame)
                     } else if self.sim_step_once {
                         1
                     } else {
@@ -4088,6 +4052,36 @@ impl App {
     }
 }
 
+/// The size of the screen `window` is on, in physical pixels: the
+/// monitor's on the desktop, the browser's screen times its device pixel
+/// ratio on the web. A syscall (or a JS call): asked every 120 frames.
+fn screen_size(window: &Window) -> Option<(u32, u32)> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = window;
+        let w = web_sys::window()?;
+        let screen = js_sys::Reflect::get(&w, &"screen".into()).ok()?;
+        let side = |k: &str| js_sys::Reflect::get(&screen, &k.into()).ok().and_then(|v| v.as_f64());
+        let dpr = w.device_pixel_ratio();
+        let px = |v: f64| (v * dpr).round() as u32;
+        Some((px(side("width")?), px(side("height")?))).filter(|&(a, b)| a > 0 && b > 0)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        window.current_monitor().map(|m| (m.size().width, m.size().height)).filter(|&(a, b)| a > 0 && b > 0)
+    }
+}
+
+/// Re-ask the platform for the display's refresh rate every 120 calls
+/// rather than every frame: it only changes when the window moves to a
+/// different display, and `current_monitor` is a syscall.
+fn refresh_display_rate(age: &mut u32, mhz: &mut Option<u32>, window: &Window) {
+    if *age == 0 {
+        *mhz = window.current_monitor().and_then(|m| m.refresh_rate_millihertz());
+    }
+    *age = (*age + 1) % 120;
+}
+
 /// Adaptive batch governor (pure math; see the dispatch site — the scale
 /// is applied to the WORKGROUP count so trajectory depth is untouched).
 ///
@@ -4109,16 +4103,6 @@ impl App {
 /// or a platform that will not say) falls back to 60Hz rather than to
 /// `target_fps`, because under vsync the target is the thing we already
 /// know to be wrong.
-/// Re-ask the platform for the display's refresh rate every 120 calls
-/// rather than every frame: it only changes when the window moves to a
-/// different display, and `current_monitor` is a syscall.
-fn refresh_display_rate(age: &mut u32, mhz: &mut Option<u32>, window: &Window) {
-    if *age == 0 {
-        *mhz = window.current_monitor().and_then(|m| m.refresh_rate_millihertz());
-    }
-    *age = (*age + 1) % 120;
-}
-
 pub(crate) fn frame_budget(vsync: bool, target_fps: f32, refresh_mhz: Option<u32>) -> f64 {
     if vsync {
         match refresh_mhz {

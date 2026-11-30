@@ -657,7 +657,7 @@ mod tests {
         let deep = super::super::DeepZoom::default();
         drawn(&mut m, &mut |ui, m| {
             let (mut toggle, mut open) = (false, false);
-            super::super::view::render_view_content(ui, m, &flame, false, &mut toggle, &deep, None, &mut open)
+            super::super::view::render_view_content(ui, m, &flame, false, &mut toggle, &deep, None, &mut open, None)
         })
     }
 
