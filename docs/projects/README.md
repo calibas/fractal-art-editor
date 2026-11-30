@@ -20,6 +20,7 @@ by area, each linking the doc with the detail (finished and paused docs in
 
 | Doc | Status |
 |---|---|
+| [session-path-traced.md](session-path-traced.md) | Planned 2026-11-29, branch `session-path-traced`: a session draws what `render()` draws -- the path-traced solid tier, antialiasing past the affordable grid by accumulation; motion blur proposed for E4; terrains in the gallery module (measured: +67 KB gzipped). Two decisions. |
 | [size-study.md](size-study.md) | Measured 2026-11-11: build time, binary size, repository. The profile (fat LTO, one codegen unit) is the build-time lever, not the content; 547 variations as downloads would save ~10% of the web download; the repository's weight is binary history. Seven decisions. |
 | [v0.6.0-release.md](v0.6.0-release.md) | The v0.6.0 release's checklist (rewritten 2026-11-12): the testing pass, what is left of the API, the modules, the release itself. |
 | [curated-content.md](curated-content.md) | Built 2026-11-18 on both repositories and merged (PR #172 here): curated items as frozen, canonically named copies for every kind; browsing is Curated or the account's own, anything else by id; curated code trusted by hash; configs name curated items by canonical name; every kind synced by hash through one API import. Left: the production dry run, with the API's deploy in the 0.6 release. |
