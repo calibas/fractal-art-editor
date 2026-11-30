@@ -443,6 +443,12 @@ s.free();                                           // its GPU memory, now
   made up as `render()` makes it: further jittered renders, averaged, one
   at a time after the first settles. The first settled render shows
   until the last is in; the converged frame is `render()`'s still.
+- **Terrains** (escape and simulation): the module carries them. A
+  session draws a terrain as the app's viewport does -- its sections (or
+  a simulation's ground, after each step), then a frame of its tier: lit
+  passes folded in, Path Traced to its samples, Auto lit while the view
+  moves and traced once it rests -- and converges to `render()`'s still.
+  Gestures move its 3D camera.
 - Not yet: motion blur (with animation at a time t).
 
 ## Minimal end-to-end example

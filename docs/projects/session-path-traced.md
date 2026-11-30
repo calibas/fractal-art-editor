@@ -163,6 +163,23 @@ So:
   allocation_error`) refuses a canvas the device cannot hold, as
   `render()` does, rather than drawing black.
 
+**Built 2026-11-29**:
+- The feature in `wasm/render`.
+- `Frames::escape_terrain_frame`, and the simulation frame's terrain
+  step. The pacer leaves them alone: the sections and tiers pace
+  themselves.
+- `render()` on wasm through `renderer::render::escape_terrain_progressive`
+  / `sim_terrain_progressive` (`gpu::settled` between turns), for a sharp
+  frame at the terrain's own size; the still path past 2048 a side, or
+  blurred.
+- A build without `terrain` refuses terrain configs.
+- Every tier of both terrains converges to the desktop still exactly, and
+  so does the progressive loop.
+- Found on the way: the terrain tiers' Auto showed the traced picture
+  only from 8 samples, so at a target under 8 it showed the lit tier for
+  ever, in the app's viewport too. It now shows from
+  `min(8, target)`, as the escape solid's rule always did.
+
 ## 5. Tests
 
 Native, skipping without a GPU:

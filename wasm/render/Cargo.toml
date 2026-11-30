@@ -24,9 +24,11 @@ crate-type = ["cdylib", "rlib"]
 # 2026-11-04, because the engines now use each other -- an escape lens,
 # transformation or Flame Attractor names flame variations, a
 # simulation layer is warped by the flame -- and a module without the
-# catalog drew those configs wrong without saying so. `terrain` stays
-# off: a terrain config renders as its 2D picture.
-fae = { path = "../..", default-features = false }
+# catalog drew those configs wrong without saying so. `terrain` is on
+# (2026-11-29, docs/projects/session-path-traced.md): without it a
+# terrain config rendered as its flat picture, saying nothing; it costs
+# 67 KB of the gzipped module.
+fae = { path = "../..", default-features = false, features = ["terrain"] }
 # The main crate's wgpu; its features (webgpu on wasm32, the native
 # backends otherwise) come from the main crate and unify with this.
 wgpu = { version = "29.0", default-features = false }

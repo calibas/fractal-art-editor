@@ -6,3 +6,24 @@ pub mod pipelines;
 /// What the renderer asks of a GPU: every device's limits and features.
 pub mod requirements;
 pub mod timer;
+
+/// Until the GPU has done the work submitted so far: a blocking poll on
+/// the desktop; in a browser, which cannot block, a future the queue's
+/// done callback completes, so the page's event loop runs meanwhile --
+/// the readbacks and timings a progressive renderer waits on land then.
+pub async fn settled(device: &wgpu::Device, queue: &wgpu::Queue) {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = queue;
+        let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = device;
+        let (tx, rx) = futures::channel::oneshot::channel();
+        queue.on_submitted_work_done(move || {
+            let _ = tx.send(());
+        });
+        let _ = rx.await;
+    }
+}

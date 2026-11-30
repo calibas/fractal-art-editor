@@ -157,6 +157,11 @@ pub struct Frames {
     renderer: Option<(FlameRenderer, u32, u32, bool)>,
     escape: Option<crate::escape::EscapeRenderer>,
     sim: Option<crate::sim::SimRenderer>,
+    /// The 3D terrains of an escape picture and of a simulation.
+    #[cfg(feature = "terrain")]
+    terrain: Option<crate::escape::footprint::EscapeTerrain>,
+    #[cfg(feature = "terrain")]
+    sim_terrain: Option<crate::sim::terrain::SimTerrain>,
     effects: Option<EffectChainRunner>,
     target: Target,
     /// The work a flame or escape frame does (dispatches, chunks), paced
@@ -164,7 +169,7 @@ pub struct Frames {
     work: Option<f64>,
     /// Recent frames' work and time, and the engine they were of.
     pace: Pacer,
-    engine: Option<RenderMode>,
+    engine: Option<(RenderMode, bool)>,
     /// Simulation: held (no steps); the step cap a resumed run went past
     /// (the app's Run stops at the cap once, and goes on when asked);
     /// the governed grid's scale and what it was picked for (the step
@@ -210,6 +215,10 @@ impl Frames {
             renderer: None,
             escape: None,
             sim: None,
+            #[cfg(feature = "terrain")]
+            terrain: None,
+            #[cfg(feature = "terrain")]
+            sim_terrain: None,
             effects: None,
             target: Target::Auto,
             work: None,
@@ -287,6 +296,14 @@ impl Frames {
         if let Some(s) = self.sim.take() {
             s.destroy();
         }
+        #[cfg(feature = "terrain")]
+        if let Some(t) = self.terrain.take() {
+            t.destroy();
+        }
+        #[cfg(feature = "terrain")]
+        if let Some(t) = self.sim_terrain.take() {
+            t.destroy();
+        }
         if let Some(c) = self.effects.take() {
             c.destroy();
         }
@@ -322,8 +339,9 @@ impl Frames {
         }
         let t0 = web_time::Instant::now();
         // The work's unit changed: what the frames taught no longer holds.
-        if resized || self.engine != Some(config.render_mode) {
-            self.engine = Some(config.render_mode);
+        let engine = (config.render_mode, terrain_on(config));
+        if resized || self.engine != Some(engine) {
+            self.engine = Some(engine);
             self.pace.reset();
             self.work = None;
             self.sim_ramp = SIM_FIRST_STEPS;
@@ -350,6 +368,8 @@ impl Frames {
             renderer.apply_tone(queue, config, flame_ipt(config));
         }
         let (out, work) = match config.render_mode {
+            #[cfg(feature = "terrain")]
+            RenderMode::Escape if config.escape.terrain_active() => self.escape_terrain_frame(device, queue, config, restart, preview, width, height, budget_ms).await?,
             RenderMode::Escape => self.escape_frame(device, queue, config, restart, preview, width, height, budget_ms).await?,
             RenderMode::Simulation => self.sim_frame(device, queue, config, restart, width, height, budget_ms).await?,
             RenderMode::TwoD | RenderMode::ThreeD => {
@@ -551,6 +571,12 @@ impl Frames {
     #[allow(clippy::too_many_arguments)]
     async fn escape_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, preview: bool, width: u32, height: u32, budget_ms: f64) -> Result<(FrameOut, Option<f64>), String> {
         let clock = self.clock();
+        // One engine at a time: a terrain's footprint is a whole escape
+        // renderer of its own.
+        #[cfg(feature = "terrain")]
+        if let Some(t) = self.terrain.take() {
+            t.destroy();
+        }
         let Frames { renderer, escape, effects, work, settled, accum, .. } = self;
         let (renderer, ..) = renderer.as_mut().expect("built");
         let esc = escape.get_or_insert_with(|| crate::escape::EscapeRenderer::new(device, width, height));
@@ -661,6 +687,56 @@ impl Frames {
         Ok((out, (!tracing).then_some(f64::from(ran))))
     }
 
+    /// One frame of an escape picture's terrain, as the app's viewport
+    /// draws it: the sections the view wants, as many as fit the budget at
+    /// their measured cost, then a frame of its tier (lit passes folded
+    /// in; Path Traced to its samples; Auto lit while the view moves).
+    /// Converged when neither has more. Its work paces itself.
+    #[cfg(feature = "terrain")]
+    #[allow(clippy::too_many_arguments)]
+    async fn escape_terrain_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, preview: bool, width: u32, height: u32, budget_ms: f64) -> Result<(FrameOut, Option<f64>), String> {
+        let clock = self.clock();
+        // One engine at a time: the footprint is a whole escape renderer.
+        if let Some(e) = self.escape.take() {
+            e.destroy();
+        }
+        let Frames { renderer, terrain, effects, .. } = self;
+        let (renderer, ..) = renderer.as_mut().expect("built");
+        let t = terrain.get_or_insert_with(|| crate::escape::footprint::EscapeTerrain::new(device, width, height));
+        t.resize(device, width, height);
+        if restart {
+            // No blocking wait in a browser (`EscapeRenderer::set_fixed_chunk`).
+            #[cfg(target_arch = "wasm32")]
+            t.footprint_renderer().set_fixed_chunk(true);
+            crate::renderer::render::prepare_escape(t.footprint_renderer(), device, queue, config).await;
+        }
+        // The measure colouring's coarse pass lands between frames: ask,
+        // and draw the sections again when it has.
+        let fp = t.footprint_renderer();
+        if fp.coarse_pending() && fp.ensure_coarse(device, queue, &config.escape, &config.flame) {
+            t.invalidate_footprint();
+        }
+        let coarse = t.footprint_renderer().coarse_pending();
+        let palette = renderer.escape_palette_view(config.escape.palette_map.stepped);
+        let steps = t.section_ms().map_or(1, |ms| (budget_ms as f32 / ms.max(0.5)).floor().clamp(1.0, 4.0) as u32);
+        let filling = t.update(device, queue, config, width, height, palette, renderer.palette_generation(), steps);
+        let drawing = t.render_viewport(device, queue, config);
+        let path = config.escape.terrain.tier != crate::config::escape::RenderTier::Lit;
+        let samples = path.then(|| t.path_progress().0);
+        let missing = t.sections_missing();
+        let converged = !filling && !drawing && missing == 0 && !coarse && !preview;
+        let progress = if converged {
+            Some(1.0)
+        } else if let (Some(n), 0) = (samples, missing) {
+            Some((f64::from(n) / f64::from(config.escape.path.samples.max(1))).min(1.0))
+        } else {
+            None
+        };
+        let pixels = Self::finish(renderer, effects, device, queue, config, (width, height), None, Picture::Image(t.output_view()), 1.0, clock).await?;
+        let out = FrameOut { pixels, width, height, converged, progress, restarted: restart, iterations: None, step: None, steps_run: None, grid_scale: None, paused: false, preview, samples };
+        Ok((out, None))
+    }
+
     /// One simulation frame: its steps a frame through the grid governor
     /// and the ceiling, unless held or at its step cap; then the colouring.
     #[allow(clippy::too_many_arguments)]
@@ -712,7 +788,19 @@ impl Frames {
             c
         });
         let grid_cfg = governed.as_ref().unwrap_or(&config.sim);
-        let Frames { renderer, sim, effects, pace, sim_ramp, paused, run_past, sim_scale, .. } = self;
+        let Frames {
+            renderer,
+            sim,
+            effects,
+            pace,
+            sim_ramp,
+            paused,
+            run_past,
+            sim_scale,
+            #[cfg(feature = "terrain")]
+            sim_terrain,
+            ..
+        } = self;
         let (renderer, ..) = renderer.as_mut().expect("built");
         let s = sim.get_or_insert_with(|| crate::sim::SimRenderer::new(device, grid_cfg, width, height));
         if regrid {
@@ -770,12 +858,35 @@ impl Frames {
         s.color(device, queue, &config.sim, renderer.palette_view());
         let step = s.step_index();
         let ran = step.saturating_sub(from);
-        let pixels = Self::finish(renderer, effects, device, queue, config, (width, height), None, Picture::Image(s.output_view()), 1.0, clock).await?;
+        // A terrain: its ground made from the field as this frame left it,
+        // then a frame of its tier -- lit while the run steps, traced once
+        // it rests (Auto), as the app's viewport.
+        let mut terrain_busy = false;
+        let mut samples = None;
+        #[cfg(feature = "terrain")]
+        let view = if config.sim.terrain_active() {
+            let t = sim_terrain.get_or_insert_with(|| crate::sim::terrain::SimTerrain::new(device, width, height));
+            t.resize(device, width, height);
+            t.update(device, queue, s, config, renderer.palette_view());
+            terrain_busy = t.render_viewport(device, queue, config);
+            if crate::sim::terrain::SimTerrain::path_traces(config) {
+                samples = Some(t.path_progress().0);
+            }
+            t.output_view()
+        } else {
+            if let Some(t) = sim_terrain.take() {
+                t.destroy();
+            }
+            s.output_view()
+        };
+        #[cfg(not(feature = "terrain"))]
+        let view = s.output_view();
+        let pixels = Self::finish(renderer, effects, device, queue, config, (width, height), None, Picture::Image(view), 1.0, clock).await?;
         let out = FrameOut {
             pixels,
             width,
             height,
-            converged: *paused || (capped && step >= cap),
+            converged: (*paused || (capped && step >= cap)) && !terrain_busy,
             progress: capped.then(|| (f64::from(step) / f64::from(cap)).min(1.0)),
             restarted: restart,
             iterations: None,
@@ -784,9 +895,27 @@ impl Frames {
             grid_scale: ceiling.map(|c| sim_scale.map_or(1.0, |g| g / c.max(1e-6))),
             paused: *paused,
             preview: false,
-            samples: None,
+            samples,
         };
         Ok((out, Some(f64::from(ran))))
+    }
+}
+
+/// Whether `config` draws a terrain, a 3D height field of its picture
+/// (escape-time or simulation), which this build draws.
+fn terrain_on(config: &FractalConfig) -> bool {
+    #[cfg(feature = "terrain")]
+    {
+        match config.render_mode {
+            RenderMode::Escape => config.escape.terrain_active(),
+            RenderMode::Simulation => config.sim.terrain_active(),
+            _ => false,
+        }
+    }
+    #[cfg(not(feature = "terrain"))]
+    {
+        let _ = config;
+        false
     }
 }
 

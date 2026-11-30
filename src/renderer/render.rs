@@ -234,6 +234,19 @@ pub fn unknown_names(config: &crate::config::FractalConfig) -> Vec<String> {
         Some(f) => format!("{what} (its source did not compile: {f})"),
         None => what,
     };
+    // A terrain this build cannot draw (no `terrain` feature) would render
+    // as its flat picture: not that picture.
+    #[cfg(not(feature = "terrain"))]
+    {
+        let terrain = match config.render_mode {
+            crate::scene::transforms::RenderMode::Escape => config.escape.terrain_active(),
+            crate::scene::transforms::RenderMode::Simulation => config.sim.terrain_active(),
+            _ => false,
+        };
+        if terrain {
+            out.push("terrain (this build draws none)".to_string());
+        }
+    }
     match config.render_mode {
         crate::scene::transforms::RenderMode::Escape => {
             let e = &config.escape;
@@ -1031,11 +1044,21 @@ async fn render_sim(
                 (moment, job.moments)
             };
             t.update(device, queue, sim, moment, renderer.palette_view());
+            // In a browser, the viewport's passes, awaited (as the escape
+            // terrain's), for a sharp frame at the terrain's own size.
+            #[cfg(target_arch = "wasm32")]
+            let viewport = views.is_empty() && !terrain_moments && crate::escape::terrain_tiers::still_tile(job.width, job.height) == (job.width, job.height);
+            #[cfg(not(target_arch = "wasm32"))]
+            let viewport = false;
+            if viewport {
+                sim_terrain_progressive(t, device, queue, still).await;
+            } else {
             t.render_still_moments(device, queue, still, views, (job.width, job.height), |f| {
                 let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
                 progress.on_progress(span((1.0 - still_share) + still_share * f as f64), 1000);
                 !progress.is_cancelled()
             });
+            }
             if progress.is_cancelled() {
                 if let Some(t) = terrain_owned.as_ref() {
                     t.destroy();
@@ -1574,6 +1597,51 @@ pub(crate) async fn prepare_escape(
     }
 }
 
+/// An escape terrain drawn to the end by the viewport's passes -- the
+/// sections the view wants, then its tier's frames (the lit passes folded
+/// in, or the path tracer to its samples), as a live session draws it --
+/// the GPU awaited between them, so a browser's readbacks and timings
+/// land. The browser's `render()`, whose still loops cannot wait there.
+#[cfg(feature = "terrain")]
+#[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
+pub(crate) async fn escape_terrain_progressive(
+    terrain: &mut crate::escape::footprint::EscapeTerrain,
+    device: &Device,
+    queue: &Queue,
+    config: &FractalConfig,
+    (w, h): (u32, u32),
+    palette: &wgpu::TextureView,
+    generation: u64,
+) {
+    for _ in 0..1_000_000u32 {
+        let fp = terrain.footprint_renderer();
+        if fp.coarse_pending() && fp.ensure_coarse(device, queue, &config.escape, &config.flame) {
+            terrain.invalidate_footprint();
+        }
+        let filling = terrain.update(device, queue, config, w, h, palette, generation, 4);
+        let drawing = terrain.render_viewport(device, queue, config);
+        if !filling && !drawing && terrain.sections_missing() == 0 && !terrain.footprint_renderer().coarse_pending() {
+            return;
+        }
+        crate::gpu::settled(device, queue).await;
+    }
+    log::error!("the terrain's passes failed to settle; using what they drew");
+}
+
+/// [`escape_terrain_progressive`] for a simulation's terrain, its ground
+/// made already: its tier's frames to the end.
+#[cfg(feature = "terrain")]
+#[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
+pub(crate) async fn sim_terrain_progressive(terrain: &mut crate::sim::terrain::SimTerrain, device: &Device, queue: &Queue, config: &FractalConfig) {
+    for _ in 0..1_000_000u32 {
+        if !terrain.render_viewport(device, queue, config) {
+            return;
+        }
+        crate::gpu::settled(device, queue).await;
+    }
+    log::error!("the simulation terrain's passes failed to settle; using what they drew");
+}
+
 /// The 3D terrain view of an escape picture (docs/archive/terrain/heightfield-3d.md,
 /// phase T2): the footprint -- the 2D picture at the view, square, at
 /// the terrain's resolution -- rendered to settlement and ingested as a
@@ -1650,6 +1718,18 @@ async fn render_escape_terrain(
         terrain.begin_moments(device, queue, job_w, job_h, grounds.len() as u32);
     }
     let mut n = 0;
+    // In a browser the still's waits cannot block -- a poll returns at once
+    // and its callbacks would never run -- so a sharp frame at the
+    // terrain's own size is drawn by the viewport's passes, which reach
+    // the same picture, the GPU awaited between them.
+    #[cfg(target_arch = "wasm32")]
+    let grounds: Vec<&FractalConfig> = if separate || (tile_w, tile_h) != (job_w, job_h) {
+        grounds
+    } else {
+        escape_terrain_progressive(terrain, device, queue, config, (job_w, job_h), palette, generation).await;
+        n = terrain.footprint_renders;
+        Vec::new()
+    };
     for (g, ground) in grounds.iter().enumerate() {
         let span = |f: f64| ((g as f64 + f) / grounds.len() as f64 * 1000.0) as u64;
         if separate {

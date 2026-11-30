@@ -510,3 +510,126 @@ fn a_clamped_grid_is_made_up_by_accumulation() {
     assert!(middle[0] != last.pixels, "the average is not the first render");
     frames.destroy();
 }
+
+/// How far two RGBA8 pictures are apart: the mean absolute difference a
+/// channel, and the share of pixels differing by more than 8 in any.
+fn apart(a: &[u8], b: &[u8]) -> (f64, f64) {
+    let n = a.len().min(b.len()).max(1);
+    let sum: u64 = a.iter().zip(b).map(|(x, y)| u64::from(x.abs_diff(*y))).sum();
+    let far = a.chunks(4).zip(b.chunks(4)).filter(|(p, q)| p.iter().zip(q.iter()).any(|(x, y)| x.abs_diff(*y) > 8)).count();
+    (sum as f64 / n as f64, far as f64 / (n / 4) as f64)
+}
+
+/// `json`'s config with `edit` applied to its JSON.
+#[cfg(feature = "terrain")]
+fn edited(json: &str, edit: impl FnOnce(&mut serde_json::Value)) -> Doc {
+    let mut v: serde_json::Value = serde_json::from_str(json).unwrap();
+    edit(&mut v);
+    Doc::from_json(&v.to_string()).unwrap()
+}
+
+/// An escape terrain in a session: its sections and its tier's passes
+/// over frames, converging to the picture the desktop still draws -- lit,
+/// path traced and Auto (at a target under Auto's 8: it showed the lit
+/// tier for ever) -- and a camera gesture starts it over.
+#[cfg(feature = "terrain")]
+#[test]
+fn an_escape_terrain_converges_to_the_still() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let fixture = include_str!("../../tests/visual/configs/escape/terrain-seahorse-lit.fae");
+    for tier in ["lit", "path_traced", "auto"] {
+        let mut doc = edited(fixture, |v| {
+            v["escape"]["terrain"]["tier"] = json!(tier);
+            v["escape"]["path"] = json!({ "samples": 4 });
+        });
+        let mut frames = Frames::new();
+        let first = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+        assert!(!first.converged || tier == "lit", "{tier}: more than one frame");
+        let last = settle(&mut frames, &device, &queue, &mut doc);
+        let (mean, far) = apart(&last.pixels, &still(&device, &queue, &doc));
+        assert!(mean == 0.0, "{tier}: the session's terrain is the still: mean {mean}, far {far}");
+        if tier != "lit" {
+            assert_eq!(last.samples, Some(4));
+        }
+        // A camera move starts the picture over.
+        doc.gesture(&json!({ "type": "turn", "dx": 6.0, "dy": 0.0, "x": 48, "y": 36, "w": W, "h": H }), None).unwrap();
+        let moved = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+        assert!(moved.restarted && !moved.converged, "{tier}: the turn restarts");
+        frames.destroy();
+    }
+}
+
+/// The browser's `render()` of an escape terrain runs the viewport's
+/// passes to the end (its still loops cannot wait there): the same
+/// picture as the desktop still.
+#[cfg(feature = "terrain")]
+#[test]
+fn the_progressive_terrain_is_the_still() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let doc = Doc::from_json(include_str!("../../tests/visual/configs/escape/terrain-seahorse-lit.fae")).unwrap();
+    let cfg = doc.config();
+    let mut renderer = crate::renderer::compute_kernel::FlameRenderer::for_job(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, W, H, cfg);
+    let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+    renderer.load_config(&device, &mut enc, &queue, cfg, &cfg.palette, 1024, 20);
+    queue.submit(std::iter::once(enc.finish()));
+    let mut terrain = crate::escape::footprint::EscapeTerrain::new(&device, W, H);
+    pollster::block_on(crate::renderer::render::prepare_escape(terrain.footprint_renderer(), &device, &queue, cfg));
+    pollster::block_on(crate::renderer::render::escape_terrain_progressive(
+        &mut terrain,
+        &device,
+        &queue,
+        cfg,
+        (W, H),
+        renderer.escape_palette_view(cfg.escape.palette_map.stepped),
+        renderer.palette_generation(),
+    ));
+    let (_, _, pixels) = pollster::block_on(crate::renderer::render::finish(
+        &mut renderer,
+        &device,
+        &queue,
+        cfg,
+        (W, H, false),
+        None,
+        crate::renderer::tail::Picture::Image(terrain.output_view()),
+        1.0,
+        false,
+        None,
+        (None, crate::renderer::effect_chain::EffectClock::default()),
+    ))
+    .unwrap();
+    let (mean, far) = apart(&pixels, &still(&device, &queue, &doc));
+    assert!(mean == 0.0, "the progressive terrain is the still: mean {mean}, far {far}");
+    terrain.destroy();
+    renderer.destroy();
+}
+
+/// A simulation's terrain in a session: the ground from the field, its
+/// tier over frames, converging once the run is at its cap -- to the
+/// desktop still, in each tier.
+#[cfg(feature = "terrain")]
+#[test]
+fn a_simulation_terrain_converges_to_the_still() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    for tier in ["lit", "path_traced", "auto"] {
+        let mut doc = edited(include_str!("../../tests/visual/configs/sim/sim-terrain-coral-near.fae"), |v| {
+            v["sim"]["steps"] = json!(60);
+            v["sim"]["steps_per_frame"] = json!(30);
+            v["sim"]["terrain"]["tier"] = json!(tier);
+            v["sim"]["terrain"]["path"] = json!({ "samples": 4 });
+        });
+        let mut frames = Frames::new();
+        let last = settle(&mut frames, &device, &queue, &mut doc);
+        assert_eq!(last.step, Some(60));
+        assert!(last.pixels == still(&device, &queue, &doc), "{tier}: the session's terrain is the still");
+        frames.destroy();
+    }
+}

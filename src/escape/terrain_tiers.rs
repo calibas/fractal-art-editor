@@ -226,7 +226,10 @@ impl TerrainTiers {
             terrain.resolve_path(device, queue);
             self.tracing = false;
         }
-        self.showing_path = i.tier == RenderTier::PathTraced || terrain.path_samples() >= PATH_SHOW_SAMPLES;
+        // From 8 samples -- or all of them, when the target is fewer: Auto
+        // at a target under 8 showed the lit tier for ever, where the
+        // still shows the trace (the escape solid's rule, `min(target)`).
+        self.showing_path = i.tier == RenderTier::PathTraced || terrain.path_samples() >= PATH_SHOW_SAMPLES.min(target);
         !terrain.path_done(device, target, i.settings.noise_threshold)
     }
 

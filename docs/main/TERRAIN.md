@@ -95,8 +95,14 @@ background through, which is how a sky, a hole and a transparent PNG
 work.
 
 The terrains are built under the `terrain` cargo feature (on by
-default). The gallery's wasm modules build without it
-and render a terrain config as its 2D picture.
+default). The gallery's renderer module (`wasm/render`) carries it since
+2026-11-29 (+67 KB gzipped): its `render()` and its live sessions draw
+terrains ([session-path-traced.md](../projects/session-path-traced.md)).
+In a browser `render()` draws one by the viewport's passes, awaited
+(`renderer::render::escape_terrain_progressive`, `sim_terrain_progressive`):
+the still's loops wait on the GPU in ways a browser cannot. A build
+without the feature refuses a terrain config (`unknown_names`) rather
+than drawing its 2D picture.
 
 ---
 

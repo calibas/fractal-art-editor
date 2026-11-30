@@ -153,7 +153,7 @@ The API's corpora come from `cargo run --release --bin export_variations_json` /
 ### Rust Code
 - `bytemuck::Pod` / `Zeroable` for GPU structs; vec3 needs 16-byte alignment -- add explicit padding and mirror it in the WGSL header.
 - Prefer `Queue::write_buffer()` over buffer mapping for updates.
-- Cargo features: `web-app` (the editor: `mod app`, `mod ui`, the wasm-bindgen app surface) and `terrain`, both default. The gallery modules build without either. Every build carries all three engines and the formula language; the per-engine features (`engine-flame`, `engine-escape`, `engine-sim`, `lang`) were removed on 2026-11-04, once the single-engine gallery modules retired.
+- Cargo features: `web-app` (the editor: `mod app`, `mod ui`, the wasm-bindgen app surface) and `terrain`, both default. The gallery modules build without `web-app`; `wasm/render` carries `terrain` (since 2026-11-29), `wasm/script` neither. Every build carries all three engines and the formula language; the per-engine features (`engine-flame`, `engine-escape`, `engine-sim`, `lang`) were removed on 2026-11-04, once the single-engine gallery modules retired.
 
 ### State Management
 ```rust
