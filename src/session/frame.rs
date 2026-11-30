@@ -178,6 +178,9 @@ pub struct Frames {
     sim_terrain: Option<crate::sim::terrain::SimTerrain>,
     effects: Option<EffectChainRunner>,
     target: Target,
+    /// Iterations a thread in a resting flame frame's dispatches
+    /// (`set_iterations_per_thread`).
+    ipt: u32,
     /// The work a flame or escape frame does (dispatches, chunks), paced
     /// toward the budget; `None` until the engine's first frame.
     work: Option<f64>,
@@ -243,6 +246,7 @@ impl Frames {
             sim_terrain: None,
             effects: None,
             target: Target::Auto,
+            ipt: 256,
             work: None,
             pace: Pacer::default(),
             engine: None,
@@ -282,6 +286,21 @@ impl Frames {
 
     pub fn target(&self) -> Target {
         self.target
+    }
+
+    /// Iterations a thread in a flame's dispatches at rest, 64-4096 as
+    /// `render()` takes them (256 to begin with). Orbits persist across
+    /// dispatches, so this slices the work rather than changing the
+    /// picture: a frame's work still follows the budget, counted in
+    /// iterations, in fewer, longer dispatches. Previews and a new
+    /// picture's first frame keep 256, the least work; a flame whose
+    /// orbits restart every dispatch keeps its orbits' length.
+    pub fn set_iterations_per_thread(&mut self, n: u32) {
+        self.ipt = n.clamp(64, 4096);
+    }
+
+    pub fn iterations_per_thread(&self) -> u32 {
+        self.ipt
     }
 
     /// A simulation starts over from its seed at the next frame.
@@ -404,7 +423,11 @@ impl Frames {
             let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Config") });
             renderer.load_config(device, &mut encoder, queue, config, &config.palette, flame_ipt(config), BURN_IN);
             queue.submit(std::iter::once(encoder.finish()));
-        } else if change == Change::Retone {
+        } else if matches!(change, Change::Retone | Change::View) {
+            // A view edit too: the tone map's `area` is the view's (pixels
+            // per world unit, from the zoom), as the app uploads it each
+            // frame. Left at the load's, a zoom kept the old view's
+            // brightness until the next reload changed it at once.
             let (renderer, ..) = self.renderer.as_mut().expect("built");
             renderer.apply_tone(queue, config, flame_ipt(config));
         }
@@ -477,7 +500,7 @@ impl Frames {
     async fn flame_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, fresh: bool, preview: bool, width: u32, height: u32) -> Result<(FrameOut, Option<f64>), String> {
         let target = self.target.samples(width, height, config.max_iterations);
         let clock = self.clock();
-        let Frames { renderer, effects, work, samples, empty, moments, moment_dispatch, .. } = self;
+        let Frames { renderer, effects, work, samples, empty, moments, moment_dispatch, ipt, .. } = self;
         let (renderer, ..) = renderer.as_mut().expect("built");
         renderer.set_overwrite_mode(preview);
         // Motion blur at rest, as `render()` draws it: the dispatches go
@@ -502,7 +525,7 @@ impl Frames {
             if renderer.shadow_capture_wanted() {
                 for _ in 0..6 {
                     let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Shadow Warmup") });
-                    dispatch(renderer, &mut enc, queue, device, config, true, false);
+                    dispatch(renderer, &mut enc, queue, device, config, flame_ipt(config), true, false);
                     queue.submit(std::iter::once(enc.finish()));
                 }
                 renderer
@@ -548,10 +571,16 @@ impl Frames {
         // nothing, ever (as `render_with` stops on them).
         let stalled = *empty >= 8;
         let mut ran = 0u32;
+        // The dispatches' length: the setting's at rest. The pacer's work
+        // stays in dispatches of the short length, so it means iterations
+        // whatever the setting.
+        let short = flame_ipt(config);
+        let long = if restart || preview || config.resets_orbits() { short } else { *ipt };
+        let scale = f64::from(long) / f64::from(short);
         if *samples < target && !stalled {
             // A restart's frame (an edit, a drag) is a quick first picture
             // at the least work; the frames after it go back to the paced.
-            let paced = work.get_or_insert(FLAME_WORK.0).round().max(1.0) as u32;
+            let paced = (work.get_or_insert(FLAME_WORK.0).round().max(1.0) / scale).round().max(1.0) as u32;
             let n = if restart || preview { FLAME_WORK.0 as u32 } else { paced };
             // A whole number of rounds of the moments.
             let n = if moments.is_empty() { n } else { n.div_ceil(moments.len() as u32) * moments.len() as u32 };
@@ -569,7 +598,7 @@ impl Frames {
                     *moment_dispatch += 1;
                     moment
                 };
-                let plotted = dispatch(renderer, &mut enc, queue, device, view, clear_histogram, clear_paths);
+                let plotted = dispatch(renderer, &mut enc, queue, device, view, long, clear_histogram, clear_paths);
                 ran += 1;
                 batch += 1;
                 batch_samples += plotted;
@@ -628,7 +657,7 @@ impl Frames {
             preview,
             samples: None,
         };
-        Ok((out, Some(f64::from(ran))))
+        Ok((out, Some(f64::from(ran) * scale)))
     }
 
     /// One escape frame: the walk's chunks until the picture settles; then
@@ -1044,14 +1073,16 @@ fn reset(renderer: &mut FlameRenderer, enc: &mut wgpu::CommandEncoder, queue: &Q
     );
 }
 
-/// One flame dispatch at the config's view: the samples it plotted.
-fn dispatch(renderer: &mut FlameRenderer, enc: &mut wgpu::CommandEncoder, queue: &Queue, device: &Device, c: &FractalConfig, clear_histogram: bool, clear_paths: bool) -> u64 {
+/// One flame dispatch at the config's view, `ipt` iterations a thread:
+/// the samples it plotted.
+#[allow(clippy::too_many_arguments)]
+fn dispatch(renderer: &mut FlameRenderer, enc: &mut wgpu::CommandEncoder, queue: &Queue, device: &Device, c: &FractalConfig, ipt: u32, clear_histogram: bool, clear_paths: bool) -> u64 {
     renderer.compute_pass(
         enc,
         queue,
         device,
         FLAME_WORKGROUPS,
-        flame_ipt(c),
+        ipt,
         BURN_IN,
         c.zoom,
         c.pan_x as f32,

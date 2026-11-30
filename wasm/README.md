@@ -354,6 +354,7 @@ s.set("Palette", '"Fire"');                         // a library name, or the pa
 s.get("Escape.ZoomLog2");  s.describe("Escape.Coloring");  s.keys();
 s.gesture('{"type":"zoom","wheel":-120,"x":300,"y":200}');
 s.set_target('{"samples_per_pixel":400}');          // a flame's convergence; "null" = automatic
+s.set_iterations_per_thread(1024);                 // a flame's dispatch length at rest, 64-4096
 s.set_paused(true);  s.paused();                   // a simulation held; keep calling frame()
 s.set_source(rhaiText);                            // the Rhai editor's preview: JSON as compile()
 s.set_animation(animJson, 30);  s.set_time(t);  s.time();   // an animation at a time

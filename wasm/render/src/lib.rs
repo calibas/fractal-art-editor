@@ -632,6 +632,20 @@ mod wasm {
             self.core.set_target(target_json).map_err(js)
         }
 
+        /// A flame's iterations a thread at rest, as the app's Iterations
+        /// per Thread: 64-4096 (clamped; 256 to begin with), from the next
+        /// frame. Orbits persist across dispatches, so it slices a frame's
+        /// work rather than changing the picture: the work still follows
+        /// the frame budget, in fewer, longer dispatches. Previews and a
+        /// new picture's first frame keep 256.
+        pub fn set_iterations_per_thread(&self, n: u32) -> Result<(), JsValue> {
+            self.core.set_iterations_per_thread(n).map_err(js)
+        }
+
+        pub fn iterations_per_thread(&self) -> Result<u32, JsValue> {
+            self.core.iterations_per_thread().map_err(js)
+        }
+
         /// A simulation starts over from its seed at the next frame.
         pub fn reseed(&self) -> Result<(), JsValue> {
             self.core.reseed().map_err(js)

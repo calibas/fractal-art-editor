@@ -25,6 +25,7 @@ pub struct SessionCore {
     reseed: Cell<bool>,
     /// A simulation held (`set_paused`), applied at the next frame.
     paused: Cell<bool>,
+    iterations_per_thread: Cell<u32>,
     /// The last frame's size, which a gesture is measured against.
     size: Cell<Option<[f32; 2]>>,
     freed: Cell<bool>,
@@ -46,6 +47,7 @@ impl SessionCore {
             target: Cell::new(None),
             reseed: Cell::new(false),
             paused: Cell::new(false),
+            iterations_per_thread: Cell::new(256),
             size: Cell::new(None),
             freed: Cell::new(false),
         }))
@@ -150,6 +152,19 @@ impl SessionCore {
         Ok(self.paused.get())
     }
 
+    /// A flame's iterations a thread at rest, 64-4096 (clamped), from
+    /// the next frame (`Frames::set_iterations_per_thread`).
+    pub fn set_iterations_per_thread(&self, n: u32) -> Result<(), String> {
+        self.live()?;
+        self.iterations_per_thread.set(n.clamp(64, 4096));
+        Ok(())
+    }
+
+    pub fn iterations_per_thread(&self) -> Result<u32, String> {
+        self.live()?;
+        Ok(self.iterations_per_thread.get())
+    }
+
     /// One frame at `width x height` within about `budget_ms`.
     pub async fn frame(self: Rc<Self>, width: u32, height: u32, budget_ms: f64) -> Result<FrameOut, String> {
         self.live()?;
@@ -161,6 +176,7 @@ impl SessionCore {
             frames.reseed();
         }
         frames.set_paused(self.paused.get());
+        frames.set_iterations_per_thread(self.iterations_per_thread.get());
         let (config, change, timeline, moments) = {
             let mut doc = self.doc.borrow_mut();
             (doc.config().clone(), doc.take_change(), doc.timeline_frame(), doc.moments())

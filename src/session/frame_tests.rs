@@ -805,3 +805,67 @@ fn a_flame_blurs_at_rest() {
     assert!(near < far, "blurred: {near} from render()'s blur, the sharp picture {far}");
     frames.destroy();
 }
+
+/// The mean of a picture's colour channels.
+fn brightness(pixels: &[u8]) -> f64 {
+    let (sum, n) = pixels.chunks(4).fold((0u64, 0u64), |(s, n), p| (s + u64::from(p[0]) + u64::from(p[1]) + u64::from(p[2]), n + 3));
+    sum as f64 / n.max(1) as f64
+}
+
+/// A flame zoomed and left to rest is as bright as a session started at
+/// the new view: the tone map's `area` (pixels per world unit) follows the
+/// view, not the view the flame was last loaded at -- once it held the
+/// load's, and a later reload (a quality change) moved the brightness.
+#[test]
+fn a_zoomed_flame_is_as_bright_as_one_started_there() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let target = Target::Iterations(6_000_000);
+    let mut doc = flame_doc();
+    let mut frames = Frames::new();
+    frames.set_target(target);
+    settle(&mut frames, &device, &queue, &mut doc);
+    doc.gesture(&json!({ "type": "zoom", "factor": 0.4, "x": W / 2, "y": H / 2, "w": W, "h": H }), None).unwrap();
+    let zoomed = settle(&mut frames, &device, &queue, &mut doc);
+
+    let mut cold = Doc::new(doc.config().clone()).unwrap();
+    let mut fresh = Frames::new();
+    fresh.set_target(target);
+    let started = settle(&mut fresh, &device, &queue, &mut cold);
+    let (a, b) = (brightness(&zoomed.pixels), brightness(&started.pixels));
+    assert!((a - b).abs() <= 0.05 * b.max(1.0), "zoomed {a:.2}, started at the view {b:.2}");
+    frames.destroy();
+    fresh.destroy();
+}
+
+/// Long dispatches at rest slice the same picture: a flame at 4096
+/// iterations a thread converges to its target as bright as at 256 (the
+/// samples counted, the pacer's work in iterations); clamped to 64-4096.
+#[test]
+fn iterations_per_thread_slices_the_same_picture() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let target = Target::Iterations(6_000_000);
+    let mut pictures = Vec::new();
+    for ipt in [256, 4096] {
+        let mut doc = flame_doc();
+        let mut frames = Frames::new();
+        frames.set_target(target);
+        frames.set_iterations_per_thread(ipt);
+        let out = settle(&mut frames, &device, &queue, &mut doc);
+        assert!(out.iterations.unwrap() >= 6_000_000);
+        pictures.push(brightness(&out.pixels));
+        frames.destroy();
+    }
+    let (a, b) = (pictures[0], pictures[1]);
+    assert!((a - b).abs() <= 0.05 * a.max(1.0), "256: {a:.2}, 4096: {b:.2}");
+    let mut frames = Frames::new();
+    frames.set_iterations_per_thread(1);
+    assert_eq!(frames.iterations_per_thread(), 64);
+    frames.set_iterations_per_thread(100_000);
+    assert_eq!(frames.iterations_per_thread(), 4096);
+}
