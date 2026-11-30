@@ -356,6 +356,8 @@ s.gesture('{"type":"zoom","wheel":-120,"x":300,"y":200}');
 s.set_target('{"samples_per_pixel":400}');          // a flame's convergence; "null" = automatic
 s.set_paused(true);  s.paused();                   // a simulation held; keep calling frame()
 s.set_source(rhaiText);                            // the Rhai editor's preview: JSON as compile()
+s.set_animation(animJson, 30);  s.set_time(t);  s.time();   // an animation at a time
+render.animation_info(animJson);  render.animation_config(animJson, baseJson, t);   // no session, no GPU
 s.reseed();  s.config_json();
 s.free();                                           // its GPU memory, now
 ```
@@ -449,7 +451,21 @@ s.free();                                           // its GPU memory, now
   passes folded in, Path Traced to its samples, Auto lit while the view
   moves and traced once it rests -- and converges to `render()`'s still.
   Gestures move its 3D camera.
-- Not yet: motion blur (with animation at a time t).
+- **An animation at a time** (`set_animation(anim_json, fps?)`, then
+  `set_time(t)` each frame): a frame draws the session's config -- the
+  animation's base -- with the tracks at the time applied. The time
+  wraps by the animation's loop mode. Moving it is an edit of the keys
+  the tracks write, so while it keeps moving the frames are previews,
+  and at rest the picture refines, as the app plays. `set` edits the
+  base; a key a track writes answers `overridden: true` (the track's
+  value shows), and `keys()`/`describe()` mark it `animated: true`.
+  Editing the tracks is the page's: it changes the animation JSON and
+  sets it again. Keyframes and script tracks give the same values at any
+  time in any order; signal smoothing follows the order of the calls; an
+  audio file's signal holds still, with a warning. `animation_info` and
+  `animation_config` give the same without a session or a GPU.
+- Not yet: simulations and temporal effects across an animation's
+  frames; motion blur (docs/projects/session-animation.md).
 
 ## Minimal end-to-end example
 

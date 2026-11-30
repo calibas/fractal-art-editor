@@ -238,6 +238,32 @@ pub async fn probe_impl() -> Result<String, String> {
 /// Use, needing no GPU (`fae::storage::library::compile_json_gpu`): a
 /// generator, modifier or track is the script module's to check, which
 /// keeps the script host out of this module.
+/// `animation_info(anim_json)`: an animation's description, `{ duration,
+/// loop_mode, fps, tracks: [{ target, kind }], warnings }`, the warnings
+/// what a render of it cannot give (an audio signal), with no GPU.
+pub fn animation_info_impl(anim_json: &str) -> Result<String, String> {
+    let animation = fae::animation::Animation::from_json(anim_json).map_err(|e| format!("the animation did not parse: {e}"))?;
+    let base = animation.base_config.clone().unwrap_or_default();
+    let source = fae::animation::frames::FrameSource::new(&animation, base, fae::session::DEFAULT_FPS, &std::collections::HashMap::new());
+    Ok(fae::session::animation_info_of(&animation, fae::session::DEFAULT_FPS, &source.warnings).to_string())
+}
+
+/// `animation_config(anim_json, base_json?, t)`: the config an animation
+/// gives at `t` seconds, over `base_json` or the base it embeds
+/// (docs/projects/session-animation.md), with no GPU. JSON: `{ config,
+/// warnings }`, the config as a file holds it.
+pub fn animation_config_impl(anim_json: &str, base_json: Option<&str>, t: f64) -> Result<String, String> {
+    let animation = fae::animation::Animation::from_json(anim_json).map_err(|e| format!("the animation did not parse: {e}"))?;
+    let base = match base_json {
+        Some(json) => fae::config::FractalConfig::from_json(json).map_err(|e| format!("the config did not parse: {e}"))?,
+        None => animation.base_config.clone().ok_or("the animation embeds no base config; pass one")?,
+    };
+    let mut source = fae::animation::frames::FrameSource::new(&animation, base, 30, &std::collections::HashMap::new());
+    let config = source.config_at_time(if t.is_finite() { t.max(0.0) } else { 0.0 });
+    let config: serde_json::Value = serde_json::from_str(&config.to_json().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({ "config": config, "warnings": source.warnings }).to_string())
+}
+
 pub fn compile_impl(kind: &str, source: &str) -> String {
     fae::storage::library::compile_json_gpu(kind, source)
 }
@@ -469,6 +495,21 @@ mod wasm {
         crate::compile_impl(kind, source)
     }
 
+    /// An animation's description (an `.anim` JSON): `{ duration,
+    /// loop_mode, fps, tracks: [{ target, kind }], warnings }`. Needs no GPU.
+    #[wasm_bindgen]
+    pub fn animation_info(anim_json: &str) -> Result<String, JsValue> {
+        crate::animation_info_impl(anim_json).map_err(|e| JsValue::from_str(&e))
+    }
+
+    /// The config an animation (an `.anim` JSON) gives at `t` seconds, over
+    /// `base_json` or the base it embeds. Needs no GPU. JSON: `{ config,
+    /// warnings }`.
+    #[wasm_bindgen]
+    pub fn animation_config(anim_json: &str, base_json: Option<String>, t: f64) -> Result<String, JsValue> {
+        crate::animation_config_impl(anim_json, base_json.as_deref(), t).map_err(|e| JsValue::from_str(&e))
+    }
+
     /// What the renderer asks of a GPU, as JSON in WebGPU's names
     /// (`{ api, features: { required, optional: [{ name, without }] },
     /// limits: {...} }`). Needs no GPU: a page's check before it offers a
@@ -535,6 +576,30 @@ mod wasm {
         /// The whole config, as a file holds it.
         pub fn config_json(&self) -> Result<String, JsValue> {
             self.core.config_json().map_err(js)
+        }
+
+        /// An animation (an `.anim` JSON) over the config, which becomes its
+        /// base, at time zero; `null` takes it off. `fps` (30 by default) is
+        /// the frame grid temporal effects and a simulation's frames count
+        /// in. JSON: `{ duration, loop_mode, fps, tracks: [{ target, kind
+        /// }], warnings }`. A frame then draws the base with the tracks at
+        /// the session's time; `set` edits the base (a key a track writes
+        /// answers `overridden`), and `keys()`/`describe()` mark animated
+        /// keys `animated: true`.
+        pub fn set_animation(&self, anim_json: Option<String>, fps: Option<u32>) -> Result<String, JsValue> {
+            self.core.set_animation(anim_json.as_deref(), fps).map_err(js)
+        }
+
+        /// The animation at `t` seconds (wrapped by its loop mode), from the
+        /// next frame. While the time keeps moving, frames are previews, as
+        /// during an edit; when it rests, the picture refines.
+        pub fn set_time(&self, t: f64) -> Result<(), JsValue> {
+            self.core.set_time(t).map_err(js)
+        }
+
+        /// The animation's time, or undefined without one.
+        pub fn time(&self) -> Result<Option<f64>, JsValue> {
+            self.core.time().map_err(js)
         }
 
         /// A Rhai script being edited, in place of the one of its kind the

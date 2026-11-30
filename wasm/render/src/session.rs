@@ -95,6 +95,22 @@ impl SessionCore {
         self.doc()?.config_json()
     }
 
+    /// An animation over the config (its base), or none: its description
+    /// as JSON (`fae::session::Doc::set_animation`).
+    pub fn set_animation(&self, animation: Option<&str>, fps: Option<u32>) -> Result<String, String> {
+        Ok(self.doc()?.set_animation(animation, fps)?.to_string())
+    }
+
+    /// The animation at `t` seconds, from the next frame.
+    pub fn set_time(&self, t: f64) -> Result<(), String> {
+        self.doc()?.set_time(t)
+    }
+
+    /// The animation's time (wrapped by its loop mode), if there is one.
+    pub fn time(&self) -> Result<Option<f64>, String> {
+        Ok(self.doc()?.time())
+    }
+
     /// A script being edited in place of the one of its kind the config
     /// runs (`fae::session::Doc::set_source`): the check's JSON.
     pub fn set_source(&self, source: &str) -> Result<String, String> {

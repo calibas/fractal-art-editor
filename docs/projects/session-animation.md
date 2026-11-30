@@ -166,7 +166,33 @@ the new animation and keeps its time.
 2. Simulations under the timeline; temporal effects across a jump.
 3. Motion blur at rest.
 
-## 5. Decisions for the user
+## 5. Decisions (the user, 2026-11-29)
+
+- **D1** "Only in the renderer module if it's just a small size
+  increase": measured with the time-t evaluation linked in (`wasm/render`,
+  release, before wasm-bindgen), 13.53 to 13.76 MB raw (+1.7%) and 3.33
+  to 3.39 MB gzipped (+58 KB, +1.8%), about what terrains cost. Kept in
+  the renderer module.
+- **D2** The session's `set_animation` / `set_time` and the stateless
+  `animation_info` / `animation_config`.
+- **D3** Previews during animation, as the app plays.
+- **D4** Allowed: `overridden: true`, keys `animated`.
+- **D5** Motion blur included, at rest; the page decides whether to offer
+  it.
+
+**Phase 1 built 2026-11-29** (`session::timeline`):
+- `Doc::set_animation` / `set_time` / `time`; the config a frame draws is
+  the base with the tracks at the time.
+- `FrameSource::values_at_time` / `config_at_time`.
+- Edits rebind the animation to the new base.
+- Wrapping by the loop mode; `animated` and `overridden`.
+- `animation_info` / `animation_config` in the module.
+- A flame that played rests on the config at its time: the same picture
+  as a cold session's, but not the same pixels, because orbits persist
+  across view edits by design. The test holds it to that picture
+  against another time's.
+
+## 6. The questions as they were put
 
 - **D1. Where tracks run:** in the renderer module (recommended:
   `frame()` needs the config at t every frame, and a round trip through

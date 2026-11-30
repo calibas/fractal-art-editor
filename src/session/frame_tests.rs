@@ -633,3 +633,50 @@ fn a_simulation_terrain_converges_to_the_still() {
         frames.destroy();
     }
 }
+
+/// A flame under an animation: while the time moves frame to frame, the
+/// frames are previews (as during an edit); at rest the picture converges
+/// to the config at that time.
+#[test]
+fn an_animation_plays_as_previews_and_rests_on_the_still() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let mut doc = flame_doc();
+    let anim = r#"{ "name": "zoom", "duration": 2.0, "loop_mode": "Loop", "tracks": { "Zoom": { "source": { "type": "Keyframes", "keyframes": [
+        { "time": 0.0, "value": 1.0, "easing": "Linear" }, { "time": 2.0, "value": 1.6, "easing": "Linear" } ] }, "interpolation": "Linear" } } }"#;
+    doc.set_animation(Some(anim), None).unwrap();
+    let mut frames = Frames::new();
+    frames.set_target(Target::Iterations(4_000_000));
+    frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    let mut played = Vec::new();
+    for i in 1..6 {
+        doc.set_time(f64::from(i) / 30.0).unwrap();
+        played.push(frame(&mut frames, &device, &queue, &mut doc, 1.0e6));
+    }
+    assert!(played.iter().all(|f| f.preview && f.restarted && !f.converged), "playback is previews");
+    std::thread::sleep(std::time::Duration::from_millis((EDIT_WINDOW_MS * 1.5) as u64));
+    let rest = settle(&mut frames, &device, &queue, &mut doc);
+    assert!(!rest.preview);
+    let mut job_doc = Doc::new(doc.config().clone()).unwrap();
+    let mut alone = Frames::new();
+    alone.set_target(Target::Iterations(4_000_000));
+    let reference = settle(&mut alone, &device, &queue, &mut job_doc);
+    // Not exactly: orbits persist across view edits by design, so the
+    // played session's samples are another stream than a cold one's --
+    // the same picture, other noise. Much nearer it than the picture at
+    // another time.
+    let (near, _) = apart(&rest.pixels, &reference.pixels);
+    let mut other = flame_doc();
+    other.set_animation(Some(anim), None).unwrap();
+    other.set_time(1.5).unwrap();
+    let mut elsewhere = Frames::new();
+    elsewhere.set_target(Target::Iterations(4_000_000));
+    let then = settle(&mut elsewhere, &device, &queue, &mut other);
+    let (far, _) = apart(&rest.pixels, &then.pixels);
+    assert!(near < 3.0 && far > 3.0 * near, "at rest, the config at the time: {near} against {far} at another time");
+    elsewhere.destroy();
+    frames.destroy();
+    alone.destroy();
+}
