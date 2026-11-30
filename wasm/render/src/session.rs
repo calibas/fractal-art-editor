@@ -101,6 +101,11 @@ impl SessionCore {
         Ok(self.doc()?.set_animation(animation, fps)?.to_string())
     }
 
+    /// Motion blur on or off over the animation's own setting.
+    pub fn set_motion_blur(&self, on: bool) -> Result<(), String> {
+        self.doc()?.set_motion_blur(on)
+    }
+
     /// The animation at `t` seconds, from the next frame.
     pub fn set_time(&self, t: f64) -> Result<(), String> {
         self.doc()?.set_time(t)
@@ -156,11 +161,12 @@ impl SessionCore {
             frames.reseed();
         }
         frames.set_paused(self.paused.get());
-        let (config, change, timeline) = {
+        let (config, change, timeline, moments) = {
             let mut doc = self.doc.borrow_mut();
-            (doc.config().clone(), doc.take_change(), doc.timeline_frame())
+            (doc.config().clone(), doc.take_change(), doc.timeline_frame(), doc.moments())
         };
         frames.set_timeline(timeline);
+        frames.set_moments(moments);
         let outcome = Self::draw(&mut frames, &config, change, width, height, budget_ms).await;
         if outcome.is_err() {
             // What the edits asked is still owed to the next frame.

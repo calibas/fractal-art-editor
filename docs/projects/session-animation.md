@@ -205,6 +205,21 @@ the new animation and keeps its time.
   remembers 240). The video export still warms up, and its frames are
   exact.
 
+**Phase 3 built 2026-11-29**: motion blur at rest, from the animation's
+setting or `set_motion_blur` (D5: the page decides whether to offer it).
+- **Flames:** the dispatches round the moments (`set_moment`, whole
+  rounds) into one accumulation, as `render()`; `restore_frame` when the
+  blur goes.
+- **Escape pictures:** the accumulation's items are moment by offset. A
+  new moment's flame or texture is prepared first, as `render()` does,
+  and the resting picture equals `render()`'s exactly.
+- **Terrains:** `render_viewport_moments` over the frame's ground (the
+  viewport's way; an export with moments that change the ground draws a
+  ground each).
+- **Left out:** a 2D simulation (its moments are each a run's state) and
+  a path-traced solid (a trace a moment). Both need machinery of their
+  own: the export still blurs them; a session draws them sharp.
+
 ## 6. The questions as they were put
 
 - **D1. Where tracks run:** in the renderer module (recommended:

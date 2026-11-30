@@ -32,6 +32,7 @@ const H: u32 = 72;
 
 fn frame(frames: &mut Frames, device: &Device, queue: &Queue, doc: &mut Doc, budget: f64) -> FrameOut {
     frames.set_timeline(doc.timeline_frame());
+    frames.set_moments(doc.moments());
     let change = doc.take_change();
     pollster::block_on(frames.frame(device, queue, doc.config(), change, W, H, budget)).expect("a frame")
 }
@@ -730,4 +731,77 @@ fn the_effect_clock_follows_the_animation() {
     assert_eq!((b.epoch, b.frame), (a.epoch, a.frame + 1), "played on");
     assert_eq!((same.epoch, same.frame), (b.epoch, b.frame), "the same moment");
     assert_ne!(jump.epoch, b.epoch, "a jump starts over");
+}
+
+/// An escape animation blurred at rest: the picture is the mean over the
+/// shutter, as the one-off render draws it with the same moments; sharp
+/// with motion blur off.
+#[test]
+fn an_escape_picture_blurs_at_rest() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let anim = r#"{ "name": "dive", "duration": 2.0, "loop_mode": "Once",
+        "motion_blur": { "enabled": true, "shutter": 0.5, "samples": 4 },
+        "tracks": { "Escape.Rotation": { "source": { "type": "Keyframes", "keyframes": [
+        { "time": 0.0, "value": 0.0, "easing": "Linear" }, { "time": 2.0, "value": 3.0, "easing": "Linear" } ] }, "interpolation": "Linear" } } }"#;
+    let mut doc = Doc::from_json(include_str!("../../tests/visual/configs/escape/mandelbrot-smooth.fae")).unwrap();
+    doc.set_animation(Some(anim), None).unwrap();
+    doc.set_time(1.0).unwrap();
+    assert_eq!(doc.moments().len(), 4);
+    let mut frames = Frames::new();
+    let blurred = settle(&mut frames, &device, &queue, &mut doc);
+    let moments = doc.moments();
+    let reference = pollster::block_on(crate::renderer::render::render(
+        &device,
+        &queue,
+        crate::renderer::render::RenderJob::new(doc.config(), W, H).with_moments(&moments),
+        &mut crate::renderer::render::NoProgress,
+    ))
+    .unwrap()
+    .rgba_data;
+    assert!(blurred.pixels == reference, "the mean over the shutter, as render() draws it");
+    doc.set_motion_blur(false).unwrap();
+    assert!(doc.moments().is_empty());
+    let sharp = settle(&mut frames, &device, &queue, &mut doc);
+    assert!(sharp.pixels == still(&device, &queue, &doc) && sharp.pixels != blurred.pixels, "off: the sharp still");
+    frames.destroy();
+}
+
+/// A flame animation blurred at rest: the dispatches go round the moments
+/// into one accumulation, as `render()` does -- nearer the one-off blurred
+/// render than the sharp picture is.
+#[test]
+fn a_flame_blurs_at_rest() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let anim = r#"{ "name": "spin", "duration": 2.0, "loop_mode": "Once",
+        "motion_blur": { "enabled": true, "shutter": 0.4, "samples": 4 },
+        "tracks": { "Rotation": { "source": { "type": "Keyframes", "keyframes": [
+        { "time": 0.0, "value": 0.0, "easing": "Linear" }, { "time": 2.0, "value": 2.0, "easing": "Linear" } ] }, "interpolation": "Linear" } } }"#;
+    let mut doc = flame_doc();
+    doc.set_animation(Some(anim), None).unwrap();
+    doc.set_time(1.0).unwrap();
+    let mut frames = Frames::new();
+    frames.set_target(Target::Iterations(8_000_000));
+    let blurred = settle(&mut frames, &device, &queue, &mut doc);
+    doc.set_motion_blur(false).unwrap();
+    let sharp = settle(&mut frames, &device, &queue, &mut doc);
+    doc.set_motion_blur(true).unwrap();
+    let moments = doc.moments();
+    let reference = pollster::block_on(crate::renderer::render::render(
+        &device,
+        &queue,
+        crate::renderer::render::RenderJob::new(doc.config(), W, H).with_iterations(8_000_000).with_moments(&moments),
+        &mut crate::renderer::render::NoProgress,
+    ))
+    .unwrap()
+    .rgba_data;
+    let (near, _) = apart(&blurred.pixels, &reference);
+    let (far, _) = apart(&sharp.pixels, &reference);
+    assert!(near < far, "blurred: {near} from render()'s blur, the sharp picture {far}");
+    frames.destroy();
 }

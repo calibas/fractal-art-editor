@@ -143,6 +143,12 @@ impl FrameSource {
         }
     }
 
+    /// The motion-blur moments at `time` seconds: the configs within the
+    /// shutter about it (none without motion blur).
+    pub fn moments_at_time(&self, time: f64) -> Vec<FractalConfig> {
+        moment_configs(&self.base, &self.controller, time, self.signals.as_ref())
+    }
+
     /// Frame `frame`'s config and its motion-blur moments (none without
     /// motion blur), the moments taken after the frame so its signal
     /// smoothing has advanced once (`evaluate_moment`).

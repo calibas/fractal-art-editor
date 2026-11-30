@@ -236,6 +236,23 @@ impl Doc {
         self.timeline.as_ref().map(|t| t.fps())
     }
 
+    /// The animation's motion-blur moments at its time, for
+    /// `Frames::set_moments`: none unless motion blur is on.
+    pub fn moments(&self) -> Vec<FractalConfig> {
+        self.timeline.as_ref().map(|t| t.moments().to_vec()).unwrap_or_default()
+    }
+
+    /// Motion blur on or off, over the animation's own setting: the
+    /// resting picture becomes the mean over the shutter.
+    pub fn set_motion_blur(&mut self, on: bool) -> Result<(), String> {
+        let Some(timeline) = self.timeline.as_mut() else { return Err("no animation: set_animation first".into()) };
+        if timeline.motion_blur() != on {
+            timeline.set_motion_blur(on, &self.config);
+            self.mark(Change::Restart);
+        }
+        Ok(())
+    }
+
     /// The animation's frame, for `Frames::set_timeline`: its time, and
     /// whether a track drives the simulation's step count.
     pub fn timeline_frame(&self) -> Option<super::TimelineFrame> {

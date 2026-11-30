@@ -29,6 +29,8 @@ pub struct Timeline {
     /// The keys the tracks write (track names), and what the binding said.
     animated: BTreeSet<String>,
     warnings: Vec<String>,
+    /// The motion-blur moments at `time` (none without motion blur).
+    moments: Vec<FractalConfig>,
 }
 
 impl Clone for Timeline {
@@ -44,6 +46,7 @@ impl Clone for Timeline {
             shown: self.shown.clone(),
             animated: self.animated.clone(),
             warnings: self.warnings.clone(),
+            moments: self.moments.clone(),
         }
     }
 }
@@ -86,7 +89,7 @@ impl Timeline {
         let fps = fps.max(1);
         let source = FrameSource::new(&animation, base.clone(), fps, &HashMap::new());
         let warnings = source.warnings.clone();
-        let mut t = Timeline { animation, fps, source, time: 0.0, values: Vec::new(), shown: base.clone(), animated: BTreeSet::new(), warnings };
+        let mut t = Timeline { animation, fps, source, time: 0.0, values: Vec::new(), shown: base.clone(), animated: BTreeSet::new(), warnings, moments: Vec::new() };
         t.evaluate(base);
         // Every key a track can write: a keyframe or signal track's target,
         // and what a script declares it writes (seen once evaluated).
@@ -99,6 +102,23 @@ impl Timeline {
         let mut shown = base.clone();
         crate::animation::export::apply_animation_values(&mut shown, &self.values);
         self.shown = shown;
+        self.moments = self.source.moments_at_time(self.time);
+    }
+
+    /// The motion-blur moments at the time: none unless motion blur is on.
+    pub fn moments(&self) -> &[FractalConfig] {
+        &self.moments
+    }
+
+    /// Motion blur on or off, over what the animation says, for the base
+    /// as it is.
+    pub fn set_motion_blur(&mut self, on: bool, base: &FractalConfig) {
+        self.animation.motion_blur.enabled = on;
+        self.rebase(base);
+    }
+
+    pub fn motion_blur(&self) -> bool {
+        self.animation.motion_blur.enabled
     }
 
     /// The config a frame draws: the base with the tracks at the time.

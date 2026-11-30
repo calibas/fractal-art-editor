@@ -597,6 +597,15 @@ mod wasm {
             self.core.set_time(t).map_err(js)
         }
 
+        /// Motion blur on or off, over the animation's own setting (its
+        /// `motion_blur`: a shutter and a number of moments). At rest the
+        /// picture becomes the mean over the shutter -- a flame, an escape
+        /// picture, a terrain; not yet a 2D simulation or a path-traced
+        /// solid -- at that many times the work; previews are sharp.
+        pub fn set_motion_blur(&self, on: bool) -> Result<(), JsValue> {
+            self.core.set_motion_blur(on).map_err(js)
+        }
+
         /// The animation's time, or undefined without one.
         pub fn time(&self) -> Result<Option<f64>, JsValue> {
             self.core.time().map_err(js)

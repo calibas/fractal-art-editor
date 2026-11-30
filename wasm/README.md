@@ -357,6 +357,7 @@ s.set_target('{"samples_per_pixel":400}');          // a flame's convergence; "n
 s.set_paused(true);  s.paused();                   // a simulation held; keep calling frame()
 s.set_source(rhaiText);                            // the Rhai editor's preview: JSON as compile()
 s.set_animation(animJson, 30);  s.set_time(t);  s.time();   // an animation at a time
+s.set_motion_blur(true);                           // over the animation's own setting
 render.animation_info(animJson);  render.animation_config(animJson, baseJson, t);   // no session, no GPU
 s.reseed();  s.config_json();
 s.free();                                           // its GPU memory, now
@@ -469,7 +470,14 @@ s.free();                                           // its GPU memory, now
   frame), and back before it runs again from the seed. A temporal effect
   (trails) carries its history over playback's small steps and starts a
   new one at a jump, as the app's viewport.
-- Not yet: motion blur (docs/projects/session-animation.md).
+- **Motion blur** (the animation's `motion_blur`, or `set_motion_blur`):
+  at rest the picture is the mean over the shutter, at its number of
+  moments -- a flame's dispatches round the moments into one
+  accumulation, an escape picture's renders averaged (with the
+  antialiasing's offsets), a terrain's passes round the moments' views --
+  at that many times a picture's work; previews stay sharp. An escape
+  picture's equals `render()`'s with the same moments. Not yet a 2D
+  simulation's or a path-traced solid's.
 
 ## Minimal end-to-end example
 
