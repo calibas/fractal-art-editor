@@ -1084,6 +1084,23 @@ fn sim_sample_lerp(a: SimSample, b: SimSample, t: f32) -> SimSample {
 // pictures at 8x.
 //__SHADE__
 
+// The Mitchell-Netravali filter (B = C = 1/3) at x output pixels from the
+// pixel's centre: the minifying resolve's kernel, reaching two pixels.
+// Smooth, slightly sharpened by its small negative lobes, and steady as
+// a fine pattern moves under a changing zoom.
+fn sim_mitchell(x: f32) -> f32 {
+    let a = abs(x);
+    let a2 = a * a;
+    let a3 = a2 * a;
+    if (a < 1.0) {
+        return (7.0 * a3 - 12.0 * a2 + 16.0 / 3.0) / 6.0;
+    }
+    if (a < 2.0) {
+        return ((-7.0 / 3.0) * a3 + 12.0 * a2 - 20.0 * a + 32.0 / 3.0) / 6.0;
+    }
+    return 0.0;
+}
+
 // Catmull-Rom weights for the four taps at -1, 0, +1, +2 around a
 // sample at fraction t past tap 0. They sum to 1 for every t, so a
 // constant field stays constant; the spline passes through the taps
@@ -1241,26 +1258,72 @@ fn resolve_body(up: SimUpscale, down: SimDownscale, magnifying: bool) -> String 
 "#
             .to_string(),
             SimDownscale::Box => r#"
-    // Average every cell the output pixel covers. The loop is bounded
-    // so a pathological ratio cannot hang the GPU: past 16x16 the
-    // extra taps change nothing a viewer can see.
-    // Footprint of this output pixel in grid space, derived from the
-    // SAME letterboxed mapping as the point sample above -- computing
-    // it independently from o/out_size silently ignored the bars.
-    let half = 0.5 / (fit * sim_view_zoom());
-    let lo = vec2<i32>(floor(gf - vec2<f32>(half, half)));
-    let hi = vec2<i32>(ceil(gf + vec2<f32>(half, half)));
-    let a = clamp(lo, vec2<i32>(0, 0), g - vec2<i32>(1, 1));
-    let b = clamp(hi, a + vec2<i32>(1, 1), min(a + vec2<i32>(16, 16), g));
+    // An exact box: every cell the output pixel covers, weighted by how
+    // much of the pixel it covers. (Equal weights for every cell
+    // touched, the first version, repeated or skipped a cell every few
+    // pixels at ratios near 1 -- moire bands and jagged edges that came
+    // and went with the zoom.) The footprint is the SAME mapping as the
+    // point sample above -- the fit, the view's zoom and the octave
+    // view's magnification -- and its cells wrap as the view's do.
+    // At most 16 taps an axis, so a pathological ratio cannot hang the
+    // GPU: past that a tap stands for a run of cells, its middle's
+    // colour weighted by the run's coverage.
+    let px = fit * sim_view_zoom() * max(params.view.x, 1.0e-4);
+    let half = 0.5 / px;
+    let lo = gf - vec2<f32>(half, half);
+    let hi = gf + vec2<f32>(half, half);
+    let c0 = vec2<i32>(floor(lo));
+    let c1 = vec2<i32>(ceil(hi));
+    let run = max(vec2<i32>(1, 1), (c1 - c0 + vec2<i32>(15, 15)) / vec2<i32>(16, 16));
+    let lim = g - vec2<i32>(1, 1);
     var acc = vec4<f32>(0.0, 0.0, 0.0, 0.0);
-    var n = 0.0;
-    for (var y = a.y; y < b.y; y = y + 1) {
-        for (var x = a.x; x < b.x; x = x + 1) {
-            acc = acc + sim_shade(vec2<i32>(x, y));
-            n = n + 1.0;
+    var wsum = 0.0;
+    for (var y = c0.y; y < c1.y; y = y + run.y) {
+        let y1 = min(y + run.y, c1.y);
+        let wy = min(f32(y1), hi.y) - max(f32(y), lo.y);
+        for (var x = c0.x; x < c1.x; x = x + run.x) {
+            let x1 = min(x + run.x, c1.x);
+            let wx = min(f32(x1), hi.x) - max(f32(x), lo.x);
+            let w = max(wx, 0.0) * max(wy, 0.0);
+            let mid = vec2<i32>(x + (x1 - x - 1) / 2, y + (y1 - y - 1) / 2);
+            acc = acc + sim_shade(sim_view_cell(mid, lim)) * w;
+            wsum = wsum + w;
         }
     }
-    let col = acc / max(n, 1.0);
+    let col = acc / max(wsum, 1.0e-8);
+"#
+            .to_string(),
+            SimDownscale::Mitchell => r#"
+    // A Mitchell-Netravali filter scaled to the pixel's footprint: each
+    // cell centre within two output pixels, weighted by the kernel at its
+    // distance in output pixels, separably, the sum normalised. The
+    // footprint is the point sample's mapping (the fit, the view's zoom,
+    // the octave view's magnification), and its cells wrap as the view's
+    // do. At most 16 taps an axis: past that a tap stands for a run of
+    // cells, its middle's colour weighted by the kernel there times the
+    // run's length. The negative lobes can push a colour channel a hair
+    // below zero; it is held at zero.
+    let px = fit * sim_view_zoom() * max(params.view.x, 1.0e-4);
+    let r = 2.0 / px;
+    let c0 = vec2<i32>(floor(gf - vec2<f32>(r + 0.5, r + 0.5)));
+    let c1 = vec2<i32>(ceil(gf + vec2<f32>(r - 0.5, r - 0.5))) + vec2<i32>(1, 1);
+    let run = max(vec2<i32>(1, 1), (c1 - c0 + vec2<i32>(15, 15)) / vec2<i32>(16, 16));
+    let lim = g - vec2<i32>(1, 1);
+    var acc = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+    var wsum = 0.0;
+    for (var y = c0.y; y < c1.y; y = y + run.y) {
+        let y1 = min(y + run.y, c1.y);
+        let my = y + (y1 - y - 1) / 2;
+        let wy = sim_mitchell((f32(my) + 0.5 - gf.y) * px) * f32(y1 - y);
+        for (var x = c0.x; x < c1.x; x = x + run.x) {
+            let x1 = min(x + run.x, c1.x);
+            let mx = x + (x1 - x - 1) / 2;
+            let w = sim_mitchell((f32(mx) + 0.5 - gf.x) * px) * f32(x1 - x) * wy;
+            acc = acc + sim_shade(sim_view_cell(vec2<i32>(mx, my), lim)) * w;
+            wsum = wsum + w;
+        }
+    }
+    let col = max(acc / select(wsum, 1.0, abs(wsum) < 1.0e-8), vec4<f32>(0.0, 0.0, 0.0, 0.0));
 "#
             .to_string(),
         }
@@ -2793,8 +2856,8 @@ mod tests {
         for c in COLORINGS {
             for b in boundaries {
                 for mag in [true, false] {
-                    for up in [SimUpscale::Nearest, SimUpscale::Bilinear] {
-                        for down in [SimDownscale::Box, SimDownscale::Nearest] {
+                    for up in [SimUpscale::Nearest, SimUpscale::Bilinear, SimUpscale::Bicubic] {
+                        for down in [SimDownscale::Box, SimDownscale::Nearest, SimDownscale::Mitchell] {
                             validate(
                                 &assemble_color(c, b, up, down, mag),
                                 &format!("color {}/{:?}/{mag}/{:?}/{:?}", c.name, b, up, down),

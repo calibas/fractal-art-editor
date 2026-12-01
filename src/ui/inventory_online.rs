@@ -327,8 +327,8 @@ impl OnlinePlace {
 
     /// An online fractal's thumbnail, once it is in (asked for the first
     /// time it is wanted).
-    pub fn thumbnail(&mut self, ctx: &egui::Context, url: &str, account: &CloudAccount) -> Option<egui::TextureHandle> {
-        self.thumbs.get(ctx, url, account)
+    pub fn thumbnail(&mut self, ctx: &egui::Context, url: &str, account: &CloudAccount, shown: f32) -> Option<egui::TextureHandle> {
+        self.thumbs.get(ctx, url, account, shown)
     }
 
     /// An online entry and its item, by key, from any list kept.
@@ -660,9 +660,9 @@ impl OnlinePlace {
         match &item {
             Item::Flame(_) => {
                 if let Some(url) = &info.thumbnail_url {
-                    match self.thumbs.get(ui.ctx(), url, &cx.account) {
+                    let w = ui.available_width().clamp(120.0, 320.0);
+                    match self.thumbs.get(ui.ctx(), url, &cx.account, w * ui.ctx().pixels_per_point()) {
                         Some(t) => {
-                            let w = ui.available_width().clamp(120.0, 320.0);
                             ui.add(egui::Image::new(&t).fit_to_exact_size(egui::vec2(w, w)));
                         }
                         None => {
@@ -909,8 +909,10 @@ pub(super) fn grid_cell_sized(
 // ------------------------------------------------------------- thumbnails
 
 enum Thumb {
-    Loading(Job<egui::ColorImage>),
-    Ready(egui::TextureHandle),
+    Loading(Job<image::RgbaImage>),
+    /// The texture, the longer side it was uploaded at (a copy shrunk to
+    /// the size it is shown at: `ui::thumb_size`) and the picture's own.
+    Ready { texture: egui::TextureHandle, side: u32, full: u32 },
     Failed,
 }
 
@@ -924,12 +926,21 @@ struct Thumbnails {
 }
 
 impl Thumbnails {
-    /// The thumbnail's texture, once it is in; asks for it the first time.
-    fn get(&mut self, ctx: &egui::Context, url: &str, account: &CloudAccount) -> Option<egui::TextureHandle> {
+    /// The thumbnail's texture, once it is in, for showing `shown` physical
+    /// pixels across; asks for it the first time. Uploaded shrunk to that
+    /// size, and made again from the shared cache when it moves a step
+    /// (`ui::thumb_size`).
+    fn get(&mut self, ctx: &egui::Context, url: &str, account: &CloudAccount, shown: f32) -> Option<egui::TextureHandle> {
+        let upload = |image: &image::RgbaImage| {
+            let full = image.width().max(image.height());
+            let side = super::thumb_size::upload_side(full, shown);
+            let texture = ctx.load_texture(format!("online_thumb_{url}"), super::thumb_size::shrunk(image, side), egui::TextureOptions::LINEAR);
+            Thumb::Ready { texture, side, full }
+        };
         if let Some(Thumb::Loading(job)) = self.map.get(url) {
             if let Some(result) = job.take() {
                 let t = match result {
-                    Ok(image) => Thumb::Ready(ctx.load_texture(format!("online_thumb_{url}"), image, egui::TextureOptions::LINEAR)),
+                    Ok(image) => upload(&image),
                     Err(e) => {
                         log::info!("thumbnail {url}: {e}");
                         Thumb::Failed
@@ -938,8 +949,21 @@ impl Thumbnails {
                 self.map.insert(url.to_string(), t);
             }
         }
+        if let Some(Thumb::Ready { side, full, .. }) = self.map.get_mut(url) {
+            let wanted = super::thumb_size::upload_side(*full, shown);
+            if wanted != *side {
+                match crate::storage::thumbnail_cache::shared_thumbnail_cache().load(&cache_key(url)) {
+                    Some(image) => {
+                        let t = upload(&image);
+                        self.map.insert(url.to_string(), t);
+                    }
+                    // Not in the cache: the texture in hand stands.
+                    None => *side = wanted,
+                }
+            }
+        }
         match self.map.get(url) {
-            Some(Thumb::Ready(t)) => return Some(t.clone()),
+            Some(Thumb::Ready { texture, .. }) => return Some(texture.clone()),
             Some(_) => return None,
             None => {}
         }
@@ -967,7 +991,7 @@ impl Thumbnails {
                         image
                     }
                 };
-                Ok(egui::ColorImage::from_rgba_unmultiplied([image.width() as usize, image.height() as usize], image.as_raw()))
+                Ok(image)
             },
             move || wake.request_repaint(),
         );

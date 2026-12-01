@@ -320,7 +320,7 @@ batch freely while a still stays reproducible.
 | --- | --- |
 | the run | `model`, `model_params`, `seed`, `init` (`Noise`, `Blob`, `Blobs`, `Ring`, `Line`, `Center`, `BrokenWave`), `steps`, `steps_per_frame`, `dt`, `boundary` |
 | the grid | `grid`: a width and a height in cells (512x512 by default; always written, `{"fixed": {...}}` on the wire) |
-| the resolve | `upscale` (`Nearest`/`Bilinear`/`Bicubic`/`Fsr`), `downscale` (`Box`/`Nearest`), `fit` (`Letterbox`/`Cover`/`Actual`: the whole grid with bars, the output filled and the grid cropped, or the grid at its own size -- a cell a rendered pixel at zoom 1, cropped where larger than the output; `SimFit::scale`) |
+| the resolve | `upscale` (`Nearest`/`Bilinear`/`Bicubic`/`Fsr`; `Bicubic` by default since v8, which kept a file's `Nearest`), `downscale` (`Mitchell`/`Box`/`Nearest`: a Mitchell–Netravali filter reaching two pixels, the default since v8; an exact box, each cell weighted by its coverage; the nearest cell -- at most 16 taps an axis, past which a tap stands for a run of cells), `fit` (`Letterbox`/`Cover`/`Actual`: the whole grid with bars, the output filled and the grid cropped, or the grid at its own size -- a cell a rendered pixel at zoom 1, cropped where larger than the output; `SimFit::scale`) |
 | the view | `view`: `center_x`, `center_y` (fractions of the grid), `zoom` (over the fit), `rotation`, `tile` |
 | the picture | `coloring`, `coloring_params`, `matte` (`channel`, `cutoff`, `softness`, `invert`, `edge`) |
 | motion | `warp`: `zoom`, `rotation`, `pan_x`, `pan_y`, `flow`, `filter` (`Bilinear`/`Nearest`/`Bicubic`), `mode` (`Continuous`/`Octaves`), `cull`, `layers` (channel mask) |
@@ -587,8 +587,16 @@ grid, exactly its step count, and every step taken under its settings
 no recipe reproduces). A run that uses the flame's transforms, or shows
 a terrain, is left to generate.
 
+On the escape side the texture is uploaded with its mip chain
+(`EscapeRenderer::set_texture`, `mip_chain`) and read trilinearly at the
+level each lookup's footprint wants: the KF2 overlay (tiled small, or
+stretched over a frame smaller than the image) and the relief's
+Simulation bump at a fine texture scale average the texels a pixel spans
+rather than skipping them.
+
 **The Textures panel** ([src/ui/textures_panel.rs](../../src/ui/textures_panel.rs))
-shows presets, then the user's own, each with a preview. Picking one
+shows presets, then the user's own, each with a preview at the
+texture's own shape. Picking one
 copies its recipe into the escape config in one undo step, so the file
 that uses it needs nothing else; user textures can be renamed and
 deleted, and a fractal already using one keeps its own copy. The panel

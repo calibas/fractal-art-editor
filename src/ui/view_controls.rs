@@ -365,7 +365,9 @@ pub fn sim_image(ui: &mut egui::Ui, config_manager: &mut ConfigManager) {
                         let _ = config_manager.update_param(ConfigPath::SimDownscale, (*n).to_string().into());
                     }
                 }
-            });
+            })
+            .response
+            .on_hover_text(t!("sim_panel.downscale_tip"));
     });
     let periodic = sim.boundary == crate::config::sim::SimBoundary::Periodic;
     let mut tile = sim.view.tile;

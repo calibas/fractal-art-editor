@@ -696,7 +696,7 @@ impl InventoryPanel {
                         } else if view.grid {
                             let online = &mut self.online;
                             let account = &cx.account;
-                            super::inventory_online::grid_cell_sized(ui, e, &label, selected, true, view.size, || picture(online, e, r.item, &ctx, account, &palettes))
+                            super::inventory_online::grid_cell_sized(ui, e, &label, selected, true, view.size, || picture(online, e, r.item, &ctx, account, &palettes, view.size * ctx.pixels_per_point()))
                         } else {
                             text_row(ui, &label, selected)
                         };
@@ -1016,9 +1016,10 @@ fn picture(
     ctx: &egui::Context,
     account: &CloudAccount,
     palettes: &[crate::scene::palette::Palette],
+    shown: f32,
 ) -> (Option<egui::TextureHandle>, bool) {
     if let Some(url) = e.online.as_ref().and_then(|o| o.thumbnail_url.as_deref()) {
-        return (online.thumbnail(ctx, url, account), true);
+        return (online.thumbnail(ctx, url, account, shown), true);
     }
     if item.is_some() || !super::inventory_preview::has_previews(e.kind.family()) {
         return (None, false);
