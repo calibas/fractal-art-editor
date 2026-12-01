@@ -255,6 +255,24 @@ and [v0.6.0-release.md](v0.6.0-release.md).
 - **Motion-blur leftovers**: the viewport's path-traced solid, per-thread
   time for flames, a terrain's lit-pass timing, the API field.
 
+## Effects
+
+- **Warping effects alias where they shrink the picture** (found
+  2026-11-30; the user will revisit in the effects review). Kaleidoscope
+  below zoom 0.5 and Tunnel toward its centre minify their input with
+  one bilinear read and no mips. Effects read level 0 on purpose
+  (`textureSampleLevel(.., 0.0)`: automatic levels and derivatives need
+  uniform control flow, which a compiled effect cannot promise, and a
+  browser fails silently without it). Proposed: a sampling call in the
+  effect language taking a position and how much the effect shrinks the
+  picture there (Kaleidoscope `1/zoom`; Tunnel from its `1/radius`
+  mapping), read at that mip level; the effect chain builds a mip chain
+  of the input only for an effect that uses it. One read a pixel, exact
+  at any shrinking, no cost to other effects. Rejected for now:
+  supersampling an effect (several shifted runs of its pass), 4x the
+  pass everywhere and still aliased past about 4x shrinking. The 2x
+  export already antialiases effects, at 4x the cost of everything.
+
 ## Simulations
 
 - **Script access**: `escape.formula` takes only `FORMULAS` (field and
