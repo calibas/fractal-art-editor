@@ -896,3 +896,30 @@ fn a_simulation_runs_on_its_grid_not_the_canvas() {
     assert!(out.pixels == still(&device, &queue, &doc), "and runs on it");
     frames.destroy();
 }
+
+/// An escape picture's previews walk without antialiasing, as the app's
+/// governor drops it first while the picture moves -- so a deep,
+/// antialiased view's drag frames finish instead of leaving the old view
+/// in most of the frame -- and the config's comes back at rest, where the
+/// picture is `render()`'s.
+#[test]
+fn escape_previews_drop_the_antialiasing() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let mut doc = Doc::from_json(include_str!("../../tests/visual/configs/escape/mandelbrot-smooth.fae")).unwrap();
+    doc.set("Escape.Supersample", &json!(3)).unwrap();
+    let mut frames = Frames::new();
+    settle(&mut frames, &device, &queue, &mut doc);
+    assert_eq!(frames.escape_supersample(), Some(3), "at rest, the config's");
+    doc.gesture(&json!({ "type": "pan", "dx": 6.0, "dy": 0.0, "w": W, "h": H }), None).unwrap();
+    let dragged = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    assert!(dragged.preview);
+    assert_eq!(frames.escape_supersample(), Some(1), "a preview walks without it");
+    std::thread::sleep(std::time::Duration::from_millis((EDIT_WINDOW_MS * 1.5) as u64));
+    let rested = settle(&mut frames, &device, &queue, &mut doc);
+    assert_eq!(frames.escape_supersample(), Some(3), "back at rest");
+    assert!(rested.pixels == still(&device, &queue, &doc), "the settled picture is the still");
+    frames.destroy();
+}

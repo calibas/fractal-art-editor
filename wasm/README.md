@@ -377,8 +377,11 @@ s.free();                                           // its GPU memory, now
   previews (`preview: true`, never `converged`), as the app draws a drag:
   a flame's frame shows its own samples alone at the least work (the
   editor's overwrite mode), the edited view whole; an escape picture
-  renders a pixel in each 2x2 block, a quarter of the work, still in
-  chunks. The frame after the edits stop starts
+  walks without its antialiasing (as the app's governor drops it while
+  the picture moves), and a mode-D formula (an IFS attractor or solid)
+  a pixel in each 2x2 block too, still in chunks: a slow view's preview
+  may take several frames, its `progress` saying how far. The frame
+  after the edits stop starts
   the full picture (`restarted: true`) and it refines from there. A
   flame's view edit (zoom, pan, rotation, the 3D camera) starts the
   samples over without reloading the flame; the first picture and a new

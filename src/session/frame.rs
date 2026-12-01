@@ -326,6 +326,12 @@ impl Frames {
         self.paused
     }
 
+    /// The escape renderer's antialiasing factor now, if it has one.
+    #[cfg(test)]
+    pub(crate) fn escape_supersample(&self) -> Option<u32> {
+        self.escape.as_ref().map(|e| e.effective_supersample())
+    }
+
     /// The motion-blur moments for the frames to come (`Doc::moments`):
     /// the resting picture is their mean; previews ignore them.
     pub fn set_moments(&mut self, moments: Vec<FractalConfig>) {
@@ -678,7 +684,11 @@ impl Frames {
         let solid_path = crate::escape::ifs::formula_is_solid(&config.escape.formula) && config.escape.solid_tier != crate::config::escape::RenderTier::Lit;
         // Motion blur at rest; not a path-traced solid's (not yet).
         let moments: &[FractalConfig] = if preview || solid_path { &[] } else { moments };
-        let asked = if solid_path { 1 } else { config.escape.supersample.max(1) };
+        // While edits come in, no antialiasing, as the app's governor drops
+        // it first while the picture moves: a deep, antialiased view's
+        // preview then fits a frame rather than leaving most of it the old
+        // view's. At rest the config's comes back, walked afresh.
+        let asked = if solid_path || preview { 1 } else { config.escape.supersample.max(1) };
         let mut start_over = restart;
         if restart {
             esc.resize(device, width, height, asked);
@@ -691,10 +701,13 @@ impl Frames {
             crate::renderer::render::prepare_escape(esc, device, queue, config).await;
             esc.reset_solid_path();
         }
-        // While edits come in, a pixel in each 2x2 block (the app's drag
-        // preview); off again, the full picture is walked afresh.
+        // While edits come in, the renderer's preview too -- a pixel in each
+        // 2x2 block, for a mode-D formula only (`EscapeRenderer::stride`);
+        // off again, the full picture is walked afresh at the config's
+        // antialiasing.
         if esc.set_preview(preview) {
             start_over = true;
+            esc.resize(device, width, height, asked);
         }
         // The measure colouring's coarse pass, started by the restart: in
         // a browser it lands between frames, so each frame asks, as the
