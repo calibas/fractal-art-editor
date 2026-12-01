@@ -26,7 +26,7 @@ pub fn angle_slider(ui: &mut egui::Ui, radians: f32, label: &str) -> Option<f32>
 /// The picture's size (`FractalConfig::image_size`, undoable): what the
 /// PNG and video exports render at, with the common sizes a click away
 /// -- the screen's among them, `screen` in physical pixels where the
-/// platform says (docs/projects/sim-grid.md, D7) -- and a swap for
+/// platform says (docs/archive/projects/sim-grid.md, D7) -- and a swap for
 /// portrait. Then whether the viewport letterboxes to its shape -- a
 /// device setting, saved at once, outside the history.
 pub fn output_size(ui: &mut egui::Ui, config_manager: &mut ConfigManager, screen: Option<(u32, u32)>) {

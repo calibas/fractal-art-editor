@@ -2895,7 +2895,7 @@ impl App {
                 if self.sim_renderer.is_none() {
                     self.sim_motion = None;
                 }
-                // The grid is the config's (docs/projects/sim-grid.md): the
+                // The grid is the config's (docs/archive/projects/sim-grid.md): the
                 // viewport's size changes only how the field is shown, and
                 // a new grid size starts the run again from its seed.
                 let sim = self.sim_renderer.get_or_insert_with(|| {

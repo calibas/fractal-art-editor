@@ -250,7 +250,7 @@ pub fn animation_info_impl(anim_json: &str) -> Result<String, String> {
 
 /// `animation_config(anim_json, base_json?, t)`: the config an animation
 /// gives at `t` seconds, over `base_json` or the base it embeds
-/// (docs/projects/session-animation.md), with no GPU. JSON: `{ config,
+/// (docs/archive/projects/session-animation.md), with no GPU. JSON: `{ config,
 /// warnings }`, the config as a file holds it.
 pub fn animation_config_impl(anim_json: &str, base_json: Option<&str>, t: f64) -> Result<String, String> {
     let animation = fae::animation::Animation::from_json(anim_json).map_err(|e| format!("the animation did not parse: {e}"))?;

@@ -36,7 +36,7 @@ use crate::inventory::{Entry, EntryKey, Kind};
 pub const SIZE: u32 = 512;
 
 /// An Open Graph image's size: the large card Facebook, Discord and
-/// LinkedIn show, 1.91:1 (docs/projects/og-images.md).
+/// LinkedIn show, 1.91:1 (docs/archive/projects/og-images.md).
 pub const OG_SIZE: (u32, u32) = (1200, 630);
 
 /// Prefixed to every `source_hash`: a change to how previews are rendered

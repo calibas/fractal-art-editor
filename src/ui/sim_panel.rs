@@ -241,7 +241,7 @@ pub fn render_sim_content(
                 .default_open(false)
                 .show(ui, |ui| {
                 // ---- Grid ----
-                // The grid is the run (docs/projects/sim-grid.md): its size is
+                // The grid is the run (docs/archive/projects/sim-grid.md): its size is
                 // set here alone, never by the window, and not while a run
                 // is active -- a new size starts the run again from its seed.
                 // Committed when a drag ends: every value it passed through

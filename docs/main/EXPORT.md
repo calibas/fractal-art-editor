@@ -192,7 +192,7 @@ only) antialias each engine its own way (`supersample_plan`,
 | 2D / 3D flame | 2W × 2H, with `filter_radius` × 2 and `max_iterations` × 4 (`scale_config_for_supersample`), so each doubled pixel has a 1× pixel's sample density and brightness matches | boxed down |
 | escape (plane, solid) | the output size, with the config's own `escape.supersample` doubled (at most 8) | nothing to box |
 | escape terrain | 2W × 2H | boxed down |
-| simulation | 2W × 2H: the grid is the config's at any size ([sim-grid.md](../projects/sim-grid.md)), so the doubled render resolves the same field | boxed down |
+| simulation | 2W × 2H: the grid is the config's at any size ([sim-grid.md](../archive/projects/sim-grid.md)), so the doubled render resolves the same field | boxed down |
 
 The flame is downsampled **after** the tone map: the tone map is
 logarithmic, and averaging densities before it would shift brightness by

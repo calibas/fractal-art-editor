@@ -10,7 +10,7 @@
 //! two sizes are one and nothing runs.
 //!
 //! A simulation renders by the same rule: its grid is the config's, never
-//! this size (docs/projects/sim-grid.md), so the render scale changes only
+//! this size (docs/archive/projects/sim-grid.md), so the render scale changes only
 //! how the field is shown.
 
 use crate::renderer::upscale::scaled_size;

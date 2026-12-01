@@ -1,4 +1,4 @@
-//! A session's animation (docs/projects/session-animation.md): an
+//! A session's animation (docs/archive/projects/session-animation.md): an
 //! animation over the session's config -- its base -- at a time. A frame
 //! draws the base with the tracks at the time applied; an edit changes the
 //! base; moving the time changes the tracks' values, and through their

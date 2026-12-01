@@ -97,7 +97,7 @@ fn json_is_solid(esc: &serde_json::Map<String, serde_json::Value>) -> bool {
 /// and its source give, wherever the config names it
 /// ([`migrate_custom_variation_keys`]).
 ///
-/// v8 gives a simulation one grid, its own (docs/projects/sim-grid.md): a
+/// v8 gives a simulation one grid, its own (docs/archive/projects/sim-grid.md): a
 /// grid bound to the viewport (`{"viewport": {"scale"}}`, and the old
 /// default, scale 1) is gone, and the default is 512x512. The v7->v8 arm
 /// fixes a bound grid at the config's `image_size` times its scale -- what
@@ -1755,7 +1755,7 @@ impl FractalConfig {
             // A simulation always says its grid, even with every other sim
             // field at its default (the block is skipped then): the
             // default changed in v8, and an older reader would fill a
-            // missing grid with its own (docs/projects/sim-grid.md, D2).
+            // missing grid with its own (docs/archive/projects/sim-grid.md, D2).
             if self.render_mode == crate::scene::transforms::RenderMode::Simulation && !obj.contains_key("sim") {
                 obj.insert(
                     "sim".to_string(),
@@ -2489,7 +2489,7 @@ mod tests {
         assert!(solids >= 20, "{solids} solid presets");
     }
 
-    /// v8 gives a simulation one grid, its own (docs/projects/sim-grid.md):
+    /// v8 gives a simulation one grid, its own (docs/archive/projects/sim-grid.md):
     /// a v7 grid bound to the viewport becomes the fixed grid Export PNG
     /// rendered it at -- the config's `image_size` (its default when
     /// unsaid) times the scale -- and so does the old default (a sim block

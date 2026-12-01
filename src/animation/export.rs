@@ -514,7 +514,7 @@ impl ExportRung {
 
     /// A frame's config (or a moment's) at this rung: escape-time's
     /// supersampling capped. A simulation's grid is its run, never a
-    /// rung's (docs/projects/sim-grid.md).
+    /// rung's (docs/archive/projects/sim-grid.md).
     pub fn apply(&self, config: &mut FractalConfig) {
         if let Some(n) = self.escape_supersample {
             config.escape.supersample = config.escape.supersample.min(n.max(1));

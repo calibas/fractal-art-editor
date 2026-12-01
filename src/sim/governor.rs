@@ -1,5 +1,5 @@
 //! A simulation's governor, the parts with no app in them
-//! (docs/projects/sim-grid.md, D4): a cap on Steps per Frame, never the
+//! (docs/archive/projects/sim-grid.md, D4): a cap on Steps per Frame, never the
 //! grid. The app's `SimGovernor` (`app/governor.rs`) measures a step with
 //! GPU timestamps; a live session (`session::frame`) from whole frames, as
 //! a browser cannot time GPU work as it goes.

@@ -937,7 +937,7 @@ mod tests {
 
 pub(crate) use crate::sim::governor::sim_cap;
 
-/// A simulation's governor (docs/projects/sim-grid.md, D4): while a run
+/// A simulation's governor (docs/archive/projects/sim-grid.md, D4): while a run
 /// plays (the transport, or the timeline driving its steps) with the
 /// governor on, a cap on Steps per Frame -- the steps whose measured cost
 /// fits the frame's GPU share, at least one ([`sim_cap`]) -- and the

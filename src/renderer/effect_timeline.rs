@@ -1,5 +1,5 @@
 //! The viewport's effect clock (docs/archive/projects/multipass-effects.md, T1-T2),
-//! and a live session's under an animation (docs/projects/session-animation.md):
+//! and a live session's under an animation (docs/archive/projects/session-animation.md):
 //! where the shown picture is in the animation, for the effects that read
 //! the time and a temporal effect's history.
 //!

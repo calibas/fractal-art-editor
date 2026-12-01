@@ -1,5 +1,7 @@
 # Open Graph images
 
+> **Archived 2026-11-30** -- built and merged, here (PR #185) and in ffapi (branch `og-images`, migration 129); the images are uploaded (`export_previews --og`).
+
 Planned 2026-11-29, branch `og-images` here and in ffapi. ffbrowser's E11
 and ffapi's F7 (its `docs/editor-requests-live-previews.md` and
 `docs/ffapi-requests-previews-and-pages.md`): Facebook, Discord and

@@ -1633,7 +1633,7 @@ impl SimRenderer {
     /// Returns whether anything was recreated.
     ///
     /// A grid changing size starts the run again from its seed: a
-    /// different grid is a different run (docs/projects/sim-grid.md, D6).
+    /// different grid is a different run (docs/archive/projects/sim-grid.md, D6).
     /// The output's size only changes how the field is shown.
     pub fn resize(&mut self, device: &Device, cfg: &SimConfig, out_w: u32, out_h: u32) -> bool {
         crate::sim::custom::ensure(cfg);

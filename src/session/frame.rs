@@ -15,7 +15,7 @@
 //! GPU work as it goes, but a frame's readback waits for it ([`Pacer`]).
 //!
 //! A simulation's steps a frame are capped, never its grid
-//! (docs/projects/sim-grid.md, D4): as many as the measured step cost fits
+//! (docs/archive/projects/sim-grid.md, D4): as many as the measured step cost fits
 //! the frame, up to the config's, at least one -- and under a ceiling no
 //! setting passes ([`super::pace::ceiling_ms`]): the run plays slower than
 //! asked rather than let a frame run long. The grid is the config's.

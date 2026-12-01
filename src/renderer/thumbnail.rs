@@ -75,7 +75,7 @@ pub async fn render_preview_at_async(device: &Device, queue: &Queue, config: &Fr
 }
 
 /// [`render_preview_at_async`] at `width x height`: the server's 1200x630
-/// Open Graph images (docs/projects/og-images.md), at the same sample
+/// Open Graph images (docs/archive/projects/og-images.md), at the same sample
 /// density, so a wider picture is no noisier.
 pub async fn render_preview_sized_async(device: &Device, queue: &Queue, config: &FractalConfig, width: u32, height: u32) -> image::RgbaImage {
     let config = preview_config(config);

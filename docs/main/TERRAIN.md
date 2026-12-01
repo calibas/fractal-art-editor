@@ -97,7 +97,7 @@ work.
 The terrains are built under the `terrain` cargo feature (on by
 default). The gallery's renderer module (`wasm/render`) carries it since
 2026-11-29 (+67 KB gzipped): its `render()` and its live sessions draw
-terrains ([session-path-traced.md](../projects/session-path-traced.md)).
+terrains ([session-path-traced.md](../archive/projects/session-path-traced.md)).
 In a browser `render()` draws one by the viewport's passes, awaited
 (`renderer::render::escape_terrain_progressive`, `sim_terrain_progressive`):
 the still's loops wait on the GPU in ways a browser cannot. A build
@@ -160,7 +160,7 @@ does not fit the Target Frame Rate. It reads the frames that drew a new
 view's first pass while no sections were arriving: a section's render is
 no cost the render scale moves. A simulation terrain's grid is the
 simulation's own, never governed (its steps a frame are capped instead;
-[sim-grid.md](../projects/sim-grid.md)).
+[sim-grid.md](../archive/projects/sim-grid.md)).
 
 **Mode D's viewport** follows the same rule in
 `EscapeRenderer::trace_solid_viewport`. Auto path traces once the walk has

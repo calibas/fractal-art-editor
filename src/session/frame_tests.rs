@@ -872,7 +872,7 @@ fn iterations_per_thread_slices_the_same_picture() {
 }
 
 /// A simulation runs on its config's grid whatever the canvas
-/// (docs/projects/sim-grid.md): a session's picture of a 40x30 grid on a
+/// (docs/archive/projects/sim-grid.md): a session's picture of a 40x30 grid on a
 /// 96x72 canvas -- another size and shape -- is the one-off render's of the
 /// same config, and a grid edit starts the run over on the new grid.
 #[test]

@@ -25,7 +25,7 @@ crate-type = ["cdylib", "rlib"]
 # transformation or Flame Attractor names flame variations, a
 # simulation layer is warped by the flame -- and a module without the
 # catalog drew those configs wrong without saying so. `terrain` is on
-# (2026-11-29, docs/projects/session-path-traced.md): without it a
+# (2026-11-29, docs/archive/projects/session-path-traced.md): without it a
 # terrain config rendered as its flat picture, saying nothing; it costs
 # 67 KB of the gzipped module.
 fae = { path = "../..", default-features = false, features = ["terrain"] }

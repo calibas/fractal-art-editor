@@ -1,5 +1,7 @@
 # Live sessions: animation at time t (E4)
 
+> **Archived 2026-11-30** -- built and merged (PR #186), then two fixes from the browser's testing: a zoom re-tones the flame, and `set_iterations_per_thread` (64-16384, previews too). Left out, in [BACKLOG.md](../../projects/BACKLOG.md): motion blur for a 2D simulation and a path-traced solid in a session (the export blurs both). Reference: [wasm/README.md](../../../wasm/README.md), "Live sessions".
+
 Design pass, 2026-11-29; branch `session-animation` once decided. The last
 of the three later branches from live previews round 2: ffbrowser's E4 (its
 `docs/editor-requests-live-previews.md`), agreed as proposed, and motion

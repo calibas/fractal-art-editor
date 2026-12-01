@@ -540,7 +540,7 @@ fn the_rhai_models_are_no_slower() {
     assert!(slower.is_empty(), "{}", slower.join("\n"));
 }
 
-/// The grid is the config's at any output size (docs/projects/sim-grid.md):
+/// The grid is the config's at any output size (docs/archive/projects/sim-grid.md):
 /// a new output size keeps the run at its step, shown larger; a new grid
 /// size starts it over from the seed.
 #[test]

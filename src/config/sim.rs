@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// The simulation grid, in cells: part of the run, never of the output
-/// (docs/projects/sim-grid.md, D1). The picture is the same run at any
+/// (docs/archive/projects/sim-grid.md, D1). The picture is the same run at any
 /// output size; the resolve pass scales the coloured grid to it.
 ///
 /// A grid could once be bound to the viewport (`Viewport { scale }`, cells
@@ -919,7 +919,7 @@ pub struct SimConfig {
 
     /// The grid, in cells. Always written, even at its default: the
     /// default changed in v8 (a bound grid to 512x512), and an older
-    /// reader would fill a missing one with its own (docs/projects/sim-grid.md).
+    /// reader would fill a missing one with its own (docs/archive/projects/sim-grid.md).
     #[serde(default)]
     pub grid: SimGrid,
 
@@ -1873,7 +1873,7 @@ mod tests {
     }
 
     /// The grid keeps the wire form it had as an enum, and a default
-    /// grid is written like any other (docs/projects/sim-grid.md, D2).
+    /// grid is written like any other (docs/archive/projects/sim-grid.md, D2).
     #[test]
     fn a_grid_keeps_its_wire_form_and_is_always_written() {
         let grid = SimGrid::new(300, 200);

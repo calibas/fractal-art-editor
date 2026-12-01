@@ -810,7 +810,7 @@ use winit::{event::WindowEvent, window::Window};
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct SimGovernorUi {
     /// The steps a frame a playing run takes while the governor caps them
-    /// below Steps per Frame (docs/projects/sim-grid.md, D4).
+    /// below Steps per Frame (docs/archive/projects/sim-grid.md, D4).
     pub capped: Option<u32>,
 }
 

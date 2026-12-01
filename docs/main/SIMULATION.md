@@ -342,7 +342,7 @@ the terrain: the run continues) or `SimReseed` (model, seed, init,
 boundary, grid size: the run restarts).
 
 **The grid is the run's, never the output's**
-([sim-grid.md](../projects/sim-grid.md)). Features form at the grid's own
+([sim-grid.md](../archive/projects/sim-grid.md)). Features form at the grid's own
 scale, so the grid's size is part of the simulation; the output's size --
 the viewport, full screen, an export, a live session's canvas, a gallery
 thumbnail -- changes only how the field is shown (the resolve filters,

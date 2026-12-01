@@ -1,10 +1,12 @@
 # Live sessions: path-traced solids and antialiasing
 
+> **Archived 2026-11-30** -- built and merged (PR #184): path-traced solids, antialiasing past the affordable grid by accumulation, terrains in the gallery module and in sessions. Motion blur moved to [session-animation.md](session-animation.md).
+
 Planned 2026-11-29, branch `session-path-traced`. The first of the three
 later branches from live previews round 2
-([live-previews-2.md](../archive/projects/live-previews-2.md)): a session
+([live-previews-2.md](live-previews-2.md)): a session
 should draw everything the one-off `render()` draws (the user's D2 of the
-live session plan, [live-session.md](../archive/projects/live-session.md)).
+live session plan, [live-session.md](live-session.md)).
 What it still lacks, read from the code:
 
 | `render()` draws | A session today |

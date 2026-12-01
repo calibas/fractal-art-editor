@@ -1,5 +1,7 @@
 # Simulation grids: one size, from the config
 
+> **Archived 2026-11-30** -- built and merged (PR #187), and followed by the resolve filters (PR #188: bicubic and Mitchell by default, an exact box, the Actual fit, all in config v8). Left open, in [BACKLOG.md](../../projects/BACKLOG.md): colouring a simulation once and resampling the picture (the minifying filters' 16-tap cap). Reference: [SIMULATION.md](../../main/SIMULATION.md).
+
 Status: planned 2026-11-30, branch `sim-grid`. Decided with the user the
 same day (the decisions below are theirs).
 

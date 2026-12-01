@@ -68,7 +68,7 @@ pub fn scale_config_for_supersample(config: &FractalConfig) -> FractalConfig {
 /// the RENDER's pixels, so at twice the size the palette shifted. Its own
 /// antialiasing measures them in display pixels: doubled, at the output's
 /// size, the picture is the config's at that factor. A simulation's grid
-/// is its own at any size (docs/projects/sim-grid.md): the doubled render
+/// is its own at any size (docs/archive/projects/sim-grid.md): the doubled render
 /// resolves the same field.
 ///
 /// A flame scales its filter and iterations (`scale_config_for_supersample`);
