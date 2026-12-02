@@ -91,6 +91,17 @@ implementations of one procedure and nothing checks that they agree
 | `--symbols` | `dist-symbols` | `dist`'s codegen exactly, with the symbol table kept (`strip = false`, `debug = false`). Writes the module and its JS glue to `./pkg-names/` and nothing to `./pkg`, which stays the shipped build; serve `pkg-names` in place of `pkg` to reproduce with names. 18.9 MiB against dist's 16.0 |
 | `--debug` | `dist-debug` | debug info, debug assertions, overflow checks and unwinding panics, with thin LTO and 16 codegen units. A `debug_assert` or a wrapping subtraction fails at its source instead of corrupting an index somewhere else. Bigger and slower, and because it changes codegen it does not reproduce faults that depend on how the shipped build is optimized |
 
+**`--dev-api`**, with any of the above: the editor talks to the local API
+(ffapi on `http://localhost:3000`) instead of production
+(`https://fractalsforall.com`). It sets `FAE_API_BASE_URL`, which
+`build.rs` reads, for that build alone (the `.bat` keeps it inside its
+`setlocal`), and `pkg/version.json` records the address as `api`.
+`release.py sync-web` says in one prominent line whether it is copying a
+DEV or a PRODUCTION editor build into ffbrowser, and copies either;
+`deploy-web` refuses an editor build whose API is not the site it deploys
+to -- a dev build on the live site would send every visitor's requests to
+localhost.
+
 Why `dist` and not `--release` (size, and the profile name recorded in
 every PNG and in the Performance panel): [RELEASE.md §4c](RELEASE.md).
 Why `dist-symbols` keeps `debug` off: emitting DWARF took the module

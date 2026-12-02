@@ -104,7 +104,7 @@ A background export (PNG on its own device, high-res, video) **freezes the viewp
 cargo run --release                      # desktop app (binary: FractalArtEditor), talking to a LOCAL API (localhost:3000)
 # CLI subcommands: export, export-animation, generate (Rhai scripts), list-encoders
 cargo run --release -- export -i tests/visual/configs/2d -o output/visual-2d   # one folder (not recursive); the whole suite is run_tests.py
-./build-wasm.sh                          # web app (or build-wasm.bat): --profile dist + wasm-bindgen, not wasm-pack
+./build-wasm.sh                          # web app (or build-wasm.bat): --profile dist + wasm-bindgen, not wasm-pack; --dev-api for the local ffapi
 wasm-pack build --target web --release   # gallery modules only: in wasm/render, wasm/script
 ```
 CLI flags (`--width`, `-H`, `--supersample`, `--transparent`, `--premultiplied`, `--strip-metadata`, `--engine`, `--category`, ...) and PNG metadata (`png_metadata::read_png_metadata(&bytes)`) are in [EXPORT.md](docs/main/EXPORT.md); the JS API (`WasmApi.export_png`) in [WASM.md](docs/WASM.md). iOS/Android builds cross-compile but do not run (`docs/experimental/ios-native-app.md`, `android-native-app.md`); phones use the web app's compact layout.

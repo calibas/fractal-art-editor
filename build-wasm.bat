@@ -28,6 +28,14 @@ REM and every later plain build in the same shell keeps writing to
 REM pkg-names, never regenerating ./pkg. That failure is silent and
 REM looks exactly like the script not working.
 set SYMBOLS=
+REM --dev-api: the editor talks to the local API (ffapi on localhost:3000)
+REM instead of production, through FAE_API_BASE_URL, which build.rs
+REM reads. setlocal above keeps it to this script; recorded in
+REM pkg\version.json, so `release.py deploy-web` will not put it on the
+REM live site. Combines with --debug and --symbols, in any order.
+set DEV_API=
+:args
+if "%~1"=="" goto args_done
 if /I "%~1"=="--symbols" (
     REM dist codegen exactly, symbols kept: the build for a fault that
     REM only appears when optimized.
@@ -35,12 +43,21 @@ if /I "%~1"=="--symbols" (
     set BINDGEN_FLAGS=--keep-debug
     set SYMBOLS=1
     echo   ^(dist codegen + symbols^)
-)
-if /I "%~1"=="--debug" (
+) else if /I "%~1"=="--debug" (
     set PROFILE=dist-debug
     set BINDGEN_FLAGS=--keep-debug
     echo   ^(debug profile: symbols + debug_assert + overflow checks^)
+) else if /I "%~1"=="--dev-api" (
+    set DEV_API=1
+    set FAE_API_BASE_URL=http://localhost:3000
+    echo   ^(DEV API: the editor talks to http://localhost:3000^)
+) else (
+    echo Unknown option: %~1 ^(--symbols, --debug, --dev-api^)
+    exit /b 1
 )
+shift
+goto args
+:args_done
 cargo build --lib --target wasm32-unknown-unknown --profile %PROFILE%
 if %errorlevel% neq 0 exit /b %errorlevel%
 
@@ -85,11 +102,15 @@ xcopy /Y /Q "assets\palettes\packs\*.json" "pkg\assets\palettes\packs\" >nul 2>&
 
 REM pkg\version.json: the version, commit and profile, which a deploy
 REM reads back from the live site (scripts\write_version_json.py).
-python scripts\write_version_json.py pkg --profile %PROFILE%
+python scripts\write_version_json.py pkg --profile %PROFILE% --app
 if %errorlevel% neq 0 exit /b %errorlevel%
 
 echo.
-echo Build complete! Output in ./pkg
+if "%DEV_API%"=="1" (
+    echo Build complete! Output in ./pkg -- a DEV build: the editor talks to http://localhost:3000
+) else (
+    echo Build complete! Output in ./pkg
+)
 echo.
 echo To run locally:
 echo   python -m http.server 8080

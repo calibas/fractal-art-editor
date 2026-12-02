@@ -24,22 +24,46 @@ BINDGEN_FLAGS=""
 # would otherwise send a plain build into pkg-names and leave ./pkg
 # untouched, which fails silently and looks like a broken script.
 SYMBOLS=
-if [ "$1" = "--symbols" ]; then
-    # dist codegen exactly, symbols kept: the build for a fault that
-    # only appears when optimized.
-    PROFILE=dist-symbols
-    BINDGEN_FLAGS="--keep-debug"
-    SYMBOLS=1
-    echo "  (dist codegen + symbols)"
-elif [ "$1" = "--debug" ]; then
-    # See [profile.dist-debug] in Cargo.toml: symbols, debug
-    # assertions and overflow checks, so a browser trap names a
-    # function instead of an address.
-    PROFILE=dist-debug
-    BINDGEN_FLAGS="--keep-debug"
-    echo "  (debug profile: symbols + debug_assert + overflow checks)"
+# --dev-api: the editor talks to the local API (ffapi on localhost:3000)
+# instead of production. Passed to this build's cargo and version.json
+# only (FAE_API_BASE_URL, which build.rs reads), never exported; and
+# recorded in pkg/version.json, so `release.py deploy-web` will not put it
+# on the live site. Combines with --debug and --symbols.
+DEV_API_URL=http://localhost:3000
+API_URL=
+for arg in "$@"; do
+    case "$arg" in
+        --symbols)
+            # dist codegen exactly, symbols kept: the build for a fault that
+            # only appears when optimized.
+            PROFILE=dist-symbols
+            BINDGEN_FLAGS="--keep-debug"
+            SYMBOLS=1
+            echo "  (dist codegen + symbols)"
+            ;;
+        --debug)
+            # See [profile.dist-debug] in Cargo.toml: symbols, debug
+            # assertions and overflow checks, so a browser trap names a
+            # function instead of an address.
+            PROFILE=dist-debug
+            BINDGEN_FLAGS="--keep-debug"
+            echo "  (debug profile: symbols + debug_assert + overflow checks)"
+            ;;
+        --dev-api)
+            API_URL=$DEV_API_URL
+            echo "  (DEV API: the editor talks to $DEV_API_URL)"
+            ;;
+        *)
+            echo "Unknown option: $arg (--symbols, --debug, --dev-api)"
+            exit 1
+            ;;
+    esac
+done
+if [ -n "$API_URL" ]; then
+    FAE_API_BASE_URL="$API_URL" RUSTFLAGS="$WASM_RUSTFLAGS" cargo build --lib --target wasm32-unknown-unknown --profile "$PROFILE"
+else
+    RUSTFLAGS="$WASM_RUSTFLAGS" cargo build --lib --target wasm32-unknown-unknown --profile "$PROFILE"
 fi
-RUSTFLAGS="$WASM_RUSTFLAGS" cargo build --lib --target wasm32-unknown-unknown --profile "$PROFILE"
 
 if [ $? -ne 0 ]; then
     echo "❌ Cargo build failed"
@@ -92,10 +116,18 @@ cp assets/palettes/packs/*.json pkg/assets/palettes/packs/
 # back from the live site (scripts/write_version_json.py). `python` first:
 # on Windows `python3` can be the Store's stub, which only prints a hint.
 PY=$(command -v python || command -v python3)
-"$PY" scripts/write_version_json.py pkg --profile "$PROFILE"
+if [ -n "$API_URL" ]; then
+    FAE_API_BASE_URL="$API_URL" "$PY" scripts/write_version_json.py pkg --profile "$PROFILE" --app
+else
+    "$PY" scripts/write_version_json.py pkg --profile "$PROFILE" --app
+fi
 
 echo ""
-echo "✅ Build complete! Output in ./pkg"
+if [ -n "$API_URL" ]; then
+    echo "✅ Build complete! Output in ./pkg -- a DEV build: the editor talks to $API_URL"
+else
+    echo "✅ Build complete! Output in ./pkg"
+fi
 echo ""
 echo "To run locally:"
 echo "  python3 -m http.server 8080"

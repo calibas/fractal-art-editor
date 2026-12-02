@@ -841,6 +841,34 @@ WEB_BUILDS = [
     ("wasm/script/pkg", "public/wasm/script", "wasm/script"),
 ]
 
+# The production API: what build.rs compiles into a dist build unless
+# FAE_API_BASE_URL says otherwise (`build-wasm --dev-api` sets it to the
+# local ffapi). Mirrored in scripts/write_version_json.py.
+PROD_API = "https://fractalsforall.com"
+
+
+def editor_api():
+    """The API the editor build in pkg/ talks to, from its version.json:
+    None when the build predates the field (or there is none)."""
+    import json
+    path = ROOT / "pkg" / "version.json"
+    if not path.exists():
+        return None
+    return json.loads(path.read_text(encoding="utf-8")).get("api")
+
+
+def api_banner(api, target):
+    """One prominent line: which API the editor build talks to, and where
+    it is going."""
+    if api is None:
+        return (f"{YELLOW}{BOLD}The editor build does not say which API it talks to{RESET} "
+                f"{DIM}(built before version.json recorded it: rebuild with build-wasm){RESET}")
+    if api.rstrip("/") == PROD_API:
+        return f"{GREEN}{BOLD}PRODUCTION editor build{RESET} {BOLD}-> {target}{RESET}  {DIM}(it talks to {api}){RESET}"
+    return (f"{YELLOW}{BOLD}DEV editor build -- it talks to {api}{RESET} {BOLD}-> {target}{RESET}  "
+            f"{DIM}(build-wasm --dev-api){RESET}")
+
+
 # The editor's page around pkg/: ffbrowser keeps its own tracked copy in
 # public/editor/, which drifted while only pkg/ was uploaded. `sync-web`
 # copies these there for a commit; `deploy-web` refuses while they differ.
@@ -919,6 +947,9 @@ def cmd_sync_web(args):
         print(f"{RED}No {dest}{RESET} {DIM}([repos] in release.local.toml says where ffbrowser is){RESET}")
         return 1
     if not args.page_only:
+        # Never refused: a dev build is what a local ffbrowser wants. Said
+        # first, and loudly, so neither kind is copied unnoticed.
+        print(f"  {api_banner(editor_api(), 'ffbrowser (local)')}\n")
         if not copy_builds(browser, args.dry_run):
             return 1
         print()
@@ -1005,6 +1036,18 @@ def upload_dir(local, remote_dir):
     return remote(script, stdin=buf.getvalue())
 
 
+def editor_api_matches(site):
+    """(ok, why): the editor build in pkg/ talks to `site`, the one a
+    deploy puts it on."""
+    api = editor_api()
+    if api is None:
+        return False, "pkg/version.json does not say which API the build talks to: rebuild with build-wasm"
+    if api.rstrip("/") != site.rstrip("/"):
+        kind = "a DEV build" if api.rstrip("/") != PROD_API else "a production build"
+        return False, f"pkg is {kind}: it talks to {api}, and this deploy goes to {site}"
+    return True, api
+
+
 def cmd_deploy_web(args):
     print(f"{BOLD}Deploying the web app and the gallery modules{RESET}\n")
     lacking = missing_settings("ssh", "site", "ffbrowser_dir")
@@ -1014,10 +1057,16 @@ def cmd_deploy_web(args):
     s = server()
     site, base = s["site"].rstrip("/"), s["ffbrowser_dir"].rstrip("/")
     browser = sibling("ffbrowser")
+    print(f"  {api_banner(editor_api(), site)}\n")
 
     gates = [Gate(f"{rel} built", lambda r=rel: build_matches_head(r),
                   why="each build's version.json says this checkout")
              for rel, _, _ in WEB_BUILDS]
+    # The editor must talk to the site that serves it: a dev build on the
+    # live site would send every visitor's requests to localhost.
+    gates.append(Gate(f"editor build talks to {site}",
+                      lambda: editor_api_matches(site),
+                      why="build-wasm without --dev-api (a dev build is for a local ffbrowser)"))
     gates.append(Gate("editor page in ffbrowser",
                       lambda: (lambda d: (not d, "\n".join(f"{w}: {r}" for r, w in d)))(editor_drift()),
                       why="`release.py sync-web`, then commit and push in ffbrowser"))
