@@ -8970,13 +8970,16 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
             {
                 let t0 = web_time::Instant::now();
                 let ckey = Self::contrast_key(escape, ik);
+                // The fit this frame is drawn with while a new one is
+                // measured: see below.
+                let mut held = None;
                 if escape.contrast.is_active() && !self.contrast_pinned && self.contrast_fit_key.as_deref() != Some(ckey.as_str()) {
                     // The height field the probe reads may still hold the
                     // previous colouring's values -- a recolour edit does
                     // not re-iterate -- so recolour once through the
                     // identity, submitted ahead of the probe, and measure
                     // that.
-                    self.contrast_fit = None;
+                    held = self.contrast_fit.take();
                     let mut pre = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                         label: Some("Escape Contrast Pre-recolor"),
                     });
@@ -8988,6 +8991,13 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
                     queue.submit(std::iter::once(pre.finish()));
                 }
                 self.measure_contrast(device, queue, escape, &ckey);
+                // In a browser the new fit lands a frame or two later
+                // (`measure_contrast`): until then the picture keeps the
+                // fit it had -- a clip or a mode edit shows the old
+                // contrast for those frames, not none at all.
+                if self.contrast_fit.is_none() && self.contrast_fit_key.as_deref() != Some(ckey.as_str()) {
+                    self.contrast_fit = held;
+                }
                 if solid && geom_active {
                     // A solid's cache path IS the relight: the same
                     // pass every band of the walk ended with, with
