@@ -254,6 +254,34 @@ and [v0.6.0-release.md](v0.6.0-release.md).
 - **Deep rung BLA** costs a little in chaotic views.
 - **Motion-blur leftovers**: the viewport's path-traced solid, per-thread
   time for flames, a terrain's lit-pass timing, the API field.
+- **Auto contrast: save the fit, show it, hold it** (proposed 2026-12-03,
+  for later). Found with the browser fixes (`ab1d7ec6`..`79e99391`): in a
+  browser the fit is measured after the picture finishes and lands a
+  frame later, so a first load shows the picture briefly without it, and
+  a zoom shows none at all until it rests (each step starts a new
+  drawing, which never finishes mid-zoom; the desktop finishes and
+  measures within the frame). The fit (`ContrastFit`, `escape/renderer.rs`)
+  is small: Auto range is `lo`, `hi`; Flatten adds the screen plane (3);
+  Equalize is 256 quantiles; a texture layer adds its own `lo`, `hi`.
+  - **Saved with the config**: an optional `escape.contrast.fit`
+    (skip-if-default; readers before it keep it through `config::unread`),
+    applied as soon as a config loads -- no first-load flash, and an
+    export or a video frame draws with the saved fit instead of
+    measuring its own.
+  - **Hold** (a checkbox by the mode): freeze the current fit, as
+    terrains already do (`pin_contrast`, `escape/footprint.rs`). Zooming,
+    panning and animating keep one mapping: no re-measuring, no
+    brightness pumping between frames, and the viewport, exports and
+    videos agree. Holding writes the fit into the config.
+  - **Shown, then editable**: the measured range as a readout ("Range:
+    lo..hi"); while held, its numbers editable -- a manual range, levels
+    for the colouring's value.
+  - **Zoom in a browser**: the drawing (iterate) passes never apply
+    contrast (`assembler.rs`, *the iterate passes never apply contrast*),
+    so a held or last-measured fit reaches the picture only through a
+    redraw. The fix there is the contrast uniform (binding 6) in every
+    iterate template -- direct, perturbed, mode D, fields -- drawing with
+    the held fit, or the last view's while a new one is measured.
 
 ## Effects
 
