@@ -250,6 +250,17 @@ pub const IFS_DISPATCH_BUDGET: u64 = 450_000_000;
 /// band a 1080p view into one-row dispatches for nothing.
 pub const IFS_SOLID_BUDGET: u64 = 43_000_000_000;
 
+/// A contrast measurement in flight in a browser, where a readback cannot
+/// be waited for (`EscapeRenderer::measure_contrast`): the key it
+/// measures, the readback's answer (true: mapped), and the base's fit
+/// while the layer's probe is the one being read.
+#[cfg(target_arch = "wasm32")]
+struct ContrastJob {
+    key: String,
+    rx: std::sync::mpsc::Receiver<bool>,
+    base: Option<ContrastFit>,
+}
+
 /// An image and its mip chain: each level the last halved (rounded down,
 /// never below 1) by a triangle filter, down to 1x1 -- the levels a
 /// trilinear lookup reads (`EscapeRenderer::set_texture`).
@@ -1333,6 +1344,9 @@ pub struct EscapeRenderer {
     /// the coloring's value field, plus a validity flag per cell.
     contrast_probe: Option<Buffer>,
     contrast_readback: Option<Buffer>,
+    /// The web's contrast measurement in flight (`measure_contrast`).
+    #[cfg(target_arch = "wasm32")]
+    contrast_job: Option<ContrastJob>,
     /// The fit measured from the last settled frame. `None` until one
     /// has been taken; cleared whenever the iteration identity moves,
     /// because a fit belongs to the view it was measured on.
@@ -2125,6 +2139,8 @@ impl EscapeRenderer {
             contrast_params,
             contrast_probe: None,
             contrast_readback: None,
+            #[cfg(target_arch = "wasm32")]
+            contrast_job: None,
             contrast_fit: None,
             contrast_fit_key: None,
             contrast_pinned: false,
@@ -6425,9 +6441,16 @@ impl EscapeRenderer {
     ///
     /// Runs ONCE per settled view, not per frame: the fit belongs to
     /// the view, and re-measuring while the image is still filling in
-    /// would chase a moving target. The readback is blocking, which is
-    /// affordable exactly because of that -- 28 KB, once, at the
-    /// moment the renderer is about to go idle anyway.
+    /// would chase a moving target. On the desktop the readback is
+    /// blocking, which is affordable exactly because of that -- 28 KB,
+    /// once, at the moment the renderer is about to go idle anyway.
+    ///
+    /// In a browser it cannot be: a readback lands on a later turn of the
+    /// page's event loop, which a blocking wait never lets come, so the
+    /// tab froze the moment Auto contrast was turned on. There the probe
+    /// is started and left in flight (`contrast_job`), and each frame
+    /// asks whether it has landed: the base's, then the layer's. Until
+    /// the fit is in, `contrast_pending` keeps the frames coming.
     fn measure_contrast(
         &mut self,
         device: &Device,
@@ -6438,6 +6461,107 @@ impl EscapeRenderer {
         if !escape.contrast.is_active() || self.contrast_pinned || self.contrast_fit_key.as_deref() == Some(key) {
             return;
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let Some(rx) = self.launch_contrast_probe(device, queue) else {
+                return;
+            };
+            if !Self::readback_landed(device, &rx) {
+                return;
+            }
+            let samples = self.read_probe();
+            self.contrast_fit = fit_contrast(&samples, PROBE_W, PROBE_H, escape.contrast.mode, escape.contrast.clip);
+            if self.contrast_fit.is_some() {
+                let layer = self
+                    .launch_layer_probe(device, queue, escape)
+                    .filter(|rx| Self::readback_landed(device, rx))
+                    .and_then(|_| fit_layer_stretch(&self.read_probe(), escape.contrast.clip));
+                if let Some(fit) = self.contrast_fit.as_mut() {
+                    fit.layer = layer;
+                }
+            }
+            self.contrast_fit_key = Some(key.to_string());
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            if let Some(job) = self.contrast_job.as_ref() {
+                match job.rx.try_recv() {
+                    // In flight: the next frame asks again.
+                    Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                    Ok(true) => {}
+                    // Failed: nothing is mapped; the next frame starts over.
+                    _ => {
+                        self.contrast_job = None;
+                        return;
+                    }
+                }
+                let job = self.contrast_job.take().expect("a job in flight");
+                let samples = self.read_probe();
+                // A view since left: its answer is dropped, and the next
+                // frame measures the view as it is.
+                if job.key != key {
+                    return;
+                }
+                match job.base {
+                    None => {
+                        let fit = fit_contrast(&samples, PROBE_W, PROBE_H, escape.contrast.mode, escape.contrast.clip);
+                        if let Some(fit) = fit {
+                            if let Some(rx) = self.launch_layer_probe(device, queue, escape) {
+                                self.contrast_job = Some(ContrastJob { key: key.to_string(), rx, base: Some(fit) });
+                                return;
+                            }
+                            self.contrast_fit = Some(fit);
+                        } else {
+                            self.contrast_fit = None;
+                        }
+                    }
+                    Some(mut fit) => {
+                        fit.layer = fit_layer_stretch(&samples, escape.contrast.clip);
+                        self.contrast_fit = Some(fit);
+                    }
+                }
+                self.contrast_fit_key = Some(key.to_string());
+                return;
+            }
+            if let Some(rx) = self.launch_contrast_probe(device, queue) {
+                self.contrast_job = Some(ContrastJob { key: key.to_string(), rx, base: None });
+            }
+        }
+    }
+
+    /// Wait for a readback started by a probe (the desktop's blocking
+    /// path): whether it landed mapped.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn readback_landed(device: &Device, rx: &std::sync::mpsc::Receiver<bool>) -> bool {
+        let polled = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None }).is_ok();
+        polled && rx.recv().unwrap_or(false)
+    }
+
+    /// The probe's readback, mapped: its samples (value, coverage), and
+    /// the buffer unmapped for the next probe.
+    fn read_probe(&self) -> Vec<(f32, f32)> {
+        let Some(readback) = self.contrast_readback.as_ref() else {
+            return Vec::new();
+        };
+        let samples = {
+            let data = readback.slice(..).get_mapped_range();
+            data.chunks_exact(8)
+                .map(|c| {
+                    (
+                        f32::from_le_bytes(c[0..4].try_into().unwrap()),
+                        f32::from_le_bytes(c[4..8].try_into().unwrap()),
+                    )
+                })
+                .collect()
+        };
+        readback.unmap();
+        samples
+    }
+
+    /// Start the base probe: the coloring's value at the probe's cells,
+    /// copied to the readback, whose mapping is asked for. The receiver
+    /// says when it landed (true: mapped).
+    fn launch_contrast_probe(&mut self, device: &Device, queue: &Queue) -> Option<std::sync::mpsc::Receiver<bool>> {
         let cells = (PROBE_W * PROBE_H) as u64;
         let bytes = cells * 8;
         if self.contrast_probe.is_none() {
@@ -6457,7 +6581,7 @@ impl EscapeRenderer {
         let (Some(probe), Some(readback)) =
             (self.contrast_probe.as_ref(), self.contrast_readback.as_ref())
         else {
-            return;
+            return None;
         };
 
         const KEY: &str = "contrast-probe";
@@ -6551,50 +6675,20 @@ fn probe_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
         }
         enc.copy_buffer_to_buffer(probe, 0, readback, 0, bytes);
         queue.submit(std::iter::once(enc.finish()));
-
         let (tx, rx) = std::sync::mpsc::channel();
         readback.slice(..).map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r.is_ok());
         });
-        let polled = device
-            .poll(wgpu::PollType::Wait { submission_index: None, timeout: None })
-            .is_ok();
-        if !polled || !rx.recv().unwrap_or(false) {
-            return;
-        }
-        let samples: Vec<(f32, f32)> = {
-            let data = readback.slice(..).get_mapped_range();
-            data.chunks_exact(8)
-                .map(|c| {
-                    (
-                        f32::from_le_bytes(c[0..4].try_into().unwrap()),
-                        f32::from_le_bytes(c[4..8].try_into().unwrap()),
-                    )
-                })
-                .collect()
-        };
-        readback.unmap();
-        self.contrast_fit = fit_contrast(
-            &samples,
-            PROBE_W,
-            PROBE_H,
-            escape.contrast.mode,
-            escape.contrast.clip,
-        );
-        if self.contrast_fit.is_some() {
-            let layer = self.measure_layer(device, queue, escape);
-            if let Some(fit) = self.contrast_fit.as_mut() {
-                fit.layer = layer;
-            }
-        }
-        self.contrast_fit_key = Some(key.to_string());
+        Some(rx)
     }
 
-    /// The texture layer's stretch: its value at the probe's cells, read
-    /// from the recolour cache's records by the layer probe (an entry
-    /// point of the recolour module), clipped as the base is. `None`
-    /// without a layer, outside mode A, or without records.
-    fn measure_layer(&mut self, device: &Device, queue: &Queue, escape: &EscapeConfig) -> Option<(f32, f32)> {
+    /// Start the texture layer's probe: its value at the probe's cells,
+    /// read from the recolour cache's records by the layer probe (an entry
+    /// point of the recolour module), into the same readback. `None`
+    /// without a layer, outside mode A, or without records. Its samples
+    /// make the layer's stretch (`fit_layer_stretch`), clipped as the
+    /// base is.
+    fn launch_layer_probe(&mut self, device: &Device, queue: &Queue, escape: &EscapeConfig) -> Option<std::sync::mpsc::Receiver<bool>> {
         if super::ifs::get_ifs(&escape.formula).is_some() || super::fields::get_field(&escape.formula).is_some() {
             return None;
         }
@@ -6657,23 +6751,7 @@ fn probe_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
         readback.slice(..).map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r.is_ok());
         });
-        let polled = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None }).is_ok();
-        if !polled || !rx.recv().unwrap_or(false) {
-            return None;
-        }
-        let samples: Vec<(f32, f32)> = {
-            let data = readback.slice(..).get_mapped_range();
-            data.chunks_exact(8)
-                .map(|c| {
-                    (
-                        f32::from_le_bytes(c[0..4].try_into().unwrap()),
-                        f32::from_le_bytes(c[4..8].try_into().unwrap()),
-                    )
-                })
-                .collect()
-        };
-        readback.unmap();
-        fit_layer_stretch(&samples, escape.contrast.clip)
+        Some(rx)
     }
 
     fn create_texture_image(device: &Device, width: u32, height: u32, levels: u32) -> (Texture, TextureView) {

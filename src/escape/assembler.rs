@@ -6280,7 +6280,14 @@ fn apply_contrast(raw: f32, p: vec2<f32>) -> f32 {
     } else {
         let base = contrast.plane.x + contrast.plane.y * p.x + contrast.plane.z * p.y;
         let span = max(contrast.hi - contrast.lo, 1e-30);
-        u = ((raw - base) - contrast.lo) / span;
+        // Below the measured range -- the low tail the clip leaves out,
+        // and at clip 0 the few pixels between the probe's cells -- the
+        // value holds at the range's start. Wrapped, it jumped to the
+        // palette's far end: a band of its last colour down the frame's
+        // outermost, fastest escapes, wider as the clip rose. Above the
+        // range it goes on cycling, into the detail toward the set, as
+        // the colouring itself does.
+        u = max(((raw - base) - contrast.lo) / span, 0.0);
     }
     let mapped = esc_transfer(u) * contrast.turns;
     return mix(esc_transfer(raw), mapped, clamp(contrast.strength, 0.0, 1.0));
