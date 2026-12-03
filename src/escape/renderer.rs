@@ -9008,7 +9008,13 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
                     d.inflight_frames = 0;
                     d.settle_ms = t0.elapsed().as_secs_f32() * 1000.0;
                 });
-                return true;
+                // Settled once the contrast fit is current. In a browser the
+                // measurement lands on a later frame (`measure_contrast`):
+                // reported settled here, the app stopped drawing before it
+                // did, and Auto contrast stayed off until an edit that
+                // recoloured without a new fit (strength, palette turns)
+                // happened to pick it up.
+                return !self.contrast_pending(escape, Some(ik));
             }
         }
         // Anything the iterate passes write from here on describes a
