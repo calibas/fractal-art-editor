@@ -139,7 +139,7 @@ fn a_newer_config_loads_and_keeps_what_it_cannot_read() {
     v["tonemap_mode"] = json!("hologram");
     v["exposure"] = json!(2.5);
     v["sparkle"] = json!({"on": true, "rate": 0.25});
-    v["escape"] = json!({"glow_ring": 3});
+    v["solid_shading"] = json!({"glow_ring": 3});
     v["flame"]["transforms"][0]["shimmer"] = json!(0.5);
 
     let config = FractalConfig::from_json_value(v).expect("a newer config this build may read loads");
@@ -150,7 +150,7 @@ fn a_newer_config_loads_and_keeps_what_it_cannot_read() {
     let out = config.to_json_value().unwrap();
     assert_eq!(out["tonemap_mode"], json!("hologram"), "and goes back on save");
     assert_eq!(out["sparkle"], json!({"on": true, "rate": 0.25}));
-    assert_eq!(out["escape"]["glow_ring"], json!(3));
+    assert_eq!(out["solid_shading"]["glow_ring"], json!(3));
     assert_eq!(out["flame"]["transforms"][0]["shimmer"], json!(0.5));
     assert_eq!(out["min_reader"], json!(7));
     // Stamped with this build's version: its omitted fields follow its

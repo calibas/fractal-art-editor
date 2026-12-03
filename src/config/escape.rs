@@ -3117,6 +3117,7 @@ mod tests {
     #[test]
     fn the_surface_detail_saves_when_set_and_keeps_its_range() {
         let mut config = crate::config::FractalConfig::default();
+        config.render_mode = crate::scene::transforms::RenderMode::Escape;
         config.escape.formula = "quaternion_julia_solid".into();
         assert!(!config.to_json().unwrap().contains("solid_detail"));
         config.escape.solid_detail = 0.25;
@@ -3455,6 +3456,7 @@ mod tests {
     #[test]
     fn a_config_with_escape_settings_survives_fractal_config_round_trip() {
         let mut config = crate::config::FractalConfig::default();
+        config.render_mode = crate::scene::transforms::RenderMode::Escape;
         config.escape.zoom_log2 = 4.0;
         config.escape.formula_params.insert("power".into(), 4.0);
 

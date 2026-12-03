@@ -178,6 +178,7 @@ mod tests {
 
     fn with_formula(source: &str) -> FractalConfig {
         let mut config = FractalConfig::default();
+        config.render_mode = crate::scene::transforms::RenderMode::Escape;
         config.escape.custom_formula =
             Some(CustomSource { dialect: CustomDialect::Rhai, entry: "uabc_12345678".into(), source: source.into(), variations: Vec::new() });
         config

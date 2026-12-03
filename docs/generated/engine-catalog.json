@@ -2136,30 +2136,11 @@
         },
         "flame": {
           "name": "Ducks",
-          "transforms": [
-            {
-              "a": 0.5,
-              "b": 0.0,
-              "c": 0.0,
-              "color": 0.0,
-              "color_speed": 0.5,
-              "d": 0.5,
-              "e": 0.0,
-              "f": 0.0,
-              "g": 0.0,
-              "opacity": 1.0,
-              "variation_params": {},
-              "variations": {
-                "linear": 2.0
-              },
-              "weight": 1.0
-            }
-          ]
+          "transforms": []
         },
         "gamma": 2.2,
         "gamma_threshold": 0.0025,
         "levels_gamma": 1.0,
-        "max_iterations": 501187233,
         "min_reader": 7,
         "palette": {
           "indexed_colors": "D6562B,D74F2B,D8482C,D9422D,DA3C2E,DA362F,DA3130,DA2C32,DA2834,D92436,D92138,D81E3A,D61D3C,D51C3F,D31C42,D21C44,D01D47,CE1F4A,CB224D,C92551,C62954,C32D57,C0325B,BD375E,BA3D62,B64466,B24A69,AF516D,AB5871,A75F75,A36779,9F6E7C,9B7580,967C84,928388,8E898B,898F8F,859593,809A96,7C9F9A,78A39D,73A7A0,6FAAA4,6AACA7,66AEAA,62AFAC,5EAFAF,5AAEB2,56ADB4,52ABB7,4EA8B9,4BA5BB,47A1BD,449DBE,4198C0,3D92C1,3B8CC2,3886C3,357FC4,3378C4,3171C5,2F6AC5,2D63C5,2B5CC5,2A54C5,294DC4,2847C3,2740C2,273AC1,2635C0,262FBF,262BBD,2727BB,2723B9,2820B7,291EB5,2A1CB2,2C1CB0,2D1CAD,2F1CAA,311EA7,3320A4,3622A1,38269E,3B2A9B,3E2E97,413394,443990,483F8C,4B4589,4F4C85,535381,565A7D,5A617A,5F6876,637072,67776E,6B7E6A,6F8467,748B63,78915F,7D965C,819C58,86A055,8AA451,8EA84E,93AA4B,97AD48,9BAE45,9FAF42,A4AF40,A8AE3D,ACAD3B,AFAA38,B3A836,B7A434,BAA033,BD9C31,C1962F,C4912E,C68B2D,C9842C,CC7E2B,CE772B,D06F2B,D2682A,D4612A,D55A2B,D7532B,D84C2C,D9452C,D93F2D,DA392E,DA3330,DA2E31,DA2A33,DA2635,D92237,D82039,D71E3B,D61C3E,D41C40,D31C43,D11D46,CF1E49,CC204C,CA234F,C72752,C52B56,C22F59,BF355D,BB3A60,B84064,B44768,B14E6B,AD556F,A95C73,A56377,A16A7B,9D717E,987882,947F86,90868A,8B8C8D,879291,839895,7E9D98,7AA19B,75A59F,71A8A2,6DABA5,68ADA8,64AEAB,60AFAE,5CAFB1,58AEB3,54ACB5,50AAB8,4CA7BA,49A3BC,459FBD,429ABF,3F95C0,3C8FC2,3989C3,3783C3,347CC4,3275C5,306EC5,2E66C5,2C5FC5,2B58C5,2951C4,284AC4,2843C3,273DC2,2637C1,2632BF,262DBE,2729BC,2725BA,2822B8,291FB6,2A1DB4,2B1CB1,2C1CAF,2E1CAC,301DA9,321FA6,3521A3,3724A0,3A289C,3D2C99,403195,433692,463C8E,49428B,4D4987,514F83,55567F,585E7C,5C6578,616C74,657370,697A6C,6D8169,728865,768E61,7A945E,7F995A,839E57,88A253,8CA650,91A94D,95AC4A,99AD47,9DAE44,A2AF41,A6AE3E,AAAD3C,ADAC39,B1A937,B5A635,B8A233,BC9E32,BF9930,C2942F,C58E2E,C8882D,CA812C,CD7A2B,CF732B,D16C2A,D3652A,D55D2A,D6562B",
@@ -3638,7 +3619,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -3812,7 +3792,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -4010,7 +3989,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -4187,7 +4165,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -4362,7 +4339,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -4537,7 +4513,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -4711,7 +4686,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -4885,7 +4859,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -5059,7 +5032,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -5229,7 +5201,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -5400,7 +5371,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -5530,7 +5500,6 @@
           "locked": false,
           "name": "IQ4"
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -5701,7 +5670,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -5869,7 +5837,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -6036,7 +6003,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -6204,7 +6170,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -6376,7 +6341,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -6551,7 +6515,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -6721,7 +6684,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -6903,7 +6865,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "tonemap_mode": "linear",
         "version": 8
@@ -7001,7 +6962,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "tonemap_mode": "linear",
         "version": 8
@@ -7092,7 +7052,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "tonemap_mode": "linear",
         "version": 8
@@ -7252,7 +7211,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.3,
@@ -7473,7 +7431,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.3,
@@ -7694,7 +7651,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.3,
@@ -7915,7 +7871,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.3,
@@ -8136,7 +8091,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.3,
@@ -8357,7 +8311,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.3,
@@ -9509,7 +9462,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -9684,7 +9636,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -9859,7 +9810,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -10034,7 +9984,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -10204,7 +10153,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -10379,7 +10327,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -10549,7 +10496,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -10724,7 +10670,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "solid_shading": {
           "ambient": 0.0,
@@ -10823,30 +10768,11 @@
         "deterministic_rng": true,
         "flame": {
           "name": "Gray-Scott Coral",
-          "transforms": [
-            {
-              "a": 0.5,
-              "b": 0.0,
-              "c": 0.0,
-              "color": 0.0,
-              "color_speed": 0.5,
-              "d": 0.5,
-              "e": 0.0,
-              "f": 0.0,
-              "g": 0.0,
-              "opacity": 1.0,
-              "variation_params": {},
-              "variations": {
-                "linear": 2.0
-              },
-              "weight": 1.0
-            }
-          ]
+          "transforms": []
         },
         "gamma": 1.0,
         "gamma_threshold": 0.0025,
         "levels_gamma": 1.0,
-        "max_iterations": 1000,
         "min_reader": 7,
         "palette": {
           "locked": false,
@@ -10943,30 +10869,11 @@
         "deterministic_rng": true,
         "flame": {
           "name": "Gray-Scott Mitosis",
-          "transforms": [
-            {
-              "a": 0.5,
-              "b": 0.0,
-              "c": 0.0,
-              "color": 0.0,
-              "color_speed": 0.5,
-              "d": 0.5,
-              "e": 0.0,
-              "f": 0.0,
-              "g": 0.0,
-              "opacity": 1.0,
-              "variation_params": {},
-              "variations": {
-                "linear": 2.0
-              },
-              "weight": 1.0
-            }
-          ]
+          "transforms": []
         },
         "gamma": 1.0,
         "gamma_threshold": 0.0025,
         "levels_gamma": 1.0,
-        "max_iterations": 1000,
         "min_reader": 7,
         "palette": {
           "locked": false,
@@ -11072,30 +10979,11 @@
         "deterministic_rng": true,
         "flame": {
           "name": "Brusselator Beans",
-          "transforms": [
-            {
-              "a": 0.5,
-              "b": 0.0,
-              "c": 0.0,
-              "color": 0.0,
-              "color_speed": 0.5,
-              "d": 0.5,
-              "e": 0.0,
-              "f": 0.0,
-              "g": 0.0,
-              "opacity": 1.0,
-              "variation_params": {},
-              "variations": {
-                "linear": 2.0
-              },
-              "weight": 1.0
-            }
-          ]
+          "transforms": []
         },
         "gamma": 1.0,
         "gamma_threshold": 0.0025,
         "levels_gamma": 1.0,
-        "max_iterations": 1000,
         "min_reader": 7,
         "palette": {
           "locked": false,
@@ -11218,30 +11106,11 @@
         "deterministic_rng": true,
         "flame": {
           "name": "Cahn-Hilliard Labyrinth",
-          "transforms": [
-            {
-              "a": 0.5,
-              "b": 0.0,
-              "c": 0.0,
-              "color": 0.0,
-              "color_speed": 0.5,
-              "d": 0.5,
-              "e": 0.0,
-              "f": 0.0,
-              "g": 0.0,
-              "opacity": 1.0,
-              "variation_params": {},
-              "variations": {
-                "linear": 2.0
-              },
-              "weight": 1.0
-            }
-          ]
+          "transforms": []
         },
         "gamma": 1.0,
         "gamma_threshold": 0.0025,
         "levels_gamma": 1.0,
-        "max_iterations": 1000,
         "min_reader": 7,
         "palette": {
           "locked": false,
@@ -11358,30 +11227,11 @@
         "deterministic_rng": true,
         "flame": {
           "name": "Cyclic Cellular Automaton",
-          "transforms": [
-            {
-              "a": 0.5,
-              "b": 0.0,
-              "c": 0.0,
-              "color": 0.0,
-              "color_speed": 0.5,
-              "d": 0.5,
-              "e": 0.0,
-              "f": 0.0,
-              "g": 0.0,
-              "opacity": 1.0,
-              "variation_params": {},
-              "variations": {
-                "linear": 2.0
-              },
-              "weight": 1.0
-            }
-          ]
+          "transforms": []
         },
         "gamma": 1.0,
         "gamma_threshold": 0.0025,
         "levels_gamma": 1.0,
-        "max_iterations": 1000,
         "min_reader": 7,
         "palette": {
           "locked": false,
@@ -11489,30 +11339,11 @@
         "deterministic_rng": true,
         "flame": {
           "name": "Hodgepodge Machine",
-          "transforms": [
-            {
-              "a": 0.5,
-              "b": 0.0,
-              "c": 0.0,
-              "color": 0.0,
-              "color_speed": 0.5,
-              "d": 0.5,
-              "e": 0.0,
-              "f": 0.0,
-              "g": 0.0,
-              "opacity": 1.0,
-              "variation_params": {},
-              "variations": {
-                "linear": 2.0
-              },
-              "weight": 1.0
-            }
-          ]
+          "transforms": []
         },
         "gamma": 1.0,
         "gamma_threshold": 0.0025,
         "levels_gamma": 1.0,
-        "max_iterations": 1000,
         "min_reader": 7,
         "palette": {
           "locked": false,
@@ -11617,30 +11448,11 @@
         "deterministic_rng": true,
         "flame": {
           "name": "FitzHugh-Nagumo Vortex",
-          "transforms": [
-            {
-              "a": 0.5,
-              "b": 0.0,
-              "c": 0.0,
-              "color": 0.0,
-              "color_speed": 0.5,
-              "d": 0.5,
-              "e": 0.0,
-              "f": 0.0,
-              "g": 0.0,
-              "opacity": 1.0,
-              "variation_params": {},
-              "variations": {
-                "linear": 2.0
-              },
-              "weight": 1.0
-            }
-          ]
+          "transforms": []
         },
         "gamma": 1.0,
         "gamma_threshold": 0.0025,
         "levels_gamma": 1.0,
-        "max_iterations": 1000,
         "min_reader": 7,
         "palette": {
           "locked": false,
@@ -11741,30 +11553,11 @@
         "deterministic_rng": true,
         "flame": {
           "name": "Oregonator Wave Trains",
-          "transforms": [
-            {
-              "a": 0.5,
-              "b": 0.0,
-              "c": 0.0,
-              "color": 0.0,
-              "color_speed": 0.5,
-              "d": 0.5,
-              "e": 0.0,
-              "f": 0.0,
-              "g": 0.0,
-              "opacity": 1.0,
-              "variation_params": {},
-              "variations": {
-                "linear": 2.0
-              },
-              "weight": 1.0
-            }
-          ]
+          "transforms": []
         },
         "gamma": 1.0,
         "gamma_threshold": 0.0025,
         "levels_gamma": 1.0,
-        "max_iterations": 1000,
         "min_reader": 7,
         "palette": {
           "locked": false,
@@ -11884,30 +11677,11 @@
         "deterministic_rng": true,
         "flame": {
           "name": "Lichtenberg Figure",
-          "transforms": [
-            {
-              "a": 0.5,
-              "b": 0.0,
-              "c": 0.0,
-              "color": 0.0,
-              "color_speed": 0.5,
-              "d": 0.5,
-              "e": 0.0,
-              "f": 0.0,
-              "g": 0.0,
-              "opacity": 1.0,
-              "variation_params": {},
-              "variations": {
-                "linear": 2.0
-              },
-              "weight": 1.0
-            }
-          ]
+          "transforms": []
         },
         "gamma": 1.0,
         "gamma_threshold": 0.0025,
         "levels_gamma": 1.0,
-        "max_iterations": 1000,
         "min_reader": 7,
         "palette": {
           "locked": false,
@@ -12029,30 +11803,11 @@
         "deterministic_rng": true,
         "flame": {
           "name": "Diffusion-Limited Aggregation",
-          "transforms": [
-            {
-              "a": 0.5,
-              "b": 0.0,
-              "c": 0.0,
-              "color": 0.0,
-              "color_speed": 0.5,
-              "d": 0.5,
-              "e": 0.0,
-              "f": 0.0,
-              "g": 0.0,
-              "opacity": 1.0,
-              "variation_params": {},
-              "variations": {
-                "linear": 2.0
-              },
-              "weight": 1.0
-            }
-          ]
+          "transforms": []
         },
         "gamma": 1.0,
         "gamma_threshold": 0.0025,
         "levels_gamma": 1.0,
-        "max_iterations": 1000,
         "min_reader": 7,
         "palette": {
           "indexed_colors": "F4726A,F16D70,EF6776,EC627C,E95C82,E65788,E3528F,DF4D95,DC489B,D843A1,D43EA7,D039AC,CB35B2,C730B8,C22CBD,BD28C3,B824C8,B321CD,AE1ED2,A91AD7,A418DB,9E15E0,9913E4,9410E8,8E0FEB,890DEF,840CF2,7E0BF5,790AF7,7409FA,6F09FC,6A09FD,6509FF,600AFF,5B0BFF,560CFF,520DFF,4D0FFF,4911FF,4513FF,4115FF,3E18FF,3A1BFD,371EFB,3421F9,3125F7,2E29F4,2C2DF2,2A31EE,2835EB,263AE7,253EE3,2443DF,2348DB,234DD6,2252D2,2258CD,225DC8,2363C2,2468BD,246EB7,2673B2,2779AC,297EA6,2B84A0,2D8A9A,308F94,32958E,359A88,399F82,3CA57C,3FAA76,43AF70,47B46A,4BB864,50BD5E,54C158,59C653,5DCA4D,62CE48,67D143,6CD53E,71D839,76DB34,7CDE30,81E12B,86E327,8CE523,91E720,96E81C,9CEA19,A1EB17,A6EB14,ACEC12,B1EC10,B6EC0E,BBEC0D,C0EB0C,C4EA0B,C9E90A,CDE80A,D2E60A,D6E40A,DAE20B,DEDF0C,E1DC0D,E5D90F,E8D611,EBD313,EECF15,F0CB18,F3C71B,F5C31E,F6BF22,F8BA26,F9B529,FAB12E,FBAC32,FCA637,FCA13B,FC9C40,FC9746,FB914B,FA8C50,F98656,F8805B,F67B61,F57567,F3706D,F06A73,EE6579,EB5F7F,E85A85,E5548B,E14F92,DE4A98,DA459E,D640A4,D23BA9,CD37AF,C932B5,C42EBB,C02AC0,BB26C5,B623CB,B11FD0,AB1CD4,A619D9,A116DD,9C14E2,9611E6,910FE9,8C0EED,860CF0,810BF3,7C0AF6,7609F8,7109FB,6C09FD,6709FE,6209FF,5D0AFF,590BFF,540CFF,4F0EFF,4B10FF,4712FF,4314FF,3F17FF,3C19FE,381CFC,3520FA,3223F8,3027F6,2D2BF3,2B2FF0,2933ED,2737E9,263CE5,2441E1,2346DD,234BD9,2250D4,2255CF,225ACA,2360C5,2365C0,246BBA,2570B5,2676AF,287CA9,2A81A3,2C879D,2E8C97,319291,34978B,379D85,3AA27F,3EA779,41AC73,45B16D,49B667,4DBB61,52BF5B,56C455,5BC850,60CC4A,65D045,6AD340,6FD73B,74DA36,79DD32,7EDF2D,84E229,89E425,8EE622,94E81E,99E91B,9EEA18,A4EB15,A9EC13,AEEC11,B3EC0F,B8EC0D,BDEB0C,C2EB0B,C7EA0A,CBE80A,D0E70A,D4E50A,D8E30B,DCE00C,E0DE0D,E3DB0E,E6D810,E9D512,ECD114,EFCD17,F1C91A,F4C51D,F6C120,F7BC24,F9B827,FAB32C,FBAE30,FBA934,FCA439,FC9F3E,FC9943,FB9448,FB8E4E,FA8953,F98359,F77E5E,F67864,F4726A",
@@ -12128,30 +11883,11 @@
         "deterministic_rng": true,
         "flame": {
           "name": "Snow Crystal",
-          "transforms": [
-            {
-              "a": 0.5,
-              "b": 0.0,
-              "c": 0.0,
-              "color": 0.0,
-              "color_speed": 0.5,
-              "d": 0.5,
-              "e": 0.0,
-              "f": 0.0,
-              "g": 0.0,
-              "opacity": 1.0,
-              "variation_params": {},
-              "variations": {
-                "linear": 2.0
-              },
-              "weight": 1.0
-            }
-          ]
+          "transforms": []
         },
         "gamma": 1.0,
         "gamma_threshold": 0.0025,
         "levels_gamma": 1.0,
-        "max_iterations": 1000,
         "min_reader": 7,
         "palette": {
           "locked": false,
@@ -12260,30 +11996,11 @@
         "deterministic_rng": true,
         "flame": {
           "name": "GG Snowflake",
-          "transforms": [
-            {
-              "a": 0.5,
-              "b": 0.0,
-              "c": 0.0,
-              "color": 0.0,
-              "color_speed": 0.5,
-              "d": 0.5,
-              "e": 0.0,
-              "f": 0.0,
-              "g": 0.0,
-              "opacity": 1.0,
-              "variation_params": {},
-              "variations": {
-                "linear": 2.0
-              },
-              "weight": 1.0
-            }
-          ]
+          "transforms": []
         },
         "gamma": 1.0,
         "gamma_threshold": 0.0025,
         "levels_gamma": 1.0,
-        "max_iterations": 1000,
         "min_reader": 7,
         "palette": {
           "locked": false,
@@ -12385,30 +12102,11 @@
         "exposure": 2.0,
         "flame": {
           "name": "GG Snowflake (3D)",
-          "transforms": [
-            {
-              "a": 0.5,
-              "b": 0.0,
-              "c": 0.0,
-              "color": 0.0,
-              "color_speed": 0.5,
-              "d": 0.5,
-              "e": 0.0,
-              "f": 0.0,
-              "g": 0.0,
-              "opacity": 1.0,
-              "variation_params": {},
-              "variations": {
-                "linear": 2.0
-              },
-              "weight": 1.0
-            }
-          ]
+          "transforms": []
         },
         "gamma": 1.0,
         "gamma_threshold": 0.0025,
         "levels_gamma": 1.0,
-        "max_iterations": 1000,
         "min_reader": 7,
         "palette": {
           "locked": false,
@@ -12628,30 +12326,11 @@
         "deterministic_rng": true,
         "flame": {
           "name": "Physarum Network",
-          "transforms": [
-            {
-              "a": 0.5,
-              "b": 0.0,
-              "c": 0.0,
-              "color": 0.0,
-              "color_speed": 0.5,
-              "d": 0.5,
-              "e": 0.0,
-              "f": 0.0,
-              "g": 0.0,
-              "opacity": 1.0,
-              "variation_params": {},
-              "variations": {
-                "linear": 2.0
-              },
-              "weight": 1.0
-            }
-          ]
+          "transforms": []
         },
         "gamma": 1.0,
         "gamma_threshold": 0.0025,
         "levels_gamma": 1.0,
-        "max_iterations": 1000,
         "min_reader": 7,
         "palette": {
           "locked": false,
@@ -12770,30 +12449,11 @@
         "deterministic_rng": true,
         "flame": {
           "name": "Abelian Sandpile",
-          "transforms": [
-            {
-              "a": 0.5,
-              "b": 0.0,
-              "c": 0.0,
-              "color": 0.0,
-              "color_speed": 0.5,
-              "d": 0.5,
-              "e": 0.0,
-              "f": 0.0,
-              "g": 0.0,
-              "opacity": 1.0,
-              "variation_params": {},
-              "variations": {
-                "linear": 2.0
-              },
-              "weight": 1.0
-            }
-          ]
+          "transforms": []
         },
         "gamma": 1.0,
         "gamma_threshold": 0.0025,
         "levels_gamma": 1.0,
-        "max_iterations": 1000,
         "min_reader": 7,
         "palette": {
           "locked": false,
@@ -12904,30 +12564,11 @@
         "deterministic_rng": true,
         "flame": {
           "name": "McCabe Multiscale Turing",
-          "transforms": [
-            {
-              "a": 0.5,
-              "b": 0.0,
-              "c": 0.0,
-              "color": 0.0,
-              "color_speed": 0.5,
-              "d": 0.5,
-              "e": 0.0,
-              "f": 0.0,
-              "g": 0.0,
-              "opacity": 1.0,
-              "variation_params": {},
-              "variations": {
-                "linear": 2.0
-              },
-              "weight": 1.0
-            }
-          ]
+          "transforms": []
         },
         "gamma": 1.0,
         "gamma_threshold": 0.0025,
         "levels_gamma": 1.0,
-        "max_iterations": 1000,
         "min_reader": 7,
         "palette": {
           "locked": false,
@@ -13068,30 +12709,11 @@
         "deterministic_rng": true,
         "flame": {
           "name": "Coral Terrain",
-          "transforms": [
-            {
-              "a": 0.5,
-              "b": 0.0,
-              "c": 0.0,
-              "color": 0.0,
-              "color_speed": 0.5,
-              "d": 0.5,
-              "e": 0.0,
-              "f": 0.0,
-              "g": 0.0,
-              "opacity": 1.0,
-              "variation_params": {},
-              "variations": {
-                "linear": 2.0
-              },
-              "weight": 1.0
-            }
-          ]
+          "transforms": []
         },
         "gamma": 1.0,
         "gamma_threshold": 0.0025,
         "levels_gamma": 1.0,
-        "max_iterations": 1000,
         "min_reader": 7,
         "palette": {
           "locked": false,
@@ -13257,7 +12879,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "version": 8
       },
@@ -13355,7 +12976,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "version": 8
       },
@@ -13452,7 +13072,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "version": 8
       },
@@ -13550,7 +13169,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "version": 8
       },
@@ -13648,7 +13266,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "version": 8
       },
@@ -13744,7 +13361,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "version": 8
       },
@@ -13837,7 +13453,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "version": 8
       },
@@ -14059,7 +13674,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "escape",
         "version": 8
       },
@@ -14160,7 +13774,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "simulation",
         "sim": {
           "downscale": "mitchell",
@@ -14258,7 +13871,6 @@
             }
           ]
         },
-        "preserve_z": false,
         "render_mode": "simulation",
         "sim": {
           "custom_model": {

@@ -377,9 +377,8 @@ a file rather than switch one.
 background, the tone map, the effects and the lighting rig
 (`config::mode::ENGINE_OWNED`) belong to the engine shown: a switch to
 another engine stashes them in `engine_settings` (keyed `flame`,
-`escape`, `simulation`, in the file's own JSON) and restores the entered
-engine's, or its defaults the first time -- nothing is copied between
-engines. 2D and 3D flames are one engine. What the flame alone reads
+`escape`, `simulation`) and restores the entered engine's, or its
+defaults the first time -- nothing is copied between engines. 2D and 3D flames are one engine. What the flame alone reads
 (`FLAME_ONLY`) is untouched by a switch; `image_size` and
 `deterministic_rng` are shared. `every_config_field_is_classified` holds
 every field of `FractalConfig` to one of these classes.
@@ -391,7 +390,25 @@ it back), and returns to the stash when the engine is left
 (`a_stash_keeps_what_it_cannot_read`). A migration arm from v7 on that
 touches an engine-owned field (a renamed key, a default change) must reach
 the stash too: `for_each_stash` in `migrate_value`. No stash predates v7,
-so no earlier arm needs to.
+so no earlier arm needs to. (Files saved before 2026-12-03 carry
+stashes; a later save drops them, below.)
+
+**A save holds only what the picture uses** (`config::mode::lean`, inside
+`FractalConfig::to_json_value`, so files, PNG metadata, the API and a
+config inside a config alike; the user, 2026-12-03). Left out: the stash
+(it lasts the session, for a switch there and back; a loaded fractal is
+the engine it shows, and another entered starts from its defaults); the
+`escape` block outside escape-time and the `sim` block outside
+simulations; and, where nothing draws the flame (`needs_flame`), its
+transforms and the `FLAME_ONLY` fields, reset to what a file without them
+reads. The flame keeps its name (the fractal's) and the Rhai variations
+the rest still names (an escape transformation or the lens may draw one).
+`api::sync` sends the root transforms from the same lean config. What the
+parts left out could not read (`unread`) goes with them. The code scan
+before a script runs (`curated::trust::in_config`) still reads the whole
+config: a stash or an older file can carry code for an engine a switch
+runs. Pictures are unchanged -- `save_dump` before and after, and renders
+of the changed forms, matched pixel for pixel.
 
 **A drawn flame is never empty.** A config made in another engine (a
 simulation, a script's escape picture) has a flame with no transforms.
