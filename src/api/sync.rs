@@ -388,12 +388,20 @@ pub fn flame_response_to_config(resp: &FlameResponse) -> Result<FractalConfig, s
     // subflames) was merged into junk top-level keys and is unrecoverable — it
     // falls back to defaults. Stamp the current version so the v2→v3 lift does
     // NOT run: it would look for `render_mode` under the now-empty flame, miss
-    // it, default to "2d", and clobber the correct top-level value.
+    // it, default to "2d", and clobber the correct top-level value. Stamp the
+    // lowest reader with it: a config without `min_reader` is taken as read
+    // by its own version and up, so the stamp alone made the blob need the
+    // current version, and a re-save wrote that floor -- hiding the copy
+    // from every list asked for by an older reader (the browser's).
     if !obj.contains_key("flame") {
         obj.insert("flame".to_string(), serde_json::json!({}));
         obj.insert(
             "version".to_string(),
             serde_json::json!(crate::config::CURRENT_CONFIG_VERSION),
+        );
+        obj.insert(
+            "min_reader".to_string(),
+            serde_json::json!(crate::config::fractal_config::MIN_READER_VERSION),
         );
         obj.remove("config_version");
     }
@@ -792,6 +800,13 @@ mod tests {
         assert_eq!(config.render_mode, RenderMode::ThreeD);
         assert_eq!(config.zoom, 2.5);
         assert_eq!(config.flame.name, "Recovered");
+        // Saved back, it is readable by the same readers as anything else
+        // this build writes -- not only by the version the recovery stamped.
+        let saved = config.to_json_value().unwrap();
+        assert_eq!(
+            saved["min_reader"],
+            serde_json::json!(crate::config::fractal_config::MIN_READER_VERSION)
+        );
     }
 }
 
