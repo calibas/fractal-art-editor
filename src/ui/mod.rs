@@ -891,6 +891,13 @@ pub struct EguiLayer {
     /// scale factor changes during startup and egui rasterizes its font
     /// atlas per pixels_per_point.
     allocated_textures: std::collections::HashSet<egui_dock::egui::TextureId>,
+    /// The textures egui let go of last frame, freed at the start of the
+    /// next one. egui-wgpu's `free_texture` destroys the texture there and
+    /// then, but this frame's commands, which may draw it (a texture
+    /// dropped after it was drawn in the same frame), are submitted later:
+    /// wgpu refused the whole frame ("Texture ... has been destroyed") and
+    /// the window went black.
+    textures_to_free: Vec<egui_dock::egui::TextureId>,
 
     // Fractal texture ID (registered from renderer's texture)
     fractal_texture_id: Option<egui_dock::egui::TextureId>,
@@ -1041,6 +1048,7 @@ impl EguiLayer {
         );
         // Clear stale texture registrations from old surface
         self.allocated_textures.clear();
+        self.textures_to_free.clear();
         self.fractal_texture_id = None;
         self.fractal_texture_width = 0;
         self.fractal_texture_height = 0;
@@ -1110,6 +1118,7 @@ impl EguiLayer {
             close_path_overlay: false,
             random_generator_panel: None,
             allocated_textures: std::collections::HashSet::new(),
+            textures_to_free: Vec::new(),
             generated_flame: None,
             generated_batch: None,
             script_generated: None,
@@ -2378,6 +2387,12 @@ impl EguiLayer {
             pixels_per_point: full_output.pixels_per_point,
         };
 
+        // Last frame's let-go textures: its commands are submitted now.
+        for id in std::mem::take(&mut self.textures_to_free) {
+            self.renderer.free_texture(&id);
+            self.allocated_textures.remove(&id);
+        }
+
         for (id, image_delta) in &full_output.textures_delta.set {
             // A partial update (pos: Some) is a patch into an image the
             // renderer is assumed to already hold. If it doesn't, egui-wgpu
@@ -2447,10 +2462,8 @@ impl EguiLayer {
                 .render(&mut rpass, &tris, &screen_descriptor);
         } // Render pass is dropped here
 
-        for id in &full_output.textures_delta.free {
-            self.renderer.free_texture(id);
-            self.allocated_textures.remove(id);
-        }
+        // Freed next frame, after this one's commands are submitted.
+        self.textures_to_free.extend(full_output.textures_delta.free.iter().copied());
 
         // Handle View menu actions BEFORE syncing flame (so changes take effect this frame)
         // The View menu moves the camera the viewport shows, as the keys

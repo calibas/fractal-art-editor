@@ -910,11 +910,20 @@ pub(super) fn grid_cell_sized(
 
 enum Thumb {
     Loading(Job<image::RgbaImage>),
-    /// The texture, the longer side it was uploaded at (a copy shrunk to
-    /// the size it is shown at: `ui::thumb_size`) and the picture's own.
-    Ready { texture: egui::TextureHandle, side: u32, full: u32 },
+    /// The picture's own longer side, and a texture for each size it is
+    /// shown at (a copy shrunk to it: `ui::thumb_size`), by the side asked
+    /// for, the newest last.
+    Ready { full: u32, sizes: Vec<(u32, egui::TextureHandle)> },
     Failed,
 }
+
+/// The sizes of one thumbnail kept at once: the grid's cell and the info
+/// pane's larger picture of the same fractal both show every frame. With
+/// one texture, each remade it at its own size, twice a frame -- a decode
+/// and a resize each time, and the cell's texture freed after it was
+/// drawn: wgpu refused the frame ("Texture ... has been destroyed") and
+/// the window went black.
+const THUMB_SIZES: usize = 3;
 
 /// The server's thumbnails, by URL (it changes when the image does, so a
 /// URL's image never goes stale): downloaded a few at a time, decoded off
@@ -931,16 +940,17 @@ impl Thumbnails {
     /// size, and made again from the shared cache when it moves a step
     /// (`ui::thumb_size`).
     fn get(&mut self, ctx: &egui::Context, url: &str, account: &CloudAccount, shown: f32) -> Option<egui::TextureHandle> {
-        let upload = |image: &image::RgbaImage| {
-            let full = image.width().max(image.height());
-            let side = super::thumb_size::upload_side(full, shown);
-            let texture = ctx.load_texture(format!("online_thumb_{url}"), super::thumb_size::shrunk(image, side), egui::TextureOptions::LINEAR);
-            Thumb::Ready { texture, side, full }
+        let upload = |image: &image::RgbaImage, side: u32| {
+            ctx.load_texture(format!("online_thumb_{url}_{side}"), super::thumb_size::shrunk(image, side), egui::TextureOptions::LINEAR)
         };
         if let Some(Thumb::Loading(job)) = self.map.get(url) {
             if let Some(result) = job.take() {
                 let t = match result {
-                    Ok(image) => upload(&image),
+                    Ok(image) => {
+                        let full = image.width().max(image.height());
+                        let side = super::thumb_size::upload_side(full, shown);
+                        Thumb::Ready { full, sizes: vec![(side, upload(&image, side))] }
+                    }
                     Err(e) => {
                         log::info!("thumbnail {url}: {e}");
                         Thumb::Failed
@@ -949,21 +959,26 @@ impl Thumbnails {
                 self.map.insert(url.to_string(), t);
             }
         }
-        if let Some(Thumb::Ready { side, full, .. }) = self.map.get_mut(url) {
+        if let Some(Thumb::Ready { full, sizes }) = self.map.get_mut(url) {
+            // Kept by the side asked for, so a picture the cache holds
+            // smaller than the server's still finds its texture next frame.
             let wanted = super::thumb_size::upload_side(*full, shown);
-            if wanted != *side {
-                match crate::storage::thumbnail_cache::shared_thumbnail_cache().load(&cache_key(url)) {
-                    Some(image) => {
-                        let t = upload(&image);
-                        self.map.insert(url.to_string(), t);
-                    }
-                    // Not in the cache: the texture in hand stands.
-                    None => *side = wanted,
-                }
+            if let Some((_, t)) = sizes.iter().find(|(s, _)| *s == wanted) {
+                return Some(t.clone());
             }
+            let texture = match crate::storage::thumbnail_cache::shared_thumbnail_cache().load(&cache_key(url)) {
+                Some(image) => upload(&image, wanted),
+                // Not in the cache: the largest in hand stands for this
+                // size too, not asked for again every frame.
+                None => sizes.iter().max_by_key(|(s, _)| *s).map(|(_, t)| t.clone())?,
+            };
+            if sizes.len() >= THUMB_SIZES {
+                drop(sizes.remove(0));
+            }
+            sizes.push((wanted, texture.clone()));
+            return Some(texture);
         }
         match self.map.get(url) {
-            Some(Thumb::Ready { texture, .. }) => return Some(texture.clone()),
             Some(_) => return None,
             None => {}
         }
