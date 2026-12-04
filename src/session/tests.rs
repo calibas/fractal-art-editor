@@ -340,6 +340,11 @@ fn controls_describe_their_steps_ranges_and_colours() {
     assert!((pan / closer - 4.0).abs() < 1e-6, "{pan} {closer}");
     assert!(escape().describe("Escape.CenterRe").unwrap()["step"].as_f64().unwrap() > 0.0);
     assert_eq!(escape().describe("Escape.Rotation").unwrap()["wrap"], json!(true));
+    // The escape zoom: no ceiling, so no slider (one was a trap: its least
+    // movement thousands of doublings deep); a step is x1.1 either way.
+    let zoom = escape().describe("Escape.ZoomLog2").unwrap();
+    assert!(zoom["max"].is_null(), "{zoom}");
+    assert!((zoom["step"].as_f64().unwrap().exp2() - 1.1).abs() < 1e-12, "{zoom}");
 
     let palette = f.describe("Palette").unwrap();
     let first = &palette["options"][0];

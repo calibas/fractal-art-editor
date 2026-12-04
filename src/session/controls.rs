@@ -98,7 +98,8 @@ fn step_of(c: &Control, cfg: &FractalConfig) -> Option<(&'static str, f64)> {
         // The escape plane: its height spans 4 / 2^zoom. A number, as
         // far as a float reaches (an f64 underflows past 2^-1070).
         "Escape.CenterRe" | "Escape.CenterIm" => pan(4.0 * (-cfg.escape.zoom_log2).exp2()),
-        "Escape.ZoomLog2" => Some(("step", 0.25)),
+        // A step multiplies the magnification by LOG_STEP, or divides it.
+        "Escape.ZoomLog2" => Some(("step", LOG_STEP.log2())),
         // A simulation's centre is a share of the grid: 1 / zoom of it shows.
         "Sim.View.CenterX" | "Sim.View.CenterY" => pan(1.0 / f64::from(cfg.sim.view.zoom.max(1e-9))),
         "Exposure" => Some(("step", 0.05)),
@@ -144,9 +145,19 @@ pub const CONTROLS: &[Control] = &[
     Control { key: "CameraRotationX", label: "Pitch", group: "view", kind: ANGLE, engines: FLAME_3D },
     Control { key: "CameraRotationY", label: "Yaw", group: "view", kind: ANGLE, engines: FLAME_3D },
     // The escape plane's view: the centre exact, the zoom a power of two.
+    // The zoom has no ceiling here, so a page draws it as a field moved in
+    // steps (x1.1 a step), never a slider: across the setter's range a
+    // slider's least movement was thousands of doublings, a depth whose
+    // reference orbit froze a browser tab.
     Control { key: "Escape.CenterRe", label: "Centre (real)", group: "view", kind: ControlKind::Decimal, engines: ESCAPE },
     Control { key: "Escape.CenterIm", label: "Centre (imaginary)", group: "view", kind: ControlKind::Decimal, engines: ESCAPE },
-    Control { key: "Escape.ZoomLog2", label: "Zoom (log2)", group: "view", kind: float(-8.0, 1.0e8), engines: ESCAPE },
+    Control {
+        key: "Escape.ZoomLog2",
+        label: "Zoom (log2)",
+        group: "view",
+        kind: ControlKind::Float { min: Some(-8.0), max: None, log: false, radians: false },
+        engines: ESCAPE,
+    },
     Control { key: "Escape.Rotation", label: "Rotation", group: "view", kind: ANGLE, engines: ESCAPE },
     // What the escape panel offers; the setter takes any count.
     Control { key: "Escape.MaxIter", label: "Iterations", group: "iterations", kind: ControlKind::Int { min: Some(1), max: Some(100_000_000) }, engines: ESCAPE },
