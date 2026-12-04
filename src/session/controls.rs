@@ -99,7 +99,7 @@ fn step_of(c: &Control, cfg: &FractalConfig) -> Option<(&'static str, f64)> {
         // far as a float reaches (an f64 underflows past 2^-1070).
         "Escape.CenterRe" | "Escape.CenterIm" => pan(4.0 * (-cfg.escape.zoom_log2).exp2()),
         // A step multiplies the magnification by LOG_STEP, or divides it.
-        "Escape.ZoomLog2" => Some(("step", LOG_STEP.log2())),
+        "Escape.ZoomLog10" => Some(("step", LOG_STEP.log10())),
         // A simulation's centre is a share of the grid: 1 / zoom of it shows.
         "Sim.View.CenterX" | "Sim.View.CenterY" => pan(1.0 / f64::from(cfg.sim.view.zoom.max(1e-9))),
         "Exposure" => Some(("step", 0.05)),
@@ -144,18 +144,20 @@ pub const CONTROLS: &[Control] = &[
     Control { key: "Rotation", label: "Rotation", group: "view", kind: ANGLE, engines: FLAME },
     Control { key: "CameraRotationX", label: "Pitch", group: "view", kind: ANGLE, engines: FLAME_3D },
     Control { key: "CameraRotationY", label: "Yaw", group: "view", kind: ANGLE, engines: FLAME_3D },
-    // The escape plane's view: the centre exact, the zoom a power of two.
-    // The zoom has no ceiling here, so a page draws it as a field moved in
-    // steps (x1.1 a step), never a slider: across the setter's range a
-    // slider's least movement was thousands of doublings, a depth whose
-    // reference orbit froze a browser tab.
+    // The escape plane's view: the centre exact, the zoom in powers of ten
+    // as the editor's panel shows it (stored base 2; scripts and files keep
+    // that). The zoom has no ceiling here, so a page draws it as a field
+    // moved in steps (x1.1 a step), never a slider: across the setter's
+    // range a slider's least movement was thousands of doublings, a depth
+    // whose reference orbit froze a browser tab. Its floor is the
+    // setter's, 2^-8.
     Control { key: "Escape.CenterRe", label: "Centre (real)", group: "view", kind: ControlKind::Decimal, engines: ESCAPE },
     Control { key: "Escape.CenterIm", label: "Centre (imaginary)", group: "view", kind: ControlKind::Decimal, engines: ESCAPE },
     Control {
-        key: "Escape.ZoomLog2",
-        label: "Zoom (log2)",
+        key: "Escape.ZoomLog10",
+        label: "Zoom (log10)",
         group: "view",
-        kind: ControlKind::Float { min: Some(-8.0), max: None, log: false, radians: false },
+        kind: ControlKind::Float { min: Some(-8.0 * std::f64::consts::LOG10_2), max: None, log: false, radians: false },
         engines: ESCAPE,
     },
     Control { key: "Escape.Rotation", label: "Rotation", group: "view", kind: ANGLE, engines: ESCAPE },

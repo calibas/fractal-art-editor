@@ -1879,7 +1879,9 @@ impl ConfigManager {
             // f32 view of an f64 field — see the ConfigPath doc for why
             // the precision ceiling is acceptable until phase 4.
             ConfigPath::EscapeZoomLog2 => Ok(ConfigValue::Double(config.escape.zoom_log2)),
-            ConfigPath::EscapeZoomLog10 => Ok((config.escape.zoom_log10() as f32).into()),
+            // An f64: the live canvas shows the zoom base 10, and an f32
+            // stops stepping (x1.1 is 0.041) a few thousand decades deep.
+            ConfigPath::EscapeZoomLog10 => Ok(ConfigValue::Double(config.escape.zoom_log10())),
             ConfigPath::EscapeRotation => Ok(config.escape.rotation.into()),
             ConfigPath::EscapeMaxIter => Ok(ConfigValue::UInt(config.escape.max_iter)),
 

@@ -205,8 +205,11 @@ fn a_gesture_is_the_editors_camera_edit() {
     d.take_change();
     let zoom = d.get("Escape.ZoomLog2").unwrap().as_f64().unwrap();
     let e = d.gesture(&json!({ "type": "zoom", "wheel": -120.0, "x": 400, "y": 300 }), Some(panel)).unwrap();
-    assert!(e.changed.iter().any(|(k, _)| k == "Escape.ZoomLog2"), "{:?}", e.changed);
-    assert!(d.get("Escape.ZoomLog2").unwrap().as_f64().unwrap() > zoom);
+    // Reported under the control's key, base 10, at full precision.
+    let shown = e.changed.iter().find(|(k, _)| k == "Escape.ZoomLog10").map(|(_, v)| v.as_f64().unwrap());
+    let now = d.get("Escape.ZoomLog2").unwrap().as_f64().unwrap();
+    assert!(now > zoom);
+    assert_eq!(shown, Some(now * std::f64::consts::LOG10_2), "{:?}", e.changed);
     assert_eq!(d.take_change(), Change::Restart);
     let home = d.gesture(&json!({ "type": "reset" }), None).unwrap();
     assert!(!home.changed.is_empty());
@@ -340,11 +343,15 @@ fn controls_describe_their_steps_ranges_and_colours() {
     assert!((pan / closer - 4.0).abs() < 1e-6, "{pan} {closer}");
     assert!(escape().describe("Escape.CenterRe").unwrap()["step"].as_f64().unwrap() > 0.0);
     assert_eq!(escape().describe("Escape.Rotation").unwrap()["wrap"], json!(true));
-    // The escape zoom: no ceiling, so no slider (one was a trap: its least
-    // movement thousands of doublings deep); a step is x1.1 either way.
-    let zoom = escape().describe("Escape.ZoomLog2").unwrap();
+    // The escape zoom: base 10, as the editor shows it; no ceiling, so no
+    // slider (one was a trap: its least movement thousands of doublings
+    // deep); a step is x1.1 either way.
+    let e = escape();
+    assert!(e.keys().as_array().unwrap().iter().any(|k| k["key"] == "Escape.ZoomLog10"));
+    assert!(!e.keys().as_array().unwrap().iter().any(|k| k["key"] == "Escape.ZoomLog2"), "base 2 is not shown");
+    let zoom = e.describe("Escape.ZoomLog10").unwrap();
     assert!(zoom["max"].is_null(), "{zoom}");
-    assert!((zoom["step"].as_f64().unwrap().exp2() - 1.1).abs() < 1e-12, "{zoom}");
+    assert!((10f64.powf(zoom["step"].as_f64().unwrap()) - 1.1).abs() < 1e-12, "{zoom}");
 
     let palette = f.describe("Palette").unwrap();
     let first = &palette["options"][0];

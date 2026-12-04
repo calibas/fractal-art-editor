@@ -518,7 +518,12 @@ impl Doc {
         for (path, value) in edit.changes {
             crate::config::apply(&mut next, EditingTarget::Main, &path, value).map_err(|e| format!("the gesture's {}: {e}", path.to_string_key()))?;
             change = change.max(Change::of(path.update_type(), mode));
-            let k = path.to_string_key();
+            // Reported as the control shows it: the escape zoom base 10
+            // (`controls`), though the gesture writes it base 2.
+            let k = match path {
+                ConfigPath::EscapeZoomLog2 => ConfigPath::EscapeZoomLog10.to_string_key(),
+                _ => path.to_string_key(),
+            };
             if !keys.contains(&k) {
                 keys.push(k);
             }
