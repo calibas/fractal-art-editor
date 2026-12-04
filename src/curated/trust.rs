@@ -80,10 +80,14 @@ fn dedup(mut code: Vec<Code>) -> Vec<Code> {
     code
 }
 
-/// The code a config carries.
+/// The code a config carries: all it holds, not only what a save writes
+/// (`config::mode::lean`) -- a file from before that, or the session's
+/// stash, can carry code for an engine not shown, which a switch to it
+/// runs.
 pub fn in_config(config: &FractalConfig) -> Vec<Code> {
     let mut out = Vec::new();
-    if let Ok(v) = config.to_json_value() {
+    if let Ok(mut v) = config.canonical_value() {
+        config.unread.restore(&mut v);
         walk(&v, &mut out);
     }
     dedup(out)

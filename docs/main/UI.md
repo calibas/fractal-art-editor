@@ -210,8 +210,9 @@ own, or, the first time, its defaults -- for escape-time and a
 simulation a Linear tone map at the engine's calibration, since a
 flame's Log mapping renders their unit-range image black. 2D and 3D
 flames are one engine and share them. The switch is one whole-config
-undo step, so undo and redo move the stash with the mode, and a saved
-file keeps every engine's settings.
+undo step, so undo and redo move the stash with the mode. The stash
+lasts the session: a save holds only the engine shown (CONFIG.md, *A save
+holds only what the picture uses*).
 
 The mode button in the menu bar (desktop and compact), an unused panel's
 Switch button, and the View panel's 2D/3D switch all go through

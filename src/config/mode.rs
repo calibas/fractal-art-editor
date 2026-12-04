@@ -15,8 +15,11 @@
 //!
 //! The stash is config state like any other, so the old objections to
 //! restoring on the way out do not hold: undo and redo move it with the
-//! mode (the switch is one whole-config step), a saved file keeps each
-//! engine's settings, and a loaded fractal brings its own. What the
+//! mode (the switch is one whole-config step). It lasts the session: a
+//! save holds only what the picture uses ([`lean`]) -- not the stash, not
+//! the other engines' blocks, not a flame nothing draws -- so a loaded
+//! fractal is the engine it shows, and another entered starts from its
+//! defaults. What the
 //! flame alone reads (its camera, its iteration settings) is the flame's
 //! already; the picture's frame (`image_size`) and `deterministic_rng`
 //! stay shared. Every field of `FractalConfig` is in one of these
@@ -303,6 +306,74 @@ pub fn needs_flame(config: &FractalConfig) -> bool {
     }
 }
 
+/// `config` as it is saved: only what its picture uses (the user,
+/// 2026-12-03: "I don't want a bunch of extra crap in the configs that
+/// isn't even being used"). Left out:
+///
+/// - the other engines' settings (`engine_settings`, the stash): they
+///   stay in the session, for a switch there and back, but a saved
+///   fractal is the engine it shows -- a loaded escape picture switched
+///   to a flame starts from the flame's defaults;
+/// - the escape block outside escape-time, the simulation block outside
+///   simulations: nothing else reads them;
+/// - the flame and what the flame alone reads ([`FLAME_ONLY`]), where
+///   nothing draws it ([`needs_flame`]) -- an escape picture made from a
+///   flame carried the flame it was switched from. Its name stays (the
+///   fractal's), and so do the Rhai variations it carries that the rest
+///   still names: an escape transformation or the lens may draw one.
+///
+/// What it could not read of the parts left out goes too. Every write
+/// goes through here (`FractalConfig::to_json_value`): files, PNG
+/// metadata, the API, a config inside a config.
+pub fn lean(config: &FractalConfig) -> FractalConfig {
+    let mut c = config.clone();
+    let mut gone: Vec<String> = vec!["/engine_settings".into()];
+    c.engine_settings.clear();
+    if c.render_mode != RenderMode::Escape {
+        c.escape = Default::default();
+        gone.push("/escape".into());
+    }
+    if c.render_mode != RenderMode::Simulation {
+        c.sim = Default::default();
+        gone.push("/sim".into());
+    }
+    if !needs_flame(config) {
+        // To what a file without them reads (`preserve_z` is true there,
+        // false in `FractalConfig::default()`), so they are not written.
+        let absent: FractalConfig = serde_json::from_value(serde_json::json!({ "flame": { "name": "", "transforms": [] } }))
+            .expect("a config of nothing but defaults reads");
+        copy_flame_only(&absent, &mut c, None);
+        gone.extend(FLAME_ONLY.iter().map(|k| format!("/{k}")));
+        gone.push("/flame".into());
+        let carried = std::mem::take(&mut c.flame.custom_variations);
+        c.flame = crate::scene::transforms::Flame { name: config.flame.name.clone(), ..Default::default() };
+        if !carried.is_empty() {
+            let mut named = std::collections::HashSet::new();
+            if let Ok(v) = serde_json::to_value(&c) {
+                strings(&v, &mut named);
+            }
+            c.flame.custom_variations = carried.into_iter().filter(|s| named.contains(s.entry.as_str())).collect();
+        }
+    }
+    c.unread.entries.retain(|e| !gone.iter().any(|g| e.pointer == *g || e.pointer.starts_with(&format!("{g}/"))));
+    c
+}
+
+/// Every string in a JSON value, keys included.
+fn strings(v: &serde_json::Value, out: &mut std::collections::HashSet<String>) {
+    match v {
+        serde_json::Value::String(s) => {
+            out.insert(s.clone());
+        }
+        serde_json::Value::Array(a) => a.iter().for_each(|x| strings(x, out)),
+        serde_json::Value::Object(o) => o.iter().for_each(|(k, x)| {
+            out.insert(k.clone());
+            strings(x, out)
+        }),
+        _ => {}
+    }
+}
+
 /// Whether entering `mode` (or choosing in it) must give `after` a flame:
 /// it draws one, and has none.
 fn wants_seed(after: &FractalConfig, mode: RenderMode) -> bool {
@@ -529,17 +600,74 @@ mod tests {
         assert_eq!(c.engine_settings.get("flame"), Some(&flame));
     }
 
-    /// The stash is part of the file: a config saved in one engine and
-    /// loaded gives the other engines their own settings back.
+    /// A save holds only what the picture uses ([`lean`]): a simulation
+    /// made from a flame is saved without the flame's settings, its
+    /// transforms and view, or the escape block it once had -- the session
+    /// keeps them, for a switch back. Loaded, a switch to the flame starts
+    /// afresh.
     #[test]
-    fn the_engines_settings_travel_with_the_file() {
-        let mut m = ConfigManager::new(styled(in_mode(RenderMode::TwoD), 4.0));
+    fn a_save_holds_only_what_the_picture_uses() {
+        let mut c = styled(in_mode(RenderMode::TwoD), 4.0);
+        c.zoom = 3.0;
+        c.escape.formula = "burning_ship".to_string();
+        let name = c.flame.name.clone();
+        let mut m = ConfigManager::new(c);
         let flame = owned_json(m.active_config());
         m.switch_mode(RenderMode::Simulation).expect("switch");
-        let loaded = FractalConfig::from_json(&m.active_config().to_json().expect("save")).expect("load");
-        let mut m = ConfigManager::new(loaded);
+        assert!(m.active_config().engine_settings.contains_key("flame"), "the session keeps the stash");
+        assert!(!m.active_config().flame.transforms.is_empty(), "and the flame");
+
+        let saved = m.active_config().to_json_value().expect("save");
+        for k in ["engine_settings", "escape", "zoom"] {
+            assert!(saved.get(k).is_none(), "`{k}` was saved: {}", saved[k]);
+        }
+        assert_eq!(saved["flame"], serde_json::json!({ "name": name, "transforms": [] }), "the flame keeps its name, no more");
+        assert!(saved.get("sim").is_some(), "the simulation's own block stays");
+
+        let mut m = ConfigManager::new(FractalConfig::from_json_value(saved).expect("load"));
         m.switch_mode(RenderMode::TwoD).expect("back");
-        assert_eq!(owned_json(m.active_config()), flame);
+        assert_ne!(owned_json(m.active_config()), flame, "the flame's settings were not in the file");
+    }
+
+    /// Where something draws the flame, the save keeps it whole: a flame
+    /// mode, the Flame Attractor, a simulation warped by its transforms.
+    /// Only the other engines' blocks and the stash go.
+    #[test]
+    fn a_flame_that_is_drawn_is_saved() {
+        let attractor = FractalConfig {
+            escape: crate::config::escape::EscapeConfig { formula: "ifs_flame".into(), ..Default::default() },
+            ..in_mode(RenderMode::Escape)
+        };
+        let warped = FractalConfig {
+            sim: crate::config::sim::SimConfig { use_transforms: true, ..Default::default() },
+            ..in_mode(RenderMode::Simulation)
+        };
+        for c in [in_mode(RenderMode::TwoD), in_mode(RenderMode::ThreeD), attractor, warped] {
+            assert!(needs_flame(&c), "{:?}", c.render_mode);
+            let saved = c.to_json_value().expect("save");
+            assert_eq!(saved["flame"], serde_json::to_value(&c.flame).expect("flame"), "{:?}", c.render_mode);
+        }
+    }
+
+    /// An escape picture's unused flame keeps the Rhai variations the rest
+    /// of the config still names -- an escape transformation draws one --
+    /// and drops the ones only its transforms used.
+    #[test]
+    fn an_unused_flame_keeps_the_variations_still_named() {
+        let carried = |name: &str| crate::config::escape::CustomSource {
+            dialect: crate::config::escape::CustomDialect::Rhai,
+            entry: name.to_string(),
+            source: format!("const INFO = #{{ name: \"{name}\" }};\nfn variation(z, p) {{\n    z\n}}\n"),
+            variations: Vec::new(),
+        };
+        let mut c = in_mode(RenderMode::Escape);
+        c.flame.custom_variations = vec![carried("rhai_lean_used"), carried("rhai_lean_unused")];
+        c.escape.transforms =
+            vec![crate::config::escape::EscapeTransform::new(crate::config::escape::TransformStage::Plane, "rhai_lean_used", 1.0)];
+        let lean = lean(&c);
+        assert!(lean.flame.transforms.is_empty());
+        let kept: Vec<&str> = lean.flame.custom_variations.iter().map(|s| s.entry.as_str()).collect();
+        assert_eq!(kept, ["rhai_lean_used"]);
     }
 
     /// Every pair of engines: a first entry is the entered engine's
@@ -672,7 +800,7 @@ mod tests {
     /// A stash holding a value this build cannot read keeps the engine's
     /// other settings (it used to reset them all), carries the value while
     /// the engine is shown (written back on save), and takes it back into
-    /// the stash when the engine is left.
+    /// the stash when the engine is left (which a save leaves out).
     #[test]
     fn a_stash_keeps_what_it_cannot_read() {
         let mut escape = FractalConfig::default();

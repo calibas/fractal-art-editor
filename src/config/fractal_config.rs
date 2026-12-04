@@ -1731,12 +1731,14 @@ impl FractalConfig {
     /// `version` first, `flame` next. This is the canonical serialized form
     /// — `to_json` is just this stringified, and the cloud config blob
     /// (`api::sync`) is this value minus the palette and root transforms.
+    /// Only what the picture uses is written (`config::mode::lean`).
     pub(crate) fn to_json_value(&self) -> Result<serde_json::Value, serde_json::Error> {
-        let mut out = self.canonical_value()?;
+        let lean = crate::config::mode::lean(self);
+        let mut out = lean.canonical_value()?;
         // What a newer app wrote that this build could not read goes back
         // as it was read: after the f32 normalising, so its numbers keep
         // their writer's digits.
-        self.unread.restore(&mut out);
+        lean.unread.restore(&mut out);
         // And the file says it still carries a newer app's fields: it is
         // stamped with this build's version, so without this a later load
         // by this build would read those fields as retired ones and drop

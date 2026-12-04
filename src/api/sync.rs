@@ -176,6 +176,10 @@ pub fn config_to_create_request(
     config: &FractalConfig,
     name: Option<&str>,
 ) -> Result<CreateFlameRequest, serde_json::Error> {
+    // The transforms go beside the blob, so they are taken from what the
+    // blob is written from: a flame nothing draws is not sent
+    // (`config::mode::lean`).
+    let config = &crate::config::mode::lean(config);
     let flame = &config.flame;
     let transforms = root_transforms_to_wire(flame)?;
 
