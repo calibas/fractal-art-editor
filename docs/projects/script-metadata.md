@@ -3,7 +3,7 @@
 Status: **decided 2026-12-05, nothing built.** For the three sessions
 (this app, ffapi, ffbrowser). §1-3 are the read-only survey of all three
 repos at their HEADs that day (file references are to those); §4 the
-user's decisions, §5 the plan, §6 what is still open, §7 the bugs found.
+user's decisions, §5 the plan, §6 the questions answered, §7 the bugs found.
 
 **The rule: a `.rhai` file is the whole script.** Its name, title,
 description, credit and everything else about what it is live in the
@@ -237,16 +237,14 @@ This app first (the crate, `meta`, `set_info`), then ffapi (the parse,
 overrides), then ffbrowser. Before 0.6 ships, since 0.6 is the first
 release in which the new kinds and the browser's editor reach users.
 
-## 6. Still open
+## 6. Answered (the user, 2026-12-05)
 
-- **Q1. A download of an overridden script:** the source as stored
-  (recommended: a curated copy keeps its hash, so it is still known as
-  curated), or with the overrides written into its `INFO`?
-- **Q2. Who may override:** the owner and admins (recommended), or
-  admins only (the owner edits the source instead)?
-- **Q3. Unifying `INFO.name`:** a variation's handle and its `vary` name
-  become one (recommended). Renaming a variation then changes the name
-  configs call it by -- as renaming its file would today.
+- **Q1. A download of an overridden script:** the source as stored -- a
+  curated copy keeps its hash, so it is still known as curated.
+- **Q2. Who may override:** the owner and admins.
+- **Q3. `INFO.name`:** one name -- a variation's handle is its `vary`
+  name. Renaming a variation changes the name configs call it by, as
+  renaming its file does today.
 
 ## 7. Found along the way (bugs, each for its repo)
 
