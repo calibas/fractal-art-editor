@@ -108,3 +108,56 @@ fn the_reader_agrees_with_the_engine_on_every_shipped_source() {
     assert!(read > 500, "the reader read {read} sources");
     assert!(wrong.is_empty(), "{} disagreements:\n{}", wrong.len(), wrong.iter().take(40).cloned().collect::<Vec<_>>().join("\n"));
 }
+
+/// Every kind takes a handle (`INFO.name`) and a list of authors -- a CPU
+/// script an `INFO` map of its own -- written by `set_info` (what a page's
+/// fields do) into one shipped source of each kind: it still checks clean,
+/// and its report's `meta` says what was written.
+#[test]
+fn every_kind_takes_a_handle_and_authors() {
+    use crate::storage::library::{check, meta_json, set_info_json, Kind};
+    let mut seen: Vec<script_meta::Kind> = Vec::new();
+    for (file, src) in shipped() {
+        let Some(kind) = script_meta::read(&src).ok().and_then(|m| m.kind) else { continue };
+        if seen.contains(&kind) || ::rhai::Engine::new_raw().compile(&src).is_err() {
+            continue;
+        }
+        let expected = Kind::from_wire(kind.wire()).expect("a published kind");
+        if !check(&src, Some(expected)).errors.is_empty() {
+            continue; // one that checks clean as shipped
+        }
+        seen.push(kind);
+        let edited = set_info_json(&src, "name", "\"handle_test\"").unwrap_or_else(|e| panic!("{file}: {e}"));
+        let edited = set_info_json(&edited, "authors", "[\"Ana\", \"Bo\"]").unwrap_or_else(|e| panic!("{file}: {e}"));
+        let report = check(&edited, Some(expected));
+        assert!(report.errors.is_empty(), "{file} ({}) with a handle and authors: {:?}", kind.wire(), report.errors);
+        let meta = meta_json(&edited).expect("it reads");
+        assert_eq!((meta["name"].as_str(), meta["authors"].clone()), (Some("handle_test"), serde_json::json!(["Ana", "Bo"])), "{file}");
+        assert_eq!(report.to_json()["meta"]["kind"], kind.wire(), "{file}: the report carries what it says");
+    }
+    let kinds: Vec<&str> = seen.iter().map(|k| k.wire()).collect();
+    for k in ["generator", "modifier", "formula", "coloring", "solid", "field", "field_coloring", "variation", "effect", "sim_model", "sim_coloring"] {
+        assert!(kinds.contains(&k), "no shipped {k} checked: {kinds:?}");
+    }
+    // A handle that is not one is refused, by the field and by the check.
+    assert!(set_info_json("fn step(s, p, ctx) { s }", "name", "\"Bad Name\"").is_err());
+    assert!(set_info_json("fn step(s, p, ctx) { s }", "maxiter", "\"1\"").is_err(), "not a field a page edits");
+}
+
+/// Publish sends what the script says about itself: its handle, title,
+/// description and every author, for a GPU entry and a CPU script alike.
+#[test]
+fn publish_sends_what_the_script_says() {
+    let src = "/// Turns the plane.\nconst INFO = #{ id: \"5b0f8c1e-2d3a-4b5c-8d9e-0f1a2b3c4d5e\", name: \"turn_test\", title: \"Turn\", authors: [\"Ana\", \"Bo\"] };\nfn variation(z, p) { z }\n";
+    let req = crate::api::entries::create_request("some-file.rhai", src, None, None).expect("a request");
+    assert_eq!((req.name.as_str(), req.display_name.as_str()), ("turn_test", "Turn"), "the handle is the script's, not the file's");
+    assert_eq!((req.authors.clone(), req.description.as_deref()), (vec!["Ana".to_string(), "Bo".to_string()], Some("Turns the plane.")));
+    // Without INFO.name, the file's stem, as before.
+    let plain = src.replace("name: \"turn_test\", ", "");
+    assert_eq!(crate::api::entries::create_request("some-file.rhai", &plain, None, None).unwrap().name, "some-file");
+
+    let cpu = "// Spin\n//\n// Turns things.\nconst INFO = #{ name: \"spin_test\", authors: [\"Cy\"] };\nscript(\"Spin\", \"modifier\");\n";
+    let req = crate::api::sync::script_to_create_request("spin-file", cpu, None, None).expect("a CPU request");
+    assert_eq!((req.name.as_str(), req.display_name.as_str(), req.authors.clone()), ("spin_test", "Spin", vec!["Cy".to_string()]));
+    assert_eq!(req.description.as_deref(), Some("Turns things."));
+}

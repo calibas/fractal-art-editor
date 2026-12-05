@@ -18,11 +18,33 @@
 //! client does.
 
 pub mod doc;
+mod edit;
 mod lex;
 mod scan;
 
+pub use edit::{set_info, InfoValue};
+
 /// The largest source read, in bytes (the API's own cap is 256 KiB).
 pub const MAX_SOURCE: usize = 1 << 20;
+
+/// The longest handle (`INFO.name`).
+pub const MAX_NAME: usize = 48;
+
+/// Whether `name` is a script's handle (`INFO.name`): lowercase letters,
+/// digits and `_`, starting with a letter, at most [`MAX_NAME`] -- the
+/// rule a variation's name always had, every kind's now (it is the name
+/// a variation is called by, and the one a script is published under).
+pub fn check_name(name: &str) -> Result<(), String> {
+    let ok = !name.is_empty()
+        && name.len() <= MAX_NAME
+        && name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+    if ok {
+        Ok(())
+    } else {
+        Err(format!("`{name}` is not a script name: lowercase letters, digits and `_`, starting with a letter, at most {MAX_NAME}"))
+    }
+}
 
 /// Why a source could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,6 +57,8 @@ pub enum Problem {
     Unbalanced { line: usize },
     /// Brackets nested deeper than the reader goes, at the line given.
     TooDeep { line: usize },
+    /// An `INFO` edit (`set_info`) that would not read back as asked.
+    Unwritable,
 }
 
 impl std::fmt::Display for Problem {
@@ -44,6 +68,7 @@ impl std::fmt::Display for Problem {
             Problem::Unterminated { what, line } => write!(f, "line {line}: a {what} is left open"),
             Problem::Unbalanced { line } => write!(f, "line {line}: brackets that do not pair"),
             Problem::TooDeep { line } => write!(f, "line {line}: brackets nested too deep"),
+            Problem::Unwritable => write!(f, "the INFO field could not be written so that it reads back"),
         }
     }
 }
@@ -233,6 +258,8 @@ pub struct Meta {
     pub authors: Vec<String>,
     /// `INFO.category`.
     pub category: Option<String>,
+    /// A CPU script's `script()` call's name, as written.
+    pub script_name: Option<String>,
     /// A CPU script's `script()` flags, as written.
     pub flags: Vec<String>,
     /// The whole `INFO` map, for what else a reader wants of it.
@@ -301,6 +328,7 @@ pub fn read(source: &str) -> Result<Meta, Problem> {
         description,
         authors,
         category: string("category"),
+        script_name: top.script.as_ref().filter(|_| cpu.is_some()).map(|(name, _, _)| name.clone()),
         flags,
         info,
         functions: top.functions,

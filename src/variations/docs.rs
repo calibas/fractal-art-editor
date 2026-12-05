@@ -129,8 +129,18 @@ fn field_str(line: &str, field: &str) -> Option<String> {
 /// the user's may write one; it is text, so the API reads and writes it
 /// without evaluating Rhai. `None` when the source opens with none.
 pub fn leading_block(src: &str) -> Option<VariationDoc> {
-    let lines: Vec<&str> = src.lines().skip_while(|l| l.trim().is_empty()).take_while(|l| l.trim_start().starts_with("///")).collect();
-    (!lines.is_empty()).then(|| parse_doc_block(&lines))
+    script_meta::doc::leading_block(src).map(with_plain)
+}
+
+/// A doc block (`script_meta::doc`, the metadata reader the API shares)
+/// with its plain text.
+fn with_plain(b: script_meta::doc::DocBlock) -> VariationDoc {
+    // ONE markdown stripper in this codebase, and it is the script
+    // module's: it handles links, images, escapes and the emphasis
+    // flanking rules that keep `snake_case` and `2 * 3` intact, and
+    // `shipped_script_prose_is_not_corrupted` holds it to a real corpus.
+    let description_plain = crate::script::strip_markdown(&b.description);
+    VariationDoc { description: b.description, description_plain, authors: b.authors }
 }
 
 /// `doc` as a `///` block, its prose wrapped at 76 columns -- what
@@ -217,105 +227,10 @@ pub fn block_text(src: &str, name: &str) -> Option<String> {
 
 /// Split a `///` block into prose and attribution.
 fn parse_doc_block(doc_lines: &[&str]) -> VariationDoc {
-    let mut description: Vec<&str> = Vec::new();
-    let mut authors = Vec::new();
-    let mut in_authors = false;
-
-    for raw in doc_lines {
-        let text = raw.trim_start();
-        // `/// text` and a bare `///` are the only two forms in the
-        // tree; strip one space so indented markdown keeps its shape.
-        let text = text.strip_prefix("///").unwrap_or(text);
-        let text = text.strip_prefix(' ').unwrap_or(text);
-
-        if text.starts_with('#') && text.trim_start_matches('#').trim() == "Authors" {
-            in_authors = true;
-            continue;
-        }
-
-        if in_authors {
-            if let Some(a) = text.trim().strip_prefix("- ") {
-                let a = a.trim();
-                if !a.is_empty() {
-                    authors.push(a.to_string());
-                }
-            }
-        } else {
-            description.push(text);
-        }
-    }
-
-    // Trailing blank lines are the separator before `# Authors`, not
-    // part of the prose.
-    while description.last().is_some_and(|l| l.trim().is_empty()) {
-        description.pop();
-    }
-    while description.first().is_some_and(|l| l.trim().is_empty()) {
-        description.remove(0);
-    }
-
-    let description = reflow(&description);
-    // ONE markdown stripper in this codebase, and it is the script
-    // module's: it handles links, images, escapes and the emphasis
-    // flanking rules that keep `snake_case` and `2 * 3` intact, and
-    // `shipped_script_prose_is_not_corrupted` holds it to a real
-    // corpus. A second implementation here would be a second thing to
-    // keep in agreement, writing to the same API field.
-    let description_plain = crate::script::strip_markdown(&description);
-    VariationDoc { description, description_plain, authors }
+    with_plain(script_meta::doc::doc_block(doc_lines))
 }
 
-/// Join hard-wrapped lines back into paragraphs.
-///
-/// The defs wrap prose at ~72 columns to suit Rust source, and that
-/// wrapping belongs to the file, not to the sentence: in markdown a
-/// single newline inside a paragraph is a SPACE, so any renderer
-/// already flows these back together. Doing it here buys two things.
-///
-/// It keeps the plain text matching what the markdown renders, instead
-/// of baking a 72-column shape into a field nobody wrapped on purpose.
-///
-/// And it is what lets the shared stripper work at all. That stripper
-/// pairs delimiters within a line, deliberately — so inline code
-/// carried across a wrap, as in
-/// `` `sin²/cos = sin ·`` + ``tan` ``, never closes. 256 doc lines in
-/// the defs do this, and the corpus went out with the backticks still
-/// in `description_plain` until they were flowed first.
-///
-/// Blank lines and list items stay as boundaries. Nothing else in the
-/// defs is indentation-sensitive: there are no fenced code blocks, and
-/// every indented line is the continuation of the one above it.
-fn reflow(lines: &[&str]) -> String {
-    let mut out: Vec<String> = Vec::new();
-    let mut open = false;
-    for line in lines {
-        let text = line.trim();
-        if text.is_empty() {
-            out.push(String::new());
-            open = false;
-        } else if !open || is_list_item(text) {
-            out.push(text.to_string());
-            open = true;
-        } else {
-            let last = out.last_mut().expect("open implies a line to extend");
-            last.push(' ');
-            last.push_str(text);
-        }
-    }
-    out.join("\n")
-}
-
-/// `- item`, `* item` or `3. item` — a line that begins a new block
-/// rather than continuing the previous one.
-fn is_list_item(text: &str) -> bool {
-    if text.starts_with("- ") || text.starts_with("* ") {
-        return true;
-    }
-    match text.split_once(". ") {
-        Some((n, _)) => !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()),
-        None => false,
-    }
-}
+use script_meta::doc::is_list_item;
 
 #[cfg(test)]
 mod tests {

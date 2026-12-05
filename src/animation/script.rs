@@ -244,10 +244,11 @@ pub fn looks_like_track(source: &str) -> bool {
     thread_local! {
         static PARSER: Engine = engine();
     }
-    let Ok(ast) = PARSER.with(|e| e.compile(source)) else { return false };
-    let has_value = ast.iter_functions().any(|f| f.name == "value");
-    let has_targets = ast.statements().iter().any(|s| matches!(s, rhai::Stmt::Var(x, ..) if x.0.name.as_str() == "TARGETS"));
-    has_value && has_targets
+    if PARSER.with(|e| e.compile(source)).is_err() {
+        return false;
+    }
+    // The rule is the metadata reader's (`script_meta`, the API's too).
+    script_meta::read(source).is_ok_and(|m| m.kind == Some(script_meta::Kind::Track))
 }
 
 fn engine() -> Engine {

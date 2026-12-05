@@ -131,6 +131,7 @@ fn it_answers_whatever_it_is_given() {
         let n = rng.below(200);
         let s: String = (0..n).map(|_| alphabet[rng.below(alphabet.len())]).collect();
         let _ = read(&s);
+        edit_at_random(&s, &mut rng);
     }
     let seeds = [
         "const INFO = #{ id: \"x\", title: #{ en: \"A\" }, authors: [\"a\"] };\nfn step(s, p, ctx) { `${s}` }\nfn escaped(s, p, ctx) { false }",
@@ -146,7 +147,35 @@ fn it_answers_whatever_it_is_given() {
             cut.extend(&chars[hi..]);
             let at = rng.below(cut.len() + 1);
             cut.insert(at, alphabet[rng.below(alphabet.len())]);
-            let _ = read(&cut.iter().collect::<String>());
+            let s: String = cut.iter().collect();
+            let _ = read(&s);
+            edit_at_random(&s, &mut rng);
+        }
+    }
+}
+
+/// An `INFO` edit on whatever the fuzz made: an answer, never a panic
+/// (it slices the source by the tokens' byte offsets).
+fn edit_at_random(s: &str, rng: &mut Rng) {
+    let fields = ["title", "name", "id", "authors", "description"];
+    let field = fields[rng.below(fields.len())];
+    let value = match rng.below(4) {
+        0 => None,
+        1 => Some(InfoValue::List(vec!["A \"b\"".into(), "螺".into()])),
+        2 => Some(InfoValue::Locales(vec![("en".into(), "E".into()), ("zh-CN".into(), "螺旋".into())])),
+        _ => Some(InfoValue::Str("x
+y".into())),
+    };
+    if let Ok(out) = set_info(s, field, value.as_ref()) {
+        // What it wrote reads back as asked (`set_info` checked it).
+        let got = read(&out).ok().and_then(|m| m.info).and_then(|i| i.get(field).cloned());
+        let want = value.as_ref().map(|v| match v {
+            InfoValue::Str(x) => Value::Str(x.clone()),
+            InfoValue::List(items) => Value::List(items.iter().cloned().map(Value::Str).collect()),
+            InfoValue::Locales(e) => Value::Map(e.iter().map(|(k, v)| (k.clone(), Value::Str(v.clone()))).collect()),
+        });
+        if out != s {
+            assert_eq!(got, want, "{s:?} -> {out:?}");
         }
     }
 }

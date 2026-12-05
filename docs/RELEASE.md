@@ -141,13 +141,15 @@ The API is a separate repository. What it consumes from here:
 | the variation corpus | `cargo run --release --bin export_variations_json` | any variation added or edited |
 | the script corpus | `cargo run --release --bin export_scripts_json` | any built-in script added or edited |
 | the effect corpus | `cargo run --release --bin export_effects_json` | any effect added or edited |
+| `crates/script-meta` (copied whole to ffapi's `vendor/script-meta/`) | written here | the script metadata reader changes: the API reads uploaded scripts with this copy ([script-metadata.md](projects/script-metadata.md)); `preflight` fails while the copy is stale |
 | the curated manifest | `cargo run --release --bin export_curated_json` | anything shipped: a preset, a palette pack, a script or example, a variation or effect. ffapi's `tools/sync_curated.py` posts it (a dry run unless `--write`; [curated-content.md](projects/curated-content.md)) |
 
 **`python scripts/release.py sync-api`** does the copying: the contract
 and catalog checked current, the corpora and the curated manifest written,
 the contract, catalog and three corpora copied into ffapi's
-`docs/generated/` (only those that differ, never over uncommitted changes
-there), then ffapi's tests that read them (`contract_conformance`,
+`docs/generated/` and the metadata reader into its `vendor/script-meta/`
+(only those that differ, never over uncommitted changes there), then
+ffapi's tests that read them (`contract_conformance`,
 `catalog_conformance`, `corpus_preflight`, `curated_sync`; two open its
 test database). It never commits in ffapi. `--dry-run` writes ours and
 says what differs. ffapi's seed generators (`tools/generate_*_import.py`)

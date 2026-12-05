@@ -29,15 +29,8 @@ use crate::scene::transforms::Flame;
 /// Whether `name` can be a custom variation's: a lowercase identifier,
 /// as the built-ins' are.
 pub fn check_name(name: &str) -> Result<(), String> {
-    let ok = !name.is_empty()
-        && name.len() <= 48
-        && name.starts_with(|c: char| c.is_ascii_lowercase())
-        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
-    if ok {
-        Ok(())
-    } else {
-        Err(format!("`{name}` is not a variation name: lowercase letters, digits and `_`, starting with a letter"))
-    }
+    // Every script's handle has a variation name's rule (`script_meta`).
+    script_meta::check_name(name)
 }
 
 /// A variation source's id: its `INFO.id`, or for one from before ids,
@@ -656,7 +649,7 @@ mod tests {
         assert!(matches!(dl.parameters[0].param_type, crate::api::types::ApiParamType::Angle), "{:?}", dl.parameters[0].param_type);
         // Refused: no name, a name that is not one, the image's symbols.
         assert!(compile("fn variation(z, p) { z }").unwrap_err().contains("names itself"));
-        assert!(compile("const INFO = #{ name: \"Bad Name\" };\nfn variation(z, p) { z }").unwrap_err().contains("not a variation name"));
+        assert!(compile("const INFO = #{ name: \"Bad Name\" };\nfn variation(z, p) { z }").unwrap_err().contains("not a script name"));
         let e = compile("const INFO = #{ name: \"rhai_bad\" };\nfn variation(z, p, ctx) { z + ctx.pixel }").unwrap_err();
         assert!(!e.is_empty());
     }

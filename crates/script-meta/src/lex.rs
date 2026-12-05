@@ -27,11 +27,14 @@ pub enum Tok {
     Punct(char),
 }
 
-/// A token and the line it starts on (1-based).
+/// A token, the line it starts on (1-based), and where it is in the
+/// source, in bytes (`start..end`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Token {
     pub tok: Tok,
     pub line: usize,
+    pub start: usize,
+    pub end: usize,
 }
 
 /// How deep a back-ticked string's interpolations may nest.
@@ -40,12 +43,16 @@ const MAX_INTERPOLATION: usize = 64;
 /// Every token of `src`.
 pub fn tokens(src: &str) -> Result<Vec<Token>, Problem> {
     let chars: Vec<char> = src.chars().collect();
+    // Each character's byte offset, and the source's length after them.
+    let offsets: Vec<usize> = src.char_indices().map(|(b, _)| b).chain(std::iter::once(src.len())).collect();
     let mut out = Vec::new();
     let mut i = 0;
     let mut line = 1;
     while i < chars.len() {
         let c = chars[i];
         let at = line;
+        let begin = i;
+        let before = out.len();
         match c {
             '\n' => {
                 line += 1;
@@ -62,20 +69,20 @@ pub fn tokens(src: &str) -> Result<Vec<Token>, Problem> {
             }
             '"' => {
                 let (s, next) = quoted(&chars, i, &mut line)?;
-                out.push(Token { tok: Tok::Str(s), line: at });
+                out.push(Token { tok: Tok::Str(s), line: at, start: 0, end: 0 });
                 i = next;
             }
             '`' => {
                 let (tok, next) = back_ticked(&chars, i, &mut line)?;
-                out.push(Token { tok, line: at });
+                out.push(Token { tok, line: at, start: 0, end: 0 });
                 i = next;
             }
             '\'' => {
                 i = char_literal(&chars, i, line)?;
-                out.push(Token { tok: Tok::Char, line: at });
+                out.push(Token { tok: Tok::Char, line: at, start: 0, end: 0 });
             }
             '#' if chars.get(i + 1) == Some(&'{') => {
-                out.push(Token { tok: Tok::MapOpen, line: at });
+                out.push(Token { tok: Tok::MapOpen, line: at, start: 0, end: 0 });
                 i += 2;
             }
             c if c.is_ascii_digit() => {
@@ -97,19 +104,24 @@ pub fn tokens(src: &str) -> Result<Vec<Token>, Problem> {
                         break;
                     }
                 }
-                out.push(Token { tok: Tok::Num(chars[start..i].iter().collect()), line: at });
+                out.push(Token { tok: Tok::Num(chars[start..i].iter().collect()), line: at, start: 0, end: 0 });
             }
             c if c.is_alphabetic() || c == '_' => {
                 let start = i;
                 while i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_') {
                     i += 1;
                 }
-                out.push(Token { tok: Tok::Ident(chars[start..i].iter().collect()), line: at });
+                out.push(Token { tok: Tok::Ident(chars[start..i].iter().collect()), line: at, start: 0, end: 0 });
             }
             c => {
-                out.push(Token { tok: Tok::Punct(c), line: at });
+                out.push(Token { tok: Tok::Punct(c), line: at, start: 0, end: 0 });
                 i += 1;
             }
+        }
+        if out.len() > before {
+            let t = out.last_mut().expect("a token pushed");
+            t.start = offsets[begin];
+            t.end = offsets[i.min(chars.len())];
         }
     }
     Ok(out)

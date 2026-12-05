@@ -15,6 +15,9 @@ pub struct TopLevel {
     /// The first top-level `INFO` constant (`const` or `let`), when its
     /// value is a map literal.
     pub info: Option<Value>,
+    /// Where that map literal is, in tokens: its `#{` and the index after
+    /// its `}`.
+    pub info_span: Option<(usize, usize)>,
     /// A top-level `TARGETS` constant, of any value: a track's.
     pub has_targets: bool,
     /// The functions defined, by name, in order.
@@ -56,6 +59,7 @@ pub fn top_level(tokens: &[Token]) -> Result<TopLevel, Problem> {
                         if name == "INFO" && out.info.is_none() && matches!(tokens.get(k + 3).map(|t| &t.tok), Some(Tok::MapOpen)) {
                             let (value, next) = value(tokens, k + 3)?;
                             out.info = Some(value);
+                            out.info_span = Some((k + 3, next));
                             i = next;
                             continue;
                         }
