@@ -111,7 +111,10 @@ Kinds: CPU = `generator`, `modifier`, `library` (no `INFO`; the
 - **D5. Curated rows:** admin edits of the title and description are
   catalog overrides (their source is frozen by its hash).
 - **D6. Server-side parsing:** yes, the API parses the metadata from the
-  source when a script is saved.
+  source when a script is saved -- **with a purpose-built reader, no
+  script language on the server** (no interpreter, not even Rhai's
+  parser: a crafted source must not be able to reach a general-purpose
+  parser's bugs or overflow a server thread's stack).
 
 ## 5. The plan
 
@@ -142,11 +145,24 @@ Kinds: CPU = `generator`, `modifier`, `library` (no `INFO`; the
   `script()` call and header comment stay the fallbacks, so every
   existing script still reads.
 
-### One parser: a crate both sides build
+### One reader: a crate both sides build
 
-`crates/script-meta` in this repository: no engine, only `rhai` (the
-version this app pins) and serde. It reads the parse tree as
-`lang::rhai::info_field` already does:
+`crates/script-meta` in this repository: **no script engine and no Rhai**
+-- serde only. A small reader that understands just what metadata
+needs, and refuses everything else:
+
+- a tokenizer for Rhai's strings (plain, raw, back-ticked), comments
+  (line, block, `///` doc) and brackets -- nothing more;
+- the top-level `const INFO = #{ ... };` literal: string, number, bool,
+  list and map values (a locale map is a map), any other value skipped
+  by bracket matching and reported as not metadata;
+- the top-level `fn name(` declarations, which decide the kind, and a
+  track's `TARGETS` constant;
+- a CPU script's top-level `script("Name", "kind", [flags])` call and its
+  header comment.
+
+It walks with an explicit stack (no recursion, a fixed nesting limit),
+works on the source's bytes once, and is fuzzed.
 
 ```text
 script_meta::read(source) -> Result<Meta, Problem>
@@ -154,22 +170,28 @@ Meta { kind, id, name, title: Label, description, authors: [..],
        category, flags: [..], version }
 ```
 
-- `kind` moves into it (`rhai::kind_of`, `animation::script::looks_like_track`,
-  CPU `script/library.rs` `declared`), and the engine calls it: one rule.
+- **One rule.** This app reads metadata through it too: the engine's
+  `rhai::kind_of`, `animation::script::looks_like_track`, CPU
+  `script/library.rs` `declared` and the `INFO` label readers
+  (`source_labels`, `info_string` for these keys) call the crate. A test
+  runs the crate and the Rhai parse tree over every shipped script, twin,
+  example and test source and requires the same answers, so the reader
+  and the engine cannot drift.
 - `version` is `scripted::version_of`, the content hash ffapi already
   computes the same way for curated rows.
 - **Parameters stay out.** A GPU script's are found by compiling it, a
-  generator's by running it. The clients compile before they save, as
-  now, and send what their compile reported.
+  generator's by running it -- neither belongs on the server. The clients
+  compile before they save, as now, and send what their compile
+  reported.
 - ffapi gets the crate as it gets the contract: `release.py sync-api`
   copies it into `ffapi/vendor/script-meta/` (ffapi is built on the
   server from its own repository), and a check fails when the copy is
-  stale. **New dependencies for ffapi: `rhai` and this crate (approval
-  needed).**
+  stale. Its only dependency is serde, which ffapi has.
 
 ### This app
 
-1. The crate, with the engine's kind, id and label readers moved onto it.
+1. The crate, the engine's kind, id and label readers moved onto it,
+   and the agreement test against the Rhai parse tree.
 2. Lowering accepts `name` and `authors` in every kind's `INFO`; CPU
    scripts may carry an `INFO`.
 3. Publish (`api::entries::create_request`, `api::sync::script_to_create_request`)
@@ -182,7 +204,7 @@ Meta { kind, id, name, title: Label, description, authors: [..],
 
 ### ffapi
 
-1. On create and update, parse the source with the crate: `kind`, `id`,
+1. On create and update, read the source with the crate: `kind`, `id`,
    `name`, `display_name`, `description`, `authors`, `category`, `flags`
    come from it. A source that does not parse, or whose kind is unknown,
    is refused. A GPU kind's `INFO.id` must be a UUID (no more substring
