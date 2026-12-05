@@ -535,11 +535,13 @@ impl<'a> TabViewer for PanelViewer<'a> {
     fn scroll_bars(&self, tab: &Self::Tab) -> [bool; 2] {
         if matches!(tab, PanelType::FractalViewport) {
             [false, false]
-        } else if matches!(tab, PanelType::Inventory) {
+        } else if matches!(tab, PanelType::Inventory | PanelType::RhaiEditor) {
             // The Catalog fits its tab: its list and info pane scroll
             // themselves. Scrolled by the dock as well it had a scrollbar
             // inside a scrollbar, and the status under the list fell past
-            // the bottom.
+            // the bottom. The Rhai Editor's source fills what its controls
+            // leave and scrolls itself; under the dock's scroll it overran
+            // by the tab body's margin, which it cannot see from inside.
             [false, false]
         } else if matches!(tab, PanelType::Simulation) {
             // The Simulation panel pins its transport row and scrolls

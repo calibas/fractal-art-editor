@@ -1434,11 +1434,19 @@ impl RhaiEditorPanel {
 /// scrolled. At least eight rows; a panel too short for them scrolls.
 fn source_height(ui: &egui::Ui, status: f32) -> f32 {
     let row = ui.text_style_height(&egui::TextStyle::Monospace);
-    let used = ui.cursor().top() - ui.max_rect().top();
-    // A scroll area widens its clip by `clip_rect_margin` at each edge (so
-    // focus outlines show); what is visible is that much less.
-    let visible = ui.clip_rect().height() - 2.0 * ui.visuals().clip_rect_margin;
-    (visible - used - status - ui.spacing().item_spacing.y).max(8.0 * row).floor()
+    // The dock does not scroll this panel (`PanelViewer::scroll_bars`):
+    // what is left below the controls is exact, its margins included.
+    // Inside a scroll (compact mode wraps every panel in one) the room is
+    // unbounded, and what shows is the clip -- widened by
+    // `clip_rect_margin` at each edge, so focus outlines show.
+    let left = ui.available_height();
+    let room = if left.is_finite() && left < 1.0e5 {
+        left
+    } else {
+        let used = ui.cursor().top() - ui.max_rect().top();
+        ui.clip_rect().height() - 2.0 * ui.visuals().clip_rect_margin - used
+    };
+    (room - status - ui.spacing().item_spacing.y).max(8.0 * row).floor()
 }
 
 /// The config with the built-in variation `builtin` in the transform
@@ -1558,9 +1566,11 @@ mod tests {
     use super::*;
     use crate::scene::transforms::RenderMode;
 
-    /// The whole panel, in a dock's scroll area of `h` points, a few
-    /// frames: how far its content overflows the view (0 when it fits).
-    fn overflow(panel: &mut RhaiEditorPanel, h: f32) -> f32 {
+    /// The whole panel in a tab body as egui_dock builds one (leaf.rs: a
+    /// scroll area as `scroll_bars` asks, around a frame with the tab
+    /// body's margin, 4 points by default), `h` points tall, a few frames:
+    /// how far its content overflows the view (0 or less when it fits).
+    fn overflow(panel: &mut RhaiEditorPanel, h: f32, scroll: [bool; 2]) -> f32 {
         let ctx = egui::Context::default();
         let mut cm = ConfigManager::new(crate::config::FractalConfig::default());
         let mut anim = crate::animation::AnimationController::new();
@@ -1570,8 +1580,12 @@ mod tests {
             let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(440.0, h))), ..Default::default() };
             let _ = ctx.run_ui(input, |ui| {
                 egui::CentralPanel::default().show_inside(ui, |ui| {
-                    let out = egui::ScrollArea::both().show(ui, |ui| {
-                        panel.render(ui, &mut cm, &mut anim, &cloud, &[]);
+                    // As leaf.rs clips a tab to its body.
+                    ui.set_clip_rect(ui.max_rect());
+                    let out = egui::ScrollArea::new(scroll).show(ui, |ui| {
+                        egui::Frame::new().inner_margin(egui::Margin::same(4)).show(ui, |ui| {
+                            panel.render(ui, &mut cm, &mut anim, &cloud, &[]);
+                        });
                     });
                     over = out.content_size.y - out.inner_rect.height();
                 });
@@ -1590,7 +1604,7 @@ mod tests {
         p.recheck();
         for status in [None, Some("Saved."), Some("Gave `frothy_basin` an id of its own (a UUID), written into the file: Save keeps it -- and then some, to wrap a third line in a panel this wide")] {
             p.status = status.map(str::to_string);
-            let over = overflow(&mut p, 700.0);
+            let over = overflow(&mut p, 700.0, [false, false]);
             assert!(over <= 0.0, "{status:?}: the panel overflows its view by {over}");
         }
     }
