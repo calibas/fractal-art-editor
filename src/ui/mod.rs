@@ -1295,6 +1295,11 @@ impl EguiLayer {
         ctx.request_repaint();
     }
 
+    /// The Rhai Editor panel, made if it was not yet.
+    pub fn rhai_editor_mut(&mut self) -> &mut rhai_editor::RhaiEditorPanel {
+        self.rhai_editor.get_or_insert_with(rhai_editor::RhaiEditorPanel::new)
+    }
+
     /// Register the renderer's fractal texture with egui for display
     /// Call this when the texture size changes or on first frame
     pub fn register_fractal_texture(&mut self, device: &Device, texture_view: &TextureView, width: u32, height: u32) {
@@ -1931,6 +1936,7 @@ impl EguiLayer {
                         loaded_api_flame_id: &mut self.loaded_api_flame_id,
                         loaded_api_flame_is_public: &mut self.loaded_api_flame_is_public,
                         loaded_api_flame_user_id: &mut self.loaded_api_flame_user_id,
+                        current_user_id,
                         loaded_api_flame_animation_count: &mut self.loaded_api_flame_animation_count,
                         loaded_api_flame_animations: &mut self.loaded_api_flame_animations,
 
@@ -2053,7 +2059,7 @@ impl EguiLayer {
             // at a time, as the Catalog's Online place adopts.
             if script_cloud_request.is_none() {
                 if let Some(id) = inventory::take_adopt(script_cloud.busy) {
-                    script_cloud_request = Some(crate::app::script_cloud::ScriptCloudRequest::Adopt { id });
+                    script_cloud_request = Some(crate::app::script_cloud::ScriptCloudRequest::Adopt { id, use_it: false });
                 }
             }
 

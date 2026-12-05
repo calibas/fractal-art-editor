@@ -276,6 +276,22 @@ impl RhaiEditorPanel {
         }
     }
 
+    /// Open the formula store's `file` and use its first entry, as its Use
+    /// button does (the Catalog's Open of an online script: saved, then in
+    /// use). Whether there was an entry to use.
+    pub fn open_and_use(&mut self, cm: &mut ConfigManager, file: &str) -> bool {
+        self.open_file(Store::Formulas, file, false);
+        self.use_first(cm)
+    }
+
+    /// Use the open file's first entry, as its Use button does.
+    fn use_first(&mut self, cm: &mut ConfigManager) -> bool {
+        self.recheck();
+        let Some(kind) = self.entries.first().map(|e| e.likely) else { return false };
+        self.use_entry(cm, kind, 0);
+        true
+    }
+
     fn is_coloring_file(&self) -> bool {
         formula_store::is_coloring_file(&self.name)
     }
@@ -1607,6 +1623,20 @@ mod tests {
             let over = overflow(&mut p, 700.0, [false, false]);
             assert!(over <= 0.0, "{status:?}: the panel overflows its view by {over}");
         }
+    }
+
+    /// The Catalog's Open of an online formula: the file it saved, opened,
+    /// is in use -- from a flame, the picture enters escape-time with it
+    /// (it saved the file and said so elsewhere, and nothing changed).
+    #[test]
+    fn an_opened_formula_is_in_use() {
+        let mut cm = ConfigManager::new(crate::config::FractalConfig::default());
+        let mut panel = RhaiEditorPanel::new();
+        panel.adopt(None, "burning-ship.rhai".into(), include_str!("../../assets/formulas/burning-ship.rhai").into());
+        assert!(panel.use_first(&mut cm), "{:?}", panel.status);
+        let c = cm.config();
+        assert_eq!(c.render_mode, RenderMode::Escape, "{:?}", panel.status);
+        assert!(c.escape.formula.starts_with(custom::PREFIX), "{}", c.escape.formula);
     }
 
     /// Every Use in every mode (one-workspace plan, decision 4): from a

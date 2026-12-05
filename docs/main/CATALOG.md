@@ -308,7 +308,7 @@ end comes into view:
 | Palettes | `GET /palettes?curated=true`; Account: `GET /users/me/palettes` -- each a row with its gradient | a click applies a copy; Account: Delete... (confirmed) |
 | Fractals | `GET /flames?curated=true`; Account: `GET /users/me/flames` -- the server's thumbnails; a Category asks by the catalog's `engine` and `dimension` (2D Flame `engine=flame&dimension=2`, ..., 3D Escape `engine=escape&dimension=3`, Simulation `engine=simulation`; api-catalog-spec.md), an item the server has not summarised falling back to its `render_mode`; and **Animations**, a kind of the family (the user's choice, 2026-11-18): `GET /animations?curated=true`, Account: `GET /users/me/animations`, as rows | a fractal: a click loads it, one undo step, its online id kept so Save Online updates it; Account: Delete... (confirmed). An animation: **Load**, with its fractal, as the Animation panel's list loads one |
 | Variations, Effects | the cached catalog first (downloaded, offered), then people's Rhai ones (`GET /scripts?kind=variation`, `effect`) | Download, Update; a Rhai one: Open |
-| Escape, Simulation, Scripts | `GET /scripts?kind=` for each of the catalog's kinds (a Category narrows it to one) | Open: adopt into your files (`ScriptCloudRequest::Adopt`), under the restrictions somebody else's code runs with |
+| Escape, Simulation, Scripts | `GET /scripts?kind=` for each of the catalog's kinds (a Category narrows it to one) | Open: adopt into your files (`ScriptCloudRequest::Adopt`), under the restrictions somebody else's code runs with (not your own); an entry (a formula, a colouring, a model, ...) is then opened in the Rhai Editor and used, as its Use does (`RhaiEditorPanel::open_and_use`) |
 
 - **Curated or Yours** ([curated-content.md](../projects/curated-content.md)),
   as Owner chooses. Curated is the curated collection -- reviewed, static
@@ -323,13 +323,13 @@ end comes into view:
   decides), or a canonical name `kind/name` (resolved by
   `GET /curated/{kind}/{name}`). It does what a click on the item's row
   would: a fractal or an animation loads, a palette applies, a script is
-  opened (adopted). An id that names no resource is looked for as a
+  opened (adopted, and an entry used). An id that names no resource is looked for as a
   fractal, an animation, a palette, then a script; a built-in
   variation's or effect's name says it is in the app already
   (`inventory::online::parse_open`, `OnlinePlace::open`). Code nobody
   reviewed asks first: a fractal's or an animation's when it loads, a
   script before it is adopted ([ONLINE.md](ONLINE.md), *Trusting code
-  from the server*).
+  from the server*) -- unless it is the signed-in user's own.
 - **Search** is the server's: the panel's search box, asked
   (`q`) once the typing has stopped for 0.4 s. There is no sort select:
   Group by orders the list.

@@ -88,9 +88,11 @@ pub enum ScriptCloudRequest {
     /// Push an edit to a script that does have one, optimistically.
     Update { local: Local, cloud_id: String, source: String, version: u32 },
     /// Fetch a script's source and store it locally under a new name,
-    /// marked as somebody else's: a CPU script in the script store, an
-    /// entry in the formula store.
-    Adopt { id: String },
+    /// marked as somebody else's unless it is the user's own: a CPU script
+    /// in the script store, an entry in the formula store. `use_it` (the
+    /// Catalog's Open): an entry is then opened in the Rhai Editor and
+    /// used, as its Use does; a picker's Download only saves it.
+    Adopt { id: String, use_it: bool },
     /// Overwrite an existing local script with the server's copy, in
     /// place.
     ///
@@ -164,7 +166,7 @@ pub(super) enum ScriptCloudResult {
     /// A publish or update. Carries the local file so the link can be
     /// written against the right one.
     Saved(Local, Result<ScriptResponse, ScriptCloudError>),
-    Adopted(Result<ScriptResponse, String>),
+    Adopted(Result<ScriptResponse, String>, bool),
     /// `(local, response)` — the local file to overwrite.
     Refetched(Local, Result<ScriptResponse, String>),
     Unpublished(Local, Result<(), String>),
@@ -184,6 +186,17 @@ pub(super) enum ScriptCloudError {
 pub(super) type ScriptCloudSlot = Arc<Mutex<Vec<ScriptCloudResult>>>;
 
 impl App {
+    /// An entry the Catalog's Open saved: opened in the Rhai Editor and
+    /// used, as its Use does, the panel brought forward.
+    fn use_adopted(&mut self, file: &str) {
+        let used = self.egui_layer.rhai_editor_mut().open_and_use(&mut self.config_manager, file);
+        if !used {
+            log::info!("`{file}` was saved, but has no entry to use");
+        }
+        let ctx = self.egui_layer.ctx.clone();
+        self.workspace.open_panel(crate::ui::workspace::PanelType::RhaiEditor, &ctx);
+    }
+
     /// Start whatever the panel asked for.
     pub(super) fn handle_script_cloud_request(&mut self, req: Option<ScriptCloudRequest>) {
         let Some(req) = req else { return };
@@ -283,20 +296,29 @@ impl App {
                 ScriptCloudResult::Saved(_, Err(ScriptCloudError::Other(e))) => {
                     self.script_cloud.fail(format!("Publish failed: {e}"))
                 }
-                ScriptCloudResult::Adopted(Ok(resp)) => match adopt(&resp) {
-                    Ok(Local::Script(stem)) => self.script_cloud.adopted(format!(
-                        "Saved `{stem}` from {} — it runs with the restrictions \
-                         downloaded scripts get",
-                        resp.owner_name()
-                    )),
-                    Ok(Local::Entry(file)) => self.script_cloud.adopted(format!(
-                        "Saved `{file}` from {} to the formula library — open it in the \
-                         Formula Editor to use it, or to make it a plug-in",
-                        resp.owner_name()
-                    )),
-                    Err(e) => self.script_cloud.fail(e),
-                },
-                ScriptCloudResult::Adopted(Err(e)) => {
+                ScriptCloudResult::Adopted(Ok(resp), use_it) => {
+                    let mine = matches!((&resp.owner, &self.current_user_id), (Some(o), Some(me)) if &o.id == me);
+                    match adopt(&resp, mine) {
+                        Ok(Local::Script(stem)) if mine => self.script_cloud.adopted(format!("Saved `{stem}`, yours, to your scripts")),
+                        Ok(Local::Script(stem)) => self.script_cloud.adopted(format!(
+                            "Saved `{stem}` from {} — it runs with the restrictions \
+                             downloaded scripts get",
+                            resp.owner_name()
+                        )),
+                        // The Catalog's Open: in use, and in the Rhai Editor.
+                        Ok(Local::Entry(file)) if use_it => {
+                            self.script_cloud.adopted(format!("Saved `{file}` to the formula library, and in use"));
+                            self.use_adopted(&file);
+                        }
+                        Ok(Local::Entry(file)) => self.script_cloud.adopted(format!(
+                            "Saved `{file}` from {} to the formula library — open it in the \
+                             Formula Editor to use it, or to make it a plug-in",
+                            resp.owner_name()
+                        )),
+                        Err(e) => self.script_cloud.fail(e),
+                    }
+                }
+                ScriptCloudResult::Adopted(Err(e), _) => {
                     self.script_cloud.fail(format!("Could not open that script: {e}"))
                 }
                 ScriptCloudResult::Refetched(local, Ok(resp)) => {
@@ -356,7 +378,7 @@ fn linked(resp: &ScriptResponse) -> Link {
 /// Store a fetched script locally, marked as somebody else's: an entry
 /// kind in the formula store ([`adopt_entry`]), a CPU one in the script
 /// store. A kind this build does not know is refused rather than guessed.
-pub(crate) fn adopt(resp: &ScriptResponse) -> Result<Local, String> {
+pub(crate) fn adopt(resp: &ScriptResponse, mine: bool) -> Result<Local, String> {
     let kind = resp.kind.as_deref().unwrap_or("generator");
     // A curated script: what a config that uses it names on save instead
     // of carrying it (`curated::refs`), and code that runs without asking.
@@ -367,8 +389,8 @@ pub(crate) fn adopt(resp: &ScriptResponse) -> Result<Local, String> {
         crate::curated::trust::trust_for_session([c.content_hash.as_str()]);
     }
     match Kind::from_wire(kind) {
-        Some(k) if k.is_entry() => adopt_entry(resp).map(Local::Entry),
-        Some(_) => adopt_script(resp).map(Local::Script),
+        Some(k) if k.is_entry() => adopt_entry(resp, mine).map(Local::Entry),
+        Some(_) => adopt_script(resp, mine).map(Local::Script),
         None => Err(format!("`{}` is a {kind} script, which this version of the app does not know", resp.name)),
     }
 }
@@ -379,13 +401,13 @@ pub(crate) fn adopt(resp: &ScriptResponse) -> Result<Local, String> {
 /// (the Formula Editor then gives it an id of its own). The same online
 /// script adopted again replaces its copy, keeping that copy's
 /// provenance and plug-in flag.
-fn adopt_entry(resp: &ScriptResponse) -> Result<String, String> {
+fn adopt_entry(resp: &ScriptResponse, mine: bool) -> Result<String, String> {
     let file = adopt_file(&resp.name, &resp.id);
     let was = formula_store::link_of(&file).filter(|l| l.cloud_id.as_deref() == Some(resp.id.as_str()));
     let saved = Local::Entry(file).save(&resp.source)?;
     let link = match was {
         Some(was) => Link { from_others: was.from_others, plugin: was.plugin, ..linked(resp) },
-        None => Link { from_others: true, ..linked(resp) },
+        None => Link { from_others: !mine, ..linked(resp) },
     };
     saved.set_link(link)?;
     Ok(saved.name().to_string())
@@ -411,7 +433,7 @@ fn adopt_file(name: &str, cloud_id: &str) -> String {
 /// client even though the server rejects those, and a local collision
 /// must not silently overwrite the user's own work either -- the same
 /// online script adopted again replaces its copy.
-fn adopt_script(resp: &ScriptResponse) -> Result<String, String> {
+fn adopt_script(resp: &ScriptResponse, mine: bool) -> Result<String, String> {
     let desired = store::adopt_stem(&resp.name, &resp.id);
     let stem = store::save(&desired, &resp.source)?;
     store::set_link(
@@ -420,9 +442,10 @@ fn adopt_script(resp: &ScriptResponse) -> Result<String, String> {
             cloud_id: Some(resp.id.clone()),
             version: Some(resp.version),
             owner: Some(format!("{}/{}", resp.owner_name(), resp.name)),
-            // The whole point: this survives the save, so the script
-            // keeps running under the cross-call restriction.
-            from_others: true,
+            // The whole point: this survives the save, so somebody
+            // else's script keeps running under the cross-call
+            // restriction. The user's own does not.
+            from_others: !mine,
             ..Default::default()
         },
     )?;
@@ -456,8 +479,8 @@ async fn run_request(
             };
             ScriptCloudResult::Saved(local, r)
         }
-        ScriptCloudRequest::Adopt { id } => {
-            ScriptCloudResult::Adopted(api.load_script(&id).await.map_err(|e| e.to_string()))
+        ScriptCloudRequest::Adopt { id, use_it } => {
+            ScriptCloudResult::Adopted(api.load_script(&id).await.map_err(|e| e.to_string()), use_it)
         }
         ScriptCloudRequest::Refetch { local, id } => {
             let r = api.load_script(&id).await.map_err(|e| e.to_string());

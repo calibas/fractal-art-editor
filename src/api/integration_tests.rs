@@ -246,7 +246,7 @@ fn a_rhai_formula_is_published_under_its_id_and_adopted_by_another_account() {
     assert!(!generators.iter().any(|s| s.id == id));
 
     let resp = block(other.load_script(&id)).unwrap();
-    let Ok(Local::Entry(adopted)) = adopt(&resp) else { panic!("a formula is adopted into the formula library") };
+    let Ok(Local::Entry(adopted)) = adopt(&resp, false) else { panic!("a formula is adopted into the formula library") };
     let link = formula_store::link_of(&adopted).expect("a link");
     let text = formula_store::load(&adopted).expect("saved");
     formula_store::delete(&adopted).expect("delete the adopted copy");

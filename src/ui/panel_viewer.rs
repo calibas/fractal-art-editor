@@ -364,6 +364,8 @@ pub struct PanelContext<'a> {
     pub loaded_api_flame_is_public: &'a mut Option<bool>,
     // Owner user ID of flame loaded from Online tab
     pub loaded_api_flame_user_id: &'a mut Option<String>,
+    /// The signed-in user's id, once the server has said.
+    pub current_user_id: Option<&'a str>,
     // Animation count of flame loaded from Online tab
     pub loaded_api_flame_animation_count: &'a mut u32,
     // List of animations linked to the loaded flame
@@ -929,7 +931,11 @@ impl<'a> PanelViewer<'a> {
             let settings = self.context.config_manager.system_settings();
             // A guest (`online_account` off) is never signed in.
             match settings.is_signed_in() {
-                true => super::inventory::CloudAccount { signed_in: true, token: settings.auth_token.clone() },
+                true => super::inventory::CloudAccount {
+                    signed_in: true,
+                    token: settings.auth_token.clone(),
+                    user_id: self.context.current_user_id.map(str::to_string),
+                },
                 false => super::inventory::CloudAccount::default(),
             }
         };

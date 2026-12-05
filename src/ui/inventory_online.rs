@@ -444,7 +444,7 @@ impl OnlinePlace {
                 }
                 Ok(Opened::Script { id, title, trusted, code }) => {
                     if trusted || crate::curated::trust::is_trusted(&code.hash) {
-                        out.script_cloud_request = Some(crate::app::script_cloud::ScriptCloudRequest::Adopt { id });
+                        out.script_cloud_request = Some(crate::app::script_cloud::ScriptCloudRequest::Adopt { id, use_it: true });
                     } else {
                         // Somebody's code nobody reviewed: ask before it
                         // joins your files (curated::trust).
@@ -463,7 +463,7 @@ impl OnlinePlace {
         if let Some((qid, id)) = &self.open_question {
             if let Some(answer) = crate::curated::trust::take_answer(*qid) {
                 if answer != crate::curated::trust::Answer::No {
-                    out.script_cloud_request = Some(crate::app::script_cloud::ScriptCloudRequest::Adopt { id: id.clone() });
+                    out.script_cloud_request = Some(crate::app::script_cloud::ScriptCloudRequest::Adopt { id: id.clone(), use_it: true });
                 }
                 self.open_question = None;
             }
@@ -558,6 +558,7 @@ impl OnlinePlace {
             return;
         };
         let api = account.api();
+        let me = account.user_id.clone();
         let wake = ctx.clone();
         self.status = None;
         let job = job::spawn(
@@ -589,7 +590,10 @@ impl OnlinePlace {
                                 let title = if s.display_name.is_empty() { s.name.clone() } else { s.display_name.clone() };
                                 let mut code = crate::curated::trust::code_of_source(&s.source);
                                 code.title = title.clone();
-                                Some(Opened::Script { id: id.clone(), title, trusted: s.curated.is_some(), code })
+                                // Curated, or the signed-in user's own: nothing to
+                                // ask (as a fractal of theirs loads, `App::admit`).
+                                let own = matches!((&s.owner, &me), (Some(o), Some(me)) if &o.id == me);
+                                Some(Opened::Script { id: id.clone(), title, trusted: s.curated.is_some() || own, code })
                             }
                             Err(_) => None,
                         },
@@ -738,7 +742,7 @@ impl OnlinePlace {
                 None => {
                     let busy = cx.script_cloud.busy;
                     if ui.add_enabled(!busy, egui::Button::new(t!("catalog.open_script"))).on_hover_text(t!("catalog.open_script_tip")).clicked() {
-                        out.script_cloud_request = Some(crate::app::script_cloud::ScriptCloudRequest::Adopt { id: info.id.clone() });
+                        out.script_cloud_request = Some(crate::app::script_cloud::ScriptCloudRequest::Adopt { id: info.id.clone(), use_it: true });
                     }
                     if busy {
                         ui.spinner();

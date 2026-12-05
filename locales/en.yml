@@ -3449,7 +3449,7 @@ catalog:
   saved_online_id: "Online id: `%{id}`."
   held_script: "You have this in your files."
   open_script: "Open"
-  open_script_tip: "Opening saves a copy to your files. Scripts from other people run with restrictions: they may only call scripts that ship with the app."
+  open_script_tip: "Opening saves a copy to your files and uses it, in the Rhai Editor. Scripts from other people run with restrictions: they may only call scripts that ship with the app."
   load_failed: "Could not load it: %{error}"
   delete: "Delete…"
   delete_title: "Delete from the online library"

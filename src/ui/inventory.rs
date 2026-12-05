@@ -232,11 +232,13 @@ pub fn take_downloads() -> Vec<(Kind, String)> {
 const NARROW: f32 = 560.0;
 
 /// The online account as a request needs it: whether the session is
-/// signed in, and its token (desktop; the web's cookie needs none).
+/// signed in, its token (desktop; the web's cookie needs none), and its
+/// user's id once the server has said (what is the user's own).
 #[derive(Debug, Clone, Default)]
 pub struct CloudAccount {
     pub signed_in: bool,
     pub token: Option<String>,
+    pub user_id: Option<String>,
 }
 
 impl CloudAccount {
