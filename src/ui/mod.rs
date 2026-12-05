@@ -2266,6 +2266,12 @@ impl EguiLayer {
                 open_rhai_editor = true;
             }
 
+            // Code from the server nobody reviewed: load it? (curated::trust)
+            // Inside the pass: drawn after it (beside the toast below), it
+            // showed but took no click -- egui hit-tests what a pass laid
+            // out, and it was laid out after.
+            trust_window::show(ctx);
+
             // Note: quit_requested is now handled in app.rs event loop for graceful shutdown
         });
 
@@ -2275,8 +2281,6 @@ impl EguiLayer {
         {
             let ctx = self.ctx.clone();
             self.render_api_notification(&ctx);
-            // Code from the server nobody reviewed: load it? (curated::trust)
-            trust_window::show(&ctx);
         }
 
         // Open Save Online dialog from animation panel (if requested)
