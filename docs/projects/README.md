@@ -26,6 +26,7 @@ by area, each linking the doc with the detail (finished and paused docs in
 | [previews.md](previews.md) | Built 2026-11-27 on branch `previews` here and in ffapi: every built-in's picture rendered by `export_previews` and uploaded to a server store, carried as `preview_url` / `thumbnail_url`. 64 blank Catalog previews listed to fix. |
 | [escape-formula-rename.md](escape-formula-rename.md) | Planned 2026-11-27, before 0.6: "Formula" becomes "Escape formula" (decided); the wire kind `escape_formula` and the second sense of "formula" (any Rhai source) still to confirm. |
 | [rename.md](rename.md) | Planned 2026-11-25, all before 0.6: the API's `/flames` becomes `/fractals`, the repository `fractal-art-editor`, the crate, gallery modules and Python package `fae` / `fae-render` / `fae-script` / `pyfae`, and configs `.fae` (`.fae` still read). Six steps across the three repositories. |
+| [script-metadata.md](script-metadata.md) | Inventory 2026-12-05, all three repositories: every script metadata field, where it is declared, read and checked, where the two places disagree. Proposal: the source owns what a script is (one deriver, reported by the compile), the catalog what is done with it. Six decisions; bugs found listed per repository. |
 | [release-streamlining.md](release-streamlining.md) | Planned 2026-11-12, to build last before 0.6 and test with it: `release.py` stages (preflight, sync-api, deploy-api, deploy-web, publish, ship) for smaller, more frequent releases. Decisions made 2026-11-24. |
 
 ## Standing references
