@@ -1,9 +1,16 @@
 # Script metadata: who owns what
 
-Status: **inventory and proposal, nothing built** (2026-12-05). For the
-three sessions (this app, ffapi, ffbrowser) and the user's decisions
-(§5). Read-only survey of all three repos at their HEADs that day; file
-references are to those.
+Status: **decided 2026-12-05, nothing built.** For the three sessions
+(this app, ffapi, ffbrowser). §1-3 are the read-only survey of all three
+repos at their HEADs that day (file references are to those); §4 the
+user's decisions, §5 the plan, §6 what is still open, §7 the bugs found.
+
+**The rule: a `.rhai` file is the whole script.** Its name, title,
+description, credit and everything else about what it is live in the
+file, so a local script needs nothing beside it and a shared file carries
+everything. The metadata is parsed from the source when it is uploaded;
+the online Catalog adds only what the catalog owns, and can override the
+title, description and authors afterwards.
 
 A user-written Rhai script carries metadata in two places: in its source
 (the `INFO` map of a GPU script, the `script("Name", "kind", [flags])`
@@ -93,83 +100,133 @@ Kinds: CPU = `generator`, `modifier`, `library` (no `INFO`; the
 8. **Parameters and category on writes.** Absent on a PUT clears them;
    fork and admin curate drop them; the sync keeps them.
 
-## 4. Proposal
+## 4. Decisions (the user, 2026-12-05)
 
-The source is already authoritative everywhere in principle (ffapi's
-own comments, the browser's `ScriptResponse` comment, this app's
-practice). The proposal makes that literal: **what the script is lives
-in the source and is derived by one implementation; what the catalog
-does with it lives in the catalog.** It agrees with the browser
-session's proposal, with one correction: the kind is not an `INFO`
-field but the source's functions.
+- **D1. Description:** set in the source, so a local script needs
+  nothing extra; **editable online as an override**.
+- **D2. Authors:** the same as D1.
+- **D3. The handle (`name`):** the script's own.
+- **D4. The browser's metadata fields:** editable (they edit the
+  source).
+- **D5. Curated rows:** admin edits of the title and description are
+  catalog overrides (their source is frozen by its hash).
+- **D6. Server-side parsing:** yes, the API parses the metadata from the
+  source when a script is saved.
 
-**The source owns** (derived, never typed beside it):
-`id`, `kind`, `title` (→ `display_name`), `description`, `authors`
-(credit), `category`, `flags` (CPU), `parameters`, and the engine hints.
+## 5. The plan
 
-**The catalog owns** (no place in the source): `name` (the per-owner
-handle), `visibility`, `licence`, and everything curation, moderation
-and the museum add (canonical name, credit override, featured, pins).
+### What lives where
 
-**One deriver.** The engine library (this repo) reports the derived
-metadata as part of the compile, which both clients already call:
+| Field | The source | The catalog |
+|---|---|---|
+| id (GPU) | `INFO.id` | the row's id equals it for a user's script (curated copies: §3.4) |
+| kind | the functions it defines; CPU: `script()`'s 2nd argument | parsed, never sent |
+| handle | `INFO.name` | parsed; unique per owner |
+| title | `INFO.title`; CPU: `script("Name")` | parsed as `display_name`; **override** |
+| description | `INFO.description`, else the `///` block; CPU: the header comment | parsed; **override** |
+| authors | `INFO.authors` (a list) or `INFO.author` | parsed; **override** |
+| category | `INFO.category` | parsed |
+| flags | CPU: `script()`'s 3rd argument | parsed |
+| parameters | `PARAMS` | from the uploading client's compile (needs the engine: below) |
+| visibility, licence, curation, museum | none | the catalog's own |
+
+- **`INFO.name` for every kind.** Today only a variation may carry it
+  (its `vary` lookup name, and its id when it has none). It becomes every
+  script's handle, and a variation's handle is its lookup name too: one
+  name. Spelled as an identifier, `[a-z0-9_]`, at most 64 (the curated
+  name rule, which already refuses `-` for variations and effects).
+  Absent, the handle is a slug of the title (this app: the file stem).
+- **`INFO.authors`**, a list, beside the one-string `INFO.author`.
+- **CPU scripts get an `INFO` map too** (a plain constant, which their
+  engine ignores), for `name`, `title`, `description`, `authors`; their
+  `script()` call and header comment stay the fallbacks, so every
+  existing script still reads.
+
+### One parser: a crate both sides build
+
+`crates/script-meta` in this repository: no engine, only `rhai` (the
+version this app pins) and serde. It reads the parse tree as
+`lang::rhai::info_field` already does:
 
 ```text
-compile(kind_or_empty, source) -> {
-  ok, errors, warnings,
-  meta: { kind, id, title: {en, ...}, description, authors: [..],
-          category, flags: [..], parameters: [..], version }
-}
+script_meta::read(source) -> Result<Meta, Problem>
+Meta { kind, id, name, title: Label, description, authors: [..],
+       category, flags: [..], version }
 ```
 
-- Passing an empty kind lets the source decide (the compile already
-  supports it; the browser always passes the select's).
-- This app's Publish and the browser's save both send exactly `meta`'s
-  fields: there is then one derivation, not three.
-- The browser's form keeps `name`, visibility and licence; title,
-  description and authors become either read-only (shown from `meta`)
-  or editors that rewrite `INFO` in the source, as `withInfoId` already
-  does for the id (D4). Kind becomes read-only.
-- `INFO.author` grows a list form (`authors: ["A", "B"]`), so credit is
-  not squeezed into one string.
+- `kind` moves into it (`rhai::kind_of`, `animation::script::looks_like_track`,
+  CPU `script/library.rs` `declared`), and the engine calls it: one rule.
+- `version` is `scripted::version_of`, the content hash ffapi already
+  computes the same way for curated rows.
+- **Parameters stay out.** A GPU script's are found by compiling it, a
+  generator's by running it. The clients compile before they save, as
+  now, and send what their compile reported.
+- ffapi gets the crate as it gets the contract: `release.py sync-api`
+  copies it into `ffapi/vendor/script-meta/` (ffapi is built on the
+  server from its own repository), and a check fails when the copy is
+  stale. **New dependencies for ffapi: `rhai` and this crate (approval
+  needed).**
 
-**ffapi** keeps storing the derived fields (they are what lists, search
-and sorting read), as a cache of the source:
-- `validate_id` checks `INFO.id` itself (a small `INFO` literal parse,
-  as the browser's `infoString`), not a substring.
-- A PUT that changes `kind` is accepted only as part of a source change
-  (the client derives it); `script_kind_class_change` stays.
-- Fork and admin curate copy `parameters` and `category`.
-- Script descriptions go through `markdown::check` like every other
-  item's; `authors` gets a cap.
-- It need not parse Rhai: the clients send what the one deriver said.
-  (Deriving server-side, through the engine library or its WASI module,
-  is possible later; D6.)
+### This app
 
-## 5. Decisions for the user
+1. The crate, with the engine's kind, id and label readers moved onto it.
+2. Lowering accepts `name` and `authors` in every kind's `INFO`; CPU
+   scripts may carry an `INFO`.
+3. Publish (`api::entries::create_request`, `api::sync::script_to_create_request`)
+   and the library scan read the crate's `Meta`.
+4. The modules' `compile` reports `meta` beside `parameters`; a new
+   `set_info(source, key, value)` rewrites one `INFO` field (adding the
+   map if there is none), for the browser's fields (D4).
+5. The Catalog shows an online script's overrides where it shows its
+   title and description.
 
-- **D1. Description: source or catalog?** Recommended: the source
-  (`INFO.description` / the doc block), as this app already does; the
-  web form edits it in `INFO` (D4). Against: a long Markdown description
-  in a Rhai string is awkward; the doc block mitigates that.
-- **D2. Authors: source or catalog?** Recommended: the source, as
-  credit (`INFO.author` or `authors`); the uploader is the row's owner.
-- **D3. The handle (`name`).** Recommended: a catalog field, defaulting
-  on create to a slug of the title (this app: the file stem). Not
-  `INFO.name`, which is a variation's lookup name.
-- **D4. The browser's title/description/authors fields:** read-only
-  from `meta`, or editors that rewrite `INFO`? Recommended: editors
-  (the module gets a `set_info(source, key, value)` beside `compile`),
-  so a web user can retitle without touching code; read-only is the
-  smaller first step.
-- **D5. Curated rows.** Their source is frozen (by hash), yet admins
-  edit `display_name` and `description`. Recommended: keep those as
-  explicit catalog overrides on curated rows only (named so), shown
-  over the source's.
-- **D6. Server-side derivation.** Recommended: not now; trust the
-  clients' `meta` (the source stays authoritative on every read).
+### ffapi
 
-## 6. Found along the way (bugs, each for its repo)
+1. On create and update, parse the source with the crate: `kind`, `id`,
+   `name`, `display_name`, `description`, `authors`, `category`, `flags`
+   come from it. A source that does not parse, or whose kind is unknown,
+   is refused. A GPU kind's `INFO.id` must be a UUID (no more substring
+   test); the request's `id` field goes away.
+2. For older clients, the request's `name` and `display_name` remain
+   fallbacks where the source declares none (0.5 published only CPU
+   scripts, without `INFO`).
+3. **Overrides:** nullable `display_name_override`, `description_override`,
+   `authors_override`. The owner's PATCH and an admin's curated edit write
+   them; a new upload refreshes the parsed values and keeps the overrides.
+   Responses carry the effective value (override, else parsed) in the
+   fields they have now, and say which are overridden.
+4. Fork and admin curate copy `parameters` and `category`; script
+   descriptions go through `markdown::check`; `authors` gets a cap.
+
+### ffbrowser
+
+1. The Rhai Editor and `ScriptForm`: the name, title, description and
+   authors fields edit `INFO` in the source through `set_info` (D4); the
+   kind is read-only, from the compile's `meta` (compile with an empty
+   kind, so the source decides).
+2. The script's page: "Edit details" writes overrides (D1, D2, D5).
+3. A save sends the source, visibility, licence and the compile's
+   parameters; the server parses the rest.
+4. The bugs in §7.
+
+### Order
+
+This app first (the crate, `meta`, `set_info`), then ffapi (the parse,
+overrides), then ffbrowser. Before 0.6 ships, since 0.6 is the first
+release in which the new kinds and the browser's editor reach users.
+
+## 6. Still open
+
+- **Q1. A download of an overridden script:** the source as stored
+  (recommended: a curated copy keeps its hash, so it is still known as
+  curated), or with the overrides written into its `INFO`?
+- **Q2. Who may override:** the owner and admins (recommended), or
+  admins only (the owner edits the source instead)?
+- **Q3. Unifying `INFO.name`:** a variation's handle and its `vary` name
+  become one (recommended). Renaming a variation then changes the name
+  configs call it by -- as renaming its file would today.
+
+## 7. Found along the way (bugs, each for its repo)
 
 **ffbrowser**
 - The Rhai Editor's draft (`ffbrowser:rhai-draft:<id>`) does not store
