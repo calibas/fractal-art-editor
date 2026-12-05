@@ -1,6 +1,8 @@
 # Script metadata: who owns what
 
-Status: **decided 2026-12-05, nothing built.** For the three sessions
+Status: **decided 2026-12-05; this app's step (1-4) built the same day
+on branch `script-meta`, unmerged** (its interfaces: "What step 1
+gives the others" below). ffapi's and ffbrowser's steps not started. For the three sessions
 (this app, ffapi, ffbrowser). §1-3 are the read-only survey of all three
 repos at their HEADs that day (file references are to those); §4 the
 user's decisions, §5 the plan, §6 the questions answered, §7 the bugs found.
@@ -200,7 +202,39 @@ Meta { kind, id, name, title: Label, description, authors: [..],
    `set_info(source, key, value)` rewrites one `INFO` field (adding the
    map if there is none), for the browser's fields (D4).
 5. The Catalog shows an online script's overrides where it shows its
-   title and description.
+   title and description. (After ffapi's step: it needs the fields.)
+
+Steps 1-4 built 2026-12-05 (branch `script-meta`, `PR.md`). The handle
+rule is a variation name's (lowercase letters, digits and `_`, starting
+with a letter, at most 48), not the `[a-z0-9_]{1,64}` first written
+here: one rule, already the variations'.
+
+### What step 1 gives the others
+
+- **The crate**, `crates/script-meta` (no dependencies):
+  - `script_meta::read(source) -> Result<Meta, Problem>`, `Meta { kind:
+    Option<Kind>, id, name, title: Option<Label>, description:
+    Option<Label>, authors: Vec<String>, category, script_name, flags,
+    info: Option<Value>, functions, has_targets }`; `Kind::wire()` the
+    API's spellings, `Kind::is_cpu()`; `Label::resolve_in("en")` the
+    plain text (or English) of a label.
+  - `script_meta::check_name(name) -> Result<(), String>`: the handle rule.
+  - `script_meta::MAX_SOURCE` (1 MiB; above it `Problem::TooLong`).
+  - For ffapi: `release.py sync-api` copies it to `vendor/script-meta/`
+    (a path dependency there: `script-meta = { path = "vendor/script-meta" }`);
+    `preflight` fails while the copy is stale. Commit the copy in ffapi.
+- **The modules** (wasm/render and wasm/script):
+  - `compile(kind, source)` reports `meta`: `{ kind, id, name, title,
+    description, authors, category, flags }`, a label a string or `{
+    locale: text }`, what the source does not say `null` or empty.
+    Compile with `kind` `""` and the source decides.
+  - `set_info(source, key, value_json) -> string`: `key` one of `name`,
+    `title`, `description`, `authors`, `author`, `id`, `category`;
+    `value_json` a string, a list of strings, an object of locale to
+    string, or `null` to remove the field. The rest of the source is
+    left as written; a source without `INFO` gets one after its header
+    comments. Throws for a value it cannot write or a handle that is not
+    one.
 
 ### ffapi
 
