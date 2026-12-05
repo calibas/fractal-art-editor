@@ -22,6 +22,8 @@ pub mod hybrid;
 pub mod interp;
 pub mod ir;
 pub mod lexer;
+#[cfg(test)]
+mod meta_agreement;
 pub mod modifiers;
 pub mod parser;
 pub mod periodic;

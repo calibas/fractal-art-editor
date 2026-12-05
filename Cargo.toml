@@ -63,6 +63,10 @@ symphonia = { version = "0.5", default-features = false, features = ["mp3", "wav
 # the gallery crates' own lock files too. Upgrade deliberately, and re-check
 # that compiler.
 rhai = { version = "=1.25.1", default-features = false, features = ["std", "internals"] }
+# What a script says about itself, read without a script engine: the one
+# reader of a script's metadata, which the API builds too (a copy, by
+# `release.py sync-api`; docs/projects/script-metadata.md).
+script-meta = { path = "crates/script-meta" }
 # Pinned to rand 0.9's rand_core. NOTE: the PCG64-MCG stream and the
 # `Uniform` distributions built on it are what `script + seed` MEANS —
 # a shareable artifact. The wasm/script CLI-parity fixtures assert the
