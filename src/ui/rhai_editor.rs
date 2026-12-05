@@ -1394,7 +1394,14 @@ impl RhaiEditorPanel {
             job.wrap.max_width = wrap_width;
             ui.fonts_mut(|f| f.layout_job(job))
         };
-        let height = source_height(ui);
+        // The status line below, as tall as it lays out: a long one wraps,
+        // and a reserved single row let it push the panel past its view --
+        // the panel's scrollbar outside the editor's, a few points taller.
+        let status = self.status.as_ref().map_or(0.0, |s| {
+            let galley = egui::WidgetText::from(s.as_str()).into_galley(ui, Some(egui::TextWrapMode::Wrap), ui.available_width(), egui::TextStyle::Body);
+            galley.size().y + ui.spacing().item_spacing.y
+        });
+        let height = source_height(ui, status);
         egui::ScrollArea::vertical().id_salt("formula_editor_scroll").max_height(height).min_scrolled_height(height).show(ui, |ui| {
             let editor = ui.add(
                 egui::TextEdit::multiline(&mut self.text)
@@ -1420,15 +1427,18 @@ impl RhaiEditorPanel {
 
 
 /// The source's height: the rest of the panel below the controls, above
-/// the status line. What is visible (the clip) less what the content above
-/// took, measured from the content's top -- not from the cursor on screen,
-/// which moves with the panel's scroll and would grow the editor as the
-/// panel scrolled. At least eight rows; a panel too short for them scrolls.
-fn source_height(ui: &egui::Ui) -> f32 {
+/// the status line (`status` points, its spacing included; 0 without one).
+/// What is visible (the clip) less what the content above took, measured
+/// from the content's top -- not from the cursor on screen, which moves
+/// with the panel's scroll and would grow the editor as the panel
+/// scrolled. At least eight rows; a panel too short for them scrolls.
+fn source_height(ui: &egui::Ui, status: f32) -> f32 {
     let row = ui.text_style_height(&egui::TextStyle::Monospace);
-    let status = ui.text_style_height(&egui::TextStyle::Body) + ui.spacing().item_spacing.y;
     let used = ui.cursor().top() - ui.max_rect().top();
-    (ui.clip_rect().height() - used - status - ui.spacing().item_spacing.y).max(8.0 * row).floor()
+    // A scroll area widens its clip by `clip_rect_margin` at each edge (so
+    // focus outlines show); what is visible is that much less.
+    let visible = ui.clip_rect().height() - 2.0 * ui.visuals().clip_rect_margin;
+    (visible - used - status - ui.spacing().item_spacing.y).max(8.0 * row).floor()
 }
 
 /// The config with the built-in variation `builtin` in the transform
@@ -1532,8 +1542,8 @@ mod tests {
                     egui::CentralPanel::default().show_inside(ui, |ui| {
                         egui::ScrollArea::vertical().max_height(500.0).vertical_scroll_offset(offset).show(ui, |ui| {
                             ui.allocate_space(egui::vec2(100.0, 120.0)); // the controls
-                            got = super::source_height(ui);
-                            ui.allocate_space(egui::vec2(100.0, got + 40.0)); // the editor, the status
+                            got = super::source_height(ui, 20.0);
+                            ui.allocate_space(egui::vec2(100.0, got + 20.0)); // the editor, the status
                         });
                     });
                 });
@@ -1547,6 +1557,43 @@ mod tests {
 
     use super::*;
     use crate::scene::transforms::RenderMode;
+
+    /// The whole panel, in a dock's scroll area of `h` points, a few
+    /// frames: how far its content overflows the view (0 when it fits).
+    fn overflow(panel: &mut RhaiEditorPanel, h: f32) -> f32 {
+        let ctx = egui::Context::default();
+        let mut cm = ConfigManager::new(crate::config::FractalConfig::default());
+        let mut anim = crate::animation::AnimationController::new();
+        let cloud = crate::app::script_cloud::ScriptCloudState::default();
+        let mut over = 0.0;
+        for _ in 0..4 {
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(440.0, h))), ..Default::default() };
+            let _ = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show_inside(ui, |ui| {
+                    let out = egui::ScrollArea::both().show(ui, |ui| {
+                        panel.render(ui, &mut cm, &mut anim, &cloud, &[]);
+                    });
+                    over = out.content_size.y - out.inner_rect.height();
+                });
+            });
+        }
+        over
+    }
+
+    /// The panel fits its view: no scrollbar of the panel's outside the
+    /// editor's. A status long enough to wrap pushed it 18 points past,
+    /// when one row was kept for it.
+    #[test]
+    fn the_panel_fits_its_view_whatever_the_status() {
+        let mut p = RhaiEditorPanel::new();
+        p.adopt(None, "frothy-basin-coloring.rhai".into(), include_str!("../../assets/formulas/frothy-basin-coloring.rhai").into());
+        p.recheck();
+        for status in [None, Some("Saved."), Some("Gave `frothy_basin` an id of its own (a UUID), written into the file: Save keeps it -- and then some, to wrap a third line in a panel this wide")] {
+            p.status = status.map(str::to_string);
+            let over = overflow(&mut p, 700.0);
+            assert!(over <= 0.0, "{status:?}: the panel overflows its view by {over}");
+        }
+    }
 
     /// Every Use in every mode (one-workspace plan, decision 4): from a
     /// flame, using an escape-time entry enters Escape in one undo step --
