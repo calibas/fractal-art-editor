@@ -73,6 +73,8 @@ VERSION_FILES = [
     ("python/pyfae/__init__.py", re.compile(r'^(__version__\s*=\s*")([^"]+)(")', re.M), 1),
     ("wasm/render/Cargo.toml", _MANIFEST_VERSION, 1),
     ("wasm/script/Cargo.toml", _MANIFEST_VERSION, 1),
+    # The metadata reader the API builds a copy of (sync-api).
+    ("crates/script-meta/Cargo.toml", _MANIFEST_VERSION, 1),
     # The web app's cache-busters on css/ and js/ (every `?v=`): browsers
     # keep those through ordinary reloads, so a new release must change
     # the URL or a stale vkb.js silently downgrades the keyboard.
