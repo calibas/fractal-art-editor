@@ -73,6 +73,8 @@ VERSION_FILES = [
     ("python/pyfae/__init__.py", re.compile(r'^(__version__\s*=\s*")([^"]+)(")', re.M), 1),
     ("wasm/render/Cargo.toml", _MANIFEST_VERSION, 1),
     ("wasm/script/Cargo.toml", _MANIFEST_VERSION, 1),
+    # The metadata reader the API builds a copy of (sync-api).
+    ("crates/script-meta/Cargo.toml", _MANIFEST_VERSION, 1),
     # The web app's cache-busters on css/ and js/ (every `?v=`): browsers
     # keep those through ordinary reloads, so a new release must change
     # the URL or a stale vkb.js silently downgrades the keyboard.
@@ -152,6 +154,11 @@ GATES = [
          why="one version for everything (RELEASE.md §1); `release.py versions` lists them"),
     Gate("unit tests", ["cargo", "test", "--release", "--lib"],
          why="the suite"),
+    # The metadata reader the API builds too (docs/projects/script-
+    # metadata.md): a crate of its own, whose tests (the fuzz among them)
+    # the suite above does not run.
+    Gate("script-meta crate", ["cargo", "test", "--release"], cwd="crates/script-meta",
+         why="the script metadata reader the API reads uploads with"),
     Gate("wasm builds", ["cargo", "check", "--release",
                          "--target", "wasm32-unknown-unknown", "--lib"],
          why="the web app is a shipping surface, and only this catches it"),
@@ -719,6 +726,8 @@ def cmd_preflight(args):
              why="`publish` tags and creates the GitHub release with gh"),
         Gate("server reachable", lambda: ssh_reachable(),
              why="the deploy stages run over ssh (BatchMode: a key, no password prompt)"),
+        Gate("ffapi's script-meta current", lambda: script_meta_current(),
+             why="the API reads uploads with a copy of crates/script-meta"),
     ]
     if run_gates(gates, argparse.Namespace(fix=False)):
         return 1
@@ -754,6 +763,46 @@ def _same_text(a, b):
     return a.replace(b"\r\n", b"\n") == b.replace(b"\r\n", b"\n")
 
 
+# The script metadata reader the API builds (docs/projects/script-
+# metadata.md): this repository's crate, copied whole into ffapi, which is
+# built on the server from its own repository. Its files, relative to the
+# crate, and where the copy lives in ffapi.
+SCRIPT_META = Path("crates/script-meta")
+SCRIPT_META_VENDOR = Path("vendor/script-meta")
+
+
+def script_meta_files():
+    """The crate's files that make it: its manifest and sources (not its
+    build output)."""
+    root = ROOT / SCRIPT_META
+    files = [root / "Cargo.toml"] + sorted((root / "src").rglob("*.rs"))
+    return [f.relative_to(root) for f in files]
+
+
+def script_meta_differs(ffapi):
+    """The crate's files whose copy in ffapi differs or is missing, and the
+    copy's files the crate no longer has."""
+    ours = set(script_meta_files())
+    vendor = ffapi / SCRIPT_META_VENDOR
+    theirs = {f.relative_to(vendor) for f in vendor.rglob("*") if f.is_file()} if vendor.is_dir() else set()
+    differs = [f for f in sorted(ours)
+               if f not in theirs or not _same_text((ROOT / SCRIPT_META / f).read_bytes(), (vendor / f).read_bytes())]
+    gone = sorted(theirs - ours)
+    return differs, gone
+
+
+def script_meta_current():
+    """A gate: ffapi's copy of the metadata reader is this crate's."""
+    ffapi = sibling("ffapi")
+    if not (ffapi / SCRIPT_META_VENDOR).is_dir():
+        return True, f"ffapi has no {SCRIPT_META_VENDOR.as_posix()} yet (`sync-api` puts it there)"
+    differs, gone = script_meta_differs(ffapi)
+    if differs or gone:
+        names = ", ".join(str(f.as_posix()) for f in differs + gone)
+        return False, f"stale in ffapi: {names} -- `release.py sync-api`, then commit there"
+    return True, ""
+
+
 def cmd_sync_api(args):
     ffapi = sibling("ffapi")
     dest = ffapi / "docs" / "generated"
@@ -762,9 +811,10 @@ def cmd_sync_api(args):
         print(f"{RED}No {dest}{RESET} {DIM}([repos] in release.local.toml says where ffapi is){RESET}")
         return 1
     # Never over someone's work: the copies replace these files whole.
-    _, status = run(["git", "status", "--porcelain", "--", "docs/generated"], cwd=ffapi)
+    vendored = SCRIPT_META_VENDOR.as_posix()
+    _, status = run(["git", "status", "--porcelain", "--", "docs/generated", vendored], cwd=ffapi)
     if status.strip() and not args.dry_run:
-        print(f"{RED}ffapi's docs/generated has uncommitted changes:{RESET}\n{status}"
+        print(f"{RED}ffapi's docs/generated or {vendored} has uncommitted changes:{RESET}\n{status}"
               f"{DIM}Commit or discard them first; this replaces those files.{RESET}")
         return 1
 
@@ -801,6 +851,32 @@ def cmd_sync_api(args):
         target.write_bytes(ours)
         print(f"  {GREEN}copied{RESET} {target.name}")
 
+    # The metadata reader, whole: what differs copied, what it no longer
+    # has removed.
+    differs, gone = script_meta_differs(ffapi)
+    vendor = ffapi / SCRIPT_META_VENDOR
+    for f in differs:
+        changed.append(f"{vendored}/{f.as_posix()}")
+        if args.dry_run:
+            print(f"  {YELLOW}differs{RESET} {vendored}/{f.as_posix()}")
+            continue
+        target = vendor / f
+        target.parent.mkdir(parents=True, exist_ok=True)
+        ours = (ROOT / SCRIPT_META / f).read_bytes()
+        if target.exists() and b"\r\n" in target.read_bytes():
+            ours = ours.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+        target.write_bytes(ours)
+        print(f"  {GREEN}copied{RESET} {vendored}/{f.as_posix()}")
+    for f in gone:
+        changed.append(f"{vendored}/{f.as_posix()}")
+        if args.dry_run:
+            print(f"  {YELLOW}gone   {RESET} {vendored}/{f.as_posix()}")
+            continue
+        (vendor / f).unlink()
+        print(f"  {GREEN}removed{RESET} {vendored}/{f.as_posix()}")
+    if not differs and not gone:
+        print(f"  {DIM}same   {vendored}{RESET}")
+
     if args.dry_run:
         print(f"\n{DIM}Dry run: nothing copied, ffapi's tests not run.{RESET}")
         return 0
@@ -820,7 +896,7 @@ def cmd_sync_api(args):
 
     print()
     if changed:
-        _, stat = run(["git", "diff", "--stat", "--", "docs/generated"], cwd=ffapi)
+        _, stat = run(["git", "status", "--short", "--", "docs/generated", vendored], cwd=ffapi)
         print(stat.rstrip())
         print(f"\n{GREEN}{BOLD}Synced.{RESET} {DIM}Read the diff and commit it in ffapi.{RESET}")
     else:

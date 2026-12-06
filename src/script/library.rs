@@ -205,16 +205,11 @@ pub fn find(entries: &[ScriptEntry], id: &str) -> Option<ScriptEntry> {
 /// [`discover`] does costs ~5 ms each. `None` when it does not parse or
 /// declares itself some other way (a computed name).
 pub fn declared(source: &str) -> Option<(String, ScriptKind)> {
-    use rhai::{Expr, Stmt};
-    let ast = rhai::Engine::new_raw().compile(source).ok()?;
-    ast.statements().iter().find_map(|st| {
-        let Stmt::FnCall(f, _) = st else { return None };
-        if f.name != "script" || f.args.len() < 2 {
-            return None;
-        }
-        let (Expr::StringConstant(name, _), Expr::StringConstant(kind, _)) = (&f.args[0], &f.args[1]) else { return None };
-        Some((name.to_string(), ScriptKind::parse(kind)?))
-    })
+    rhai::Engine::new_raw().compile(source).ok()?;
+    // Read by the metadata reader (`script_meta`, the API's too).
+    let meta = script_meta::read(source).ok()?;
+    let kind = meta.kind.filter(|k| k.is_cpu())?;
+    Some((meta.script_name?, ScriptKind::parse(kind.wire())?))
 }
 
 /// Is this stem the name of a script that ships with the app?

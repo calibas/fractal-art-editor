@@ -64,6 +64,11 @@ pub fn compile_impl(kind: &str, source: &str) -> String {
     fae::storage::library::compile_json(kind, source)
 }
 
+/// One `INFO` field written into a source (`fae::storage::library::set_info_json`).
+pub fn set_info_impl(source: &str, key: &str, value_json: &str) -> Result<String, String> {
+    fae::storage::library::set_info_json(source, key, value_json)
+}
+
 /// A stage's `params_json`: a JSON object, or empty for none.
 fn params_value(params_json: &str) -> Result<Value, String> {
     if params_json.trim().is_empty() {
@@ -176,11 +181,20 @@ mod wasm {
     /// does before Use: `kind` the API's name ("formula", "variation",
     /// "generator" ...) or "" to read it from the source. JSON:
     /// `{ ok, kind, title, errors: [{ line, column, message, stage }],
-    /// warnings, parameters }`, `parameters` in the API's shape. The
-    /// renderer module has the same call.
+    /// warnings, parameters, category?, meta }`, `parameters` in the API's
+    /// shape, `meta` what the source says about itself (the renderer
+    /// module's `compile` says how). The renderer module has the same
+    /// call.
     #[wasm_bindgen]
     pub fn compile(kind: &str, source: &str) -> String {
         crate::compile_impl(kind, source)
+    }
+
+    /// The source with one `INFO` field set, the rest as written (the
+    /// renderer module's `set_info`, the same call).
+    #[wasm_bindgen]
+    pub fn set_info(source: &str, key: &str, value_json: &str) -> Result<String, JsValue> {
+        crate::set_info_impl(source, key, value_json).map_err(js)
     }
 
     /// Run a generator. `seed` is a JS BigInt. Returns the envelope

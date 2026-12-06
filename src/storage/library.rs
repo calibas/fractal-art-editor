@@ -221,15 +221,19 @@ fn script_entry(file: &str, source: &str, origin: Origin, link: Link) -> Entry {
         crate::script::ScriptKind::Modifier => Kind::Modifier,
         crate::script::ScriptKind::Library => Kind::ScriptLibrary,
     };
+    // What it says about itself (`script_meta`, the API's reader): an
+    // `INFO` of its own wins over its `script()` call.
+    let said = script_meta::read(source).ok().unwrap_or_default();
+    let info = |k: &str| said.info.as_ref().and_then(|i| i.get(k)).and_then(script_meta::Label::of).map(|l| crate::scripted::Label::locales(l.0).resolve()).filter(|t| !t.is_empty());
     Entry {
         store: Store::Scripts,
         file: file.to_string(),
         kind,
-        title: if name.is_empty() { stem(file) } else { name },
-        // The header comment's first paragraph, as the Scripts panel
-        // shows it (`script::parse_doc`).
-        description: crate::script::parse_doc(source).summary,
-        author: String::new(),
+        title: info("title").unwrap_or(if name.is_empty() { stem(file) } else { name }),
+        // `INFO.description`, else the header comment's first paragraph,
+        // as the Scripts panel shows it (`script::parse_doc`).
+        description: info("description").unwrap_or_else(|| crate::script::parse_doc(source).summary),
+        author: said.authors.join(", "),
         id: None,
         version: version(source),
         origin,
@@ -537,6 +541,9 @@ pub struct Checked {
     /// An effect's stage, `density` or `color` ([`effect_category`]),
     /// which the API stores with the script; `None` for another kind.
     pub category: Option<&'static str>,
+    /// What the source says about itself ([`meta_json`]); `None` when the
+    /// metadata reader cannot read it.
+    pub meta: Option<serde_json::Value>,
 }
 
 /// An effect source's stage as the API spells it: `density` when its
@@ -553,8 +560,10 @@ pub fn effect_category(source: &str) -> &'static str {
 impl Checked {
     /// The report as JSON, the gallery modules' `compile()`:
     /// `{ ok, kind, title, errors: [{ line, column, message, stage }],
-    /// warnings: [], parameters: [...], category? }` -- `category` an
-    /// effect's, to send with it when it is saved.
+    /// warnings: [], parameters: [...], category?, meta? }` -- `category`
+    /// an effect's, to send with it when it is saved; `meta` what the
+    /// source says about itself ([`meta_json`]), what a page shows and
+    /// edits (`set_info_json`) and the API reads from the source itself.
     pub fn to_json(&self) -> serde_json::Value {
         let mut v = serde_json::json!({
             "ok": self.errors.is_empty(),
@@ -569,8 +578,65 @@ impl Checked {
         if let Some(c) = self.category {
             v["category"] = c.into();
         }
+        if let Some(m) = &self.meta {
+            v["meta"] = m.clone();
+        }
         v
     }
+}
+
+/// What `source` says about itself, read by the metadata reader the API
+/// reads uploads with (`script_meta`; docs/projects/script-metadata.md):
+/// `{ kind, id, name, title, description, authors, category, flags }`, a
+/// label a string or `{ locale: text }`, what it does not say `null` (or
+/// empty). `None` when the reader cannot read it.
+pub fn meta_json(source: &str) -> Option<serde_json::Value> {
+    let m = script_meta::read(source).ok()?;
+    let label = |l: &Option<script_meta::Label>| match l {
+        None => serde_json::Value::Null,
+        Some(l) if l.0.len() == 1 && l.0[0].0.is_empty() => serde_json::Value::String(l.0[0].1.clone()),
+        Some(l) => serde_json::Value::Object(l.0.iter().map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone()))).collect()),
+    };
+    Some(serde_json::json!({
+        "kind": m.kind.map(script_meta::Kind::wire),
+        "id": m.id,
+        "name": m.name,
+        "title": label(&m.title),
+        "description": label(&m.description),
+        "authors": m.authors,
+        "category": m.category,
+        "flags": m.flags,
+    }))
+}
+
+/// The `INFO` fields a page edits ([`set_info_json`]).
+pub const EDITABLE_INFO: &[&str] = &["name", "title", "description", "authors", "author", "id", "category"];
+
+/// `source` with `INFO.<key>` set to `value` (JSON: a string; a list of
+/// strings; an object of locale to string; `null` to remove it), the rest
+/// as written (`script_meta::set_info`) -- the gallery modules'
+/// `set_info`, for a page's fields that edit the script itself (D4). A
+/// handle (`name`) is checked as one.
+pub fn set_info_json(source: &str, key: &str, value: &str) -> Result<String, String> {
+    use script_meta::InfoValue;
+    if !EDITABLE_INFO.contains(&key) {
+        return Err(format!("`{key}` is not an INFO field a page edits: {}", EDITABLE_INFO.join(", ")));
+    }
+    let json: serde_json::Value = serde_json::from_str(value).map_err(|e| format!("the value is not JSON: {e}"))?;
+    let strings = |items: &[serde_json::Value]| items.iter().map(|v| v.as_str().map(str::to_string)).collect::<Option<Vec<String>>>();
+    let v = match &json {
+        serde_json::Value::Null => None,
+        serde_json::Value::String(s) => Some(InfoValue::Str(s.clone())),
+        serde_json::Value::Array(items) => Some(InfoValue::List(strings(items).ok_or("a list's items are strings")?)),
+        serde_json::Value::Object(map) => Some(InfoValue::Locales(
+            map.iter().map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string()))).collect::<Option<Vec<_>>>().ok_or("a label's texts are strings")?,
+        )),
+        _ => return Err("the value is a string, a list of strings, an object of locale to string, or null".into()),
+    };
+    if let (Some(InfoValue::Str(name)), "name") = (&v, key) {
+        script_meta::check_name(name)?;
+    }
+    script_meta::set_info(source, key, v.as_ref()).map_err(|e| e.to_string())
 }
 
 /// The CPU scripts' half of a check: a generator's or modifier's
@@ -656,12 +722,14 @@ pub fn check_with(source: &str, expected: Option<Kind>, scripts: Option<ScriptCh
     let mut errors = Vec::new();
     let mut parameters = Vec::new();
     let mut title = crate::lang::rhai::title(source);
+    let meta = meta_json(source);
     let refuse = |kind: Kind, title: Option<String>, message: String| Checked {
         kind,
         title,
         errors: vec![Problem { line: None, column: None, message, stage: "kind" }],
         parameters: Vec::new(),
         category: None,
+        meta: meta.clone(),
     };
     if read.is_entry() && read != kind {
         let wire = |k: Kind| k.wire().unwrap_or("unknown");
@@ -754,7 +822,12 @@ pub fn check_with(source: &str, expected: Option<Kind>, scripts: Option<ScriptCh
         }
     }
     let category = (kind == Kind::Effect).then(|| effect_category(source));
-    Checked { kind, title, errors, parameters, category }
+    // A CPU script's title is what it says (`INFO.title`, else its
+    // `script("Name")` call): its check reports none.
+    if title.is_none() {
+        title = script_meta::read(source).ok().and_then(|m| m.title).map(|t| t.resolve_in(&crate::i18n::current_locale())).filter(|t| !t.is_empty());
+    }
+    Checked { kind, title, errors, parameters, category, meta }
 }
 
 fn register_kind(kind: Kind, title: &str, source: &str) -> Result<(String, crate::config::escape::CustomSource), String> {

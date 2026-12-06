@@ -1,0 +1,13 @@
+[package]
+name = "script-meta"
+version = "0.5.0"
+edition = "2021"
+description = "A script's metadata, read from its Rhai source without a script engine"
+license = "MIT"
+publish = false
+
+# No dependencies, on purpose: the API builds this crate on the server to
+# read what an uploaded script says about itself, and no script language
+# -- not even a parser -- runs there (docs/projects/script-metadata.md).
+
+[dependencies]

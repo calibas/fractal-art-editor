@@ -234,10 +234,6 @@ pub async fn probe_impl() -> Result<String, String> {
     Ok(report.to_string())
 }
 
-/// Check a Rhai source of a GPU kind as the Formula Editor does before
-/// Use, needing no GPU (`fae::storage::library::compile_json_gpu`): a
-/// generator, modifier or track is the script module's to check, which
-/// keeps the script host out of this module.
 /// `animation_info(anim_json)`: an animation's description, `{ duration,
 /// loop_mode, fps, tracks: [{ target, kind }], warnings }`, the warnings
 /// what a render of it cannot give (an audio signal), with no GPU.
@@ -264,8 +260,17 @@ pub fn animation_config_impl(anim_json: &str, base_json: Option<&str>, t: f64) -
     Ok(serde_json::json!({ "config": config, "warnings": source.warnings }).to_string())
 }
 
+/// Check a Rhai source of a GPU kind as the Formula Editor does before
+/// Use, needing no GPU (`fae::storage::library::compile_json_gpu`): a
+/// generator, modifier or track is the script module's to check, which
+/// keeps the script host out of this module.
 pub fn compile_impl(kind: &str, source: &str) -> String {
     fae::storage::library::compile_json_gpu(kind, source)
+}
+
+/// One `INFO` field written into a source (`fae::storage::library::set_info_json`).
+pub fn set_info_impl(source: &str, key: &str, value_json: &str) -> Result<String, String> {
+    fae::storage::library::set_info_json(source, key, value_json)
 }
 
 /// What the renderer asks of a GPU, as JSON in WebGPU's names, needing
@@ -485,14 +490,29 @@ mod wasm {
     /// ("formula", "coloring", "field", "field_coloring", "solid",
     /// "sim_model", "sim_coloring", "variation", "effect"), or "" to read
     /// it from the source. JSON: `{ ok, kind, title, errors: [{ line,
-    /// column, message, stage }], warnings, parameters }` -- `parameters`
-    /// in the API's shape, what a script published from the source
-    /// carries. A generator, modifier or track is the script module's
-    /// `compile()` (this module does not carry the script host): here it
-    /// is a `"kind"` error.
+    /// column, message, stage }], warnings, parameters, category?, meta }`
+    /// -- `parameters` in the API's shape, what a script published from
+    /// the source carries; `meta` what the source says about itself, `{
+    /// kind, id, name, title, description, authors, category, flags }`, a
+    /// label a string or `{ locale: text }` (docs/projects/script-metadata.md).
+    /// A generator, modifier or track is the script module's `compile()`
+    /// (this module does not carry the script host): here it is a
+    /// `"kind"` error.
     #[wasm_bindgen]
     pub fn compile(kind: &str, source: &str) -> String {
         crate::compile_impl(kind, source)
+    }
+
+    /// The source with one `INFO` field set, the rest as written: `key`
+    /// one of `name`, `title`, `description`, `authors`, `author`, `id`,
+    /// `category`; `value_json` a string, a list of strings, an object of
+    /// locale to string, or `null` to remove it. A page's metadata fields
+    /// edit the script itself this way (the `.rhai` file is the whole
+    /// script). An error for a value it cannot write, or a handle that is
+    /// not one.
+    #[wasm_bindgen]
+    pub fn set_info(source: &str, key: &str, value_json: &str) -> Result<String, JsValue> {
+        crate::set_info_impl(source, key, value_json).map_err(|e| JsValue::from_str(&e))
     }
 
     /// An animation's description (an `.anim` JSON): `{ duration,

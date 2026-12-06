@@ -497,8 +497,14 @@ fn escaped(s, p) {
   path too) applies the view and the colouring
   (`escape::choose::info_changes`), `magn` as a plane `4 / magn` high, as
   the Iterated Dynamics conversions write it. Every kind's `INFO` may
-  also give `id`, `description` and `author`, what the library shows of
-  it (`storage::library`).
+  also give `id`, `name` (its handle: lowercase letters, digits and `_`,
+  starting with a letter, at most 48 -- a variation's `vary` name too),
+  `description`, and `author` or `authors` (a list), what the library
+  shows of it and what Publish and the API read from the source
+  ([script-metadata.md](../projects/script-metadata.md); `script_meta`,
+  the one reader). A CPU script may carry an `INFO` too, for its `name`,
+  `title`, `description` and `authors`; its `script()` call and header
+  comment stay the fallbacks.
 - **The doc block**, every kind's: the `///` lines a source opens with,
   in a built-in variation's own shape -- the prose (markdown), then
   `# Authors` and a `- name` line each:

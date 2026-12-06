@@ -939,27 +939,28 @@ pub fn script_to_create_request(
     // reloading the source computes the same value. The `unwrap_or` is
     // for the type, not for a case that happens.
     let kind = meta.kind.unwrap_or(crate::script::ScriptKind::Generator);
-    let display_name = if meta.name.is_empty() { name.to_string() } else { meta.name.clone() };
 
-    let doc = crate::script::parse_doc(source);
-    // Markdown as written. The server stores the author's text; every
-    // client strips for itself (see `script::strip_markdown`).
-    let description = match (doc.summary.is_empty(), doc.body.is_empty()) {
-        (true, true) => None,
-        (false, true) => Some(doc.summary.clone()),
-        (true, false) => Some(doc.body.clone()),
-        (false, false) => Some(format!("{}\n\n{}", doc.summary, doc.body)),
-    };
+    // What the script says about itself, read as the API reads it
+    // (`script_meta`; docs/projects/script-metadata.md): its handle
+    // (`INFO.name`, else the file's), title (`INFO.title`, else its
+    // `script("Name")`), description (`INFO.description`, else its header
+    // comment, Markdown as written) and authors (credit, not ownership:
+    // the uploader is the row's owner).
+    let said = script_meta::read(source).ok().unwrap_or_default();
+    let display_name = said.title.as_ref().map(|t| t.resolve_in("en")).filter(|t| !t.is_empty()).unwrap_or_else(|| {
+        if meta.name.is_empty() {
+            name.to_string()
+        } else {
+            meta.name.clone()
+        }
+    });
+    let description = said.description.as_ref().map(|d| d.resolve_in("en")).filter(|d| !d.is_empty());
 
     Ok(crate::api::types::ScriptCreateRequest {
-        name: name.to_string(),
+        name: said.name.clone().unwrap_or_else(|| name.to_string()),
         display_name,
         kind: kind.as_str().to_string(),
-        // Credit is not derivable from source, and is not ownership —
-        // the uploader is already `user_id`. Empty until there is a way
-        // for an author to state it, which is the correct default: a
-        // script written by its uploader has no separate credit.
-        authors: Vec::new(),
+        authors: said.authors.clone(),
         description,
         source: source.to_string(),
         flags: meta.flags.to_names(),

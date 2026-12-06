@@ -147,18 +147,7 @@ impl ScriptDoc {
 /// `HOW IT WORKS`, which is what the shipped scripts actually use.
 /// Indented lines are never headings — that is table content.
 pub fn doc_line_is_heading(line: &str) -> bool {
-    if line.starts_with("# ") {
-        return true;
-    }
-    if line.starts_with(char::is_whitespace) || line.trim().len() < 3 {
-        return false;
-    }
-    // A heading may carry a parenthetical aside in ordinary case —
-    // `SYMBOLS  (Prusinkiewicz & Lindenmayer, ...)` — so judge the part
-    // before it.
-    let head = line.split('(').next().unwrap_or(line).trim();
-    let letters: Vec<char> = head.chars().filter(|c| c.is_alphabetic()).collect();
-    letters.len() >= 3 && letters.iter().all(|c| c.is_uppercase())
+    script_meta::doc::line_is_heading(line)
 }
 
 /// Strip inline markdown syntax, leaving the text.
@@ -434,67 +423,9 @@ fn strip_markdown_line(line: &str) -> String {
 /// first line of actual code, so a comment sitting *inside* the script
 /// is never mistaken for its description.
 pub fn parse_doc(source: &str) -> ScriptDoc {
-    let mut lines: Vec<String> = Vec::new();
-    for raw in source.lines() {
-        let trimmed = raw.trim_start();
-        if trimmed.is_empty() {
-            // A blank line before any comment is just leading space; one
-            // between comment lines is a paragraph break.
-            if !lines.is_empty() {
-                lines.push(String::new());
-            }
-            continue;
-        }
-        let Some(rest) = trimmed.strip_prefix("//") else {
-            break; // First real statement — the header is over.
-        };
-        // Accept `///` too, so a block pasted from Rust reads the same.
-        let rest = rest.strip_prefix('/').unwrap_or(rest);
-        lines.push(rest.strip_prefix(' ').unwrap_or(rest).trim_end().to_string());
-    }
-
-    while lines.first().is_some_and(|l| l.is_empty()) {
-        lines.remove(0);
-    }
-    while lines.last().is_some_and(|l| l.is_empty()) {
-        lines.pop();
-    }
-
-    // Split into paragraphs, so a leading title line can be recognised.
-    let para_end = |from: usize| -> usize {
-        lines[from..]
-            .iter()
-            .position(|l| l.is_empty())
-            .map(|i| from + i)
-            .unwrap_or(lines.len())
-    };
-
-    let mut at = 0;
-    let first_end = para_end(at);
-
-    // These blocks open with the script's name on its own line. Showing
-    // that as the description would just repeat the picker's label, so
-    // take it as a title and let the NEXT paragraph be the summary. The
-    // tell is a lone line with no sentence-ending punctuation.
-    let mut title = String::new();
-    if first_end == at + 1 && first_end < lines.len() {
-        let candidate = &lines[at];
-        if !candidate.ends_with(['.', '!', '?', ':', ',']) && !doc_line_is_heading(candidate) {
-            title = candidate.clone();
-            at = first_end + 1;
-        }
-    }
-
-    let summary_end = para_end(at);
-    let summary = lines[at..summary_end].join(" ").trim().to_string();
-    let body = lines
-        .get(summary_end + 1..)
-        .unwrap_or(&[])
-        .join("\n")
-        .trim_end()
-        .to_string();
-
-    ScriptDoc { title, summary, body }
+    // Read by the metadata reader (`script_meta::doc`, the API's too).
+    let d = script_meta::doc::header(source);
+    ScriptDoc { title: d.title, summary: d.summary, body: d.body }
 }
 
 /// Optional switches a script may declare, as

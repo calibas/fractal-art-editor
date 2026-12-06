@@ -756,21 +756,32 @@ pub struct ScriptResponse {
     /// import never has to invent a disambiguator or show a UUID fragment.
     #[serde(default)]
     pub owner: Option<Owner>,
-    /// Stem-like key, unique per user.
+    /// Its handle, unique per user: the source's `INFO.name`, else what
+    /// the upload sent (the file's stem).
     pub name: String,
-    /// The SCRIPT's declared name, from `script("…")`. Not the owner's —
-    /// that is `owner`.
+    /// The script's title: the catalog's override, else what the source
+    /// says (`INFO.title`, a CPU script's `script("…")`;
+    /// docs/projects/script-metadata.md). Not the owner's -- that is
+    /// `owner`.
     #[serde(default)]
     pub display_name: String,
     #[serde(default)]
     pub kind: Option<String>,
-    /// Credit, NOT ownership. Empty is the normal case for an original
+    /// Credit, NOT ownership: the catalog's override, else the source's
+    /// `INFO.authors` / `author`. Empty is the normal case for an original
     /// script; a ported one credits whoever wrote the original, who may
     /// never have used this app.
     #[serde(default)]
     pub authors: Vec<String>,
+    /// The catalog's override, else the source's.
     #[serde(default)]
     pub description: Option<String>,
+    /// Which of `display_name`, `description` and `authors` are the
+    /// catalog's overrides (the owner's or an admin's edit online) rather
+    /// than what the source says: a copy of the source does not carry
+    /// them.
+    #[serde(default)]
+    pub overridden: Vec<String>,
     pub source: String,
     /// Send this back on PUT. Bumps on EVERY write — unlike `version` on
     /// variations and effects, which deliberately does not bump for
@@ -794,6 +805,9 @@ pub struct ScriptResponse {
 #[derive(Debug, Clone, Deserialize)]
 pub struct ScriptListItem {
     pub id: String,
+    /// As `ScriptResponse::overridden`.
+    #[serde(default)]
+    pub overridden: Vec<String>,
     /// `builtin` (the app's shipped content, seeded by the sync) or
     /// `user`.
     #[serde(default)]

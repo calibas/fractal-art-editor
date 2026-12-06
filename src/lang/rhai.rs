@@ -346,23 +346,20 @@ pub fn label_of(v: &Expr) -> Option<crate::scripted::Label> {
 pub fn source_labels(source: &str) -> Option<crate::scripted::Labels> {
     let (ast, _) = parse(source).ok()?;
     let mut out = crate::scripted::Labels::default();
+    // Its title, description and authors as the metadata reader reads them
+    // (`script_meta`, the API's too): `INFO`, else the doc block it opens
+    // with -- the text the API reads without evaluating Rhai.
+    if let Ok(meta) = script_meta::read(source) {
+        let label = |l: Option<script_meta::Label>| l.map(|l| crate::scripted::Label::locales(l.0)).unwrap_or_default();
+        out.title = label(meta.title);
+        out.description = label(meta.description);
+        out.author = meta.authors.join(", ");
+    }
     for st in ast.statements() {
         let Stmt::Var(x, _, _) = st else { continue };
         let (ident, value, _) = &**x;
         let Expr::Map(m, _) = value else { continue };
         match ident.name.as_str() {
-            "INFO" => {
-                let field = |name: &str| m.0.iter().find(|(k, _)| k.name.as_str() == name).map(|(_, v)| v);
-                if let Some(t) = field("title").and_then(label_of) {
-                    out.title = t;
-                }
-                if let Some(d) = field("description").and_then(label_of) {
-                    out.description = d;
-                }
-                if let Some(Expr::StringConstant(a, _)) = field("author") {
-                    out.author = a.to_string();
-                }
-            }
             "PARAMS" => {
                 for (k, v) in &m.0 {
                     let mut p = crate::scripted::ParamLabels { key: k.name.to_string(), ..Default::default() };
@@ -384,18 +381,6 @@ pub fn source_labels(source: &str) -> Option<crate::scripted::Labels> {
                 }
             }
             _ => {}
-        }
-    }
-    // The doc block the source opens with (a def's shape: the prose, then
-    // `# Authors` and its `- name` lines), where `INFO` gives no
-    // description or author: the text the API reads and writes without
-    // evaluating Rhai (`variations::docs::leading_block`).
-    if let Some(doc) = crate::variations::docs::leading_block(source) {
-        if out.description.resolve().is_empty() {
-            out.description = crate::scripted::Label::text(doc.description);
-        }
-        if out.author.is_empty() {
-            out.author = doc.authors.join(", ");
         }
     }
     Some(out)
@@ -666,29 +651,22 @@ fn checked(lowered: Lowered, kind: EntryKind) -> Result<Program, Vec<Diag>> {
 /// a formula `escaped` or, never escaping, only its `step`. `None` when
 /// it does not parse or has neither.
 pub fn kind_of(source: &str) -> Option<EntryKind> {
-    let (ast, _) = parse(source).ok()?;
-    let has = |n: &str| ast.iter_fn_def().any(|f| f.name == n);
-    if has("effect") {
-        Some(EntryKind::Effect)
-    } else if has("cell_color") {
-        Some(EntryKind::SimColoring)
-    } else if has("cell_step") {
-        Some(EntryKind::SimModel)
-    } else if has("variation") || has("variation3") {
-        Some(EntryKind::Transform)
-    } else if has("term") {
-        Some(EntryKind::Field)
-    } else if has("shade") {
-        Some(EntryKind::FieldColoring)
-    } else if has("distance") {
-        Some(EntryKind::Solid)
-    } else if has("finish") {
-        Some(EntryKind::Coloring)
-    } else if has("escaped") || has("step") {
-        Some(EntryKind::Formula)
-    } else {
-        None
-    }
+    // A program Rhai parses; the rule is the metadata reader's, the one
+    // the API reads uploads with (`script_meta::Kind::of_entry_functions`).
+    parse(source).ok()?;
+    let meta = script_meta::read(source).ok()?;
+    use script_meta::Kind as K;
+    Some(match K::of_entry_functions(&meta.functions)? {
+        K::Effect => EntryKind::Effect,
+        K::SimColoring => EntryKind::SimColoring,
+        K::SimModel => EntryKind::SimModel,
+        K::Variation => EntryKind::Transform,
+        K::Field => EntryKind::Field,
+        K::FieldColoring => EntryKind::FieldColoring,
+        K::Solid => EntryKind::Solid,
+        K::Coloring => EntryKind::Coloring,
+        _ => EntryKind::Formula,
+    })
 }
 
 /// The title a Rhai formula or colouring gives itself (`INFO.title`),
@@ -1597,9 +1575,22 @@ impl<'s> Lowerer<'s> {
                     Expr::StringConstant(..) => {}
                     _ => return self.err(*p, "`author` is a string"),
                 },
-                // The registry name (`variation_name`), read apart.
-                "name" if self.transform => match v {
-                    Expr::StringConstant(..) => {}
+                // Its authors, one name each (credit, not ownership;
+                // `script_meta` reads them).
+                "authors" => match v {
+                    Expr::Array(items, _) if items.iter().all(|i| matches!(i, Expr::StringConstant(..))) => {}
+                    _ => return self.err(*p, "`authors` is a list of names, `[\"Ana\", \"Bo\"]`"),
+                },
+                // Its handle, every kind's (docs/projects/script-metadata.md,
+                // D3): the name it is published under, and a
+                // transformation's name for `vary` (`variation_name`); read
+                // apart.
+                "name" => match v {
+                    Expr::StringConstant(s, _) => {
+                        if let Err(why) = script_meta::check_name(s) {
+                            return self.err(*p, why);
+                        }
+                    }
                     _ => return self.err(*p, "`name` is a string"),
                 },
                 // A flame using it starts its orbits afresh every
@@ -1659,7 +1650,7 @@ impl<'s> Lowerer<'s> {
                     _ => return self.err(*p, format!("`inverse_branches` is how many preimages `fn inverse` picks among: a whole number from 1 to {}", crate::variations::user_inverse::MAX_BRANCHES)),
                 },
                 o if self.transform => {
-                    return self.err(*p, format!("a transformation's `INFO` has `title`, `id`, `description`, `author`, `name`, `resets_orbits`, `replace`, `slow`, `phase`, `category`, `z` and `inverse_branches`, not `{o}`"))
+                    return self.err(*p, format!("a transformation's `INFO` has `title`, `id`, `name`, `description`, `author`, `authors`, `resets_orbits`, `replace`, `slow`, `phase`, `category`, `z` and `inverse_branches`, not `{o}`"))
                 }
                 // An effect's identity (design rule 7: a UUID, or a
                 // built-in's name) and its place in the pipeline, read
@@ -1672,9 +1663,9 @@ impl<'s> Lowerer<'s> {
                 // frames it remembers; read apart (`effects::passes`).
                 "passes" | "buffers" | "warmup" if self.effect => {}
                 o if self.effect => {
-                    return self.err(*p, format!("an effect's `INFO` has `title`, `id`, `description`, `author`, `category`, `passes`, `buffers` and `warmup`, not `{o}`"))
+                    return self.err(*p, format!("an effect's `INFO` has `title`, `id`, `name`, `description`, `author`, `authors`, `category`, `passes`, `buffers` and `warmup`, not `{o}`"))
                 }
-                o if self.sim_coloring => return self.err(*p, format!("a simulation colouring's `INFO` has `title`, `id`, `description` and `author`, not `{o}`")),
+                o if self.sim_coloring => return self.err(*p, format!("a simulation colouring's `INFO` has `title`, `id`, `name`, `description`, `author` and `authors`, not `{o}`")),
                 // A model's working values (`sim::custom` reads them apart):
                 // its dt and the largest it is stable at, a still's step
                 // count, its diffusion rates' parameter names, how a live
@@ -1737,7 +1728,7 @@ impl<'s> Lowerer<'s> {
                     return self.err(
                         *p,
                         format!(
-                            "a simulation model's `INFO` has `title`, `id`, `description`, `author`, `dt`, `max_dt`, `steps`, `diffusion`, `state`, \
+                            "a simulation model's `INFO` has `title`, `id`, `name`, `description`, `author`, `authors`, `dt`, `max_dt`, `steps`, `diffusion`, `state`, \
                              `time_step`, `settles`, `presets`, `repeat`, `publishes_signal`, `measure`, `scale_warps` and `slow`, not `{o}`"
                         ),
                     )
@@ -1786,11 +1777,11 @@ impl<'s> Lowerer<'s> {
                     }
                 },
                 o if matches!(kind, EntryKind::Field | EntryKind::FieldColoring) => {
-                    let extra = if kind == EntryKind::Field { ", `gradient` and `coloring`" } else { "" };
-                    return self.err(*p, format!("a field's `INFO` has `title`, `id`, `description` and `author`{extra}, not `{o}`"));
+                    let extra = if kind == EntryKind::Field { ", `authors`, `gradient` and `coloring`" } else { " and `authors`" };
+                    return self.err(*p, format!("a field's `INFO` has `title`, `id`, `name`, `description`, `author`{extra}, not `{o}`"));
                 }
                 o if kind == EntryKind::Solid => {
-                    return self.err(*p, format!("a solid's `INFO` has `title`, `id`, `description`, `author`, `radius`, `depth`, `march`, `coloring` and `slow`, not `{o}`"))
+                    return self.err(*p, format!("a solid's `INFO` has `title`, `id`, `name`, `description`, `author`, `authors`, `radius`, `depth`, `march`, `coloring` and `slow`, not `{o}`"))
                 }
                 "center" | "magn" | "maxiter" | "angle" if !self.coloring => {
                     let value = self.literal(v)?;
@@ -1876,12 +1867,12 @@ impl<'s> Lowerer<'s> {
                 o if self.coloring => {
                     return self.err(
                         *p,
-                        format!("a colouring's `INFO` has `title`, `id`, `description`, `author`, `region`, `bounded`, `skips_escaping`, `bailout` and `pick`, not `{o}`"),
+                        format!("a colouring's `INFO` has `title`, `id`, `name`, `description`, `author`, `authors`, `region`, `bounded`, `skips_escaping`, `bailout` and `pick`, not `{o}`"),
                     )
                 }
                 o => return self.err(
                     *p,
-                    format!("`INFO` has `title`, `id`, `description`, `author`, `center`, `magn`, `maxiter`, `angle`, `cycle`, `coloring` and `coloring_params`, not `{o}`"),
+                    format!("`INFO` has `title`, `id`, `name`, `description`, `author`, `authors`, `center`, `magn`, `maxiter`, `angle`, `cycle`, `coloring` and `coloring_params`, not `{o}`"),
                 ),
             }
         }

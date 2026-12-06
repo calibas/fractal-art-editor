@@ -73,12 +73,13 @@ pub fn create_request(
         .ok_or("it has no id of its own yet: save it from the Formula Editor first")?;
     let kind = library::rhai_kind(source);
     let stem = file.rsplit_once('.').map_or(file, |(s, _)| s).to_string();
-    // The server's copy is read in every language: the plain text (or
-    // English) of a label, not this session's.
-    let (title, description, author) = match rhai::source_labels(source) {
-        Some(l) => (l.title.resolve_in("en"), l.description.resolve_in("en"), l.author),
-        None => (String::new(), String::new(), String::new()),
-    };
+    // What the script says about itself, read as the API reads it
+    // (`script_meta`; docs/projects/script-metadata.md): its handle
+    // (`INFO.name`, else the file's stem), title, description and authors,
+    // in every language the plain text (or English) of a label.
+    let said = script_meta::read(source).ok().unwrap_or_default();
+    let en = |l: &Option<script_meta::Label>| l.as_ref().map(|l| l.resolve_in("en")).unwrap_or_default();
+    let (title, description) = (en(&said.title), en(&said.description));
     let title = if !title.is_empty() {
         title
     } else if kind == Kind::Track {
@@ -86,13 +87,14 @@ pub fn create_request(
     } else {
         String::new()
     };
+    let name = said.name.clone().unwrap_or(stem);
     Ok(ScriptCreateRequest {
-        name: stem.clone(),
-        display_name: if title.is_empty() { stem } else { title },
+        display_name: if title.is_empty() { name.clone() } else { title },
+        name,
         kind: kind.wire().expect("refusal checked the kind").to_string(),
-        // The names the source credits, as written: credit, not
+        // The names the source credits, as written, one each: credit, not
         // ownership (the uploader is the server's `user_id`).
-        authors: if author.is_empty() { Vec::new() } else { vec![author] },
+        authors: said.authors.clone(),
         description: (!description.is_empty()).then_some(description),
         source: source.to_string(),
         flags: Vec::new(),
