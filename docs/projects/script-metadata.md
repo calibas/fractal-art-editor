@@ -1,8 +1,10 @@
 # Script metadata: who owns what
 
-Status: **decided 2026-12-05; this app's step (1-4) built the same day
-on branch `script-meta`, unmerged** (its interfaces: "What step 1
-gives the others" below). ffapi's and ffbrowser's steps not started. For the three sessions
+Status: **decided 2026-12-05; this app's step built on branch
+`script-meta`, unmerged** (its interfaces: "What step 1 gives the
+others" below); **ffapi's built** (its `d4fdefd`, migration 132: the
+source read on every write, overrides kept apart); ffbrowser's not
+started. For the three sessions
 (this app, ffapi, ffbrowser). §1-3 are the read-only survey of all three
 repos at their HEADs that day (file references are to those); §4 the
 user's decisions, §5 the plan, §6 the questions answered, §7 the bugs found.
@@ -202,7 +204,12 @@ Meta { kind, id, name, title: Label, description, authors: [..],
    `set_info(source, key, value)` rewrites one `INFO` field (adding the
    map if there is none), for the browser's fields (D4).
 5. The Catalog shows an online script's overrides where it shows its
-   title and description. (After ffapi's step: it needs the fields.)
+   title and description. ffapi serves the effective values in the
+   fields it always had and names the overridden ones (`overridden`), so
+   the rows show them already; the info pane says which fields the
+   catalog overrides, and that a copy opened carries the file's
+   (`ScriptListItem::overridden`, `catalog.script_overridden`). Built
+   2026-12-06.
 
 Steps 1-4 built 2026-12-05 (branch `script-meta`, `PR.md`). The handle
 rule is a variation name's (lowercase letters, digits and `_`, starting

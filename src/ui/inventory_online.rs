@@ -756,6 +756,14 @@ impl OnlinePlace {
         if let Some(status) = cx.script_cloud.status.as_deref().filter(|_| matches!(item, Item::Script(_))) {
             ui.weak(status);
         }
+        // What the catalog says over the file (its owner's or an admin's
+        // edit online, docs/projects/script-metadata.md): shown above, but
+        // not in the file, so not in a copy opened from it.
+        if let Item::Script(s) = &item {
+            if let Some(fields) = overridden_fields(&s.overridden) {
+                ui.weak(t!("catalog.script_overridden", fields = fields));
+            }
+        }
         if mine && matches!(item, Item::Flame(_) | Item::Palette(_)) {
             ui.separator();
             let resource = if matches!(item, Item::Flame(_)) { "fractals" } else { "palettes" };
@@ -910,6 +918,21 @@ pub(super) fn grid_cell_sized(
     r.on_hover_text(tip)
 }
 
+/// The fields the catalog overrides (`ScriptListItem::overridden`), in
+/// words, or `None` when it overrides none.
+fn overridden_fields(overridden: &[String]) -> Option<String> {
+    let words: Vec<String> = overridden
+        .iter()
+        .filter_map(|f| match f.as_str() {
+            "display_name" => Some(t!("catalog.field_title").to_string()),
+            "description" => Some(t!("catalog.field_description").to_string()),
+            "authors" => Some(t!("catalog.field_authors").to_string()),
+            _ => None,
+        })
+        .collect();
+    (!words.is_empty()).then(|| words.join(", "))
+}
+
 // ------------------------------------------------------------- thumbnails
 
 enum Thumb {
@@ -1034,6 +1057,21 @@ fn cache_key(url: &str) -> String {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+
+    /// A script the catalog overrides says which of its fields, as the
+    /// server lists them (`overridden`), in words; one it does not, nothing.
+    #[test]
+    fn an_overridden_script_says_which_fields() {
+        let item: crate::api::types::ScriptListItem = serde_json::from_value(serde_json::json!({
+            "id": "s-1", "name": "spiral", "display_name": "Edited Title",
+            "overridden": ["display_name", "authors", "something_newer"],
+        }))
+        .unwrap();
+        assert_eq!(overridden_fields(&item.overridden).as_deref(), Some("title, authors"));
+        let plain: crate::api::types::ScriptListItem = serde_json::from_value(serde_json::json!({ "id": "s-2", "name": "x" })).unwrap();
+        assert!(plain.overridden.is_empty(), "absent from an older server");
+        assert_eq!(overridden_fields(&plain.overridden), None);
+    }
 
     /// Save a copy: a name none of yours has (a save by name would replace
     /// it), and a description that says where it came from, when, by whom
