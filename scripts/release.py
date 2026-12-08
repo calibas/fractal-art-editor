@@ -33,6 +33,7 @@ this repository's Cargo.toml, never in the docs:
     site = "https://example.com" # the public site, to check what it serves
     ffbrowser_dir = "/home/user/ffbrowser"   # the server's ffbrowser checkout
     ffapi_dir = "/home/user/ffapi"           # the server's ffapi checkout
+    page_shell = "/opt/ffapi/shell"          # optional: where ffapi reads the pages' shell (this default)
     api_port = 3000              # optional: where /health answers on the server
 
 Nothing here runs on push, on commit, or on a timer. That is the point:
@@ -1132,6 +1133,7 @@ def cmd_deploy_web(args):
         return 1
     s = server()
     site, base = s["site"].rstrip("/"), s["ffbrowser_dir"].rstrip("/")
+    shell_dir = s.get("page_shell", DEFAULT_PAGE_SHELL).rstrip("/")
     browser = sibling("ffbrowser")
     print(f"  {api_banner(editor_api(), site)}\n")
 
@@ -1163,7 +1165,8 @@ def cmd_deploy_web(args):
     plan = [f"pull ffbrowser {local_head.strip()[:8]} into {s['ssh']}:{base}"]
     plan += [f"upload {rel}/ to {base}/{dest}/ (swapped in whole)" for rel, dest, _ in WEB_BUILDS]
     plan += [f"build there (`npm ci` if package-lock.json changed, `npm run build`)",
-             f"check {site} serves each build's version.json and the editor page"]
+             f"copy dist/index.html and reference.json to {shell_dir}/ (the server-rendered pages' shell)",
+             f"check {site} serves each build's version.json, the editor page, and pages whose scripts load"]
     if args.dry_run:
         print(f"\n{BOLD}Would:{RESET}")
         print("\n".join(f"  - {l}" for l in plan))
@@ -1200,6 +1203,21 @@ def cmd_deploy_web(args):
         print(f"{RED}The server's build failed.{RESET} {DIM}The uploads are in place; "
               f"the site still serves the previous dist/.{RESET}")
         return 1
+    # ffapi's pages are this build's index.html with the head and the root
+    # filled in, read from the shell folder on every request. The build has
+    # just deleted the previous hashed scripts, so until the copy the pages
+    # point at scripts that are gone: their text shows, the app never
+    # starts (ffbrowser's docs/DEPLOYMENT.md).
+    sq = shlex.quote(shell_dir)
+    ok, out = remote(f"set -e; cd {q}; cp dist/index.html {sq}/; "
+                     f"if [ -f dist/reference.json ]; then cp dist/reference.json {sq}/; fi", capture=True)
+    if not ok:
+        print(f"{RED}Copying the shell to {shell_dir} failed{RESET} {DIM}(the deploying user must be able "
+              f"to write there: ffapi's docs/deployment-ubuntu.md){RESET}\n{out}\n"
+              f"{RED}The pages now point at deleted scripts.{RESET} Copy it by hand: "
+              f"cp dist/index.html dist/reference.json {shell_dir}/")
+        return 1
+    print(f"  {GREEN}copied{RESET} the shell -> {shell_dir}")
 
     print()
     return 0 if verify_web(site) else 1
@@ -1228,8 +1246,54 @@ def verify_web(site):
     same = status == 200 and _same_text((ROOT / "index.html").read_bytes(), body)
     good &= same
     print(f"  {GREEN + 'live' if same else RED + 'STALE'}{RESET}  editor page  {DIM}(status {status}){RESET}")
+    good &= verify_pages(site)
     print(f"\n{GREEN + BOLD + 'Deployed.' if good else RED + BOLD + 'The site does not serve what was built.'}"
           f"{RESET}")
+    return good
+
+
+DEFAULT_PAGE_SHELL = "/opt/ffapi/shell"
+
+
+def page_assets(html):
+    """The site's own scripts and stylesheets a page loads: the hashed
+    files a build names (`/assets/...`)."""
+    return sorted(set(re.findall(r'(?:src|href)="(/assets/[^"?#]+)"', html)))
+
+
+def _is_html(body):
+    return body.lstrip()[:15].lower().startswith(b"<!doctype")
+
+
+def verify_pages(site):
+    """ffapi serves the server-rendered pages (nginx sends their paths to
+    it: ffapi's docs/deployment-ubuntu.md), and the shell they are filled
+    into names scripts this build made. nginx answers a missing file with
+    the app's index.html and a 200, so "there" means 200 and not HTML."""
+    status, body = fetch_url(f"{site}/blog")
+    html = body.decode("utf-8", errors="replace")
+    served = status == 200 and 'property="og:site_name"' in html
+    good = served
+    why = "ffapi renders /blog" if served else f"status {status}, not ffapi's page: nginx's page locations"
+    print(f"  {GREEN + 'live' if served else RED + 'NOT SERVED'}{RESET}  pages        {DIM}({why}){RESET}")
+    for path in ["/robots.txt", "/sitemap.xml"]:
+        status, body = fetch_url(f"{site}{path}")
+        ok = status == 200 and not _is_html(body)
+        good &= ok
+        print(f"  {GREEN + 'live' if ok else RED + 'NOT SERVED'}{RESET}  {path:<12} {DIM}(status {status}){RESET}")
+    if served:
+        assets = page_assets(html)
+        broken = []
+        for a in assets:
+            status, body = fetch_url(f"{site}{a}")
+            if status != 200 or _is_html(body):
+                broken.append(a)
+        ok = bool(assets) and not broken
+        good &= ok
+        why = (f"its {len(assets)} script(s) and stylesheet(s) load" if ok
+               else "names no /assets/ files: ffapi's bare shell (PAGE_SHELL unset or unreadable)" if not assets
+               else f"stale, missing: {', '.join(broken)}")
+        print(f"  {GREEN + 'live' if ok else RED + 'STALE'}{RESET}  page shell   {DIM}({why}){RESET}")
     return good
 
 

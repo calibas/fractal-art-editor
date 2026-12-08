@@ -257,6 +257,49 @@ The repositories are found beside this one, or where an untracked
 `release.local.toml` says (its `[repos]`; `[server] ssh` is the host the
 deploy stages use). Header of `scripts/release.py` has the format.
 
+#### Once, for 0.6.0: the server-rendered pages
+
+ffapi renders the pages search engines and link previews read (curated
+items, built-ins under the Reference, blog posts, and a small card for a
+user's fractal, script, animation or museum spot) into ffbrowser's
+`index.html`. On 2026-12-07 none of it was wired on the server: every
+path, `/robots.txt` and `/sitemap.xml` included, got the app's
+`index.html`. ffapi's `docs/deployment-ubuntu.md`, *Server-rendered pages*,
+has the exact lines. Do this once, between `deploy-api` and `deploy-web`:
+
+1. **The shell folder.** `sudo mkdir -p /opt/ffapi/shell`. Make it
+   writable by the user `deploy-web` connects as and readable by the
+   `ffapi` service.
+2. **ffapi's unit**, in its `[Service]`: `Environment=PAGE_SHELL=/opt/ffapi/shell/index.html`,
+   `Environment=REFERENCE_TABLE=/opt/ffapi/shell/reference.json`, and
+   `Environment=APP_BASE_URL=https://fractalsforall.com`. The canonical
+   and Open Graph URLs are built from `APP_BASE_URL`. Then
+   `sudo systemctl daemon-reload && sudo systemctl restart ffapi`.
+3. **nginx, the site's server block:**
+   - the `proxy_cache_path ... keys_zone=pages` line in the `http` block;
+   - `/etc/nginx/ffapi-pages.conf`;
+   - one `location` per page path, proxied to
+     `http://127.0.0.1:3000/pages$request_uri`:
+     - `/(fractals|palettes|animations)/<name>`, `/scripts/<kind>/<name>`
+     - `/reference/<section>/<page>/<key>`, `/blog[/<slug>]`
+     - `/(fractal|script|animation)/<id>`, `/museum/item/<hash>`
+   - `/sitemap.xml` and `/robots.txt`, proxied as they are.
+
+   Then `sudo nginx -t && sudo systemctl reload nginx`. ffbrowser's
+   `docs/DEPLOYMENT.md` lists the first four page paths; the user-content
+   ones are newer (ffapi, 2026-12-07).
+4. **`deploy-web`** copies the shell after its build. Its last lines then
+   say whether ffapi serves `/blog`, `/robots.txt` and `/sitemap.xml`, and
+   whether a page's scripts load. A red `NOT SERVED` means step 3; a red
+   `page shell` means step 1 or 2.
+5. **By hand:** paste a curated fractal's link and a public user
+   fractal's link into Discord or Slack. The first should show the large
+   card when its preview has an Open Graph image, else the small one with
+   its picture. The second should show the small card.
+
+After 0.6.0, `deploy-web` keeps the shell current, and steps 1-3 stay
+done.
+
 You need **both machines**. There is no cross-compilation here: the
 macOS bundle needs macOS (plistlib layout + `codesign`), and the Windows
 build needs Windows. Decide which is the *authoring* machine for the
@@ -413,9 +456,13 @@ again on the other machine and it adds that machine's zip.
 commit and push that there. Then run `python scripts/release.py
 deploy-web`. It checks that each build's `version.json` matches this
 checkout, uploads `pkg/` and the two gallery modules into the server's
-ffbrowser checkout (each swapped in whole), builds the site there, and
-reads every `version.json` back from the live site. A partial upload can
-no longer pass unnoticed.
+ffbrowser checkout (each swapped in whole), builds the site there, copies
+the built `index.html` and `reference.json` to ffapi's shell folder
+(`[server] page_shell`, default `/opt/ffapi/shell`: the server-rendered
+pages are filled into it, and the build has just deleted the scripts the
+old copy names), and reads every `version.json` back from the live site.
+It also checks that ffapi serves the pages and that their scripts load.
+A partial upload, or a stale shell, can no longer pass unnoticed.
 
 **API:** `python scripts/release.py deploy-api` follows ffapi's
 `docs/deployment-ubuntu.md` §10: pull, build, swap the binary (sudo), and
