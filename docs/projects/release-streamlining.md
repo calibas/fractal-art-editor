@@ -68,7 +68,7 @@ repositories and two machines, all by hand.
 - **Copies drift:**
   - `ffbrowser` keeps the editor's `index.html`, `css/` and `js/` as its
     own tracked copy (only `pkg/` is rsynced);
-  - `src/museum/wasmTypes.ts` hand-mirrors the modules' `.d.ts`;
+  - `packages/fae-core/src/wasmTypes.ts` hand-mirrors the modules' `.d.ts`;
   - the API's generated files are copied by hand.
 - **Every desktop release needs both machines.**
 - **Was undecided** (now §3): the tag form (`0.5` was lightweight;
@@ -205,7 +205,7 @@ the docs' repository name, and its step 3 changes `release.py`'s
       migration-seeded rows.
 - [ ] **ffbrowser:** commit the editor page `sync-web` copied there
       (index.html, `js/vkb.js`, `css/vkb.css`). Before the deploy, check
-      `src/museum/wasmTypes.ts`, because `deploy-web` stops on changed
+      `packages/fae-core/src/wasmTypes.ts`, because `deploy-web` stops on changed
       typings: the render module's `.d.ts` differs from the live
       (2026-08) one. The modules' interface has not changed since the
       2026-11-12 builds the browser has been using.

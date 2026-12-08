@@ -1082,7 +1082,7 @@ def build_matches_head(rel):
 
 def changed_typings(site):
     """The gallery modules' .d.ts files whose live copies differ: the
-    museum's src/museum/wasmTypes.ts mirrors them by hand."""
+    museum's packages/fae-core/src/wasmTypes.ts mirrors them by hand."""
     changed = []
     for rel, _, live in WEB_BUILDS[1:]:
         for f in sorted((ROOT / rel).glob("*.d.ts")):
@@ -1157,7 +1157,7 @@ def cmd_deploy_web(args):
     if typings and not args.types_checked:
         print(f"\n{RED}The gallery modules' typings changed:{RESET}")
         print("\n".join(f"  {t}" for t in typings))
-        print(f"{DIM}ffbrowser's src/museum/wasmTypes.ts mirrors them by hand. Update it, push, "
+        print(f"{DIM}ffbrowser's packages/fae-core/src/wasmTypes.ts mirrors them by hand. Update it, push, "
               f"and run again with --types-checked.{RESET}")
         return 1
 
