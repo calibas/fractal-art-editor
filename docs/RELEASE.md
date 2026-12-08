@@ -270,11 +270,12 @@ has the exact lines. Do this once, between `deploy-api` and `deploy-web`:
 1. **The shell folder.** `sudo mkdir -p /opt/ffapi/shell`. Make it
    writable by the user `deploy-web` connects as and readable by the
    `ffapi` service.
-2. **ffapi's unit**, in its `[Service]`: `Environment=PAGE_SHELL=/opt/ffapi/shell/index.html`,
-   `Environment=REFERENCE_TABLE=/opt/ffapi/shell/reference.json`, and
-   `Environment=APP_BASE_URL=https://fractalsforall.com`. The canonical
-   and Open Graph URLs are built from `APP_BASE_URL`. Then
-   `sudo systemctl daemon-reload && sudo systemctl restart ffapi`.
+2. **ffapi's environment**, `/opt/ffapi/.env` (the unit's
+   `EnvironmentFile`; not the checkout's `.env`):
+   `PAGE_SHELL=/opt/ffapi/shell/index.html` and
+   `REFERENCE_TABLE=/opt/ffapi/shell/reference.json`. The canonical and
+   Open Graph URLs are built from `APP_BASE_URL`, whose default is
+   `https://fractalsforall.com`. Then `sudo systemctl restart ffapi`.
 3. **nginx, the site's server block:**
    - the `proxy_cache_path ... keys_zone=pages` line in the `http` block;
    - `/etc/nginx/ffapi-pages.conf`;
