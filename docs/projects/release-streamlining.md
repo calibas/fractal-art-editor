@@ -163,6 +163,10 @@ prompt that names what it is about to do.
 
 ## 5. Left before the 0.6.0 run (2026-11-26)
 
+**Folded into [v0.6.0-release.md](v0.6.0-release.md) on 2026-12-09**,
+which is the one checklist for the launch; what is still open is there.
+The list below is kept as it was.
+
 Picked up after the rename. Its step 5 changes `APP_RELEASES_REPO` and
 the docs' repository name, and its step 3 changes `release.py`'s
 `VERSION_FILES` path for pyfae.
