@@ -1176,17 +1176,29 @@ def cmd_deploy_web(args):
 
     import shlex
     q = shlex.quote(base)
-    ok, out = remote(f"set -e; cd {q}; git rev-parse HEAD; git pull --ff-only -q; git rev-parse HEAD",
-                     capture=True)
-    heads = [l.strip() for l in out.splitlines() if re.fullmatch(r"[0-9a-f]{40}", l.strip())]
-    if not ok or len(heads) != 2:
-        print(f"{RED}git pull on the server failed:{RESET}\n{out}")
-        return 1
-    old, new = heads
-    if new != local_head.strip():
-        print(f"{RED}The server's ffbrowser is at {new[:8]}, ours {local_head.strip()[:8]}.{RESET}")
-        return 1
-    print(f"  {GREEN}pulled{RESET} ffbrowser {old[:8]} -> {new[:8]}")
+    def server_rev(rev):
+        ok, out = remote(f"cd {q} && git rev-parse --verify -q {rev}", capture=True)
+        lines = [l.strip() for l in out.splitlines() if re.fullmatch(r"[0-9a-f]{40}", l.strip())]
+        return lines[-1] if ok and lines else ""
+
+    want = local_head.strip()
+    old = server_rev("HEAD")
+    if old == want:
+        # Pulled by hand (a private repository's credentials): what it was
+        # before is the pull's ORIG_HEAD, for the package-lock check; if
+        # unknown, the build runs `npm ci` to be safe.
+        old = server_rev("ORIG_HEAD") or "unknown"
+        print(f"  {GREEN}already at{RESET} ffbrowser {want[:8]} {DIM}(pulled by hand){RESET}")
+    else:
+        # In a terminal: the server's git may ask for GitHub credentials.
+        ok, _ = remote(f"cd {q} && git pull --ff-only -q", tty=True)
+        new = server_rev("HEAD")
+        if not ok or new != want:
+            print(f"{RED}The server's ffbrowser is at {new[:8] or '?'}, ours {want[:8]}.{RESET} "
+                  f"{DIM}Pull it by hand in {base} (git pull --ff-only), then resume.{RESET}")
+            return 1
+        print(f"  {GREEN}pulled{RESET} ffbrowser {old[:8]} -> {new[:8]}")
+    new = want
 
     for rel, dest, _ in WEB_BUILDS:
         ok, out = upload_dir(ROOT / rel, f"{base}/{dest}")
@@ -1196,8 +1208,16 @@ def cmd_deploy_web(args):
         print(f"  {GREEN}uploaded{RESET} {rel} -> {dest}")
 
     print(f"\n{DIM}Building on the server…{RESET}")
-    ok, _ = remote(f"set -e; cd {q}; "
-                   f"if ! git diff --quiet {old} {new} -- package-lock.json; then npm ci; fi; "
+    lock_changed = ("true" if old == "unknown"
+                    else f"! git diff --quiet {old} {new} -- package-lock.json")
+    # ssh runs a non-interactive shell, which stops reading .bashrc before
+    # the lines nvm (or volta) add, so npm is not on its PATH: load them.
+    node_env = ('. "$HOME/.profile" >/dev/null 2>&1 || true; '
+                'export NVM_DIR="$HOME/.nvm"; if [ -s "$NVM_DIR/nvm.sh" ]; then . "$NVM_DIR/nvm.sh"; fi; '
+                'if [ -d "$HOME/.volta/bin" ]; then export PATH="$HOME/.volta/bin:$PATH"; fi; '
+                'command -v npm >/dev/null || { echo "npm is not on the PATH of a non-interactive shell"; exit 1; }')
+    ok, _ = remote(f"{node_env}; set -e; cd {q}; "
+                   f"if {lock_changed}; then npm ci; fi; "
                    f"npm run build")
     if not ok:
         print(f"{RED}The server's build failed.{RESET} {DIM}The uploads are in place; "
@@ -1243,6 +1263,8 @@ def verify_web(site):
                 else "no version.json" if status == 200 else f"status {status}")
         print(f"  {GREEN + 'live' if same else RED + 'STALE'}{RESET}  {live:<12} {DIM}{seen}{RESET}")
     status, body = fetch_url(f"{site}/editor/index.html")
+    # Cloudflare's Web Analytics injects its beacon into some responses.
+    body = re.sub(rb'<script[^>]*cloudflareinsights[^>]*>\s*</script>\s*', b"", body)
     same = status == 200 and _same_text((ROOT / "index.html").read_bytes(), body)
     good &= same
     print(f"  {GREEN + 'live' if same else RED + 'STALE'}{RESET}  editor page  {DIM}(status {status}){RESET}")
@@ -1333,12 +1355,23 @@ def cmd_deploy_api(args):
     import shlex
     q = shlex.quote(base)
     cargo_env = '. "$HOME/.cargo/env" 2>/dev/null || true'
-    ok, out = remote(f"set -e; cd {q}; git pull --ff-only -q; git rev-parse HEAD", capture=True)
-    head = out.strip().splitlines()[-1] if out.strip() else ""
-    if not ok or head != local_head.strip():
-        print(f"{RED}The server's ffapi is not at ours ({local_head.strip()[:8]}):{RESET}\n{out}")
-        return 1
-    print(f"  {GREEN}pulled{RESET} ffapi {head[:8]}")
+    def server_head():
+        ok, out = remote(f"cd {q} && git rev-parse HEAD", capture=True)
+        return out.strip().splitlines()[-1] if ok and out.strip() else ""
+
+    head = server_head()
+    if head == local_head.strip():
+        print(f"  {GREEN}already at{RESET} ffapi {head[:8]} {DIM}(pulled by hand){RESET}")
+    else:
+        # In a terminal: ffapi is private, and the server's git may ask
+        # for GitHub credentials, which needs one to type them into.
+        ok, _ = remote(f"cd {q} && git pull --ff-only -q", tty=True)
+        head = server_head()
+        if not ok or head != local_head.strip():
+            print(f"{RED}The server's ffapi is at {head[:8] or '?'}, not ours ({local_head.strip()[:8]}).{RESET} "
+                  f"{DIM}Pull it by hand in {base} (git pull --ff-only), then resume.{RESET}")
+            return 1
+        print(f"  {GREEN}pulled{RESET} ffapi {head[:8]}")
 
     print(f"\n{DIM}Building on the server…{RESET}")
     ok, _ = remote(f"set -e; {cargo_env}; cd {q}; cargo clean -p ffapi --release; cargo build --release")
@@ -1347,8 +1380,10 @@ def cmd_deploy_api(args):
         return 1
 
     print(f"\n{DIM}Swapping the binary (sudo)…{RESET}")
+    # Only the binary changes hands: /opt/ffapi/shell is the deploying
+    # user's, so deploy-web can copy the pages' shell into it.
     ok, _ = remote(f"cd {q} && sudo service ffapi stop && sudo cp target/release/ffapi /opt/ffapi/ "
-                   f"&& sudo chown -R ffapi:ffapi /opt/ffapi && sudo service ffapi start", tty=True)
+                   f"&& sudo chown ffapi:ffapi /opt/ffapi/ffapi && sudo service ffapi start", tty=True)
     if not ok:
         print(f"{RED}The swap failed.{RESET} {DIM}Check `sudo systemctl status ffapi` on the server.{RESET}")
         return 1
