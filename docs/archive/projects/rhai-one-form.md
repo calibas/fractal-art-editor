@@ -355,6 +355,15 @@ glynnspiro reach the word cap in about a second either way.
 
 ## Step 3: decide P9, by measurement
 
+**Measured 2026-12-09: the forward difference forms stay.** A linear
+carry is off by 0.46 px on its best view and by hundreds to thousands
+on most, where the exact forms are under 0.002 px
+(`dbg_offsets_by_jacobian_chains`; the table and the reason are in
+[deep-zoom-tracker.md](../deep-zoom/deep-zoom-tracker.md), P9). The
+built-ins alone were measured, since they fail already. So
+`lang::delta`'s forward derivation stays, and a new kernel needs its
+forward form. The step as it was written:
+
 Not a build. Route B builds no instruction list, so the exact
 Jacobians this wanted from step 1 are the built-ins' alone (dual numbers,
 `ifs_real::Dual`); a Rhai kernel's are its five-point stencil's, or a

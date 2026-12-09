@@ -6748,6 +6748,510 @@ mod tests {
         println!("  worst 99th percentile anywhere: {worst_offsets:.4} px");
     }
 
+    /// What a linear carry `J d` leaves out of a forward map's step, to
+    /// leading order: `½ d·H·d`, the Hessian by dual numbers of dual
+    /// numbers (`hessian2`), so with no step size. `None` for a user
+    /// kernel, whose forward map is its interpreter's, and where it is not
+    /// finite.
+    fn second_order(m: &Map2, z: [f64; 2], d: [f64; 2], arm: u32) -> Option<[f64; 2]> {
+        use crate::scene::ifs_analysis::kernel_forward_gen;
+        use crate::scene::ifs_real::hessian2;
+        let lin = |a: &[[f64; 2]; 2], v: [f64; 2]| [a[0][0] * v[0] + a[0][1] * v[1], a[1][0] * v[0] + a[1][1] * v[1]];
+        let (kernel, pre, post, w) = match m {
+            Map2::Affine(_) => return Some([0.0, 0.0]),
+            Map2::Nonlinear(n) => (n.kernel, n.pre, n.post, n.w),
+            Map2::Sum(s) => (s.kernel, s.pre, s.post, s.kw),
+            _ => return None,
+        };
+        if matches!(kernel, Kernel::User { .. }) {
+            return None;
+        }
+        let e = lin(&pre.m, d);
+        let h = hessian2(pre.apply(z), |v| kernel_forward_gen(&kernel, &v, arm))?;
+        let q = [0usize, 1].map(|c| 0.5 * (h[c][0][0] * e[0] * e[0] + (h[c][0][1] + h[c][1][0]) * e[0] * e[1] + h[c][1][1] * e[1] * e[1]));
+        let out = lin(&post.m, [w * q[0], w * q[1]]);
+        (out[0].is_finite() && out[1].is_finite()).then_some(out)
+    }
+
+    /// **P9's measurement: offsets by Jacobians in place of the
+    /// difference forms, on the CPU** (tracker P9; rhai-one-form step 3).
+    ///
+    /// **What it found (2026-12-09): the linear carry does not hold, and
+    /// the difference forms stay.** Its best view is 0.46 px at the 99th
+    /// percentile and most are hundreds to thousands, where the exact forms
+    /// are under 0.002 px: the offsets at `m` are far too large for a
+    /// first-order carry. The table is in the tracker.
+    ///
+    /// No GPU and nothing of the render changed: each word's references
+    /// are the plan's own, and a sample is the point `p` after the word's
+    /// first `m` symbols, rounded to f32 as the shader holds it. From
+    /// there, against the f64 replay of `p` through the rest of the word
+    /// and the finals (the truth), in pixels:
+    ///
+    /// - **exact**: the difference forms in f64 (`map_forward_difference`,
+    ///   `FinalMap::diff`) -- what the shader does today, less its f32;
+    /// - **linear**: `d = J d` a step in f64, the Jacobians at the
+    ///   reference (`step_jacobians`, `FinalMap::jacobian`);
+    /// - **step f32**: the same with every Jacobian, the offset and the
+    ///   products in f32 -- P9 as the tracker planned it, 4 floats a step;
+    /// - **product f32**: ONE matrix a chain, the steps' product formed in
+    ///   f64 and rounded to f32, so 8 floats a chain whatever its length;
+    /// - **product+rho**: the same, with the rounding of the chain's first
+    ///   base (`rho = f32(z_m) - z_m`, which every scheme above carries to
+    ///   the end as an error) folded into the chain's end on the CPU.
+    ///
+    /// Two sample sets a view. **Even**: points spread evenly over the view
+    /// disc, pulled back through each chain's linear map -- everything the
+    /// linear carry would plot there. **Orbit**: points of the attractor
+    /// sample through the word's first `m` symbols, as the existing gate
+    /// takes them -- what the render draws, and the set that shows a true
+    /// lander the linear carry sends elsewhere. A sample counts where its
+    /// truth or its linear end is within two view radii.
+    ///
+    /// Beside the errors: the linear remainder against the exact forms and
+    /// its second-order prediction (`second_order`); samples off by more
+    /// than a pixel, and of those the ones a step carried across a seam (the
+    /// true step and `J d` disagree by half while the second-order term is
+    /// small), through strong curvature, or unclassified; the floats each
+    /// scheme's references take over the whole plan; how large the offset
+    /// at `m` is beside the reference's distance from the origin; and a
+    /// hybrid's error, the exact forms followed by the last `j` steps
+    /// linear.
+    ///
+    /// `OFFSET_FLAMES=a,b` and `OFFSET_TWINS=1` as the gate above;
+    /// `P9_TARGETS` (64) even points a chain, `P9_POINTS` (256) sample
+    /// points a word, `P9_WORDS` (400) words a view.
+    #[test]
+    #[ignore = "a measurement (tracker P9): reads output/flame-zoom; minutes on the CPU"]
+    fn dbg_offsets_by_jacobian_chains() {
+        use crate::scene::forward_delta::map_forward_difference;
+        use crate::scene::ifs_analysis::singular_values_of;
+        type M2 = [[f64; 2]; 2];
+        type M32 = [[f32; 2]; 2];
+        fn mv(a: &M2, v: [f64; 2]) -> [f64; 2] {
+            [a[0][0] * v[0] + a[0][1] * v[1], a[1][0] * v[0] + a[1][1] * v[1]]
+        }
+        fn mm(a: &M2, b: &M2) -> M2 {
+            [
+                [a[0][0] * b[0][0] + a[0][1] * b[1][0], a[0][0] * b[0][1] + a[0][1] * b[1][1]],
+                [a[1][0] * b[0][0] + a[1][1] * b[1][0], a[1][0] * b[0][1] + a[1][1] * b[1][1]],
+            ]
+        }
+        fn mv32(a: &M32, v: [f32; 2]) -> [f32; 2] {
+            [a[0][0] * v[0] + a[0][1] * v[1], a[1][0] * v[0] + a[1][1] * v[1]]
+        }
+        fn to32(a: &M2) -> M32 {
+            [[a[0][0] as f32, a[0][1] as f32], [a[1][0] as f32, a[1][1] as f32]]
+        }
+        fn norm(v: [f64; 2]) -> f64 {
+            v[0].hypot(v[1])
+        }
+        fn sub(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
+            [a[0] - b[0], a[1] - b[1]]
+        }
+        fn pct(v: &mut [f64], q: f64) -> f64 {
+            if v.is_empty() {
+                return 0.0;
+            }
+            v.sort_by(|a, b| a.total_cmp(b));
+            v[((v.len() - 1) as f64 * q) as usize]
+        }
+        fn env(name: &str, default: usize) -> usize {
+            std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+        }
+        /// A chain as the linear carry needs it.
+        struct Chain {
+            base: [f64; 2],
+            base32: [f32; 2],
+            js: Vec<M2>,
+            jf: Option<M2>,
+            p: M2,
+            /// The reference's end before the finals.
+            zn: [f64; 2],
+            /// `end + P rho`.
+            end_rho: [f64; 2],
+            /// The product of its last `j` offset steps, the finals one
+            /// step: `tails[0]` the identity, the last `p`.
+            tails: Vec<M2>,
+        }
+        /// One sample's ends, less the view centre.
+        struct One {
+            t: [f64; 2],
+            exact: Option<[f64; 2]>,
+            lin: [f64; 2],
+            step32: [f64; 2],
+            prod32: [f64; 2],
+            prod32r: [f64; 2],
+            /// The second-order prediction of `lin - exact`, its length.
+            pred: Option<f64>,
+            /// 0 none; a step where the truth and `J d` part: 1 a seam,
+            /// 2 curvature, 3 unclassified (no Hessian).
+            flag: u8,
+            /// An even sample nearer another chain than the one it was made for.
+            other: bool,
+            /// Its offset at `m` over the reference's distance from the origin.
+            share: f64,
+            /// A hybrid's error, world units: the exact forms, then the
+            /// last `j` steps linear. Empty where a form dropped it.
+            by_tail: Vec<f64>,
+        }
+        struct Row {
+            what: String,
+            n: usize,
+            p99: [f64; 5],
+            worst: [f64; 5],
+            rem: f64,
+            pred: f64,
+            wild: usize,
+            flags: [usize; 3],
+            dropped: usize,
+        }
+
+        let twins = std::env::var("OFFSET_TWINS").is_ok();
+        if twins {
+            crate::variations::twins::BORROW.with(|b| b.set(false));
+        }
+        let (targets, points, words_max) = (env("P9_TARGETS", 64), env("P9_POINTS", 256), env("P9_WORDS", 400));
+        let mut table: Vec<Row> = Vec::new();
+        for name in [
+            "grand-julian", "random1", "julian-disc", "true-grand-julian", "final-14", "final-7", "final-1",
+            "elliptic-splits-julian", "elliptic-splits-final", "cylinder-blur-bipolar", "cylinder-turns-julian",
+            "bipolar-elliptic-splits1", "bipolar-elliptic-splits2", "juliascope-arms", "juliascope-rays",
+        ] {
+            if let Ok(only) = std::env::var("OFFSET_FLAMES") {
+                if !only.split(',').any(|n| n.trim() == name) {
+                    continue;
+                }
+            }
+            let Ok(text) = std::fs::read_to_string(format!("output/flame-zoom/{name}.fflame")) else { continue };
+            let mut cfg: crate::config::FractalConfig = serde_json::from_str(&text).expect("config");
+            if twins {
+                cfg.flame = twinned(&cfg.flame);
+                crate::variations::custom::ensure(&cfg.flame);
+            }
+            let read = Backward::read(&cfg.flame, &crate::variations::global_registry());
+            let Ok(b) = read else { continue };
+            let b = &b;
+            let fracs: &[f64] = if name.starts_with("final") { &[0.3, 0.55] } else { &[0.75] };
+            let tailed = name.starts_with("bipolar-elliptic-splits");
+            let fracs: Vec<f64> = fracs.iter().copied().chain(tailed.then_some(-1.0)).collect();
+            for (z, frac) in [1e4f64, 1e6, 1e8].into_iter().flat_map(|z| fracs.clone().into_iter().map(move |f| (z, f))) {
+                let at = if frac < 0.0 { b.finals.as_ref().and_then(|f| f.infinity()).expect("a final's infinity") } else { b.plotted(b.sample_point(frac)) };
+                let view = View::of(z, at, 1280, 720);
+                let (c, r) = (view.centre, view.radius);
+                let px = r / (1280f64.hypot(720.0) / 2.0);
+                let t0 = std::time::Instant::now();
+                let Ok(plan) = b.plan_eval(view, PlanOptions::default(), &mut CpuEval) else { continue };
+                if plan.refs.is_empty() {
+                    println!("  {name} {z:.0e} at {frac}: no offsets at this depth");
+                    continue;
+                }
+                // What each scheme's references take, over the whole plan.
+                let (mut now, mut by_step, mut by_product, mut carried, mut chains_all) = (0usize, 0usize, 0usize, 0usize, 0usize);
+                for (w, refs) in plan.words.iter().zip(&plan.refs) {
+                    let Some(refs) = refs else { continue };
+                    for ch in &refs.chains {
+                        let steps = w.word.len() - refs.m;
+                        now += 2 * steps + 2 * ch.finals.len() + 2;
+                        by_step += 2 + 4 * steps + if ch.finals.is_empty() { 0 } else { 4 } + 2;
+                        by_product += 8;
+                        carried += steps;
+                        chains_all += 1;
+                    }
+                }
+                println!(
+                    "  {name} {z:.0e} at {frac}: {} words, {chains_all} chains, {:.1} offset steps a chain (plan {:.1} s) | floats: now {now}, a Jacobian a step {by_step}, a product a chain {by_product}",
+                    plan.words.len(),
+                    carried as f64 / chains_all.max(1) as f64,
+                    t0.elapsed().as_secs_f64()
+                );
+
+                // One sample from `p`, the point after the word's first `m`
+                // symbols as the shader holds it.
+                let carry = |syms: &[(&IfsMap<Map2>, u32)], refs: &WordRefs, chains: &[Chain], p: [f32; 2], made_for: Option<usize>| -> Option<One> {
+                    let m = refs.m;
+                    // The shader's pick: the nearest first base, in f32.
+                    let (mut best, mut near) = (0usize, f32::MAX);
+                    for (j, ch) in chains.iter().enumerate() {
+                        let g = [p[0] - ch.base32[0], p[1] - ch.base32[1]];
+                        let dd = g[0] * g[0] + g[1] * g[1];
+                        if dd < near {
+                            near = dd;
+                            best = j;
+                        }
+                    }
+                    let (ch, rc) = (&chains[best], &refs.chains[best]);
+                    let d32 = [p[0] - ch.base32[0], p[1] - ch.base32[1]];
+                    let d0 = [d32[0] as f64, d32[1] as f64];
+                    // The truth: `p` through the rest, in f64.
+                    let mut ys = vec![[p[0] as f64, p[1] as f64]];
+                    for (map, arm) in &syms[m..] {
+                        let y = forward(map, *ys.last().expect("seeded"), *arm);
+                        if !finite(y) {
+                            return None;
+                        }
+                        ys.push(y);
+                    }
+                    let yn = *ys.last().expect("seeded");
+                    let t = sub(b.plotted(yn), c);
+                    if !finite(t) {
+                        return None;
+                    }
+                    let mut along = vec![d0];
+                    let exact = (|| {
+                        let mut d = d0;
+                        for (k, (map, arm)) in syms[m..].iter().enumerate() {
+                            d = map_forward_difference(&map.forward, rc.bases[k], d, *arm)?;
+                            along.push(d);
+                        }
+                        if let Some(f) = &b.finals {
+                            d = f.diff(ch.zn, d)?;
+                            along.push(d);
+                        }
+                        let e = [rc.end[0] + d[0], rc.end[1] + d[1]];
+                        finite(e).then_some(e)
+                    })();
+                    let by_tail: Vec<f64> = match exact {
+                        Some(_) => (0..ch.tails.len())
+                            .map(|j| {
+                                let d = mv(&ch.tails[j], along[ch.tails.len() - 1 - j]);
+                                norm(sub([rc.end[0] + d[0], rc.end[1] + d[1]], t))
+                            })
+                            .collect(),
+                        None => Vec::new(),
+                    };
+                    let share = norm(d0) / norm(ch.base).max(f64::MIN_POSITIVE);
+                    // The linear carry, with what it leaves out and where
+                    // the truth parts from it.
+                    let parts = |tru: [f64; 2], lin: [f64; 2]| norm(sub(tru, lin)) > 0.5 * norm(tru).max(norm(lin));
+                    let kind = |q: Option<[f64; 2]>, lin: [f64; 2]| match q {
+                        Some(q) if norm(q) < 0.1 * norm(lin) => 1u8,
+                        Some(_) => 2,
+                        None => 3,
+                    };
+                    let (mut d, mut err, mut flag) = (d0, Some([0.0f64; 2]), 0u8);
+                    let steps = syms.len() - m;
+                    for (k, (map, arm)) in syms[m..].iter().enumerate() {
+                        let (zk, j) = (rc.bases[k], &ch.js[k]);
+                        if flag == 0 {
+                            let dy = sub(ys[k], zk);
+                            // The last step's against the end as f64 formed
+                            // it, less the centre: no big number meets a
+                            // small one.
+                            let tru = if k + 1 < steps {
+                                sub(ys[k + 1], rc.bases[k + 1])
+                            } else if b.finals.is_some() {
+                                sub(ys[k + 1], ch.zn)
+                            } else {
+                                sub(sub(ys[k + 1], c), rc.end)
+                            };
+                            let lin = mv(j, dy);
+                            if parts(tru, lin) {
+                                flag = kind(second_order(&map.forward, zk, dy, *arm), lin);
+                            }
+                        }
+                        err = match (err, second_order(&map.forward, zk, d, *arm)) {
+                            (Some(e), Some(q)) => {
+                                let je = mv(j, e);
+                                Some([je[0] + q[0], je[1] + q[1]])
+                            }
+                            _ => None,
+                        };
+                        d = mv(j, d);
+                    }
+                    if let (Some(f), Some(jf)) = (&b.finals, &ch.jf) {
+                        // The finals' second-order term from their forms:
+                        // the even part of the difference.
+                        let even = |v: [f64; 2]| match (f.diff(ch.zn, v), f.diff(ch.zn, [-v[0], -v[1]])) {
+                            (Some(a), Some(o)) => Some([0.5 * (a[0] + o[0]), 0.5 * (a[1] + o[1])]),
+                            _ => None,
+                        };
+                        if flag == 0 {
+                            let dy = sub(yn, ch.zn);
+                            let lin = mv(jf, dy);
+                            if parts(sub(t, rc.end), lin) {
+                                flag = kind(even(dy), lin);
+                            }
+                        }
+                        err = match (err, even(d)) {
+                            (Some(e), Some(q)) => {
+                                let je = mv(jf, e);
+                                Some([je[0] + q[0], je[1] + q[1]])
+                            }
+                            _ => None,
+                        };
+                        d = mv(jf, d);
+                    }
+                    let lin = [rc.end[0] + d[0], rc.end[1] + d[1]];
+                    // In f32, a step at a time.
+                    let mut s = d32;
+                    for j in &ch.js {
+                        s = mv32(&to32(j), s);
+                    }
+                    if let Some(jf) = &ch.jf {
+                        s = mv32(&to32(jf), s);
+                    }
+                    let end32 = [rc.end[0] as f32, rc.end[1] as f32];
+                    let step32 = [(end32[0] + s[0]) as f64, (end32[1] + s[1]) as f64];
+                    // And as one matrix.
+                    let q = mv32(&to32(&ch.p), d32);
+                    let prod32 = [(end32[0] + q[0]) as f64, (end32[1] + q[1]) as f64];
+                    let endr = [ch.end_rho[0] as f32, ch.end_rho[1] as f32];
+                    let prod32r = [(endr[0] + q[0]) as f64, (endr[1] + q[1]) as f64];
+                    Some(One { t, exact, lin, step32, prod32, prod32r, pred: err.map(norm), flag, other: made_for.is_some_and(|j| j != best), share, by_tail })
+                };
+
+                let report = |label: &str, all: &[One]| -> Option<Row> {
+                    let near = |v: [f64; 2]| norm(v) <= 2.0 * r;
+                    let set: Vec<&One> = all.iter().filter(|o| near(o.t) || near(o.prod32r)).collect();
+                    if set.is_empty() {
+                        println!("    {label}: none of {} near the view", all.len());
+                        return None;
+                    }
+                    let e = |a: [f64; 2], t: [f64; 2]| norm(sub(a, t)) / px;
+                    let mut errs: [Vec<f64>; 5] = [
+                        set.iter().filter_map(|o| o.exact.map(|x| e(x, o.t))).collect(),
+                        set.iter().map(|o| e(o.lin, o.t)).collect(),
+                        set.iter().map(|o| e(o.step32, o.t)).collect(),
+                        set.iter().map(|o| e(o.prod32, o.t)).collect(),
+                        set.iter().map(|o| e(o.prod32r, o.t)).collect(),
+                    ];
+                    let dropped = set.len() - errs[0].len();
+                    let wild: Vec<&&One> = set.iter().filter(|o| e(o.prod32r, o.t) > 1.0).collect();
+                    let flags = [1u8, 2, 3].map(|f| wild.iter().filter(|o| o.flag == f).count());
+                    let wild_exact = errs[0].iter().filter(|&&x| x > 1.0).count();
+                    let other = set.iter().filter(|o| o.other).count();
+                    let mut rem: Vec<f64> = set.iter().filter_map(|o| o.exact.map(|x| e(o.lin, x))).collect();
+                    let mut pred: Vec<f64> = set.iter().filter_map(|o| o.pred.map(|p| p / px)).collect();
+                    let p99 = [0usize, 1, 2, 3, 4].map(|i| pct(&mut errs[i], 0.99));
+                    let worst = [0usize, 1, 2, 3, 4].map(|i| pct(&mut errs[i], 1.0));
+                    let (rem99, pred99) = (pct(&mut rem, 0.99), pct(&mut pred, 0.99));
+                    println!(
+                        "    {label}: {} near the view | 99th pct (worst) px: exact {:.4} ({:.3}), linear {:.4} ({:.3}), step f32 {:.4} ({:.3}), product f32 {:.4} ({:.3}), product+rho {:.4} ({:.3})",
+                        set.len(), p99[0], worst[0], p99[1], worst[1], p99[2], worst[2], p99[3], worst[3], p99[4], worst[4]
+                    );
+                    println!(
+                        "        linear less exact: 99th pct {rem99:.4} px, predicted from the Hessians {pred99:.4} ({} predicted) | off by a pixel: {} ({} a seam, {} curvature, {} unclassified); the exact forms: {wild_exact} off, {dropped} dropped | {other} nearer another chain",
+                        pred.len(), wild.len(), flags[0], flags[1], flags[2]
+                    );
+                    // How far a hybrid's linear tail may reach: by its
+                    // length, the 99th percentile over the samples whose
+                    // chains are that long.
+                    let mut shares: Vec<f64> = set.iter().map(|o| o.share).collect();
+                    let longest = set.iter().map(|o| o.by_tail.len()).max().unwrap_or(0);
+                    let tails: Vec<String> = (0..longest.min(9))
+                        .map(|j| {
+                            let mut v: Vec<f64> = set.iter().filter_map(|o| o.by_tail.get(j).map(|e| e / px)).collect();
+                            format!("{j}: {:.4}", pct(&mut v, 0.99))
+                        })
+                        .collect();
+                    println!(
+                        "        the offset at m over the reference's distance from the origin: median {:.2e}, 99th pct {:.2e} | exact forms, then the last j steps linear, 99th pct px: {}",
+                        pct(&mut shares, 0.5),
+                        pct(&mut shares, 0.99),
+                        tails.join(", ")
+                    );
+                    Some(Row { what: format!("{name} | {z:.0e} | {frac} | {label}"), n: set.len(), p99, worst, rem: rem99, pred: pred99, wild: wild.len(), flags, dropped })
+                };
+
+                let step = (plan.words.len() / words_max).max(1);
+                let pts: Vec<usize> = (0..b.sample.len()).step_by((b.sample.len() / points).max(1)).collect();
+                let (mut even, mut orbit): (Vec<One>, Vec<One>) = (Vec::new(), Vec::new());
+                let (mut conds, mut no_jacobian, mut used) = (Vec::new(), 0usize, 0usize);
+                for w in (0..plan.words.len()).step_by(step) {
+                    let word = &plan.words[w].word;
+                    // As the gate: a word a renewal starts draws its blur,
+                    // which f64 cannot follow.
+                    let Some(refs) = &plan.refs[w] else { continue };
+                    if word.iter().any(|&s| b.alphabet.iter().any(|a| a.sym == s && a.renewal.is_some())) {
+                        continue;
+                    }
+                    let syms: Vec<(&IfsMap<Map2>, u32)> = word.iter().map(|&s| b.sym_map(s).expect("symbol")).collect();
+                    let (m, n) = (refs.m, syms.len());
+                    let chains: Option<Vec<Chain>> = refs
+                        .chains
+                        .iter()
+                        .map(|rc| {
+                            let js: Vec<M2> = step_jacobians(&syms[m..n], &rc.bases).into_iter().collect::<Option<_>>()?;
+                            let zn = rc.finals.first().copied().unwrap_or([rc.end[0] + c[0], rc.end[1] + c[1]]);
+                            let jf = match &b.finals {
+                                Some(f) => Some(f.jacobian(zn)?),
+                                None => None,
+                            };
+                            let mut p: M2 = [[1.0, 0.0], [0.0, 1.0]];
+                            for j in &js {
+                                p = mm(j, &p);
+                            }
+                            if let Some(jf) = &jf {
+                                p = mm(jf, &p);
+                            }
+                            // From the end back: each tail is the one after
+                            // it, times its own first step.
+                            let mut tails: Vec<M2> = vec![[[1.0, 0.0], [0.0, 1.0]]];
+                            for j in js.iter().chain(&jf).rev() {
+                                tails.push(mm(tails.last().expect("seeded"), j));
+                            }
+                            let base = rc.bases.first().copied().unwrap_or(zn);
+                            let base32 = [base[0] as f32, base[1] as f32];
+                            let rho = [base32[0] as f64 - base[0], base32[1] as f64 - base[1]];
+                            let pr = mv(&p, rho);
+                            Some(Chain { base, base32, js, jf, p, zn, end_rho: [rc.end[0] + pr[0], rc.end[1] + pr[1]], tails })
+                        })
+                        .collect();
+                    let Some(chains) = chains else {
+                        no_jacobian += 1;
+                        continue;
+                    };
+                    used += 1;
+                    for (j, ch) in chains.iter().enumerate() {
+                        let (smin, smax) = singular_values_of(ch.p);
+                        let det = ch.p[0][0] * ch.p[1][1] - ch.p[0][1] * ch.p[1][0];
+                        if !(smin > 0.0 && det != 0.0 && det.is_finite()) {
+                            continue;
+                        }
+                        conds.push(smax / smin);
+                        let inv: M2 = [[ch.p[1][1] / det, -ch.p[0][1] / det], [-ch.p[1][0] / det, ch.p[0][0] / det]];
+                        for i in 0..targets {
+                            // A sunflower over the view's disc.
+                            let (rad, ang) = (r * ((i as f64 + 0.5) / targets as f64).sqrt(), i as f64 * 2.399963229728653);
+                            let d0 = mv(&inv, sub([rad * ang.cos(), rad * ang.sin()], refs.chains[j].end));
+                            let p = [(ch.base[0] + d0[0]) as f32, (ch.base[1] + d0[1]) as f32];
+                            even.extend(carry(&syms, refs, &chains, p, Some(j)));
+                        }
+                    }
+                    for &i in &pts {
+                        let p0 = b.sample[i];
+                        let mut x = [p0[0] as f32 as f64, p0[1] as f32 as f64];
+                        for (map, arm) in &syms[..m] {
+                            x = forward(map, x, *arm);
+                        }
+                        if !finite(x) {
+                            continue;
+                        }
+                        orbit.extend(carry(&syms, refs, &chains, [x[0] as f32, x[1] as f32], None));
+                    }
+                }
+                println!(
+                    "    {used} words taken ({no_jacobian} without a Jacobian); the chains' products: condition number median {:.1}, largest {:.1}",
+                    pct(&mut conds, 0.5),
+                    pct(&mut conds, 1.0)
+                );
+                table.extend(report("even", &even));
+                table.extend(report("orbit", &orbit));
+            }
+        }
+        println!("\n| flame | zoom | at | set | samples | exact | linear | step f32 | product f32 | product+rho | worst product+rho | linear less exact | predicted | off by a pixel (seam, curvature, unclassified) | exact dropped |");
+        println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+        for row in &table {
+            println!(
+                "| {} | {} | {:.4} | {:.4} | {:.4} | {:.4} | {:.4} | {:.3} | {:.4} | {:.4} | {} ({}, {}, {}) | {} |",
+                row.what, row.n, row.p99[0], row.p99[1], row.p99[2], row.p99[3], row.p99[4], row.worst[4], row.rem, row.pred, row.wild, row.flags[0], row.flags[1], row.flags[2], row.dropped
+            );
+        }
+        let worst = table.iter().map(|r| r.p99[4]).fold(0.0f64, f64::max);
+        println!("\n  worst 99th percentile of product+rho anywhere: {worst:.4} px (the gate's bar: 0.05)");
+    }
+
     /// **The replays in offsets are the CPU's** (tracker P6), past the
     /// view radius the GPU planner's absolute f32 resolves. Part 1: the
     /// walk runs on the CPU's answers, and every replay it asks is also run

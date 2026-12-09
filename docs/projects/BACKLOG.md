@@ -43,9 +43,10 @@ Each blocks the items it names; most carry a recommendation in their doc.
 6. **C3**: a built-in WGSL variation as a formula step, and the UF maps
    uf-transforms-review found missing, as Rhai variations.
    [rhai-plugins.md](../archive/projects/rhai-plugins.md) §"Left from the KIFS and variations plan".
-7. **P9** (flame deep zoom), after its measurement: do the forward
-   difference forms go. Also confirm the web taking twins' bounds for
-   built-ins (built that way; one line in `ifs_ball::derived`).
+7. **The web taking twins' bounds for built-ins**: confirm (built that
+   way; one line in `ifs_ball::derived`). The other half of this item,
+   whether P9 lets the forward difference forms go, was answered by
+   measurement on 2026-12-09: they stay.
    [rhai-one-form.md](../archive/projects/rhai-one-form.md) §"Step 3".
 8. **Resuming UF support** (formula-language item 4), then UF classes
    and plug-ins (item 5). [escape-formula-language.md](../archive/projects/escape-formula-language.md)
@@ -345,12 +346,13 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 
 ## Flame deep zoom (Focused Rendering)
 
-Opt-in, coverage work paused. Agreed order: **P9, then C14, C13, C15**;
+Opt-in, coverage work paused. Agreed order: **C14, then C13, C15**;
 C16 unplaced. Detail: [deep-zoom-tracker.md](../archive/deep-zoom/deep-zoom-tracker.md).
+P9 (offsets by Jacobian chains) was first in that order and is dropped:
+measured on 2026-12-09, a linear carry is hundreds of pixels off on
+every flame, so the per-kernel forward difference forms stay (the
+tracker's P9 has the table).
 
-- **P9**: offsets by Jacobian chains (`d = J·d`) in place of the
-  per-kernel difference forms; table size (~45M floats) and seams open;
-  decide by measurement first (decision 7).
 - **C14**: one refinement mechanism for RNG-bearing maps (fixes C7's holes).
 - **C13**: every final through the render's own code (blocks
   hypertile1/julia3D finals; low urgency).
