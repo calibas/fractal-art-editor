@@ -9,7 +9,7 @@ See the [online version in your browser](https://fractalsforall.com/editor/) (li
 
 See the [Releases](https://github.com/calibas/fractal-art-editor/releases) page for the latest version.
 
-- [Download 0.5 Beta](https://github.com/calibas/fractal-art-editor/releases/tag/0.5)
+- [Download 0.6 Beta](https://github.com/calibas/fractal-art-editor/releases/tag/v0.6.0)
 
 ### Building
 Download or clone this reposity, [install Rust](https://rust-lang.org/tools/install/) and then run:
