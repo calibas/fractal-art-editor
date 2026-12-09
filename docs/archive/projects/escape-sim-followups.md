@@ -293,7 +293,7 @@ else in that record is built. These are not:
   terrain's lit passes are timed to the queue's completion, which reads
   high under load, so the viewport fits one a frame where GPU
   timestamps might show room for more; and the API's field
-  ([v0.6.0-release.md](../../projects/v0.6.0-release.md)).
+  ([v0.6.0-release.md](v0.6.0-release.md)).
 - **GPU reference-orbit computation (the NTT direction)** —
   measurement-gated go/no-go, never run. See
   [escape-ntt-reference.md](../escape-time/escape-ntt-reference.md).

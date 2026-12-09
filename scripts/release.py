@@ -19,7 +19,7 @@
     python scripts/release.py versions           # show them; exit 1 if they disagree
     python scripts/release.py                    # check, then changelog preview
 
-The stages and their order are docs/projects/release-streamlining.md.
+The stages and their order are docs/archive/projects/release-streamlining.md.
 Machine-local settings live in an untracked release.local.toml beside
 this repository's Cargo.toml, never in the docs:
 

@@ -10,9 +10,7 @@ list them as open.
 When an item becomes a project, give it a plan in `docs/projects/` and
 take it off this list. When one is done or dropped, delete its line.
 
-**Active elsewhere:** the v0.6.0 release checklist
-([v0.6.0-release.md](v0.6.0-release.md)), the release streamlining plan
-([release-streamlining.md](release-streamlining.md), decided 2026-11-24), the
+**Active elsewhere:** the
 API update plan ([api-updates.md](../archive/projects/api-updates.md); step 4 built on
 branches, [rhai-scripts-online.md](../archive/projects/rhai-scripts-online.md)) and
 the size study ([size-study.md](size-study.md)).
@@ -80,7 +78,7 @@ Each blocks the items it names; most carry a recommendation in their doc.
 
 The API's own decisions (variation slot cap, `simulation` in
 `render_modes`, which effect WGSL the API holds) belong to the API plan
-and [v0.6.0-release.md](v0.6.0-release.md).
+and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 
 ---
 
@@ -412,9 +410,18 @@ C16 unplaced. Detail: [deep-zoom-tracker.md](../archive/deep-zoom/deep-zoom-trac
 - **Web-only warnings** (deprecated web-sys, desktop-only code).
   [doc-review-findings.md](../archive/projects/doc-review-findings.md) §"Still open".
 - **Browser export gaps**: texture layers not generated; the custom-size
-  export never run in a page ([v0.6.0-release.md](v0.6.0-release.md)).
+  export never run in a page ([v0.6.0-release.md](../archive/projects/v0.6.0-release.md)).
 - **Load on demand** (A variations as data, B a language module, C
   wasm-split): see the size study and decision 15.
+- **`ship`'s order**, found in the 0.6.0 run. A fix committed after
+  `build` fails `deploy-web`'s builds-match-HEAD gate, so 0.6.0's fixes
+  waited outside the tree until `publish` was done. Either let the gate
+  accept a HEAD whose only changes since the builds' commit are in
+  `scripts/` and `docs/`, or keep the rule (in RELEASE.md §4) of
+  committing nothing between `build` and `deploy-web`. Also not stages
+  yet: the previews upload, and a curated sync that `deploy-api` skipped
+  for want of `FFAPI_TOKEN`.
+  [v0.6.0-release.md](../archive/projects/v0.6.0-release.md) §"After `ship`".
 
 ## Python (pyfae)
 

@@ -243,33 +243,60 @@ every check and prints each plan without building, changing or sending
 anything. The stages are `preflight`, `version`, `notes`, `check
 --full`, `commit` (yours), `sync-api`, `sync-web`, `build`, `smoke`,
 `deploy-api`, `deploy-web`, `publish`. The design is in
-[release-streamlining.md](projects/release-streamlining.md). The deploy
-stages and `publish` first run for real with 0.6.0; correct this section
-to what actually ran.
+[release-streamlining.md](archive/projects/release-streamlining.md).
+Every stage ran for real with 0.6.0 (2026-12-09,
+[its checklist](archive/projects/v0.6.0-release.md)), and this section
+describes that run.
 
 ### Before you start
 
 ```bash
 python scripts/release.py preflight   # all three repositories clean, on main, pushed; gh; the server
+python scripts/release.py gallery     # the gallery crates' and pyfae's tests: ship does not run them
 ```
 
 The repositories are found beside this one, or where an untracked
 `release.local.toml` says (its `[repos]`; `[server] ssh` is the host the
 deploy stages use). Header of `scripts/release.py` has the format.
 
-#### Once, for 0.6.0: the server-rendered pages
+What the 0.6.0 run taught:
+
+- **Back up the production database** (`pg_dump` on the server) before
+  a release whose API has new migrations. They run on `deploy-api`'s
+  first start, on live data, and nothing in `release.py` takes a backup.
+- **Commit nothing between `build` and `deploy-web`.** `deploy-web`
+  refuses builds whose `version.json` names a commit other than HEAD. A
+  fix found in those stages waits in the working tree (or a stash) until
+  `publish` is done. It goes in afterwards, or before the next `build`.
+- **The server's checkouts are of private repositories.** `deploy-api`
+  and `deploy-web` skip the pull when the server is already at the
+  commit being deployed. Otherwise they pull in a terminal, and Git asks
+  for your GitHub credentials there. You can also pull by hand on the
+  server first.
+- **Environment variables from cmd:** `set "FFAPI_TOKEN=..."`, with no
+  spaces around `=`. `set FFAPI_TOKEN = "..."` makes a variable whose
+  name ends in a space. `set FFAPI` shows what is set. From Git Bash,
+  use `export FFAPI_TOKEN=...`.
+- **Cloudflare refuses Python's default `urllib` user agent** (403,
+  error 1010). A script that calls the site sends its own.
+- **Without `reader=`, the API answers as a 0.5 app** (reader 3). Curated
+  configs are v7 and v8, so a `curl` check of a list needs `&reader=8`
+  or it comes back empty.
+
+#### The server-rendered pages: done once (2026-12-09)
 
 ffapi renders the pages search engines and link previews read (curated
 items, built-ins under the Reference, blog posts, and a small card for a
 user's fractal, script, animation or museum spot) into ffbrowser's
-`index.html`. On 2026-12-07 none of it was wired on the server: every
-path, `/robots.txt` and `/sitemap.xml` included, got the app's
-`index.html`. ffapi's `docs/deployment-ubuntu.md`, *Server-rendered pages*,
-has the exact lines. Do this once, between `deploy-api` and `deploy-web`:
+`index.html`. These steps were done for 0.6.0, between `deploy-api` and
+`deploy-web`, and stay here for a rebuilt server. ffapi's
+`docs/deployment-ubuntu.md`, *Server-rendered pages*, has the exact
+lines.
 
 1. **The shell folder.** `sudo mkdir -p /opt/ffapi/shell`. Make it
    writable by the user `deploy-web` connects as and readable by the
-   `ffapi` service.
+   `ffapi` service. ffapi's update step chowns only its binary, so the
+   folder stays that user's.
 2. **ffapi's environment**, `/opt/ffapi/.env` (the unit's
    `EnvironmentFile`; not the checkout's `.env`):
    `PAGE_SHELL=/opt/ffapi/shell/index.html` and
@@ -293,24 +320,28 @@ has the exact lines. Do this once, between `deploy-api` and `deploy-web`:
    say whether ffapi serves `/blog`, `/robots.txt` and `/sitemap.xml`, and
    whether a page's scripts load. A red `NOT SERVED` means step 3; a red
    `page shell` means step 1 or 2.
-5. **By hand:** paste a curated fractal's link and a public user
+5. **The link cards.** Paste a curated fractal's link and a public user
    fractal's link into Discord or Slack. The first should show the large
    card when its preview has an Open Graph image, else the small one with
-   its picture. The second should show the small card.
+   its picture. The second should show the small card. To see what a
+   card reads without a chat client, run
+   `curl -s URL | grep -oE '<meta (property|name)="(og|twitter):[^>]*>'`.
 
-After 0.6.0, `deploy-web` keeps the shell current, and steps 1-3 stay
-done.
+`deploy-web` keeps the shell current on every release, and steps 1-3
+stay done.
 
-You need **both machines**. There is no cross-compilation here: the
-macOS bundle needs macOS (plistlib layout + `codesign`), and the Windows
-build needs Windows. Decide which is the *authoring* machine for the
-generated reports (§4.3) and do the tag there.
+**Two machines.** There is no cross-compilation here: the macOS bundle
+needs macOS (plistlib layout + `codesign`), and the Windows build needs
+Windows. Windows runs `ship`, authors the generated reports (§4.3) and
+tags. The macOS zip follows: on the Mac, run `release.py build`, then
+`release.py publish`, which adds the zip to the existing release
+(`gh release upload vX.Y.Z ZIP` does the same).
 
 ### 4.1 — Version and notes
 
 ```bash
-python scripts/release.py version 0.5.0 --dry-run   # read it first
-python scripts/release.py version 0.5.0             # every version, lockstep
+python scripts/release.py version 0.6.1 --dry-run   # read it first
+python scripts/release.py version 0.6.1             # every version, lockstep
 python scripts/release.py notes                     # the changelog into NOTES.md, then edit it
 ```
 
@@ -325,13 +356,13 @@ cut most of it.
 release; the repository's record of what changed is the commit history
 the changelog was generated from.
 
-**On the tags.** One tag exists: `0.5`, a lightweight tag on the merge
-commit of the 0.5 release (`7e6dacad`, 2026-08-24). `release.py
-changelog` finds the last tag with `git describe --tags --abbrev=0`, so
-it now lists what changed since `0.5`. From 0.6 on, tags are annotated
-`vX.Y.Z` as §4.6 shows (decided 2026-11-24,
-[release-streamlining.md](projects/release-streamlining.md) §3); `0.5`
-stays as it is, and `git describe --tags` finds either.
+**On the tags.** `0.5` is a lightweight tag on the merge commit of the
+0.5 release (`7e6dacad`, 2026-08-24). From 0.6 on, tags are annotated
+`vX.Y.Z` (decided 2026-11-24,
+[release-streamlining.md](archive/projects/release-streamlining.md) §3).
+`v0.6.0` is on `5a3d942a` (2026-12-09). `release.py changelog` finds the
+last tag with `git describe --tags --abbrev=0`, which finds either form,
+so it lists what changed since `v0.6.0`.
 
 ### 4.2 — Gates
 
@@ -419,38 +450,44 @@ Building is not shipping.
 
 ### 4.6 — Tag
 
+`publish` (§4.7) tags. By hand, it is:
+
 ```bash
-git tag -a v0.5.0 -m "0.5.0"
-git push origin v0.5.0
+git tag -a v0.6.1 -m "0.6.1"
+git push origin v0.6.1
 ```
 
 Every exported PNG records the git hash, so the tag is what makes a bug
 report traceable to a source tree. Tag *after* the gates and *before*
 publishing, so the artifacts and the tag agree.
 
-### 4.7 — Publish
+### 4.7 — Deploy and publish
 
-**GitHub release** (Windows + macOS):
+In `ship`'s order: the API, then the web, then the GitHub release, so
+the update notice never announces a build that is not up.
+
+**API:** `python scripts/release.py deploy-api` follows ffapi's
+`docs/deployment-ubuntu.md` §10: pull, build on the server, swap the
+binary (sudo), and wait for `/health`. The new binary's first start runs
+the migrations. With `FFAPI_TOKEN` set, it then runs the curated sync:
+a dry run first, and `--write` only if you say so. Without the token,
+it skips the sync and says so. Then run the sync by hand, as 0.6.0 did:
 
 ```bash
-gh release create v0.5.0 \
-   --title "0.5.0" --notes-file NOTES.md \
-   "target/windows/FractalArtEditor-0.5.0-windows.zip" \
-   "target/macos/FractalArtEditor-0.5.0-macos.zip"
+python ../ffapi/tools/sync_curated.py output/curated-manifest.json --api https://fractalsforall.com
+python ../ffapi/tools/sync_curated.py output/curated-manifest.json --api https://fractalsforall.com --write --accept kind/name,...
 ```
 
-Both zips have to be built on their own machine and collected before
-this runs — whoever tags uploads both. The macOS one comes out of
-`target/macos/`, the Windows one out of `target/windows/`.
+The full report goes to `output/curated-sync-report.json`. Stop on any
+`hash_mismatch`. `--accept` keeps a `needs_decision` row as an older
+version under the new one ([curated-content.md](projects/curated-content.md)).
 
-The release notes must carry the **macOS install instructions** —
-unsigned means Gatekeeper refuses on first launch, and the steps differ
-by macOS version. Copy from the checklist doc, which keeps the current
-wording.
-
-`python scripts/release.py publish` does this: it tags, pushes the tag
-and creates the release with whichever zips this machine has. Run it
-again on the other machine and it adds that machine's zip.
+**Previews:** after the curated sync, with `FFAPI_TOKEN` set,
+`cargo run --release --bin export_previews -- --upload --api https://fractalsforall.com`
+renders every built-in's picture and uploads what the server lacks or
+has from another render ([previews.md](projects/previews.md)). It is not
+a `release.py` stage yet. Close the app first: the build replaces
+`FractalArtEditor.exe`.
 
 **Web:** run `python scripts/release.py sync-web`, which copies
 `index.html`, `css/` and `js/` into ffbrowser's tracked `public/editor/`;
@@ -464,18 +501,31 @@ pages are filled into it, and the build has just deleted the scripts the
 old copy names), and reads every `version.json` back from the live site.
 It also checks that ffapi serves the pages and that their scripts load.
 A partial upload, or a stale shell, can no longer pass unnoticed.
+Cloudflare's analytics beacon, which it injects into the editor page, is
+removed before the comparison. `deploy-web` stops when a gallery
+module's `.d.ts` differs from the live one. Check ffbrowser's
+`packages/fae-core/src/wasmTypes.ts` against it, then pass
+`--types-checked` (to `ship` or to `deploy-web`).
 
-**API:** `python scripts/release.py deploy-api` follows ffapi's
-`docs/deployment-ubuntu.md` §10: pull, build, swap the binary (sudo), and
-wait for `/health`. With `FFAPI_TOKEN` set, it then runs the curated
-sync: a dry run first, and `--write` only if you say so. Run it before
-`deploy-web`, and both before `publish`.
+**GitHub release:** `python scripts/release.py publish` tags, pushes the
+tag, and creates the release with `NOTES.md` and whichever zips this
+machine has. Run it on the other machine and it adds that machine's zip.
+The Windows zip comes out of `target/windows/` and the macOS one out of
+`target/macos/`. By hand:
 
-**Previews:** after the curated sync, `FFAPI_TOKEN=... cargo run --release
---bin export_previews -- --upload --api https://fractalsforall.com`
-renders every built-in's picture and uploads what the server lacks or
-has from another render ([previews.md](projects/previews.md)). Not a
-`release.py` stage yet.
+```bash
+gh release create v0.6.1 --title "0.6.1" --notes-file NOTES.md \
+   "target/windows/FractalArtEditor-0.6.1-windows.zip"
+gh release upload v0.6.1 "target/macos/FractalArtEditor-0.6.1-macos.zip"   # later, from the Mac
+```
+
+The release notes must carry the **macOS install instructions**:
+unsigned means Gatekeeper refuses on first launch, and the steps differ
+by macOS version. Copy them from the checklist doc, which keeps the
+current wording.
+
+The server's update notice (`/app/latest`) reads the newest GitHub
+release by itself, so nothing is set on the server.
 
 ---
 

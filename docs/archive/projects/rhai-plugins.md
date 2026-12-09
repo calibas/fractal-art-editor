@@ -1454,7 +1454,7 @@ under each branch.
      `kind` field.
    - Adopting saves into the library, flagged as a plug-in if wanted.
    - Settles the effect corpus question in
-     [v0.6.0-release.md](../../projects/v0.6.0-release.md): the generated WGSL or the
+     [v0.6.0-release.md](v0.6.0-release.md): the generated WGSL or the
      hand-written reference, until the API stores the Rhai source.
    - Depends on nothing here; best after 2 and 3, so the kinds it
      publishes have settled.

@@ -1,6 +1,15 @@
 # Streamlining the release
 
-**Status 2026-11-12:** plan, not built. The user's call: build it as the
+**Status 2026-12-09: done and archived.** Every stage ran for real with
+the 0.6.0 release, whose checklist
+([v0.6.0-release.md](v0.6.0-release.md)) records what the run found and
+fixed. [RELEASE.md](../../RELEASE.md) §4 describes the procedure as it
+ran. The one leftover, `ship`'s order, is in
+[BACKLOG.md](../../projects/BACKLOG.md). §4's step 5, a small `ship 0.6.1`
+to see whether a small release is really small, is the next release
+itself.
+
+**Earlier status (2026-11-12):** plan, not built. The user's call: build it as the
 last item before 0.6, and test it with the 0.6 release itself
 ([v0.6.0-release.md](v0.6.0-release.md)). **All six decisions made
 2026-11-24 (§3).** **Steps 1-3 of §4 built 2026-11-24** on branch
@@ -10,7 +19,7 @@ synced ffapi on its branch `app-latest-github`. The remote stages
 (`deploy-api`, `deploy-web`, `publish`) have only run as dry runs and
 against stand-ins; their first real run is 0.6.0 (step 4). What is
 left before that run is §5. **Paused 2026-11-26 for the rename**
-([rename.md](rename.md)), which touches `release.py` and comes first.
+([rename.md](../../projects/rename.md)), which touches `release.py` and comes first.
 
 **The goal, in the user's words:** "smaller, more frequent updates,
 different from the enormous changes we've made between 0.5.0 and 0.6.0."
@@ -25,7 +34,7 @@ repositories and two machines, all by hand.
 
 ## 1. A release today
 
-### The app (this repository; [RELEASE.md](../RELEASE.md) §4)
+### The app (this repository; [RELEASE.md](../../RELEASE.md) §4)
 
 1. `release.py version X.Y.Z`, then `release.py changelog > NOTES.md`,
    and edit the notes.
@@ -49,7 +58,7 @@ repositories and two machines, all by hand.
 ### The API (`ffapi`; its `docs/deployment-ubuntu.md`)
 
 1. Copy the generated files and corpora into `ffapi` and regenerate its
-   seed migrations ([RELEASE.md](../RELEASE.md) §3).
+   seed migrations ([RELEASE.md](../../RELEASE.md) §3).
 2. Run its tests.
 3. Build on the server, copy the binary, restart (migrations run on
    start).

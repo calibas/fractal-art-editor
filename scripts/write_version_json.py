@@ -20,7 +20,7 @@ gallery modules never talk to the API, and carry no `api`.
 `release.py deploy-web` reads it back from the live site after an upload: a
 page still serving the old one is a half-finished or cached upload, which a
 person loading the page cannot tell from a working one
-(docs/projects/release-streamlining.md, *Details*).
+(docs/archive/projects/release-streamlining.md, *Details*).
 
 Called by build-wasm.sh / build-wasm.bat and by `release.py build` after each
 gallery module. Standard library only.
