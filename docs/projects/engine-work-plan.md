@@ -1,0 +1,367 @@
+# Engine work from the exploration sessions: the plan
+
+**Status 2026-12-09:** plan, nothing built. It answers
+[ENGINE_WORK.md](ENGINE_WORK.md), a handoff written by a session outside
+this repository. Every claim in it was checked against the code here
+first; where a claim could not be checked, this says so. Eight
+decisions are the user's (§5), and nothing past phase 1 starts before
+them.
+
+**The short version.** Of the handoff's 14 items:
+
+- seven are small and worth building as written or nearly (D1, C1, C2,
+  C3, C5, A2, A3);
+- three are real needs with a cheaper route than the one proposed (A1,
+  C4, E2);
+- one is the item with the most leverage and needs a design choice (B2);
+- three should wait (B1, B3, E1).
+
+The handoff's order puts the two largest items last, and this plan
+agrees with that.
+
+---
+
+## 1. What the handoff did not know
+
+Four things change its list:
+
+1. **The flame engine already draws orbit densities.** A Rhai variation
+   has `rand()`, per-thread state (`init`, `this.name`), `while` loops,
+   up to 16 extra plotted points a call (`emit`) and its own colour.
+   `assets/formulas/variation-escape-paths.rhai` draws the orbits that
+   stay, and `variation-hopalong.rhai` and its siblings draw the orbits
+   of the maps that `orbits-*.rhai` show as escape pictures. The
+   histogram and log-density tone map that A1 asks for are the flame
+   pipeline itself.
+2. **The language already differentiates programs.** `lang/derive.rs`
+   is forward-mode differentiation of a formula, including the real 2x2
+   Jacobian of a map that is not holomorphic (`with_jacobian`). E2 asks
+   for this to be built.
+3. **Mode A already keeps a record per pixel** (`z`, `dz`, the count,
+   the classification, the colouring's accumulator) for the recolour
+   cache, and every engine hands the tail an `Rgba32Float` image. D1's
+   raw export is mostly a readback of what exists.
+4. **Its "planned third render mode" shipped.** Simulations (31 models,
+   DLA and McCabe among them) are in 0.6.
+
+And "release task #41, already planned" (section A) is the other
+session's own list. Nothing in [BACKLOG.md](BACKLOG.md) plans A1, A2
+or A3.
+
+---
+
+## 2. Every item
+
+**Checked** says what the code shows. Sizes: S is a day or less, M a
+few days, L a branch of its own.
+
+| item | checked | recommendation | size |
+|---|---|---|---|
+| A1 orbit density | no such mode; the flame engine does it | by a Rhai variation first, then decide (§3.1) | S, then M |
+| A2 direct colour for fields | true | build, on `fn shade` | S |
+| A3 custom variations in generator scripts | true | build | S |
+| B1 exact integer parameters | true, and deeper | wait; one cheap route if wanted (§3.4) | M |
+| B2 state a colouring can read | true | build, as a fixed side channel (§3.2) | M |
+| B3 view centre | partly wrong | a better message now; the rest waits on B1 (§3.4) | S |
+| C1 helpers read the state | true | build | S |
+| C2 `atan2` in generator scripts | half true | an alias and the docs | S |
+| C3 operator lint | true, and wider | build, WGSL's rule on the Rhai source | S to M |
+| C4 shared code | true | built-ins, not imports (§3.5) | S |
+| C5 document what works | mostly documented | fill the gaps with each item | S |
+| D1 raw export | true | build first, in two layers (§3.3) | S, then M |
+| E1 Taylor integration | not checkable here | wait (§3.7) | L |
+| E2 tangents and chaos indicators | the hard half exists | extend `derive.rs` (§3.6) | M to L |
+
+### The small items
+
+- **A2.** A field's colouring is `fn shade(sum, grad, n[, p])`, which
+  gives a palette position or `#{ t, lum }` and no colour. The
+  handoff's signature (`fn color(s, z, p, ctx)`) is a colouring's, not
+  a field's. Let `shade` end with a `vec3` in linear light (or an
+  `rgba`), as a colouring's `color` does. Test: the handoff's ramp.
+- **A3.** `add_variation` refuses a name the registry lacks, and no
+  script function registers a source. The escape side has the pattern
+  (`escape.custom_formula(source)`), and `variations::custom` has the
+  pieces (`register`, `key_of`, `carried`). Build
+  `flame.custom_variation(source)`: it registers the source, puts it in
+  `Flame::custom_variations`, and returns its key. The key is a
+  string, so `add_variation(key, w)` and `set_variation_param` work as
+  they are and no handle type is needed. The gallery's script module
+  and pyfae inherit it through `script::headless`. Test: a script-built
+  flame is the editor-built one, config for config.
+- **C1.** `passed_whole` (`lang/rhai.rs`) lets a helper take `p`, `ctx`
+  and a simulation's cell whole, and refuses the state ("the state is
+  read by its fields"). Add the state, read-only: a helper that writes
+  `s.x` gets a message, not a silent copy. Test: the handoff's
+  `measure(s, p, ctx)`.
+- **C2.** There is no `atan2`, but Rhai's own two-argument `atan(y, x)`
+  is that function (rhai 1.25, `math_basic.rs`), and the script engine
+  is built with Rhai's standard packages, so it should work in a
+  generator script today (to be held by a test when the alias goes
+  in). SCRIPTING.md does not say so. Register
+  `atan2(y, x)` as an alias so both sides spell it alike, then list
+  where the generator's math names differ from the formula language's
+  (`ln` and `log`, `PI()`, `mix`, `fold`).
+- **C3.** Rhai's table (`tokenizer.rs`) is worse than the handoff
+  found. `^` and `|` bind below `==` and the comparisons, `&` too, as
+  in C. Shifts bind ABOVE `* / + -`, the opposite of C and Rust:
+  `a + b << 2` is `a + (b << 2)`. WGSL forbids every one of these
+  mixes, and this repository already lints its WGSL for them
+  (`mixed_operators`). Apply the same rule to a Rhai source when it is
+  compiled, as a `Severity::Warning` (the level exists): arithmetic
+  beside a bitwise operator or a shift, or a bitwise operator beside a
+  comparison, without parentheses. Rhai's tree keeps no parentheses,
+  so the check reads the tokens. Run it over the shipped sources
+  before choosing warning or error (decision 4).
+- **C5.** ESCAPE.md already has `prepare`'s arrays, `u32`'s exactness,
+  "`escaped` is one test" and the helpers' rules. Not found there: that
+  `escape.param` takes no bool, that a function's parameters cannot be
+  assigned, and the backtick rule for a formula inside a script's
+  template string. Check each as it is written down, and add the
+  precedence table (C3), the centre's range (B3) and the f32 parameter
+  store (B1).
+
+---
+
+## 3. The items that need a design
+
+### 3.1 A1: orbit density
+
+The handoff wants a new escape-engine mode: launch an orbit a pixel,
+splat every step into a histogram, tone-map it "by the existing flame
+pipeline". That means a second histogram, a second accumulate pass and
+their export, tile and governor paths inside the escape engine.
+
+The flame engine is that pipeline, and a Rhai variation reaches it now.
+A Buddhabrot as a variation, a call at a time:
+
+1. with no orbit in hand, draw `c` in the launch box and run the orbit
+   in a `while` to classify it;
+2. if it passes the filter (escaped, stayed, or any), keep `c` and
+   start again from zero in the thread's state;
+3. each later call takes one step and returns the point, until the
+   orbit ends.
+
+That is the handoff's "run it twice". The density view is the flame's
+camera, and the launch box is the variation's parameters.
+
+**Step 1 (S): write it by hand**, as
+`assets/formulas/variation-buddhabrot.rhai`, with the handoff's own
+test (the classic picture, escaped only). It costs a day and shows what
+is actually awkward.
+
+**Step 2 (M), only if step 1 shows the need: lower a formula to such a
+variation.** The pain the handoff describes is writing each map twice,
+once as a formula and once as a variation. The language can generate
+the variation from a formula's `start`, `step` and `escaped`, with an
+optional `fn plot(s, p)` for the point, offered as "Use as orbit
+density" in the Rhai Editor and as a script call. Known limits to
+check: a variation's state is f32 slots, so a formula state with `u32`
+fields or arrays would be refused; and a 3D `plot` needs `variation3`.
+
+What this route gives up: launching "from the view rectangle". A flame
+has one camera, so the launch box is a parameter.
+
+### 3.2 B2: what a colouring can read
+
+True as stated. A colouring is its own program beside the formula: it
+is handed the formula's `z` and nothing else of its state. This is the
+item everything else leans on. With it, a cipher's word reaches the
+colouring whole, a statistic reaches a direct-colour colouring (which
+is most of what A2 wants), and D1 can export named values.
+
+Two constraints shape it. Any colouring pairs with any formula today.
+And the recolour cache replays `finish` from a fixed record, so whatever
+the colouring reads must be in that record.
+
+- **(a) Named fields.** The colouring reads `s.a` by name. It then
+  compiles only against a formula that has `a`, so the pairing rule
+  goes, and the record's size follows the formula.
+- **(b) A fixed side channel (recommended).** A formula's state may
+  have a field `aux`: up to four values, each a `u32` or a float. The
+  record grows by 16 bytes for a formula that has one. A colouring
+  reads `ctx.aux`, which is zero under a formula without it, so every
+  pair still compiles. Stored as bits, so a `u32` survives exactly.
+- **(c) A formula's own colour.** A formula file may carry `fn color`
+  and read its own state. Simplest for a pair made for each other, but
+  it makes one resource of two that the Catalog, the API and the
+  curated content keep apart.
+
+### 3.3 D1: raw export
+
+Agreed that it comes first: it makes every later item testable in one
+render. Two layers:
+
+1. **The float image (S).** `export --raw out.npy` writes the
+   `Rgba32Float` image before the tone map, H x W x 4 `f32`. It works
+   for every engine, the flame's accumulator included. With a
+   direct-colour colouring that is three exact values a pixel, so a
+   32-bit word comes out of ONE render as two 16-bit halves, with
+   nothing else built. A `.npy` file is a short header and the bytes;
+   no dependency.
+2. **The records (M).** `z`, the count and the escaped flag from mode
+   A's terminal records, and B2's `aux` once it exists. The colouring
+   is not run.
+
+Both need one sample a pixel, so the export refuses antialiasing
+rather than average it. pyfae gets the same as arrays. EXR would need a
+new dependency (decision 6).
+
+### 3.4 B1 and B3: integers past 2^24
+
+**B1 is true, and deeper than the handoff says.** A parameter is not
+only uploaded as f32: the config stores it as one
+(`formula_params: BTreeMap<String, f32>`). An exact 32-bit parameter is
+a change to the config format, its migration, the wire format and the
+API's schema. A literal in the source is already exact (`0x846ca68b` is
+its 32-bit pattern), so the need is only for a 32-bit value that must
+be a control. The one cheap route: a parameter declared `type: "u32"`,
+stored as two f32 entries (16 bits each), drawn as one hex field, and
+read as one `u32`. That is the handoff's own workaround, done once by
+the parameter system.
+
+**B3's diagnosis is partly wrong.** A decimal point is not required:
+`"100"` is accepted. `"256"` fails because the centre is checked by
+deep zoom's fixed point, which has 8 integer bits: the view's centre
+cannot pass 128 in size. Exponents are refused on purpose, and
+SCRIPTING.md says why. The limit is not the script's setter but the
+view model, the pan arithmetic and the GPU's fixed point included, so
+"carry the centre as f64" touches every path.
+
+The use case does not need the view. An integer plane is
+`floor(pixel * Scale) + Origin`, and with an exact `u32` Origin (B1's
+route) that sum is exact at any size. So B1's route covers B3. Now (S):
+say the range in the error message, since "not a plain decimal number"
+is wrong for `"256"`.
+
+### 3.5 C4: shared code
+
+No import. Every source is self-contained by design: a config carries
+the sources it uses so that a saved file renders anywhere, a curated
+item is its content hash, and the API stores one source a script. An
+include would have to be resolved to text before any of that.
+
+What was duplicated is small and belongs in the language. `count_ones`,
+`reverse_bits` and `leading_zeros` are WGSL built-ins the language does
+not expose yet; `rotate_left` and `rotate_right` are two shifts; and a
+hue ramp is one function (`hsv(h, s, v)`; `lang/builtins.rs` has none).
+Add those. The duplication left over is between a formula and the
+colouring made for it, which B2 shrinks.
+
+### 3.6 E2: tangents and chaos indicators
+
+The handoff asks for "forward-mode dual numbers generated by the
+compiler from `step()`". `lang/derive.rs` does that already, with
+respect to the pixel: every variable the iterate depends on gets a
+derivative, real variables too, and a map that is not holomorphic gets
+the pair P, Q that is its 2x2 real Jacobian. A colouring reads the
+result as `ctx.dz`.
+
+For a map started at the pixel whose step does not read the pixel, that
+derivative is the tangent map's product, which is what a Lyapunov
+exponent is the growth rate of. So the work is three extensions, not a
+new mechanism:
+
+1. **A renormalised derivative.** A raw product overflows f32 after
+   about `88 / lambda` steps. Carry it normalised with its log beside
+   it, and expose the mean log growth (the exponent), its running
+   maximum (FLI), and MEGNO from the same two numbers.
+2. **The seed.** A parameter-plane picture (Markus-Lyapunov: the pixel
+   sets the parameters, the tangent is in `x`) differentiates with
+   respect to the state's start, not the pixel. Whether `derive.rs`
+   takes another seed cleanly is the first thing to read; it is not
+   known yet.
+3. **Where it is read.** As `ctx` fields of a colouring, and of a
+   field.
+
+The tests are in the repository already: `standard_map_ftle.rhai` and
+`markus_lyapunov.rhai` carry their tangents by hand, as the handoff's
+`excitable_maps.rhai` does. The derived exponent must match them. MEGNO
+on the standard map is the handoff's own test. The credit to Mario
+Markus stands; the Markus-Lyapunov field is his.
+
+A fallback if the seed does not generalise: a shadow orbit. The
+compiler runs `step` on a second state a small distance away and
+renormalises. It needs no derivative and takes any formula, but f32
+limits it to about three digits of the growth, and it gives no MEGNO.
+
+### 3.7 E1: Taylor integration
+
+Not built now, for three reasons:
+
+- **None of its evidence can be checked here.** The two hand-written
+  integrators, their numpy references and the measurements are on the
+  other session's machine. The quoted 1e-13 is an f64 number; on the
+  GPU the state is f32, so a high order buys step size, not accuracy,
+  and the quoted gains may not carry over.
+- **Nothing in this repository uses it.** There is no n-body or vortex
+  formula in `assets/`.
+- **It is the largest item**: Taylor-mode differentiation is a
+  recurrence for every operation, a second compiler transform beside
+  `derive.rs`.
+
+What would bring it back: the two formulas and their references in the
+repository, rendering here; their frame time against RK4 and leapfrog
+at equal picture quality on this GPU; and then a choice between the
+handoff's (a) and (b). Its remark that dynamic arrays are the main GPU
+cost matches what was measured here before (naga copies and spills
+arrays), so unrolling constant-size arrays into registers may be worth
+doing on its own.
+
+---
+
+## 4. Order of work
+
+**Phase 0: the reference scripts.** Nine of the handoff's tests need
+files that are not here: `arx/arxref.py` and the cipher formulas and
+colourings, Outer Billiards' `measure`, `excitable_maps.rhai`,
+`four_body.rhai`, `point_vortices.rhai`, and the injected `.fae`
+files. The handoff says they were delivered as zips. Until they are in
+the repository, those items are tested by tests written here instead.
+
+**Phase 1: small and independent**, each its own commit on main, in
+this order: D1's float image, C1, C2, A3, C4's built-ins, C3's lint,
+A2, B3's message. C5's notes go in with each.
+
+**Phase 2: one design each**, after decisions 1 and 2: B2's side
+channel, then D1's records with it; A1 step 1 by hand, then the
+question of step 2.
+
+**Phase 3:** E2, starting with a read of `derive.rs`'s seed.
+
+**Waiting:** B1 (and B3's exact plane with it), E1.
+
+---
+
+## 5. Decisions for the user
+
+1. **A1's route**: a Rhai variation in the flame engine (recommended),
+   or a histogram mode in the escape engine.
+2. **B2's shape**: the fixed `aux` side channel (recommended), named
+   fields, or a formula's own colour.
+3. **B1**: leave it (recommended for now), or the two-entry `u32`
+   parameter. B3's exact plane follows this answer.
+4. **C3**: a warning (recommended) or an error, once the shipped
+   sources have been run through it.
+5. **C4**: built-ins in place of an import mechanism (recommended).
+6. **D1's format**: `.npy` alone (recommended), or EXR as well, which
+   needs a new dependency.
+7. **E1**: wait until its formulas are in the repository and measured
+   (recommended).
+8. **The reference scripts**: where they go (`tests/formulas/` for the
+   ones that become tests), and whether any of them should ship as
+   curated content.
+
+---
+
+## 6. Not verified
+
+- E1's step counts, agreement percentages and cost figures.
+- That `escape.param` takes no bool, and the backtick rule (C5): to be
+  checked when documented.
+- A2's and A3's "identical output" tests, which compare against files
+  from the other session.
+- Whether `derive.rs` can differentiate with respect to the state's
+  start (E2, step 2).
+- Whether a formula's state fits a variation's f32 slots in the cases
+  the other session cares about (A1, step 2).
