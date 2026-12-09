@@ -601,8 +601,11 @@ ones a user can meet:
   GPU planner's absolute f32 can misjudge a child as landing nothing,
   and drop it where its region is unseen. Measured, not yet fixed.
 - **Finals** other than affine and `bipolar` are not pulled back (C13);
-  RNG-bearing maps need one refinement mechanism (C14); offsets by
-  Jacobian chains would replace the per-kernel difference forms (P9).
+  RNG-bearing maps need one refinement mechanism (C14).
+- **The per-kernel difference forms are needed.** Carrying an offset by
+  the reference's Jacobian instead (P9) was measured on 2026-12-09 and
+  is hundreds of pixels off: where the absolute replay stops, the
+  offsets are still far too large for a first-order carry.
 - **3D** is not planned (E2, an idea).
 - **Other platforms.** The planner's kernel has not been run on Metal,
   where fast-math has broken shaders before, nor in Firefox (O1).

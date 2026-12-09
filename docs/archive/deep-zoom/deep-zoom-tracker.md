@@ -17,7 +17,8 @@ Status: **open**, **investigate** (measure before building), **done**.
 
 **Order of work (2026-09-28)**, from the review below, agreed: P3 step 1
 (done 2026-09-28), P7 (dropped 2026-09-29; P10 done in its place),
-P8, P9, then C14, C13, C15. It replaces the
+P8, P9 (measured and dropped 2026-12-09: the difference forms stay),
+then C14, C13, C15. It replaces the
 2026-09-23 priorities for these items; coverage-first decides what comes
 after them. C16, a coverage gap P3's measurements found, is new and not
 yet placed in it.
@@ -2012,7 +2013,11 @@ attractor's. The existing targeted-against-untargeted gates still compare
 tone-mapped pixels, and their brightness tolerance is 35%.
 
 
-### P9. Offsets by Jacobian chains -- open, planned (2026-09-28)
+### P9. Offsets by Jacobian chains -- measured and dropped (2026-12-09); planned 2026-09-28
+
+**The linear carry does not hold on any flame of the corpus, so the
+difference forms stay.** The measurement is at the end of this item;
+the plan it tested follows as it was written.
 
 The first generalisation, and the one whose success removes the most
 code: `replay_delta.wgsl`'s per-kernel forward difference forms
@@ -2052,6 +2057,126 @@ Gates: `the_offset_replay_holds_per_sample` on every flame, 1e4-1e8,
 If a kernel fails the gate on the linear carry, its exact form stays as
 that kernel's fallback and the failure is recorded here; the forms are
 removed only where the gate says they can be.
+
+#### Measured (2026-12-09): no
+
+`dbg_offsets_by_jacobian_chains` (`backward.rs`, ignored; CPU only, about
+five minutes; branch `p9-jacobian-measure`). Each plan's own references,
+at the gate's flames and views. A sample is the point after its word's
+first `m` symbols, rounded to f32 as the shader holds it. The truth is
+that point through the rest of the word and the finals in f64. Against
+it, in pixels at 1280x720:
+
+- **exact forms**: `map_forward_difference` and `FinalMap::diff` in f64,
+  which is today's replay less its f32;
+- **linear carry**: `d = J d` a step, the Jacobians at the reference
+  (`step_jacobians`, `FinalMap::jacobian`).
+
+The samples are attractor points through each word (256 a word, up to
+400 words a view), counted where the truth or the linear end is within
+two view radii. The numbers are 99th percentiles; the gate's bar is
+0.05 px.
+
+| flame | zoom | at | offset steps a chain | samples | exact forms | linear carry | off by over a pixel | offset at `m` / distance from origin, median (99th) | steps a linear tail could take |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| grand-julian | 1e4 | 0.75 | 5.6 | 103,144 | 0.0002 | 982 | 10% | 2.5e-04 (0.48) | 0 |
+| grand-julian | 1e6 | 0.75 | 7.5 | 107,462 | 0.0001 | 398 | 16% | 2.7e-04 (0.48) | 2 |
+| grand-julian | 1e8 | 0.75 | 11.3 | 109,434 | 0.0001 | 516 | 15% | 2.9e-04 (0.63) | 5 |
+| random1 | 1e4 | 0.75 | 10.3 | 110,096 | 0.0001 | 7.27 | 10% | 4.2e-02 (0.59) | 1 |
+| random1 | 1e6 | 0.75 | 20.4 | 94,548 | 0.0002 | 20.98 | 24% | 6.7e-02 (1.34) | 6 |
+| random1 | 1e8 | 0.75 | 30.4 | 87,520 | 0.0002 | 31.01 | 36% | 1.2e-01 (1.16) | 8+ |
+| julian-disc | 1e4 | 0.75 | 36.2 | 101,590 | 0.0002 | 2,099 | 21% | 4.2e-03 (1.96) | 0 |
+| julian-disc | 1e6 | 0.75 | 48.6 | 97,989 | 0.0002 | 4,585 | 23% | 5.2e-03 (2.68) | 4 |
+| julian-disc | 1e8 | 0.75 | 68.0 | 100,128 | 0.0011 | 62,555 | 23% | 1.3e-02 (2.01) | 0 |
+| true-grand-julian | 1e4 | 0.75 | 6.5 | 103,764 | 0.0001 | 2,201 | 18% | 4.2e-03 (1.91) | 0 |
+| true-grand-julian | 1e6 | 0.75 | 8.6 | 74,576 | 0.0001 | 445 | 12% | 9.5e-04 (1.11) | 2 |
+| true-grand-julian | 1e8 | 0.75 | 14.1 | 81,886 | 0.0001 | 93.15 | 10% | 3.9e-04 (0.32) | 5 |
+| final-14 | 1e4 | 0.3 | 8.0 | 97,660 | 0.0000 | 3,692 | 13% | 1.1e-03 (1.96) | 0 |
+| final-14 | 1e4 | 0.55 | 10.0 | 97,726 | 0.0000 | 1,961 | 14% | 1.5e-03 (2.02) | 0 |
+| final-14 | 1e6 | 0.3 | 12.0 | 93,654 | 0.0001 | 269 | 8% | 1.8e-04 (0.50) | 3 |
+| final-7 | 1e4 | 0.3 | 6.0 | 97,847 | 0.0001 | 245 | 13% | 4.6e-04 (0.43) | 0 |
+| final-7 | 1e4 | 0.55 | 10.3 | 92,818 | 0.0002 | 668 | 9% | 1.5e-04 (0.46) | 0 |
+| final-7 | 1e6 | 0.3 | 13.1 | 89,427 | 0.0002 | 46.79 | 6% | 1.8e-04 (0.25) | 3 |
+| final-7 | 1e6 | 0.55 | 17.1 | 86,624 | 0.0000 | 2,668 | 9% | 3.6e-04 (1.80) | 1 |
+| final-7 | 1e8 | 0.3 | 20.0 | 98,440 | 0.0001 | 670 | 9% | 2.0e-04 (0.67) | 6 |
+| final-1 | 1e4 | 0.3 | 5.2 | 90,118 | 0.0001 | 1,908 | 19% | 9.3e-04 (0.95) | 0 |
+| final-1 | 1e4 | 0.55 | 2.4 | 91,034 | 0.0001 | 6,210 | 15% | 1.4e-03 (0.89) | 0 |
+| final-1 | 1e6 | 0.3 | 12.8 | 78,493 | 0.0001 | 3,431 | 12% | 6.3e-04 (1.11) | 0 |
+| final-1 | 1e6 | 0.55 | 6.6 | 86,151 | 0.0001 | 7,482 | 12% | 6.1e-04 (1.13) | 0 |
+| final-1 | 1e8 | 0.3 | 20.3 | 79,497 | 0.0001 | 11,609 | 21% | 6.5e-03 (2.00) | 5 |
+| final-1 | 1e8 | 0.55 | 10.6 | 86,562 | 0.0001 | 922 | 13% | 9.0e-04 (0.86) | 2 |
+| elliptic-splits-julian | 1e4 | 0.75 | 8.5 | 74,692 | 0.0001 | 3,927 | 42% | 3.4e-02 (1.07) | 0 |
+| elliptic-splits-julian | 1e6 | 0.75 | 16.7 | 45,622 | 0.0002 | 13,648 | 64% | 8.8e-02 (1.96) | 0 |
+| elliptic-splits-julian | 1e8 | 0.75 | 22.0 | 32,112 | 0.0002 | 73,485 | 54% | 5.8e-02 (2.01) | 1 |
+| elliptic-splits-final | 1e4 | 0.75 | 5.4 | 11,565 | 0.0002 | 1.46 | 1% | 1.4e-03 (0.22) | 4 |
+| elliptic-splits-final | 1e6 | 0.75 | 10.0 | 3,855 | 0.0001 | 1.81 | 6% | 1.1e-02 (0.46) | 4 |
+| elliptic-splits-final | 1e8 | 0.75 | 16.4 | 13,878 | 0.0001 | 0.46 | 0% | 6.7e-04 (0.18) | 8+ |
+| cylinder-blur-bipolar | 1e4 | 0.75 | 13.0 | 25,053 | 0.0001 | 3.50 | 2% | 1.4e-05 (0.08) | 6 |
+| cylinder-blur-bipolar | 1e6 | 0.75 | 21.7 | 25,464 | 0.0001 | 5.91 | 2% | 2.0e-05 (0.09) | 8+ |
+| cylinder-blur-bipolar | 1e8 | 0.75 | 31.0 | 25,085 | 0.0001 | 21.83 | 3% | 3.0e-05 (0.21) | 8+ |
+| cylinder-turns-julian | 1e4 | 0.75 | 12.6 | 47,148 | 0.0003 | 17,094 | 75% | 1.8e-01 (3.50) | 0 |
+| cylinder-turns-julian | 1e6 | 0.75 | 18.0 | 1,412 | 0.0018 | 29,541 | 94% | 3.4e-01 (1.97) | 0 |
+| bipolar-elliptic-splits1 | 1e4 | 0.75 | 12.8 | 23,950 | 0.0001 | 75.29 | 9% | 9.2e-04 (0.23) | 0 |
+| bipolar-elliptic-splits1 | 1e6 | 0.75 | 19.0 | 25,218 | 0.0001 | 38,865,560 | 17% | 1.6e-03 (0.56) | 0 |
+| bipolar-elliptic-splits1 | 1e8 | 0.75 | 41.7 | 24,137 | 0.0002 | 3,885,163,170 | 12% | 7.6e-04 (0.28) | 0 |
+| bipolar-elliptic-splits2 | 1e4 | 0.75 | 10.0 | 18,104 | 0.0001 | 94,541 | 28% | 1.2e-03 (0.35) | 0 |
+| bipolar-elliptic-splits2 | 1e6 | 0.75 | 19.0 | 18,543 | 0.0001 | 10,448,749 | 30% | 2.5e-03 (2.00) | 0 |
+| bipolar-elliptic-splits2 | 1e8 | 0.75 | 33.1 | 25,544 | 0.0001 | 1,044,799,442 | 50% | 4.6e-02 (2.01) | 0 |
+| juliascope-arms | 1e4 | 0.75 | 5.9 | 98,605 | 0.0001 | 7,407 | 36% | 2.5e-02 (1.16) | 0 |
+| juliascope-arms | 1e6 | 0.75 | 11.6 | 91,262 | 0.0002 | 44,050 | 56% | 5.6e-02 (1.62) | 0 |
+| juliascope-arms | 1e8 | 0.75 | 17.1 | 85,436 | 0.0002 | 30,064 | 58% | 7.3e-02 (1.92) | 0 |
+| juliascope-rays | 1e4 | 0.75 | 3.0 | 257 | 0.0000 | 28.53 | 84% | 2.5e-01 (0.32) | 0 |
+| juliascope-rays | 1e6 | 0.75 | 5.0 | 2,056 | 0.0001 | 14.53 | 9% | 1.3e-03 (0.24) | 2 |
+| juliascope-rays | 1e8 | 0.75 | 7.0 | 3,598 | 0.0000 | 6.46 | 9% | 3.3e-04 (0.22) | 5 |
+
+(cylinder-turns-julian at 1e8 is missing: its plan ran out of time, as
+in the gate, and no sample of it landed near the view.)
+
+**What it says.**
+
+- **The linear carry fails everywhere.** Its best view is 0.46 px
+  (elliptic-splits-final at 1e8) and its median view 1,908 px, where the
+  exact forms are under 0.002 px on every view. Between 0.1% and 94% of
+  a view's samples are off by more than a pixel, 14% at the median view.
+- **It is the second-order term, not f32 and not the harness.** The same
+  carry in f32 (a Jacobian a step, or one product matrix a chain) agrees
+  with the f64 carry to the fourth decimal. Where the offsets are small
+  the remainder is what the Hessians predict (`second_order`: random1 at
+  1e4, 7.27 px measured against 7.12 predicted; elliptic-splits-final at
+  1e6, 1.81 against 1.81).
+- **Why the plan's argument was wrong.** It took `size[m]` to be far
+  under the reference's distance from the origin. The `m` rule does the
+  opposite: it keeps a word absolute for as long as f32 fits, so the
+  offsets begin where the region that reaches the view is still large.
+  Measured, the offset at `m` over the reference's distance from the
+  origin is 1e-5 to 0.3 at the median sample and 0.08 to 3.5 at the 99th
+  percentile. A linear step needs that ratio near 7e-5 (0.05 px of a
+  734 px half-diagonal).
+- **The two rules never meet.** An absolute step fits while
+  `GPU_STEP_ERROR·|z|·amp <= PLOT_TOLERANCE·r`, so up to
+  `amp ~ 5.7 r/|z|`. A linear step fits once `r²/(amp·|z|)` is under
+  `PLOT_TOLERANCE·r`, so from `amp ~ 44,000 r/|z|`. The steps between,
+  a factor `GPU_STEP_ERROR / PLOT_TOLERANCE²` (about 7,750) in
+  amplification at any zoom, need the exact forms.
+- **A hybrid removes nothing.** The last column is how many trailing
+  steps could go linear after the exact forms and stay under 0.05 px:
+  none on 26 of the 49 views, and elsewhere one to eight (the most the
+  run looked at) of a chain's 2 to 68. Every form would still be needed,
+  with a second path beside it.
+- **Seams are real as well.** Past a `bipolar` final a linear step
+  across its wrap lands the whole strip away (bipolar-elliptic-splits:
+  1e7 to 1e9 px at 1e6 and 1e8), and on elliptic-splits-julian a quarter
+  to a third of the samples off by a pixel crossed a seam rather than
+  met curvature.
+
+**Decided by it** (rhai-one-form step 3's question): the forward
+difference forms stay, in `replay_delta.wgsl`, `forward_delta.rs`,
+`FinalMap` and `lang::delta`'s forward derivation. A new kernel needs its
+forward form as before, and C15's registry entries carry it. The table's
+size (C10) is as it was. Not tried: a carry of higher order. By the same
+arithmetic a second-order carry would still leave a factor near 37 to
+the exact forms, so it would be a different design with its own gate,
+not a variant of this one.
 
 ---
 
