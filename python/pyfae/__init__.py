@@ -38,7 +38,7 @@ import wasmtime
 from ._module import EngineError, Module, find_module
 from .video import VideoWriter
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 __all__ = [
     "Config", "Animation", "ScriptResult", "run_script", "variations", "variation_params",
