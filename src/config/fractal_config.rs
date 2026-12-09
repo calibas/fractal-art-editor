@@ -1733,12 +1733,25 @@ impl FractalConfig {
     /// (`api::sync`) is this value minus the palette and root transforms.
     /// Only what the picture uses is written (`config::mode::lean`).
     pub(crate) fn to_json_value(&self) -> Result<serde_json::Value, serde_json::Error> {
-        let lean = crate::config::mode::lean(self);
-        let mut out = lean.canonical_value()?;
+        crate::config::mode::lean(self).serialized()
+    }
+
+    /// The whole config as JSON, every engine's block and the stash kept:
+    /// for an editor that holds a config as JSON between edits (pyfae's
+    /// `Config`, through the WASI module's `config_set`), so a setting for
+    /// another engine is still there when the mode changes to it. Files,
+    /// PNG metadata and the API get [`Self::to_json`], which writes only
+    /// what the picture uses.
+    pub fn to_json_whole(&self) -> Result<String, serde_json::Error> {
+        serde_json::to_string_pretty(&self.serialized()?)
+    }
+
+    fn serialized(&self) -> Result<serde_json::Value, serde_json::Error> {
+        let mut out = self.canonical_value()?;
         // What a newer app wrote that this build could not read goes back
         // as it was read: after the f32 normalising, so its numbers keep
         // their writer's digits.
-        lean.unread.restore(&mut out);
+        self.unread.restore(&mut out);
         // And the file says it still carries a newer app's fields: it is
         // stamped with this build's version, so without this a later load
         // by this build would read those fields as retired ones and drop

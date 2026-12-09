@@ -182,14 +182,16 @@ fn call(r: &Value, bytes: Vec<u8>) -> Result<(Vec<u8>, Value), String> {
         "config_normalize" => Ok(data(json!(config_arg(r, "config")?.to_json().map_err(|e| e.to_string())?))),
         // A setting by name (`Config.set`): the names and rules a script's
         // `config.set` has (`config::by_name`, through the app's one
-        // setter). The config back as the app writes it, and whether the
-        // write did anything a name the config knows would.
+        // setter). The config back whole -- every engine's block, not the
+        // lean form a file gets, or a setting for another engine than the
+        // config's mode would be dropped at once -- and whether the write
+        // did anything a name the config knows would.
         "config_set" => {
             use fae::config::by_name;
             let mut config = config_arg(r, "config")?;
             let applied = by_name::set(&mut config, str_arg(r, "key")?, r["value"].clone())?;
             Ok(data(json!({
-                "config": config.to_json().map_err(|e| e.to_string())?,
+                "config": config.to_json_whole().map_err(|e| e.to_string())?,
                 "changed": applied == by_name::Applied::Changed,
             })))
         }
