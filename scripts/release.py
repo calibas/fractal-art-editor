@@ -1559,13 +1559,31 @@ def cmd_ship(args):
 
 # ----------------------------------------------------------------- build
 
+def bash():
+    """The bash that runs build-wasm.sh. On Windows, Git's: `release.py`
+    may run from PowerShell or cmd, where no bash is on the PATH, and
+    System32's bash.exe is WSL's launcher, which would build in Linux."""
+    if sys.platform != "win32":
+        return "bash"
+    import shutil
+    for root in [os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("ProgramW6432", ""),
+                 os.path.expanduser(r"~\AppData\Local\Programs")]:
+        candidate = Path(root) / "Git" / "bin" / "bash.exe"
+        if root and candidate.exists():
+            return str(candidate)
+    found = shutil.which("bash")
+    if found and "system32" not in found.lower():
+        return found
+    return "bash"  # not found: the build says so
+
+
 # (name, command, note, directory). The two gallery modules are two
 # wasm-pack builds, each run from its crate directory, where cargo finds
 # wasm/.cargo/config.toml and its shared target directory.
 BUILDS = [
     ("desktop (dist)", ["cargo", "build", "--profile", "dist", "--bin", "FractalArtEditor"],
      "~7-10 min: LTO, one codegen unit, stripped", None),
-    ("web app", ["bash", "build-wasm.sh"], "wasm-bindgen -> pkg/", None),
+    ("web app", [bash(), "build-wasm.sh"], "wasm-bindgen -> pkg/", None),
     ("gallery: render", ["wasm-pack", "build", "--target", "web", "--release"],
      "in wasm/render", "wasm/render"),
     ("gallery: script", ["wasm-pack", "build", "--target", "web", "--release"],
@@ -1604,8 +1622,11 @@ def cmd_build(args):
             import shutil
             shutil.rmtree(ROOT / sub / "pkg", ignore_errors=True)
         t0 = time.time()
-        p = subprocess.run(cmd, cwd=ROOT / sub if sub else ROOT,
-                           capture_output=True, text=True)
+        try:
+            p = subprocess.run(cmd, cwd=ROOT / sub if sub else ROOT,
+                               capture_output=True, text=True)
+        except FileNotFoundError:
+            p = subprocess.CompletedProcess(cmd, 1, "", f"`{cmd[0]}` not found: is it installed and on the PATH?")
         secs = time.time() - t0
         if p.returncode == 0 and name.startswith("gallery:"):
             # After wasm-pack, into the pkg/ it wrote: what deploy-web reads
