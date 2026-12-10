@@ -557,6 +557,9 @@ fn escaped(s, p) {
   `perturb_when(p)` says when they hold. Without them, deep zoom
   derives the equations itself (phase 3).
 - Helpers (other functions) are inlined and read only their arguments.
+  A helper's parameters are read only: `x = x + 1.0` in one is refused,
+  and `let y = x;` gives it a copy to change. (An array argument is the
+  helper's own copy, which it may write; below.)
   `if` is a value as well as a statement in `start`, `step` and
   helpers; `escaped` is one test, its `let`s substituted.
 - Values are int, float, bool and complex (`complex(re, im)`); a bool

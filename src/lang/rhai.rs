@@ -4043,6 +4043,11 @@ impl<'s> Lowerer<'s> {
         match e {
             Expr::Variable(v, _, p) => match scope.get(v.1.as_str()) {
                 Some(Binding::Local(n)) => Ok(mk(ExprKind::Name(n.clone()), span)),
+                // A helper's argument, substituted where it is read
+                // (engine-work-plan.md, C5).
+                Some(Binding::Value(_) | Binding::VecValue(_)) if scope.which == Fn3::Helper => {
+                    self.err(*p, format!("`{}` is a helper's parameter, which is read only: copy it into a variable to change it (`let y = {};`)", v.1, v.1))
+                }
                 Some(_) => self.err(*p, format!("`{}` is not a variable to set", v.1)),
                 None => self.err(*p, format!("`{}` is not declared: `let {} = ...`", v.1, v.1)),
             },
@@ -5376,6 +5381,25 @@ fn escaped(s, p) {
             let d = program(&src).err().unwrap_or_else(|| panic!("compiled: {call}"));
             assert!(d.iter().any(|x| x.message.contains(says)), "{call}: {:?}", d.iter().map(|x| &x.message).collect::<Vec<_>>());
         }
+    }
+
+    /// A helper's parameters are read only (engine-work-plan.md, C5): an
+    /// assignment to one is refused, saying how to write it; a copy in a
+    /// variable is the helper's own, the caller's value untouched.
+    #[test]
+    fn a_helpers_parameters_are_read_only() {
+        let src = "fn bump(x) { x = x + 1.0; x * 2.0 }\n\
+                   fn start(pixel, p) { #{ z: complex(0.0, 0.0), k: 3.0 } }\n\
+                   fn step(s, p) { let b = bump(s.k); s.z = complex(b, s.k); s }\n";
+        let d = program(src).err().expect("refused");
+        assert!(
+            d.iter().any(|x| x.message.contains("`x` is a helper's parameter, which is read only")),
+            "{:?}",
+            d.iter().map(|x| &x.message).collect::<Vec<_>>()
+        );
+        let p = rh(&src.replace("fn bump(x) { x = x + 1.0; x * 2.0 }", "fn bump(x) { let y = x; y = y + 1.0; y * 2.0 }"));
+        let z = run(&p, &ParamValues::defaults(&p), None, &Env::at(C64::ZERO, 1)).z;
+        assert_eq!((z.re, z.im), (8.0, 3.0), "bump(3) is 8, and k stays 3");
     }
 
     /// **A helper may take the state whole** (engine-work-plan.md, C1): it

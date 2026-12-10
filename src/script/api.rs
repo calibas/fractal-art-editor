@@ -32,6 +32,16 @@ use crate::scene::palette::ColorStop;
 /// without this `t.weight = 1` fails with "function not found" — a wall
 /// for exactly the audience this feature is for. Every numeric entry
 /// point below takes `Dynamic` and comes through here.
+/// A parameter's value: a number, or a bool -- which a bool parameter
+/// stores as 1 or 0 (engine-work-plan.md, C5: `escape.param("flip", true)`
+/// was "expects a number, got a bool").
+fn param_value(d: &Dynamic, what: &str) -> Result<f64, Box<EvalAltResult>> {
+    match d.as_bool() {
+        Ok(b) => Ok(if b { 1.0 } else { 0.0 }),
+        Err(_) => num(d, what),
+    }
+}
+
 fn num(d: &Dynamic, what: &str) -> Result<f64, Box<EvalAltResult>> {
     if let Ok(f) = d.as_float() {
         // A NaN or an infinity saves as `null`, and the file no longer
@@ -1584,14 +1594,14 @@ fn register_sim(engine: &mut Engine) {
     // Dynamic, through `num`: `sim.param("feed", 1)` was "function not
     // found" for want of a `1.0`.
     engine.register_fn("param", |e: &mut SimHandle, name: &str, v: Dynamic| -> Result<(), Box<EvalAltResult>> {
-        let v = num(&v, name)?;
+        let v = param_value(&v, name)?;
         let mut cfg = e.cfg.borrow_mut();
         enter(&mut cfg);
         model_params(&mut cfg).insert(name.to_string(), v as f32);
         Ok(())
     });
     engine.register_fn("coloring_param", |e: &mut SimHandle, name: &str, v: Dynamic| -> Result<(), Box<EvalAltResult>> {
-        let v = num(&v, name)?;
+        let v = param_value(&v, name)?;
         let mut cfg = e.cfg.borrow_mut();
         enter(&mut cfg);
         coloring_params(&mut cfg).insert(name.to_string(), v as f32);
@@ -2330,7 +2340,7 @@ fn register_escape(engine: &mut Engine) {
     engine.register_fn(
         "param",
         |e: &mut EscapeHandle, name: &str, value: Dynamic| -> Result<(), Box<EvalAltResult>> {
-            let value = num(&value, name)?;
+            let value = param_value(&value, name)?;
             let mut cfg = e.cfg.borrow_mut();
             // The formula's, the field's or the solid's.
             let (owner, parameters) = crate::escape::owner_params(&cfg.escape, crate::escape::ParamOf::Formula)
@@ -2357,7 +2367,7 @@ fn register_escape(engine: &mut Engine) {
     engine.register_fn(
         "coloring_param",
         |e: &mut EscapeHandle, name: &str, value: Dynamic| -> Result<(), Box<EvalAltResult>> {
-            let value = num(&value, name)?;
+            let value = param_value(&value, name)?;
             let mut cfg = e.cfg.borrow_mut();
             // The colouring that renders: the formula's family's.
             let (owner, parameters) = crate::escape::owner_params(&cfg.escape, crate::escape::ParamOf::Coloring)
@@ -2410,7 +2420,7 @@ fn register_escape(engine: &mut Engine) {
     engine.register_fn(
         "layer_param",
         |e: &mut EscapeHandle, name: &str, value: Dynamic| -> Result<(), Box<EvalAltResult>> {
-            let value = num(&value, name)?;
+            let value = param_value(&value, name)?;
             let mut cfg = e.cfg.borrow_mut();
             let def = crate::escape::find_coloring(&cfg.escape.layer.coloring)
                 .ok_or_else(|| err("no texture layer - call escape.layer(...) first"))?;

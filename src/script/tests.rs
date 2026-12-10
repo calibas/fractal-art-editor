@@ -4451,6 +4451,22 @@ fn variation(z, p) { z + nothing }`);".to_string(), "does not compile"),
     }
 }
 
+/// A bool parameter is set by a bool (engine-work-plan.md, C5): stored as
+/// 1 or 0, as the panel stores it.
+#[test]
+fn a_bool_parameter_takes_a_bool() {
+    let src = "const PARAMS = #{ flip_it: #{ value: false, caption: \"Flip\" } };
+fn start(pixel, p) { #{ z: pixel } }
+fn step(s, p) { if p.flip_it { s.z = -s.z; } s }
+";
+    let text = format!("script(\"X\", \"generator\");
+escape.custom_formula(`{src}`);
+escape.param(\"flip_it\", true);
+");
+    let out = run(&text, 1).expect("the script runs");
+    assert_eq!(out.config.escape.formula_params.get("flip_it").copied(), Some(1.0));
+}
+
 /// `atan2(y, x)` in a generator script (engine-work-plan.md, C2).
 #[test]
 fn atan2_is_the_formula_languages() {

@@ -307,7 +307,7 @@ iteration count is its `levels` parameter (`escape.param("levels",
 | `escape.rotation` | float | Read/write the view rotation, in radians. |
 | `escape.julia(re, im)` | — | Switch to the Julia plane at that constant. |
 | `escape.no_julia()` | — | Back to the parameter plane. |
-| `escape.param(name, value)` | — | A formula parameter (a field's or a distance set's too), checked against the registry: an unknown name throws and lists the ones the formula has. |
+| `escape.param(name, value)` | — | A formula parameter (a field's or a distance set's too), checked against the registry: an unknown name throws and lists the ones the formula has. A bool parameter takes `true` or `false` (stored as 1 or 0, as the panel stores it), and so do `escape.coloring_param`, `escape.layer_param`, `sim.param` and `sim.coloring_param`. |
 | `escape.coloring_param(name, value)` | — | The same for the coloring. |
 | `escape.params()` | array | The current formula's parameter names. |
 | `escape.coloring_params()` | array | The current coloring's parameter names. |
@@ -483,6 +483,14 @@ web and the CLI. Its functions are then `name::f(...)`, and what it
 
 (`t.variation_names()` — the per-transform version — is under the
 Transform handle above. `palette_names()` is under Palette.)
+
+## Sources in a script
+
+A formula, colouring or variation source passed to `escape.custom_formula`,
+`escape.custom_coloring` or `flame.custom_variation` is easiest written as
+a backtick string, which runs over lines. A backtick string cannot hold a
+backtick: a source that needs one goes in a normal string (`"..."`, its
+quotes and newlines escaped).
 
 ## Maths
 
