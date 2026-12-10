@@ -1,11 +1,11 @@
 # Engine work from the exploration sessions: the plan
 
-**Status 2026-12-09:** plan, nothing built. It answers
+**Status 2026-12-09:** plan; **all eight decisions made** (the user,
+2026-12-09: every recommendation, §5). Building on branch
+`engine-work`, phase 1 first. It answers
 [ENGINE_WORK.md](ENGINE_WORK.md), a handoff written by a session outside
 this repository. Every claim in it was checked against the code here
-first; where a claim could not be checked, this says so. Eight
-decisions are the user's (§5), and nothing past phase 1 starts before
-them.
+first; where a claim could not be checked, this says so.
 
 **The short version.** Of the handoff's 14 items:
 
@@ -333,24 +333,23 @@ question of step 2.
 
 ---
 
-## 5. Decisions for the user
+## 5. Decisions (the user, 2026-12-09: every recommendation)
 
-1. **A1's route**: a Rhai variation in the flame engine (recommended),
-   or a histogram mode in the escape engine.
-2. **B2's shape**: the fixed `aux` side channel (recommended), named
-   fields, or a formula's own colour.
-3. **B1**: leave it (recommended for now), or the two-entry `u32`
-   parameter. B3's exact plane follows this answer.
-4. **C3**: a warning (recommended) or an error, once the shipped
-   sources have been run through it.
-5. **C4**: built-ins in place of an import mechanism (recommended).
-6. **D1's format**: `.npy` alone (recommended), or EXR as well, which
-   needs a new dependency.
-7. **E1**: wait until its formulas are in the repository and measured
-   (recommended).
-8. **The reference scripts**: where they go (`tests/formulas/` for the
-   ones that become tests), and whether any of them should ship as
-   curated content.
+1. **A1's route: a Rhai variation in the flame engine.** Step 1 by hand;
+   step 2 (lowering a formula to one) only if step 1 shows the need.
+   Not a histogram mode in the escape engine.
+2. **B2's shape: the fixed `aux` side channel.** Not named fields, not
+   a formula's own colour.
+3. **B1: left for now.** No exact 32-bit parameter; B3's exact plane
+   waits with it.
+4. **C3: a warning**, once the shipped sources have been run through
+   it. Not an error.
+5. **C4: built-ins**, no import mechanism.
+6. **D1's format: `.npy` alone.** No EXR, so no new dependency.
+7. **E1: waits** until its formulas are in the repository and measured.
+8. **The reference scripts** go in `tests/formulas/` (with their numpy
+   references beside them) as they arrive and become tests. None ships
+   as curated content for now.
 
 ---
 
