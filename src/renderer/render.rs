@@ -99,6 +99,10 @@ pub struct RenderJob<'a> {
     /// default.
     pub raw: bool,
 
+    /// Also read an escape-time render's terminal records back
+    /// (`RenderOutput::records`; engine-work-plan.md, D1). Off by default.
+    pub records: bool,
+
     /// The renderer is `render`'s own and dies with this job, so its
     /// iteration buffers can go once the tone map has run. Set by
     /// `render`, never by a caller of `render_with`, whose renderer
@@ -136,6 +140,7 @@ impl<'a> RenderJob<'a> {
             effect_clock: EffectClock::STILL,
             moments: &[],
             raw: false,
+            records: false,
             throwaway_renderer: false,
             #[cfg(test)]
             restarted_orbits: false,
@@ -207,6 +212,15 @@ impl<'a> RenderJob<'a> {
         self
     }
 
+    /// Also read an escape-time render's terminal records back
+    /// (`RenderOutput::records`). The render must take one sample a pixel
+    /// (antialiasing off, no motion blur) of an escape-time formula; it
+    /// fails otherwise.
+    pub fn with_records(mut self, records: bool) -> Self {
+        self.records = records;
+        self
+    }
+
     /// Continue a caller-owned engine instead of building a fresh one.
     /// A video loop passes this; a still render does not.
     pub fn with_engines(mut self, engines: &'a mut RenderEngines) -> Self {
@@ -230,6 +244,9 @@ pub struct RenderOutput {
     /// The picture before the tone map, where the job asked for it
     /// (`RenderJob::with_raw`).
     pub raw: Option<crate::renderer::raw::RawImage>,
+    /// An escape-time render's terminal records, where the job asked for
+    /// them (`RenderJob::with_records`).
+    pub records: Option<crate::renderer::raw::Records>,
 }
 
 /// The names a config gives that this build has no engine entry for: an
@@ -560,6 +577,10 @@ pub async fn render_with(
     if job.config.render_mode == crate::scene::transforms::RenderMode::Escape {
         return render_escape(renderer, device, queue, job, progress, start_time).await;
     }
+    // Orbit records are an escape-time picture's (`with_records`).
+    if job.records {
+        return Err(RenderError::PixelReadFailed("records are an escape-time picture's: this config renders no orbit a pixel".to_string()));
+    }
 
     // Simulation mode: a third generator on the same tail. Dispatching
     // here is what gives thumbnails, CLI export, video and the gallery
@@ -854,6 +875,7 @@ pub async fn render_with(
         render_time_ms,
         frame_coverage: renderer.frame_coverage_fraction(),
         raw,
+        records: None,
     })
 }
 
@@ -1176,6 +1198,7 @@ async fn render_sim(
         render_time_ms,
         frame_coverage: 1.0,
         raw,
+        records: None,
     })
 }
 
@@ -1238,6 +1261,10 @@ async fn render_escape(
     // only its generator differs, and the tail is this one.
     #[cfg(feature = "terrain")]
     if job.config.escape.terrain_active() {
+        // Its pixels are the terrain's, not the plane's orbits.
+        if job.records {
+            return Err(RenderError::PixelReadFailed("records are a flat escape-time picture's, not a terrain's".to_string()));
+        }
         return render_escape_terrain(renderer, device, queue, job, progress, start_time).await;
     }
 
@@ -1438,6 +1465,27 @@ async fn render_escape(
         Some(v) if (renders > 1 && !solid_path) || solid_blurred => v,
         _ => escape_renderer.output_view(),
     };
+    // The terminal records, while the renderer still holds them: one
+    // sample a pixel of the one render, or they describe something else
+    // than the picture's pixels.
+    let records = if job.records {
+        let read = if solid_path || renders > 1 || got_ss > 1 {
+            Err("the records take one sample a pixel: antialiasing off and no motion blur".to_string())
+        } else {
+            escape_renderer.read_records(device, queue, &job.config.escape).await
+        };
+        match read {
+            Ok(data) => Some(crate::renderer::raw::Records { width, height, data }),
+            Err(e) => {
+                if !caller_owned {
+                    escape_renderer.destroy();
+                }
+                return Err(RenderError::PixelReadFailed(e));
+            }
+        }
+    } else {
+        None
+    };
     // An escape image's alpha is not a hit count: density effects read
     // it as it is.
     let mut raw = None;
@@ -1468,6 +1516,7 @@ async fn render_escape(
         render_time_ms,
         frame_coverage: 1.0,
         raw,
+        records,
     })
 }
 
@@ -1867,6 +1916,7 @@ async fn render_escape_terrain(
         render_time_ms,
         frame_coverage: 1.0,
         raw,
+        records: None,
     })
 }
 

@@ -405,6 +405,20 @@ user, 2026-12-10).
   `a_formulas_aux_words_reach_the_records_and_the_recolour` (ignored,
   GPU: the records hold the words exactly; a colouring reading
   `ctx.aux0` draws the count's picture, iterated and recoloured).
+- **D1's records, built 2026-12-10:** `export --records` writes mode A's
+  terminal records as a `.npy` of one structured dtype
+  (`renderer::raw::RECORD_DTYPE`: `z`, `dz`, `n`, `escaped`, `converged`,
+  `period`, `aux`), row-major from the top; beside `--raw` as
+  `NAME.records.npy`, from the same render (`RenderJob::with_records`,
+  `RenderOutput::records`, `EscapeRenderer::read_records`, which waits by
+  the queue's callback). One sample a pixel; a field, mode D, a terrain
+  or another engine is refused. pyfae gets the raw image and the records
+  as arrays (`render(..., raw=True, records=True)`, `Image.raw()`,
+  `Image.records()`), which phase 1's raw image had not. Tests:
+  `an_escape_renders_records_are_its_orbits_ends` (each record's `z` is
+  the raw image's red and green to the bit, its count the blue and its
+  `aux0`; the `.npy` bytes field by field; antialiased is refused) and
+  pyfae's `test_an_escape_render_gives_its_raw_image_and_records`.
 
 **Phase 3:** E2, starting with a read of `derive.rs`'s seed.
 

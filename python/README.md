@@ -82,9 +82,23 @@ array = image.to_numpy()                   # (1080, 1920, 4) uint8
 ```
 
 `render(config, w, h, iterations=None, iterations_per_thread=None,
-transparent=False, premultiplied=False, sticky=False, sequence=False)`.
+transparent=False, premultiplied=False, sticky=False, sequence=False,
+raw=False, records=False)`.
 Every engine: flames 2D and 3D, escape-time (deep zoom, solids, terrains)
 and simulations.
+
+As numbers, the CLI's `export --raw` and `--records` (numpy needed):
+
+```python
+image = eng.render("formula.fae", 256, 256, raw=True, records=True)
+raw = image.raw()                          # (256, 256, 4) float32: the picture before the tone map
+rec = image.records()                      # (256, 256) structured: z, dz, n, escaped, converged, period, aux
+counts = rec["n"]
+```
+
+One sample a pixel: an escape config's antialiasing is turned off for
+them. Records are a flat escape-time picture's; another config raises.
+What the fields hold is in the app's docs/main/EXPORT.md.
 
 ## Animate
 

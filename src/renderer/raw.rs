@@ -190,22 +190,66 @@ impl RawCapture {
 /// `image` as a `.npy` file: numpy's format 1.0, little-endian `f32`,
 /// shape `(height, width, 4)`, C order.
 pub fn npy(image: &RawImage) -> Vec<u8> {
-    let mut header = format!(
-        "{{'descr': '<f4', 'fortran_order': False, 'shape': ({}, {}, 4), }}",
-        image.height, image.width
-    );
-    // The magic (6), the version (2) and the header's length (2), then the
-    // header, padded with spaces and ended by a newline so the data starts
-    // on a multiple of 64 bytes.
+    let mut out = npy_header("'<f4'", &format!("({}, {}, 4)", image.height, image.width), 4 * image.data.len());
+    for v in &image.data {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out
+}
+
+/// A `.npy` file's start: the magic (6), the version (2) and the header's
+/// length (2), then the header -- the dtype, C order, the shape -- padded
+/// with spaces and ended by a newline so the data starts on a multiple of
+/// 64 bytes. Room for `data` more bytes is reserved.
+fn npy_header(descr: &str, shape: &str, data: usize) -> Vec<u8> {
+    let mut header = format!("{{'descr': {descr}, 'fortran_order': False, 'shape': {shape}, }}");
     let unpadded = 10 + header.len() + 1;
     header.push_str(&" ".repeat(unpadded.next_multiple_of(64) - unpadded));
     header.push('\n');
-    let mut out = Vec::with_capacity(10 + header.len() + 4 * image.data.len());
+    let mut out = Vec::with_capacity(10 + header.len() + data);
     out.extend_from_slice(b"\x93NUMPY\x01\x00");
     out.extend_from_slice(&(header.len() as u16).to_le_bytes());
     out.extend_from_slice(header.as_bytes());
-    for v in &image.data {
-        out.extend_from_slice(&v.to_le_bytes());
+    out
+}
+
+/// An escape-time render's terminal records (engine-work-plan.md, D1:
+/// `export --records`): per pixel, what the orbit ended as, without the
+/// colouring. `height` rows of `width`, the first the top of the picture.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Records {
+    pub width: u32,
+    pub height: u32,
+    pub data: Vec<crate::escape::renderer::IterRecord>,
+}
+
+/// The records' numpy dtype, field by field, packed: the final `z` and
+/// its derivative per render pixel `dz` (each re, im), the pass count
+/// `n`, whether the orbit `escaped` or (a convergent formula's)
+/// `converged`, the `period` it was found to repeat at (0: none, or not
+/// looked for -- a colouring reading `ctx.period` turns the check on),
+/// and the formula's four `aux` words (B2; zero for a formula without
+/// them).
+pub const RECORD_DTYPE: &str = "[('z', '<f4', (2,)), ('dz', '<f4', (2,)), ('n', '<u4'), ('escaped', '|b1'), ('converged', '|b1'), ('period', '<u4'), ('aux', '<u4', (4,))]";
+
+/// Bytes of one record in [`RECORD_DTYPE`].
+pub const RECORD_NPY_BYTES: usize = 8 + 8 + 4 + 1 + 1 + 4 + 16;
+
+/// `records` as a `.npy` file of shape `(height, width)` in
+/// [`RECORD_DTYPE`]: `np.load(f)['n']` is the count image.
+pub fn records_npy(records: &Records) -> Vec<u8> {
+    let mut out = npy_header(RECORD_DTYPE, &format!("({}, {})", records.height, records.width), RECORD_NPY_BYTES * records.data.len());
+    for r in &records.data {
+        for v in r.z.iter().chain(&r.dz) {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+        out.extend_from_slice(&r.n.to_le_bytes());
+        out.push(u8::from(r.tags & 1 != 0));
+        out.push(u8::from(r.tags & 2 != 0));
+        out.extend_from_slice(&(r.tags >> 2).to_le_bytes());
+        for w in &r.aux {
+            out.extend_from_slice(&w.to_le_bytes());
+        }
     }
     out
 }
@@ -359,6 +403,75 @@ mod tests {
         assert!((dx - dy).abs() < 1e-3 * dx, "square pixels: dx {dx}, dy {dy}");
         let span = image.pixel(w - 1, 0)[0] - image.pixel(0, 0)[0];
         assert!((span / (w - 1) as f32 - dx).abs() < 1e-3 * dx, "evenly spaced");
+    }
+
+    /// **An escape render's records are its orbits' ends** (D1): a
+    /// Mandelbrot whose formula counts its passes in `aux0` and keeps
+    /// `|z|^2`'s bits in `aux1`, coloured directly by `(z.re, z.im,
+    /// ctx.aux0)`. Each record's `z` is the raw image's red and green to
+    /// the bit, its count the blue and its own `n`, its escape flag whether
+    /// the count stopped short, and the `.npy` holds them field by field.
+    /// A render antialiased is refused: its records are not its pixels.
+    #[test]
+    fn an_escape_renders_records_are_its_orbits_ends() {
+        let Some((device, queue)) = device() else {
+            eprintln!("skipped: no GPU");
+            return;
+        };
+        let formula = rhai(
+            "fn start(pixel, p) { #{ z: complex(0.0, 0.0), c: pixel, aux0: u32(0), aux1: float_bits(0.0) } }\n\
+             fn step(s, p) {\n    s.z = s.z * s.z + s.c;\n    s.aux0 = s.aux0 + u32(1);\n    s.aux1 = float_bits(s.z.norm_sqr());\n    s\n}\n\
+             fn escaped(s, p) { s.z.norm_sqr() > 4.0 }\n",
+        );
+        let coloring = rhai(
+            "fn finish(s, z, p, ctx) { 0.0 }\n\
+             fn color(s, z, p, ctx) { vec3(z.re, z.im, ctx.aux0.to_float()) }\n",
+        );
+        let mut config = crate::config::FractalConfig::default();
+        config.render_mode = crate::scene::transforms::RenderMode::Escape;
+        config.escape.formula = crate::escape::custom::name_of(crate::lang::EntryKind::Formula, &formula);
+        config.escape.custom_formula = Some(formula);
+        config.escape.coloring = crate::escape::custom::name_of(crate::lang::EntryKind::Coloring, &coloring);
+        config.escape.custom_coloring = Some(coloring);
+        config.escape.max_iter = 60;
+        config.escape.center_re = "-0.6".into();
+        config.escape.supersample = 1;
+        let (w, h) = (40u32, 30u32);
+        let job = crate::renderer::RenderJob::new(&config, w, h).with_raw(true).with_records(true);
+        let out = pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).expect("render");
+        let (image, recs) = (out.raw.expect("a raw image"), out.records.expect("records"));
+        assert_eq!((recs.width, recs.height, recs.data.len()), (w, h, (w * h) as usize));
+        let mut escaped = 0;
+        for y in 0..h {
+            for x in 0..w {
+                let r = recs.data[(y * w + x) as usize];
+                let [red, green, blue, _] = image.pixel(x, y);
+                assert_eq!((r.z[0].to_bits(), r.z[1].to_bits()), (red.to_bits(), green.to_bits()), "({x}, {y}): z");
+                assert_eq!((r.aux[0], r.aux[0] as f32), (r.n, blue), "({x}, {y}): the count");
+                let norm = f32::from_bits(r.aux[1]);
+                assert!((norm - (r.z[0] * r.z[0] + r.z[1] * r.z[1])).abs() <= 1e-5 * norm.max(1.0), "({x}, {y}): |z|^2 {norm}");
+                assert_eq!(r.tags & 1 != 0, r.n < 60, "({x}, {y}): escaped");
+                escaped += usize::from(r.tags & 1 != 0);
+            }
+        }
+        assert!(escaped > 100 && escaped < (w * h) as usize, "{escaped} escaped");
+        // The file: numpy's header for the dtype, then each record packed.
+        let bytes = records_npy(&recs);
+        let len = u16::from_le_bytes([bytes[8], bytes[9]]) as usize;
+        let header = std::str::from_utf8(&bytes[10..10 + len]).expect("ascii");
+        assert!(header.starts_with(&format!("{{'descr': {RECORD_DTYPE}, 'fortran_order': False, 'shape': ({h}, {w}), }}")), "{header}");
+        assert_eq!(bytes.len(), 10 + len + RECORD_NPY_BYTES * recs.data.len());
+        let k = (h / 2 * w + w / 3) as usize;
+        let rec = &bytes[10 + len + RECORD_NPY_BYTES * k..][..RECORD_NPY_BYTES];
+        let r = recs.data[k];
+        let word = |at: usize| u32::from_le_bytes(rec[at..at + 4].try_into().unwrap());
+        assert_eq!((word(0), word(4), word(16)), (r.z[0].to_bits(), r.z[1].to_bits(), r.n));
+        assert_eq!((rec[20], rec[21], word(22)), (u8::from(r.tags & 1 != 0), 0, r.tags >> 2));
+        assert_eq!((word(26), word(30), word(34), word(38)), (r.aux[0], r.aux[1], r.aux[2], r.aux[3]));
+        // Antialiased, the records are not the pixels: refused.
+        config.escape.supersample = 2;
+        let job = crate::renderer::RenderJob::new(&config, w, h).with_records(true);
+        assert!(pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).is_err());
     }
 
     /// **A field colouring's own colour** (engine-work-plan.md, A2): a

@@ -50,6 +50,11 @@ pub struct Options {
     /// The sticky shader superset: fewer recompiles across a batch of
     /// flames, at the price of the specialized shader's exact picture.
     pub sticky: bool,
+    /// The picture before the tone map, and an escape-time picture's
+    /// per-pixel orbit records, beside the RGBA (engine-work-plan.md, D1;
+    /// the CLI's `--raw` and `--records`).
+    pub raw: bool,
+    pub records: bool,
 }
 
 impl Options {
@@ -60,6 +65,8 @@ impl Options {
             transparent: v["transparent"].as_bool().unwrap_or(false),
             premultiplied: v["premultiplied"].as_bool().unwrap_or(false),
             sticky: v["sticky"].as_bool().unwrap_or(false),
+            raw: v["raw"].as_bool().unwrap_or(false),
+            records: v["records"].as_bool().unwrap_or(false),
         }
     }
 
@@ -67,7 +74,9 @@ impl Options {
         let mut job = RenderJob::new(config, width, height)
             .with_iterations_per_thread(self.iterations_per_thread.unwrap_or(DEFAULT_EXPORT_ITERATIONS_PER_THREAD))
             .with_transparent(self.transparent)
-            .with_premultiplied(self.premultiplied);
+            .with_premultiplied(self.premultiplied)
+            .with_raw(self.raw)
+            .with_records(self.records);
         if let Some(n) = self.iterations {
             job = job.with_iterations(n);
         }
@@ -185,8 +194,13 @@ impl Gpu {
     /// A config at a size. With `sequence`, the frame continues the last
     /// sequence frame's engine state (a simulation runs on to this
     /// frame's step count) instead of starting afresh.
-    pub fn render(&mut self, config: FractalConfig, width: u32, height: u32, options: &Options, sequence: bool) -> Result<Frame, String> {
+    pub fn render(&mut self, mut config: FractalConfig, width: u32, height: u32, options: &Options, sequence: bool) -> Result<Frame, String> {
         check_size(width, height)?;
+        // The raw image and the records are one sample a pixel, as the
+        // CLI's: an escape config's antialiasing off.
+        if (options.raw || options.records) && config.render_mode == fae::scene::transforms::RenderMode::Escape {
+            config.escape.supersample = 1;
+        }
         let renderer = renderer_for(&mut self.still, &self.device, &self.queue, &config, width, height);
         renderer.set_sticky_enabled(options.sticky);
         let mut job = options.job(&config, width, height);

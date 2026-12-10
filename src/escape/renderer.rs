@@ -3211,18 +3211,24 @@ impl EscapeRenderer {
         let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
         rx.recv().ok()?.ok()?;
         let data = slice.get_mapped_range();
+        let out = Self::decode_records(&data, stride, self.results_layout);
+        drop(data);
+        staging.unmap();
+        Some(out)
+    }
+
+    /// Records from their bytes, at a layout's stride. A wide record puts
+    /// `accum2` after `accum`, which moves n and the tags along by eight
+    /// bytes; an extended one its `accum_ext` after that, 16 bytes a vec4
+    /// (`result_bytes`); the `aux` words follow at the next 16 bytes
+    /// (`record_bytes`).
+    fn decode_records(data: &[u8], stride: usize, (width, aux): (super::AccumWidth, bool)) -> Vec<IterRecord> {
         let f = |rec: &[u8], at: usize| f32::from_le_bytes(rec[at..at + 4].try_into().unwrap());
-        // A wide record puts `accum2` after `accum`, which moves n and
-        // the tags along by eight bytes; an extended one its `accum_ext`
-        // after that, 16 bytes a vec4 (`result_bytes`).
-        let (width, aux) = self.results_layout;
-        let wide = width.is_wide();
-        let ext = width.ext() as usize;
-        let tail = if wide { 32 + 16 * ext } else { 24 };
-        let aux_at = assembler::record_aux_offset(width) as usize;
         let u = |rec: &[u8], at: usize| u32::from_le_bytes(rec[at..at + 4].try_into().unwrap());
-        let out = data
-            .chunks_exact(stride)
+        let wide = width.is_wide();
+        let tail = if wide { 32 + 16 * width.ext() as usize } else { 24 };
+        let aux_at = assembler::record_aux_offset(width) as usize;
+        data.chunks_exact(stride)
             .map(|rec| IterRecord {
                 z: [f(rec, 0), f(rec, 4)],
                 dz: [f(rec, 8), f(rec, 12)],
@@ -3232,10 +3238,45 @@ impl EscapeRenderer {
                 tags: u(rec, tail + 4),
                 aux: if aux { [u(rec, aux_at), u(rec, aux_at + 4), u(rec, aux_at + 8), u(rec, aux_at + 12)] } else { [0; 4] },
             })
-            .collect();
-        drop(data);
+            .collect()
+    }
+
+    /// The settled render's terminal records, a row of `width` a line from
+    /// the top of the render grid (engine-work-plan.md, D1: `export
+    /// --records`). Mode A's alone -- a field writes none, and mode D's
+    /// hold its walk -- and only once the render they describe has
+    /// settled: an error otherwise, or where the records did not fit this
+    /// device at this size. Waits by the queue's callback, so it also
+    /// runs where a poll cannot block.
+    pub async fn read_records(&self, device: &Device, queue: &Queue, escape: &EscapeConfig) -> Result<Vec<IterRecord>, String> {
+        if super::fields::get_field(&escape.formula).is_some() || super::ifs::get_ifs(&escape.formula).is_some() {
+            return Err(format!("`{}` writes no per-pixel orbit records: they are an escape-time formula's", escape.formula));
+        }
+        let src = match (&self.results_buffer, &self.results_key) {
+            (Some(b), Some(_)) => b,
+            _ => return Err("the records did not fit this device at this size: export them smaller".to_string()),
+        };
+        let size = (self.width as u64) * (self.height as u64) * self.results_stride;
+        let staging = device.create_buffer(&BufferDescriptor {
+            label: Some("Escape Records Readback"),
+            size,
+            usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("Escape Records Readback") });
+        enc.copy_buffer_to_buffer(src, 0, &staging, 0, size);
+        queue.submit(std::iter::once(enc.finish()));
+        let slice = staging.slice(..);
+        let (tx, rx) = futures::channel::oneshot::channel();
+        slice.map_async(wgpu::MapMode::Read, move |r| {
+            let _ = tx.send(r);
+        });
+        let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+        rx.await.map_err(|_| "the records' buffer was dropped".to_string())?.map_err(|e| format!("mapping the records: {e:?}"))?;
+        let out = Self::decode_records(&slice.get_mapped_range(), self.results_stride as usize, self.results_layout);
         staging.unmap();
-        Some(out)
+        staging.destroy();
+        Ok(out)
     }
 
     fn results_binding(&self) -> BindingResource<'_> {
@@ -10456,11 +10497,12 @@ pub(crate) fn fit_layer_stretch(samples: &[(f32, f32)], clip: f32) -> Option<(f3
 }
 
 /// One terminal record (the shader's `IterResult`), read back for the
-/// ground-truth tests: final z, derivative, orbit accumulator, the
-/// iteration count and the tag bits (1 escaped, 2 converged).
-#[cfg(test)]
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct IterRecord {
+/// ground-truth tests and the records export (`export --records`;
+/// engine-work-plan.md, D1): final z, derivative, orbit accumulator, the
+/// iteration count and the tag bits (1 escaped, 2 converged, the period
+/// from bit 2).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct IterRecord {
     pub z: [f32; 2],
     pub dz: [f32; 2],
     pub accum: [f32; 2],
