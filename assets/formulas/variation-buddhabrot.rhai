@@ -11,7 +11,10 @@
 // The classifying run is spread over calls, at most Steps per Call steps
 // in each, its point hidden meanwhile: run whole in one call, an orbit
 // that stays to Max Iterations (most of the set's interior) made that call
-// thousands of steps long, and the GPU gave up on the frame.
+// thousands of steps long, and the GPU gave up on the frame. The GPU runs
+// threads in lockstep groups, so a drawing thread waits for its group's
+// classifying ones: 8 steps drew the most points a millisecond (measured
+// against 2 to 256, 2026-12-10).
 //
 // Use it alone, at weight 1, on one transform whose triangle is the
 // identity; the flame's camera is the view of the density, the launch
@@ -32,7 +35,7 @@ const PARAMS = #{
     power: #{ value: 2.0, min: 2.0, max: 8.0, caption: "Power", hint: "The n of z^n + c: 2 is the Buddhabrot, more the Multibrots'" },
     center: #{ value: complex(-0.5, 0.0), caption: "Launch Center", hint: "The middle of the square c is drawn from" },
     size: #{ value: 3.0, min: 0.01, max: 8.0, caption: "Launch Size", hint: "The side of the square c is drawn from: it should hold the set (3 at the defaults)" },
-    budget: #{ value: 64, min: 1, max: 4096, caption: "Steps per Call", hint: "The most steps one call spends classifying a fresh c before it hides its point and goes on next call. Higher finds orbits in fewer calls but makes each call longer; too high and the GPU gives up on the frame" },
+    budget: #{ value: 8, min: 1, max: 4096, caption: "Steps per Call", hint: "The most steps one call spends classifying a fresh c before it hides its point and goes on next call. Higher finds orbits in fewer calls but makes each call longer; too high and the GPU gives up on the frame" },
     color: #{ value: 0, choices: ["Along the orbit", "Escape time"], caption: "Color", hint: "The palette index: the point's place along its orbit, or its orbit's length over Max Iterations" },
 };
 
@@ -65,6 +68,17 @@ fn variation(z, p) {
             this.wre = 0.0;
             this.wim = 0.0;
             this.k = 0.0;
+            // The main cardioid and the period-2 bulb, about nine tenths of
+            // the set, never escape: known at once rather than after Max
+            // Iterations steps (a z^2 + c fact; other powers run them).
+            if p.power == 2.0 {
+                let x = c.re - 0.25;
+                let q = x * x + c.im * c.im;
+                let inside = q * (q + x) <= 0.25 * c.im * c.im || (c.re + 1.0) * (c.re + 1.0) + c.im * c.im <= 0.0625;
+                if inside {
+                    this.k = p.max_iter.to_float() - 1.0;
+                }
+            }
         }
         let w = buddhabrot_step(complex(this.wre, this.wim), complex(this.cre, this.cim), p.power);
         this.wre = w.re;

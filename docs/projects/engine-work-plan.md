@@ -378,7 +378,12 @@ user, 2026-12-10).
   timeout and the device was lost. The run now lives in the thread's
   state and advances at most Steps per Call (64) steps a call, the point
   hidden meanwhile (Tries is gone), so no call is longer than that.
-  Tests:
+  Then, measured by in-view hits a millisecond (512 x 512, 1e8
+  samples): the main cardioid and period-2 bulb rejected at once (power
+  2), and Steps per Call 8 rather than 64 -- the GPU's lockstep groups
+  make a drawing thread wait for its classifying neighbours -- took it
+  from 159k to about 560k, 3.5x (budgets 2, 4, 16, 64 and 256 were
+  slower). Tests:
   `the_buddhabrot_variation_draws_whole_kept_orbits` (the interpreter,
   f64: every point continues its orbit or starts one at `c`, every orbit
   draws its whole length, and its `c` escapes or stays as the Filter
