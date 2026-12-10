@@ -40,6 +40,11 @@ use super::Dialect;
 
 /// The per-pixel environment a custom program reads, declared by every
 /// template that hosts one and set at the top of its entry point.
+/// The formula's `aux` words as the colouring reads them (B2): declared
+/// by the escape assembler only for a shader whose formula has them or
+/// whose colouring reads them, so every other shader stays as it was.
+pub const AUX_DECL: &str = "var<private> esc_aux: vec4<u32>;";
+
 pub const ENV_DECLS: &str = "\
 // The pixel's environment, for custom formulas and colourings
 // (escape::lang): its position and the frame's size in render pixels,
@@ -1492,6 +1497,21 @@ pub fn formula(p: &Program) -> String {
         body,
         "fn formula_bailout(s: FormulaState, pixel: vec2<f32>) -> bool {{\n    return {test};\n}}\n"
     );
+    // The `aux` words (engine-work-plan.md, B2): what the colouring reads
+    // as `ctx.aux0` to `ctx.aux3`, as bits. Emitted only for a formula
+    // that has them; the template calls it after each step.
+    if p.has_aux() {
+        let word = |v: Option<VarId>| match v {
+            Some(i) if !g.locals[i] => match p.vars[i].ty {
+                Ty::UInt => format!("s.v{i}"),
+                Ty::Bool => format!("select(0u, 1u, s.v{i})"),
+                _ => format!("bitcast<u32>(s.v{i})"),
+            },
+            _ => "0u".to_string(),
+        };
+        let words: Vec<String> = p.aux_fields().into_iter().map(word).collect();
+        let _ = write!(body, "\nfn formula_aux(s: FormulaState) -> vec4<u32> {{\n    return vec4<u32>({});\n}}\n", words.join(", "));
+    }
     // Where the test ends the orbit, whether it settled
     // (`perturb::settle_of`): the template's `converged`.
     let settled = p.bailout.as_ref().and_then(super::perturb::settle_of).map_or_else(|| "false".to_string(), |t| g.expr(&t));
@@ -3348,6 +3368,8 @@ impl<'p> Gen<'p> {
             (Predef::Escaped, _) => "sum.escaped".into(),
             (Predef::Converged, _) => "sum.converged".into(),
             (Predef::Period, _) => "i32(sum.period)".into(),
+            // The formula's `aux` words (B2), set after each of its steps.
+            (Predef::Aux(k), _) => format!("esc_aux[{k}u]"),
             (Predef::EscapeFraction, _) => "esc_escape_fraction(sum)".into(),
             (Predef::Prev, _) => "z_prev".into(),
             (Predef::StepC, _) => "c".into(),
@@ -4061,6 +4083,13 @@ impl<'p> Gen<'p> {
             let off = self.nbr_offset(a);
             return format!("sim_read(p + {off}).{part}");
         }
+        // The bit casts (B2): WGSL's own.
+        if f == FloatBits {
+            return format!("bitcast<u32>({v})");
+        }
+        if f == BitsFloat {
+            return format!("bitcast<f32>({v})");
+        }
         // An int's or a u32's 32 bits: WGSL's own, for i32 and u32 alike;
         // a u32's count is a u32, the int the language gives.
         if f.of_bits() {
@@ -4227,7 +4256,7 @@ impl<'p> Gen<'p> {
             Fract => format!("fract({v})"),
             Conj | Flip | Cosxx | Hash2 => unreachable!("complex-valued"),
             SampleR | SampleG | SampleB | SampleA | LoadR | LoadG | LoadB | LoadA | Cell | PaletteR | PaletteG | PaletteB | NbrX | NbrY | NbrZ | NbrW | SimRand | InitAt | Pcg | HostInt | Tap | Disc => unreachable!("an image read, emitted above"),
-            CountOnes | LeadingZeros | TrailingZeros | ReverseBits => unreachable!("an int's, emitted above"),
+            CountOnes | LeadingZeros | TrailingZeros | ReverseBits | FloatBits | BitsFloat => unreachable!("an int's, emitted above"),
         };
         if ty == Ty::Int {
             format!("i32({real})")
@@ -4243,7 +4272,7 @@ fn complex_helper(f: Builtin) -> Helper {
         SampleR | SampleG | SampleB | SampleA | LoadR | LoadG | LoadB | LoadA | Cell | PaletteR | PaletteG | PaletteB | NbrX | NbrY | NbrZ | NbrW | SimRand | InitAt | Pcg | HostInt | Tap | Disc => unreachable!("an image read, emitted by `Gen::call`"),
         Hash2 => Helper::Hash2,
         Fract | RoundEven | Reduce => unreachable!("emitted by `Gen::call`, real or complex"),
-        CountOnes | LeadingZeros | TrailingZeros | ReverseBits => unreachable!("an int's, emitted by `Gen::call`"),
+        CountOnes | LeadingZeros | TrailingZeros | ReverseBits | FloatBits | BitsFloat => unreachable!("an int's, emitted by `Gen::call`"),
         Log2 => unreachable!("a real's alone (`Builtin::result_ty`)"),
         // `Gen::call` passes the value through.
         F32 => Helper::CIdent,
@@ -5478,6 +5507,7 @@ fn cparam(i: u32) -> f32 {
 fn fdata4(i: u32) -> vec4<f32> {
     return vec4<f32>(f32(i));
 }
+var<private> esc_aux: vec4<u32>;
 ";
 
 
@@ -5619,6 +5649,11 @@ pub(crate) mod tests {
             // An int's 32 bits: an int's and an int's again, of an int.
             if b.of_bits() {
                 let _ = writeln!(calls, "  i = i + {name}(i)");
+                continue;
+            }
+            // A float's bits and back (B2): a real's, and an int's.
+            if matches!(b, Builtin::FloatBits | Builtin::BitsFloat) {
+                let _ = writeln!(calls, "  f = f + bits_float(float_bits(f)) + bits_float(i)");
                 continue;
             }
             // A real's alone: `log2`.
@@ -6147,6 +6182,9 @@ fn step(s, p) {
             } else if b.of_bits() {
                 // An int's.
                 format!("z = z + {name}(#maxiter) + #pixel")
+            } else if matches!(b, Builtin::FloatBits | Builtin::BitsFloat) {
+                // A float's bits and back (B2).
+                format!("z = z + bits_float(float_bits(real(z))) + #pixel")
             } else {
                 format!("z = {name}(z) + #pixel")
             };

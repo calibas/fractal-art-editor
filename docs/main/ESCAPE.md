@@ -591,7 +591,10 @@ fn escaped(s, p) {
   for 0), `reverse_bits(x)` (the argument's type), and `rotate_left(x,
   k)` / `rotate_right(x, k)` (two shifts, each by its amount's low five
   bits, so a turn by 0 or 32 is `x` itself). A float is refused: `u32(x)`
-  makes one. **`hsv(h, s, v)`** is a `vec3`: the hue in turns (0 to 1 the
+  makes one. **`float_bits(x)`** is a real's f32 bits as a `u32`
+  (WGSL's `bitcast`; the interpreter rounds its f64 to f32 first) and
+  **`bits_float(k)`** the f32 a `u32` or an int's bits are, exact both
+  ways: how a float rides in an `aux` word (below). **`hsv(h, s, v)`** is a `vec3`: the hue in turns (0 to 1 the
   circle, wrapping), the saturation and value 0 to 1, as HSV is written,
   not converted to linear light (a colouring's `color` is read as linear
   light). `tests/formulas/rhai/bits.rhai` runs them on the GPU as the
@@ -673,7 +676,24 @@ fn escaped(s, p) {
       `ctx.render_px` (a render pixel's size in the plane) and
       `ctx.supersample` (render pixels per output pixel: the supersample
       factor times the render scale, so a distance in output pixels holds
-      still as antialiasing changes).
+      still as antialiasing changes);
+    - anywhere, **the formula's `aux` words** (engine-work-plan.md, B2):
+      `ctx.aux0` to `ctx.aux3`, each a `u32`, as the formula's state
+      fields `aux0` to `aux3` stand after its last pass (in `start`,
+      after its `start`; in `step`, after the pass). A formula keeps in
+      them what its colouring should see beyond `z` -- a cipher's word,
+      a count, a statistic: an int or a `u32` as its bits, a bool as 1
+      or 0, a float as `float_bits(x)` (its f32 bits, a `u32`), read
+      back with `bits_float(ctx.aux1)`. A float field named `aux0` is
+      refused with that advice, and a formula reading `ctx.aux0` is told
+      it is the colouring's. A word the formula has not got reads 0, so
+      every colouring still pairs with every formula. The words ride in
+      the terminal records (16 bytes more a pixel, for a formula that
+      has them, whatever the colouring), so a colouring edit still
+      recolours; a formula with them renders direct, never perturbed.
+      `a_formulas_aux_words_reach_the_colouring` (the interpreter) and
+      `a_formulas_aux_words_reach_the_records_and_the_recolour` (the GPU,
+      ignored) hold them exact.
 
     A colouring counts its own passes in its state.
   - `INFO` takes, beside the title: `region` (`"inside"`, `"outside"`
@@ -2626,7 +2646,10 @@ Mode D's march steps by the integer factor in `flags` bits 4-7.
 
 Each iterate template writes a terminal record per pixel on its
 finishing pass — `z`, `dz`, `n`, the classification and the
-accumulator: 32 bytes, 40 with a wide accumulator. When the next frame's
+accumulator: 32 bytes, 40 with a wide accumulator; and a formula's `aux`
+words after them at the next 16 bytes, for a formula that has them
+(`assembler::record_bytes`; the recolour pass and its key carry the
+same flag). When the next frame's
 **iteration identity** is unchanged (formula, params, view, `max_iter`,
 bailout, damping, the compiled derivative and interior flags, the sample
 offset, the lens and the transformations with their amounts

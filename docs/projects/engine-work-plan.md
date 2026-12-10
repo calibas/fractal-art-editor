@@ -386,6 +386,26 @@ user, 2026-12-10).
   this repository. Step 2 is the user's call; the recommendation is to
   build it once a second map needs it.
 
+- **B2, built 2026-12-10:** the `aux` side channel as §3.2 (b), in four
+  words rather than one: a formula's state fields `aux0` to `aux3` (an
+  int, a `u32` or a bool; a float through `float_bits(x)`, read back by
+  `bits_float`), read by any colouring as `ctx.aux0` to `ctx.aux3`
+  (`Predef::Aux`; 0 where the formula has none). The formula's WGSL
+  gains `formula_aux`, which the direct template calls after `start`
+  and each step into a private `esc_aux`; the terminal record gains a
+  `vec4<u32>` after the tags (16 bytes, only for a formula with words,
+  whatever the colouring, so a colouring edit still recolours); the
+  recolour pass and the layer probe load it. Offset relief keeps the
+  pixel's words across its neighbours' orbits. A formula with words
+  never perturbs (its perturbation is not registered). Every other
+  shader is byte-identical (the shader dumps). Tests:
+  `a_formulas_aux_words_reach_the_colouring` (the interpreter: a count,
+  a float's bits, a bool, a missing word, a formula without words; the
+  WGSL validates; the two refusals) and
+  `a_formulas_aux_words_reach_the_records_and_the_recolour` (ignored,
+  GPU: the records hold the words exactly; a colouring reading
+  `ctx.aux0` draws the count's picture, iterated and recoloured).
+
 **Phase 3:** E2, starting with a read of `derive.rs`'s seed.
 
 **Waiting:** B1 (and B3's exact plane with it), E1.

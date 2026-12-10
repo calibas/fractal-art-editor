@@ -1106,8 +1106,13 @@ pub struct EscapeRenderer {
     results_buffer: Option<Buffer>,
     results_px: u32,
     /// Bytes per record in `results_buffer`: 32, or 40 for a colouring
-    /// with a wide accumulator (`assembler::result_bytes`).
+    /// with a wide accumulator (`assembler::result_bytes`), and 16 more
+    /// at a 16-byte boundary for a formula's `aux` words
+    /// (`assembler::record_bytes`).
     results_stride: u64,
+    /// The layout behind that stride: the accumulator's width and
+    /// whether the records carry `aux`.
+    results_layout: (super::AccumWidth, bool),
     results_key: Option<String>,
     /// One-record stand-in bound when the pixel count exceeds the
     /// storage-binding limit (giant exports): layouts need SOMETHING
@@ -2092,6 +2097,7 @@ impl EscapeRenderer {
             results_buffer: None,
             results_px: 0,
             results_stride: assembler::RESULT_BYTES,
+            results_layout: (super::AccumWidth::Narrow, false),
             results_key: None,
             results_dummy: None,
             recolor_bind_group_layout,
@@ -3110,11 +3116,15 @@ impl EscapeRenderer {
     /// whether records are ACTIVE (fit the device). When they do not,
     /// the 32-byte dummy is kept for the layouts and the shader-side
     /// write is gated off via params.flags bit 3.
-    fn ensure_results(&mut self, device: &Device, stride: u64) -> bool {
-        if stride != self.results_stride {
+    fn ensure_results(&mut self, device: &Device, width: super::AccumWidth, aux: bool) -> bool {
+        let stride = assembler::record_bytes(width, aux);
+        // (A wide accumulator with `aux` and an extended one of one vec4
+        // share 64 bytes, laid out differently.)
+        if stride != self.results_stride || (width, aux) != self.results_layout {
             // A new record layout: the stored records cannot be read
             // as it, so they are gone along with the buffer.
             self.results_stride = stride;
+            self.results_layout = (width, aux);
             if let Some(old) = self.results_buffer.take() {
                 old.destroy();
             }
@@ -3205,10 +3215,12 @@ impl EscapeRenderer {
         // A wide record puts `accum2` after `accum`, which moves n and
         // the tags along by eight bytes; an extended one its `accum_ext`
         // after that, 16 bytes a vec4 (`result_bytes`).
-        let wide = stride >= assembler::RESULT_BYTES_WIDE as usize;
-        // 48 + 16k bytes: 40 and k vec4s, padded to the vec4s' alignment.
-        let ext = if stride > assembler::RESULT_BYTES_WIDE as usize { (stride - 48) / 16 } else { 0 };
+        let (width, aux) = self.results_layout;
+        let wide = width.is_wide();
+        let ext = width.ext() as usize;
         let tail = if wide { 32 + 16 * ext } else { 24 };
+        let aux_at = assembler::record_aux_offset(width) as usize;
+        let u = |rec: &[u8], at: usize| u32::from_le_bytes(rec[at..at + 4].try_into().unwrap());
         let out = data
             .chunks_exact(stride)
             .map(|rec| IterRecord {
@@ -3216,8 +3228,9 @@ impl EscapeRenderer {
                 dz: [f(rec, 8), f(rec, 12)],
                 accum: [f(rec, 16), f(rec, 20)],
                 accum2: if wide { [f(rec, 24), f(rec, 28)] } else { [0.0, 0.0] },
-                n: u32::from_le_bytes(rec[tail..tail + 4].try_into().unwrap()),
-                tags: u32::from_le_bytes(rec[tail + 4..tail + 8].try_into().unwrap()),
+                n: u(rec, tail),
+                tags: u(rec, tail + 4),
+                aux: if aux { [u(rec, aux_at), u(rec, aux_at + 4), u(rec, aux_at + 8), u(rec, aux_at + 12)] } else { [0; 4] },
             })
             .collect();
         drop(data);
@@ -3744,13 +3757,15 @@ impl EscapeRenderer {
         };
         queue_contrast(queue, &self.contrast_params, &escape.contrast, fit);
         let layer = super::layer_of(escape);
+        // The records' layout: the formula's `aux` words, when it has them.
+        let aux = self.results_layout.1;
         let key = match ifs_key {
             Some(k) => k,
-            None => format!("recolor|{}|{}|{}", coloring.expect("an escape formula's").name, layer.map_or("", |l| l.name), deriv),
+            None => format!("recolor|{}|{}|{}|{}", coloring.expect("an escape formula's").name, layer.map_or("", |l| l.name), deriv, aux),
         };
         if !self.pipelines.contains_key(&key) {
             // An IFS key's pipeline was built above.
-            let source = assembler::assemble_recolor_layered(coloring.expect("an escape formula's"), layer, deriv);
+            let source = assembler::assemble_recolor_layered(coloring.expect("an escape formula's"), layer, deriv, aux);
             let module = device.create_shader_module(ShaderModuleDescriptor {
                 label: Some(&format!("Escape Shader {key}")),
                 source: ShaderSource::Wgsl(source.into()),
@@ -6697,9 +6712,10 @@ fn probe_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
         let deriv = self.derivative_active(escape);
         let results = self.results_buffer.as_ref()?;
         let (probe, readback) = (self.contrast_probe.as_ref()?, self.contrast_readback.as_ref()?);
-        let key = format!("layer-probe|{}|{}|{}", coloring.name, layer.name, deriv);
+        let aux = self.results_layout.1;
+        let key = format!("layer-probe|{}|{}|{}|{}", coloring.name, layer.name, deriv, aux);
         if !self.pipelines.contains_key(&key) {
-            let source = assembler::assemble_layer_probe(coloring, layer, deriv);
+            let source = assembler::assemble_layer_probe(coloring, layer, deriv, aux);
             let module = device.create_shader_module(ShaderModuleDescriptor {
                 label: Some(&format!("Escape Shader {key}")),
                 source: ShaderSource::Wgsl(source.into()),
@@ -8922,7 +8938,8 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
         let _diag_cpu = super::diag::CpuTimer::start();
         let results_active = self.ensure_results(
             device,
-            assembler::result_bytes(super::config_accum_width(escape)),
+            super::config_accum_width(escape),
+            super::config_records_aux(escape),
         );
         // Once, at the top: every path below -- direct, field,
         // perturbed, mode D -- binds the same lens group, and a
@@ -10451,6 +10468,8 @@ pub(crate) struct IterRecord {
     pub accum2: [f32; 2],
     pub n: u32,
     pub tags: u32,
+    /// The formula's `aux` words (B2), when it has them; zero otherwise.
+    pub aux: [u32; 4],
 }
 
 #[cfg(test)]

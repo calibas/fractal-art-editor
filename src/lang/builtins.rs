@@ -495,6 +495,12 @@ pub enum Builtin {
     LeadingZeros,
     TrailingZeros,
     ReverseBits,
+    /// A float's bits as a u32, and a u32's (or an int's) bits as a float:
+    /// f32's own, as WGSL's `bitcast` (engine-work-plan.md, B2: a float
+    /// through a formula's `aux`). Exact on the CPU, where the value is
+    /// rounded to f32 first.
+    FloatBits,
+    BitsFloat,
 }
 
 impl Builtin {
@@ -593,6 +599,8 @@ pub const BUILTINS: &[(&str, Builtin)] = &[
     ("leading_zeros", Builtin::LeadingZeros),
     ("trailing_zeros", Builtin::TrailingZeros),
     ("reverse_bits", Builtin::ReverseBits),
+    ("float_bits", Builtin::FloatBits),
+    ("bits_float", Builtin::BitsFloat),
 ];
 
 /// What a user function (`@fn(z)`, Fractint's `fn1`..`fn4`) may be set
@@ -655,6 +663,10 @@ impl Builtin {
             }
             CountOnes | LeadingZeros | TrailingZeros => Ty::Int,
             ReverseBits => arg,
+            FloatBits if arg == Ty::Complex => return Err("`float_bits` takes a real: its f32 bits".to_string()),
+            FloatBits => Ty::UInt,
+            BitsFloat if !arg.is_integer() => return Err("`bits_float` takes a u32 or an int: the bits".to_string()),
+            BitsFloat => Ty::Float,
             IsInf | IsNan => Ty::Bool,
             Cabs | Real | Imag | Atan2 => Ty::Float,
             // A simulation's (P4): a stream and a hash take an int, the
@@ -706,6 +718,7 @@ impl Builtin {
             // Exact through the interpreter (`interp::call`); here the
             // result as a u32's value, for a size.
             CountOnes | LeadingZeros | TrailingZeros | ReverseBits => C64::real(f64::from(self.eval_bits(bits_of(z.re)))),
+            FloatBits | BitsFloat => C64::real(self.eval_f(z.re)),
             Sqr => z.mul(z),
             Sqrt => z.sqrt(),
             Log => z.ln(),
@@ -777,7 +790,7 @@ impl Builtin {
         use Builtin::*;
         let one = C64::ONE;
         match self {
-            CountOnes | LeadingZeros | TrailingZeros | ReverseBits => C64::ZERO,
+            CountOnes | LeadingZeros | TrailingZeros | ReverseBits | FloatBits | BitsFloat => C64::ZERO,
             Sqr => z.scale(2.0),
             Sqrt => C64::real(0.5).div(z.sqrt()),
             Log => one.div(z),
@@ -816,6 +829,8 @@ impl Builtin {
         use Builtin::*;
         match self {
             CountOnes | LeadingZeros | TrailingZeros | ReverseBits => f64::from(self.eval_bits(bits_of(x))),
+            FloatBits => f64::from((x as f32).to_bits()),
+            BitsFloat => f64::from(f32::from_bits(bits_of(x))),
             Sqr => x * x,
             Sqrt => x.sqrt(),
             Log => x.ln(),

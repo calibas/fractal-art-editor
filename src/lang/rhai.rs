@@ -825,6 +825,11 @@ const CTX_FIELDS: &[(&str, &str)] = &[
     // `color`; the view's rotation, (cos, sin).
     ("value", "value"),
     ("rotation", "rotation"),
+    // A formula's `aux` words, as a colouring reads them (B2).
+    ("aux0", "aux0"),
+    ("aux1", "aux1"),
+    ("aux2", "aux2"),
+    ("aux3", "aux3"),
     // The panel's crease settings, in `creases`.
     ("crease_decay", "crease_decay"),
     ("crease_pattern", "crease_pattern"),
@@ -5099,6 +5104,7 @@ impl<'s> Lowerer<'s> {
             ExprKind::Name(n) => self.types.get(n).copied().unwrap_or(TypeName::Complex),
             ExprKind::Predef(n) => match n.as_str() {
                 "pass" | "maxiter" | "x" | "y" | "width" | "height" | "numiter" | "crease_pattern" | "effect_blend" | "period" => TypeName::Int,
+                "aux0" | "aux1" | "aux2" | "aux3" => TypeName::UInt,
                 // A colouring's view of the loop (P7 step 2); `prev` and
                 // `step_c` are complex, the default.
                 "bailout" | "degree" | "escape_fraction" | "render_px" | "supersample" | "value" => TypeName::Float,
@@ -6025,6 +6031,79 @@ fn escaped(s, p) { s.z.re > 1e9 }
 "#);
         let r = run(&f, &ParamValues::defaults(&f), None, &Env::at(C64::new(3.0, 4.0), 1));
         assert!((r.z.re - (6.0f64).ln()).abs() < 1e-12 && r.z.im.abs() < 1e-12, "{:?}", r.z);
+    }
+
+    /// A formula's `aux` words reach the colouring (engine-work-plan.md,
+    /// B2): a u32 exactly, a float as its bits through `float_bits` and
+    /// back through `bits_float`, a bool as 1 or 0, and a word the formula
+    /// has not got as zero -- under any formula, so every pair compiles.
+    #[test]
+    fn a_formulas_aux_words_reach_the_colouring() {
+        let f = rh(r#"
+fn start(pixel, p) { #{ z: complex(0.0, 0.0), c: pixel, aux0: u32(0), aux1: float_bits(0.0), aux2: false } }
+fn step(s, p) {
+    s.z = s.z * s.z + s.c;
+    if s.z.re > 0.0 { s.aux0 = s.aux0 + u32(1); }
+    s.aux1 = float_bits(s.z.norm_sqr());
+    s.aux2 = s.z.im > 0.0;
+    s
+}
+fn escaped(s, p) { s.z.norm_sqr() > 4.0 }
+"#);
+        let col = |body: &str| {
+            let src = format!("fn finish(s, z, p, ctx) {{ {body} }}");
+            coloring(&src).unwrap_or_else(|d| panic!("{}", d.iter().map(|x| x.render(&src)).collect::<Vec<_>>().join("\n")))
+        };
+        let (c0, c1, c2, c3) = (col("ctx.aux0.to_float()"), col("bits_float(ctx.aux1)"), col("ctx.aux2.to_float()"), col("ctx.aux3.to_float() + 7.0"));
+        let mandel = rh(include_str!("../../assets/formulas/mandelbrot.rhai"));
+        for (x, y) in [(0.3, 0.5), (-0.75, 0.1), (0.26, 0.0), (-1.9, 0.01)] {
+            let env = Env::at(C64::new(x, y), 200);
+            // The orbit by hand, as the words count it.
+            let (c, mut z, mut positive, mut n) = (C64::new(x, y), C64::ZERO, 0u32, 0);
+            loop {
+                z = z.mul(z).add(c);
+                n += 1;
+                positive += u32::from(z.re > 0.0);
+                if z.norm_sqr() > 4.0 || n == 200 {
+                    break;
+                }
+            }
+            let index = |c: &Program, f: &Program| run(f, &ParamValues::defaults(f), Some((c, &ParamValues::defaults(c))), &env).index;
+            assert_eq!(index(&c0, &f), f64::from(positive), "at ({x}, {y})");
+            assert_eq!(index(&c1, &f), f64::from(z.norm_sqr() as f32), "at ({x}, {y})");
+            assert_eq!(index(&c2, &f), if z.im > 0.0 { 1.0 } else { 0.0 }, "at ({x}, {y})");
+            assert_eq!(index(&c3, &f), 7.0, "at ({x}, {y}): a word the formula has not got");
+            assert_eq!(index(&c0, &mandel), 0.0, "at ({x}, {y}): a formula without words");
+        }
+        // The words compile to the shader's: the formula's packed by
+        // `formula_aux`, the colouring's read from `esc_aux`.
+        let w = super::super::wgsl::formula(&f);
+        assert!(w.contains("fn formula_aux(s: FormulaState) -> vec4<u32>"), "{w}");
+        assert!(w.contains("bitcast<u32>") || w.contains("select(0u, 1u,"), "{w}");
+        assert!(!super::super::wgsl::formula(&mandel).contains("formula_aux"));
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            super::super::wgsl::validate_formula(&w).unwrap();
+            for c in [&c0, &c1, &c2, &c3] {
+                let cw = super::super::wgsl::coloring(c);
+                assert!(cw.wgsl.contains("esc_aux["), "{}", cw.wgsl);
+                super::super::wgsl::validate_coloring(&cw).unwrap();
+            }
+        }
+        // A word holds 32 bits: a float is refused (with the way to keep
+        // one), and the colouring's `ctx.aux0` is not the formula's.
+        let refused = |src: &str, what: &str| {
+            let d = program(src).err().unwrap_or_else(|| panic!("{src}: compiled"));
+            assert!(d.iter().any(|x| x.message.contains(what)), "{src}: {:?}", d.iter().map(|x| &x.message).collect::<Vec<_>>());
+        };
+        refused(
+            "fn start(pixel, p) { #{ z: pixel, aux0: 0.5 } }\nfn step(s, p) { s.z = s.z * s.z; s }\nfn escaped(s, p) { s.z.norm_sqr() > 4.0 }\n",
+            "float_bits",
+        );
+        refused(
+            "fn start(pixel, p, ctx) { #{ z: pixel, k: ctx.aux0 } }\nfn step(s, p) { s.z = s.z * s.z; s }\nfn escaped(s, p) { s.z.norm_sqr() > 4.0 }\n",
+            "colouring's",
+        );
     }
 
     /// The examples the editor offers compile, and run as their UF twins

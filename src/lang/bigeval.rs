@@ -496,6 +496,8 @@ impl BigMachine {
             // reference point; `lang::perturb` refuses formulas that
             // read them. Zero keeps this total.
             Predef::X | Predef::Y => BigValue::Int(0),
+            // A colouring's; a formula with `aux` does not perturb.
+            Predef::Aux(_) => BigValue::UInt(0),
             Predef::ScreenPixel | Predef::Random | Predef::WhiteSq | Predef::DZ | Predef::DPixel => {
                 BigValue::Complex(BigComplex::zero(self.n))
             }
@@ -737,8 +739,9 @@ impl BigMachine {
             // An effect's image, and the noise functions: never in a
             // reference orbit.
             SampleR | SampleG | SampleB | SampleA | LoadR | LoadG | LoadB | LoadA | Cell | PaletteR | PaletteG | PaletteB | NbrX | NbrY | NbrZ | NbrW | SimRand | InitAt | Pcg | HostInt | Tap | Disc | Fract | Hash2 | Log2 => return Err(Stop),
-            // Ints' (`call` takes them first).
-            CountOnes | LeadingZeros | TrailingZeros | ReverseBits => return Err(Stop),
+            // Ints' (`call` takes them first), and the bit casts: never in
+            // a reference orbit.
+            CountOnes | LeadingZeros | TrailingZeros | ReverseBits | FloatBits | BitsFloat => return Err(Stop),
             Sin => {
                 let (s, c) = z.re.sin_cos();
                 let (ch, sh) = self.cosh_sinh(&z.im)?;
@@ -806,6 +809,9 @@ impl BigMachine {
 
     fn call(&self, f: Builtin, arg: BigValue, ty: Ty) -> R<BigValue> {
         use Builtin::*;
+        if matches!(f, FloatBits | BitsFloat) {
+            return Err(Stop);
+        }
         // An int's or a u32's 32 bits, as the interpreter takes them.
         if f.of_bits() {
             let u = match arg {

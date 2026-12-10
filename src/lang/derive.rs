@@ -462,7 +462,7 @@ impl D<'_> {
                     // An effect's image: no formula derives through it.
                     SampleR | SampleG | SampleB | SampleA | LoadR | LoadG | LoadB | LoadA | Cell | PaletteR | PaletteG | PaletteB | NbrX | NbrY | NbrZ | NbrW | SimRand | InitAt | Pcg | HostInt | Tap | Disc | Hash2 => return Ok(None),
                     // Functions of an int's bits: constant between their jumps.
-                    CountOnes | LeadingZeros | TrailingZeros | ReverseBits => return Ok(None),
+                    CountOnes | LeadingZeros | TrailingZeros | ReverseBits | FloatBits | BitsFloat => return Ok(None),
                     // A sawtooth's slope is 1, between its jumps.
                     Fract => return Ok(Some(da)),
                     Sqrt => bin(BinOp::Div, konst(0.5, 0.0), call(Sqrt, a)),
@@ -753,7 +753,7 @@ impl J<'_> {
             Ident | F32 => return Some(da),
             Zero | Round | Trunc | Ceil | Floor | RoundEven | Log2 | IsInf | IsNan | Reduce => return None,
             SampleR | SampleG | SampleB | SampleA | LoadR | LoadG | LoadB | LoadA | Cell | PaletteR | PaletteG | PaletteB | NbrX | NbrY | NbrZ | NbrW | SimRand | InitAt | Pcg | HostInt | Tap | Disc | Hash2 => return None,
-            CountOnes | LeadingZeros | TrailingZeros | ReverseBits => return None,
+            CountOnes | LeadingZeros | TrailingZeros | ReverseBits | FloatBits | BitsFloat => return None,
             Fract => return Some(da),
             Sqrt => bin(BinOp::Div, konst(0.5, 0.0), call(Sqrt, a)),
             Log => bin(BinOp::Div, one, a),

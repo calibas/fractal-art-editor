@@ -253,6 +253,9 @@ fn pcg_step(s: u32) -> u32 {
 /// What the shared symbols hold at the moment.
 struct Shared<'e> {
     env: &'e Env,
+    /// The formula's `aux` words after its last step (B2), which a
+    /// colouring reads as `ctx.aux0` to `ctx.aux3`.
+    aux: [u32; 4],
     z: C64,
     numiter: u32,
     /// The formula's pass index ([`Predef::Pass`]).
@@ -302,6 +305,7 @@ struct Shared<'e> {
 impl<'e> Shared<'e> {
     fn new(env: &'e Env) -> Self {
         Shared {
+            aux: [0; 4],
             accum: C64::ZERO,
             weight: 1.0,
             vcolor: None,
@@ -865,6 +869,12 @@ fn minus(a: Value, b: Value) -> Value {
 }
 
 /// Run a formula, and a colouring alongside it when given.
+/// The formula's `aux` words (B2) as its state now holds them: each one's
+/// bits, as the GPU's `formula_aux` packs them; 0 where it has none.
+fn aux_words(formula: &Program, m: &Machine) -> [u32; 4] {
+    formula.aux_fields().map(|v| v.map_or(0, |v| m.vars[v].as_uint()))
+}
+
 pub fn run(
     formula: &Program,
     fparams: &ParamValues,
@@ -881,6 +891,7 @@ pub fn run(
         c.exec(&prog.global_body, &mut sh);
     }
     f.exec(&formula.init, &mut sh);
+    sh.aux = aux_words(formula, &f);
     if let Some(c) = c.as_mut() {
         let prog = c.prog;
         c.exec(&prog.init, &mut sh);
@@ -890,6 +901,7 @@ pub fn run(
         sh.pass = i;
         sh.prev = sh.z;
         f.exec(&formula.loop_body, &mut sh);
+        sh.aux = aux_words(formula, &f);
         sh.pass = i + 1;
         sh.numiter = i + 1;
         if let Some(c) = c.as_mut() {
@@ -1269,6 +1281,7 @@ fn predef(p: Predef, sh: &Shared) -> Value {
         Predef::Supersample => Value::Float(env.supersample),
         Predef::Value => Value::Float(sh.index),
         Predef::Rotation => Value::Complex(C64::new(env.rotation.cos(), env.rotation.sin())),
+        Predef::Aux(k) => Value::UInt(sh.aux[k as usize & 3]),
         // A field colouring's inputs: the GPU's alone.
         Predef::FieldSum => Value::Float(0.0),
         Predef::FieldGrad => Value::Complex(C64::ZERO),
@@ -1418,6 +1431,13 @@ pub(crate) fn ubits(op: BinOp, a: u32, b: u32) -> u32 {
 }
 
 fn call(f: Builtin, arg: Value, ty: Ty, dialect: Dialect) -> Value {
+    // A float's f32 bits and back (B2), exactly.
+    if f == Builtin::FloatBits {
+        return Value::UInt((arg.as_f64() as f32).to_bits());
+    }
+    if f == Builtin::BitsFloat {
+        return Value::Float(f64::from(f32::from_bits(arg.as_uint())));
+    }
     // An int's or a u32's 32 bits, exactly (`count_ones` and the rest).
     if f.of_bits() {
         let r = f.eval_bits(arg.as_uint());

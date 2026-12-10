@@ -338,6 +338,16 @@ impl Checker {
         }
         globals.sort_unstable();
         program.globals = globals;
+        // A formula's `aux` words hold 32 bits (B2): an int's or a u32's,
+        // or a float's through `float_bits`.
+        if self.kind == EntryKind::Formula {
+            for (k, v) in program.aux_fields().iter().enumerate() {
+                let Some(v) = *v else { continue };
+                if !matches!(program.vars[v].ty, Ty::Int | Ty::UInt | Ty::Bool) {
+                    self.error(program.vars[v].span, format!("`aux{k}` holds 32 bits for the colouring: a u32 or an int, or `float_bits(x)` for a float"));
+                }
+            }
+        }
         // A variation's array past an array's cap is a table, or one
         // `prepare` alone holds: it runs in the init pass, once per
         // transform, its values in the transform's block (capped above).
@@ -1168,6 +1178,14 @@ impl Checker {
                 }
                 p
             }
+            // A formula's `aux` words, a colouring's to read anywhere (B2).
+            "aux0" | "aux1" | "aux2" | "aux3" if self.internal => {
+                if self.kind != EntryKind::Coloring {
+                    self.error(span, format!("`ctx.{name}` is a colouring's: a formula sets `s.{name}`"));
+                    return None;
+                }
+                Predef::Aux(name.as_bytes()[3] - b'0')
+            }
             "crease_decay" | "crease_pattern" | "crease_sign" | "crease_reach" | "crease_height" | "crease_slope"
                 if self.internal =>
             {
@@ -1965,10 +1983,10 @@ impl Checker {
         };
         // An int argument becomes a float unless the result is an int, or
         // it is a stream's number (`rand(k)`).
-        let arg = if arg.ty == Ty::Int && ty != Ty::Int && !matches!(b, Builtin::SimRand | Builtin::Tap | Builtin::Disc) { self.convert(arg, Ty::Float, args[0].span)? } else { arg };
+        let arg = if arg.ty == Ty::Int && ty != Ty::Int && !matches!(b, Builtin::SimRand | Builtin::Tap | Builtin::Disc | Builtin::BitsFloat) { self.convert(arg, Ty::Float, args[0].span)? } else { arg };
         // A u32's functions are a float's, its value -- but a stream's
         // number, an index and `pcg`'s 32 bits, which take its bits.
-        let (arg, ty) = if arg.ty == Ty::UInt && b.of_bits() {
+        let (arg, ty) = if arg.ty == Ty::UInt && (b.of_bits() || b == Builtin::BitsFloat) {
             // A u32's bits, as they are (`count_ones` and the rest).
             (arg, ty)
         } else if arg.ty == Ty::UInt && matches!(b, Builtin::SimRand | Builtin::Tap | Builtin::Disc | Builtin::Pcg) {

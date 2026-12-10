@@ -276,6 +276,10 @@ pub enum Predef {
     /// unit complex (cos, sin), the uniform's own.
     Value,
     Rotation,
+    /// A colouring's view of its formula's `aux` word `k`, 0-3
+    /// (engine-work-plan.md, B2): 32 bits, as a u32; 0 under a formula
+    /// without it.
+    Aux(u8),
     /// A field colouring's inputs (`EntryKind::FieldColoring`): the
     /// field's sum, its gradient, the term count.
     FieldSum,
@@ -307,6 +311,7 @@ impl Predef {
             Predef::HasDerivative => Ty::Bool,
             Predef::RenderPx | Predef::Supersample | Predef::Value => Ty::Float,
             Predef::Rotation => Ty::Complex,
+            Predef::Aux(_) => Ty::UInt,
             Predef::FieldSum => Ty::Float,
             Predef::FieldGrad => Ty::Complex,
             Predef::FieldTerms => Ty::Int,
@@ -749,6 +754,32 @@ fn number_kind(p: &Param, default: f64) -> crate::params::ParamKind {
 }
 
 impl Program {
+    /// **A formula's `aux` words** (engine-work-plan.md, B2): the variable
+    /// each of `aux0` to `aux3` names, where the formula's state has it (a
+    /// Rhai state field `auxK` lowers to `s_auxK`). The colouring reads
+    /// them as `ctx.aux0` to `ctx.aux3`.
+    pub fn aux_fields(&self) -> [Option<VarId>; 4] {
+        let mut out = [None; 4];
+        for (i, v) in self.vars.iter().enumerate() {
+            if v.global || v.perturb {
+                continue;
+            }
+            if let Some(k) = v.name.strip_prefix("s_aux").and_then(|d| d.parse::<usize>().ok()).filter(|k| *k < 4 && v.name.len() == 6) {
+                out[k] = Some(i);
+            }
+        }
+        out
+    }
+
+    /// Whether the formula has any `aux` word.
+    pub fn has_aux(&self) -> bool {
+        self.aux_fields().iter().any(Option::is_some)
+    }
+
+    /// Whether the colouring reads any `aux` word.
+    pub fn reads_aux(&self) -> bool {
+        (0..4u8).any(|k| self.reads(Predef::Aux(k)))
+    }
     /// Its parameters as the one parameter system's definitions, one per
     /// slot in slot order -- what every kind registers a script's
     /// parameters as (docs/archive/projects/one-parameter-system.md, step 9): a
