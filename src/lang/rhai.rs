@@ -120,7 +120,9 @@ use ::rhai::{ASTFlags, Engine, Expr, FlowControl, FnCallExpr, OptimizationLevel,
 use std::collections::HashMap;
 
 /// Vectors (the KIFS plan, B1), split into scalars here.
+mod lint;
 mod vec;
+pub use lint::operator_mixes;
 use vec::Val;
 
 type R<T> = Result<T, Diag>;

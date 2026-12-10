@@ -143,6 +143,9 @@ pub struct RhaiEditorPanel {
     checked: Option<String>,
     changed_at: Option<web_time::Instant>,
     parse_errors: Vec<String>,
+    /// A Rhai source's warnings (`storage::library::Checked::warnings`):
+    /// shown, never a reason Use is refused.
+    warnings: Vec<String>,
     entries: Vec<EntryRow>,
     status: Option<String>,
     live: bool,
@@ -179,6 +182,7 @@ impl RhaiEditorPanel {
             checked: None,
             changed_at: None,
             parse_errors: Vec::new(),
+            warnings: Vec::new(),
             entries: Vec::new(),
             status: None,
             live: true,
@@ -310,6 +314,7 @@ impl RhaiEditorPanel {
             self.track = Some(TrackRow { name, source: text.clone(), errors });
             self.entries = Vec::new();
             self.parse_errors = Vec::new();
+            self.warnings = Vec::new();
             self.checked = Some(text);
             return;
         }
@@ -333,6 +338,7 @@ impl RhaiEditorPanel {
         };
         let checked = crate::storage::library::check_only(&text, Some(as_kind));
         let errors: Vec<String> = checked.errors.iter().map(|p| p.render()).collect();
+        self.warnings = checked.warnings.iter().map(|p| format!("⚠ {}", p.render())).collect();
         let title = checked.title.clone().unwrap_or_else(|| self.name.clone());
         let is = |key: &str| vec![t!(key).to_string()];
         // Its own kind's row has the errors; every other row says what
@@ -384,6 +390,7 @@ impl RhaiEditorPanel {
             return self.recheck_rhai();
         }
         self.track = None;
+        self.warnings = Vec::new();
         let dialect = match self.dialect {
             // The text editor offers UF and Fractint; a hybrid has its
             // own panel.
@@ -1376,6 +1383,9 @@ impl RhaiEditorPanel {
         }
         for e in &self.parse_errors {
             ui.colored_label(egui::Color32::from_rgb(240, 120, 120), e);
+        }
+        for w in self.warnings.iter().take(MESSAGES_SHOWN) {
+            ui.colored_label(egui::Color32::from_rgb(230, 180, 90), w);
         }
         if let Some((kind, i)) = clicked {
             self.use_entry(cm, kind, i);

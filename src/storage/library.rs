@@ -522,8 +522,9 @@ impl Problem {
     /// As the Formula Editor lists it: `line:col: error: text`, or the
     /// text alone without a position.
     pub fn render(&self) -> String {
+        let what = if self.stage == "lint" { "warning" } else { "error" };
         match (self.line, self.column) {
-            (Some(l), Some(c)) => format!("{l}:{c}: error: {}", self.message),
+            (Some(l), Some(c)) => format!("{l}:{c}: {what}: {}", self.message),
             _ => self.message.clone(),
         }
     }
@@ -537,6 +538,10 @@ pub struct Checked {
     pub kind: Kind,
     pub title: Option<String>,
     pub errors: Vec<Problem>,
+    /// What compiles but may not mean what it says: operators mixed
+    /// without parentheses whose Rhai precedence is not C's
+    /// (`lang::rhai::operator_mixes`). Never a reason to refuse.
+    pub warnings: Vec<Problem>,
     pub parameters: Vec<serde_json::Value>,
     /// An effect's stage, `density` or `color` ([`effect_category`]),
     /// which the API stores with the script; `None` for another kind.
@@ -560,7 +565,8 @@ pub fn effect_category(source: &str) -> &'static str {
 impl Checked {
     /// The report as JSON, the gallery modules' `compile()`:
     /// `{ ok, kind, title, errors: [{ line, column, message, stage }],
-    /// warnings: [], parameters: [...], category?, meta? }` -- `category`
+    /// warnings: [{ line, column, message, stage }], parameters: [...],
+    /// category?, meta? }` -- `category`
     /// an effect's, to send with it when it is saved; `meta` what the
     /// source says about itself ([`meta_json`]), what a page shows and
     /// edits (`set_info_json`) and the API reads from the source itself.
@@ -572,7 +578,9 @@ impl Checked {
             "errors": self.errors.iter().map(|p| serde_json::json!({
                 "line": p.line, "column": p.column, "message": p.message, "stage": p.stage,
             })).collect::<Vec<_>>(),
-            "warnings": [],
+            "warnings": self.warnings.iter().map(|p| serde_json::json!({
+                "line": p.line, "column": p.column, "message": p.message, "stage": p.stage,
+            })).collect::<Vec<_>>(),
             "parameters": self.parameters,
         });
         if let Some(c) = self.category {
@@ -727,6 +735,7 @@ pub fn check_with(source: &str, expected: Option<Kind>, scripts: Option<ScriptCh
         kind,
         title,
         errors: vec![Problem { line: None, column: None, message, stage: "kind" }],
+        warnings: Vec::new(),
         parameters: Vec::new(),
         category: None,
         meta: meta.clone(),
@@ -827,7 +836,8 @@ pub fn check_with(source: &str, expected: Option<Kind>, scripts: Option<ScriptCh
     if title.is_none() {
         title = script_meta::read(source).ok().and_then(|m| m.title).map(|t| t.resolve_in(&crate::i18n::current_locale())).filter(|t| !t.is_empty());
     }
-    Checked { kind, title, errors, parameters, category, meta }
+    let warnings = crate::lang::rhai::operator_mixes(source).iter().map(|d| Problem::at(source, d, "lint")).collect();
+    Checked { kind, title, errors, warnings, parameters, category, meta }
 }
 
 fn register_kind(kind: Kind, title: &str, source: &str) -> Result<(String, crate::config::escape::CustomSource), String> {
@@ -884,6 +894,30 @@ fn register_kind(kind: Kind, title: &str, source: &str) -> Result<(String, crate
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **A mix of operators is a warning in the report, never an error**
+    /// (engine-work-plan.md, C3): the formula compiles, `ok` stays true,
+    /// and the warning says where, as the compile report's `warnings`
+    /// (the editor and the gallery module's `compile()` alike).
+    #[test]
+    fn an_operator_mix_is_a_warning() {
+        let src = "fn start(pixel, p) { #{ z: pixel, h: 3 } }
+fn step(s, p) {
+    s.h = s.h + 7 ^ 5;
+    s
+}
+";
+        let report: serde_json::Value = serde_json::from_str(&compile_json_gpu("formula", src)).expect("json");
+        assert_eq!(report["ok"], true, "{report}");
+        let warnings = report["warnings"].as_array().expect("warnings");
+        assert_eq!(warnings.len(), 1, "{report}");
+        assert_eq!(warnings[0]["line"], 3);
+        assert_eq!(warnings[0]["stage"], "lint");
+        assert!(warnings[0]["message"].as_str().unwrap().contains("s.h + 7 ^ 5"), "{report}");
+        let clean = src.replace("s.h + 7 ^ 5", "s.h + (7 ^ 5)");
+        let report: serde_json::Value = serde_json::from_str(&compile_json_gpu("formula", &clean)).expect("json");
+        assert_eq!(report["warnings"].as_array().map(Vec::len), Some(0), "{report}");
+    }
 
     /// The shipped entries are all there, each read: the script starters
     /// by their declarations, the formula examples and the effects by

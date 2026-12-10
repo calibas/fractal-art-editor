@@ -237,7 +237,7 @@ types.
 const r = JSON.parse(render.compile("formula", source));   // "" reads the kind from the source
 // { ok, kind: "formula", title,
 //   errors: [ { line, column, message, stage } ],   // line/column 1-based, null when unknown
-//   warnings: [],
+//   warnings: [ { line, column, message, stage: "lint" } ],
 //   parameters: [ ... ] }                           // when ok: the API's Parameter shape
 ```
 
@@ -250,6 +250,10 @@ const r = JSON.parse(render.compile("formula", source));   // "" reads the kind 
 - `stage`: `"kind"` (the source is another kind than the one asked for,
   or none at all), `"check"` (parsing, names, types), `"build"` (the
   kind's own compile).
+- `warnings`: what compiles but may not mean what it says, never a
+  reason `ok` is false: operators mixed without parentheses whose Rhai
+  precedence is not C's (`v0 + a ^ b` is `(v0 + a) ^ b`), each with its
+  line and column and the stage `"lint"` (`lang::rhai::operator_mixes`).
 - `parameters` are what a script published from this source carries
   (ffapi stores them as sent), including a GPU kind's, which
   `collect_params` refuses.

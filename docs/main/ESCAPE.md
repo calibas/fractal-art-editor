@@ -592,7 +592,14 @@ fn escaped(s, p) {
   circle, wrapping), the saturation and value 0 to 1, as HSV is written,
   not converted to linear light (a colouring's `color` is read as linear
   light). `tests/formulas/rhai/bits.rhai` runs them on the GPU as the
-  interpreter does. Rhai's names where they differ from UF's:
+  interpreter does. **Precedence is Rhai's, not C's**: `^` and `|` bind
+  at one level, below `+`, `*` and every comparison, `&` below the
+  comparisons too, and the shifts ABOVE `*` and `+` -- so `v0 + a ^ b` is
+  `(v0 + a) ^ b` and `a + b << 2` is `a + (b << 2)`. A bitwise operator
+  beside any other operator, or a shift beside arithmetic, without
+  parentheses, is a warning (`lang::rhai::operator_mixes`; the Rhai
+  Editor shows it, and `compile()`'s report lists it), never an error.
+  Rhai's names where they differ from UF's:
   `ln` the natural log and `log` base 10, `abs` of a complex its
   modulus and `fold` each part's absolute value (the Burning Ship),
   `norm_sqr` the squared modulus, `.re` / `.im`, `arg`, `atan2(y, x)`,
