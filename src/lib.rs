@@ -22,6 +22,13 @@ macro_rules! t {
 
 #[cfg(feature = "web-app")]
 mod app;
+
+/// **The web app's cap on the device pixel ratio**: the canvas is sized
+/// at its CSS size times at most this, whatever the screen's ratio (3 on
+/// an iPhone), and the viewport's picture is shown at no more
+/// (`app::render_scale`). Above it the browser draws the canvas up.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) const WEB_MAX_PIXEL_RATIO: f64 = 1.5;
 pub mod gpu;
 #[cfg(feature = "web-app")]
 mod ui;
@@ -469,6 +476,25 @@ async fn export_animation_async(
     Ok(())
 }
 
+/// A query parameter of the page's address (`?name=value`): the switches a
+/// test build is steered by on a device with no other way in -- a phone --
+/// `pixel_ratio` (`app::render_scale::shown_ratio`) and `gpu_timer=0` (the
+/// quality governor's GPU frame timer off). `None` outside a browser.
+#[cfg(browser)]
+pub(crate) fn url_param(name: &str) -> Option<String> {
+    let search = web_sys::window()?.location().search().ok()?;
+    search.trim_start_matches('?').split('&').find_map(|pair| {
+        let (k, v) = pair.split_once('=')?;
+        (k == name).then(|| v.to_string())
+    })
+}
+
+#[cfg(not(browser))]
+#[allow(dead_code)]
+pub(crate) fn url_param(_name: &str) -> Option<String> {
+    None
+}
+
 /// Parse URL query parameters for deep-linking (?flame=uuid or ?animation=uuid).
 /// Returns (flame_id, animation_id).
 #[cfg(browser)]
@@ -603,7 +629,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             //   total > 432 MB just for these → tab gets killed.
             // At DPR 1.5 the same iPad lands ~7M pixels, ~270 MB total.
             let raw_dpr = web_window.device_pixel_ratio();
-            let dpr = raw_dpr.min(1.5);
+            let dpr = raw_dpr.min(WEB_MAX_PIXEL_RATIO);
             let width = web_window.inner_width().unwrap().as_f64().unwrap();
             let height = web_window.inner_height().unwrap().as_f64().unwrap();
 
@@ -614,12 +640,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let _ = window.request_inner_size(PhysicalSize::new(physical_width, physical_height));
 
             // Override winit's inline canvas style only when the DPR cap
-            // actually kicked in (raw_dpr > 1.5). On Windows with DPR=1.0
+            // actually kicked in (raw_dpr > WEB_MAX_PIXEL_RATIO). On Windows with DPR=1.0
             // the override is a no-op visually but tripped a reflow loop
             // in Firefox; gating on the cap keeps it macOS-retina-only
             // where it's needed. See resize listener comment below for the
             // full explanation.
-            if raw_dpr > 1.5 {
+            if raw_dpr > WEB_MAX_PIXEL_RATIO {
                 let canvas_for_style = document
                     .get_element_by_id("canvas")
                     .unwrap()
@@ -757,7 +783,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let css_height = (css_height - pad_y).max(1.0);
 
                 let raw_dpr = web_window.device_pixel_ratio();
-                let dpr = raw_dpr.min(1.5);
+                let dpr = raw_dpr.min(WEB_MAX_PIXEL_RATIO);
 
                 // Hard cap on physical dimensions. Defense against iOS
                 // Safari reporting absurd visualViewport values during
@@ -804,7 +830,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 // own inline style already equals these values, and
                 // touching style on Windows DPR=1.0 has been observed to
                 // trip a Firefox reflow loop that froze the renderer.
-                if raw_dpr > 1.5 {
+                if raw_dpr > WEB_MAX_PIXEL_RATIO {
                     if let Some(doc) = web_window.document() {
                         if let Some(canvas_el) = doc.get_element_by_id("canvas") {
                             if let Ok(html_canvas) =
@@ -890,6 +916,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         let (url_flame_id, url_animation_id) = parse_url_load_params();
         if url_flame_id.is_some() || url_animation_id.is_some() {
             log::info!("URL params: flame={:?}, animation={:?}", url_flame_id, url_animation_id);
+        }
+        let (ratio, timer) = (url_param("pixel_ratio"), url_param("gpu_timer"));
+        if ratio.is_some() || timer.is_some() {
+            log::info!("URL switches: pixel_ratio={ratio:?}, gpu_timer={timer:?}");
         }
 
         App::run(event_loop, window, url_flame_id, url_animation_id).await

@@ -1055,8 +1055,25 @@ impl App {
         };
 
         // A scripted run may go without it (`FAE_FRAME_LOG_NO_GPU_TIMER`;
-        // frame_log.rs), as a browser without `timestamp-query` does.
-        app.frame_timer = if frame_log::without_gpu_timer() {
+        // frame_log.rs), as a browser without `timestamp-query` does, and
+        // a page given `?gpu_timer=0` (a phone's test, `crate::url_param`).
+        //
+        // And an Apple GPU in a browser: on an iPhone the editor lost its
+        // device while loading with the timer on, and loaded with it off
+        // (2026-12-09). The timer's marks are empty passes with an
+        // end-of-pass timestamp, which lands after the work before it on
+        // Vulkan but not by any promise on Metal; read as a frame's cost,
+        // a span that leaves the work out lets the governor run the full
+        // batch every frame. `?gpu_timer=1` puts it back, and logs what it
+        // measures (`log_gpu_timings`).
+        let timer_url = crate::url_param("gpu_timer");
+        let timer_off_by_url = timer_url.as_deref().is_some_and(|v| v == "0" || v == "off");
+        let timer_forced = timer_url.as_deref() == Some("1");
+        let untrusted = cfg!(target_arch = "wasm32") && crate::gpu::device::apple_gpu() && !timer_forced;
+        if untrusted {
+            log::info!("GPU frame timer off: an Apple GPU in a browser (?gpu_timer=1 turns it on)");
+        }
+        app.frame_timer = if frame_log::without_gpu_timer() || timer_off_by_url || untrusted {
             None
         } else {
             crate::gpu::timer::FrameTimer::new(&app.gpu.device, &app.gpu.queue)
@@ -2002,22 +2019,30 @@ impl App {
 
         // Handle viewport resize immediately (before rendering)
         // WASM: Debounce resizes to prevent rapid resize loops that can freeze the browser
-        if let Some(viewport_size) = ui_response.fractal_viewport_size {
-            // Defensive ceiling. The egui/egui-winit screen_rect can inflate
-            // far beyond the canvas's physical size if pixels_per_point gets
-            // pushed below 1 (iOS Safari does this during pinch-zoom: DPR
-            // drops to ~0.1, screen_rect = inner_size / 0.1 = 10× inflation,
-            // dock panels report 10000+ available pixels, GPU buffer
-            // allocation crashes the tab). Disabled at the source via the
-            // viewport meta tag, but kept here as defense-in-depth.
-            const MAX_VIEWPORT_DIM: u32 = 4096;
-            if viewport_size.0 > MAX_VIEWPORT_DIM || viewport_size.1 > MAX_VIEWPORT_DIM {
-                log::warn!(
-                    "Suspicious fractal viewport size {}x{} (exceeds {}); refusing to resize",
-                    viewport_size.0, viewport_size.1, MAX_VIEWPORT_DIM
-                );
-                return Ok(());
+        //
+        // Defensive ceiling. The egui/egui-winit screen_rect can inflate
+        // far beyond the canvas's physical size if pixels_per_point gets
+        // pushed below 1 (iOS Safari does this during pinch-zoom: DPR
+        // drops to ~0.1, screen_rect = inner_size / 0.1 = 10× inflation,
+        // dock panels report 10000+ available pixels, GPU buffer
+        // allocation crashes the tab). Disabled at the source via the
+        // viewport meta tag, but kept here as defense-in-depth.
+        //
+        // Such a size is ignored and the frame goes on at the size it had.
+        // It used to `return` here, which dropped the frame's encoder
+        // unsubmitted and its surface texture unpresented: harmless on the
+        // desktop, but WebKit keeps an unsubmitted encoder's Metal command
+        // buffer until the encoder is garbage-collected, and loses the
+        // device (reason "destroyed") at 1,000 of them.
+        const MAX_VIEWPORT_DIM: u32 = 4096;
+        let viewport_request = ui_response.fractal_viewport_size.filter(|v| {
+            let sane = v.0 <= MAX_VIEWPORT_DIM && v.1 <= MAX_VIEWPORT_DIM;
+            if !sane {
+                log::warn!("Suspicious fractal viewport size {}x{} (exceeds {MAX_VIEWPORT_DIM}); refusing to resize", v.0, v.1);
             }
+            sane
+        });
+        if let Some(viewport_size) = viewport_request {
 
             // Track resize-pending state so AboutToWait knows to keep
             // the event loop awake until the renderer has caught up.
@@ -3037,9 +3062,14 @@ impl App {
                     );
                     self.sim_step_once = false;
                 } else {
-                    // Steps per Frame, capped by the governor (D4).
+                    // Steps per Frame, capped by the governor (D4). None
+                    // while a browser's steps from an earlier frame are
+                    // still on the GPU (`SimRenderer::busy`): the queue
+                    // stays a frame deep whatever the setting -- an iPhone
+                    // lost its device at 200 a frame of the Coupled Turing
+                    // Lattice (2026-12-09).
                     let steps = if self.sim_running {
-                        self.governor.sim.steps(final_config.sim.steps_per_frame)
+                        if sim.busy() { 0 } else { self.governor.sim.steps(final_config.sim.steps_per_frame) }
                     } else if self.sim_step_once {
                         1
                     } else {
@@ -3977,6 +4007,7 @@ impl App {
         // The GPU's times of the frames a few back (`FrameTimer`): the
         // governor's measure and the frame log's.
         let timings = self.frame_timer.as_mut().map(|t| t.collect()).unwrap_or_default();
+        log_gpu_timings(&timings);
         {
             // The frame's own CPU time, without its waits for the surface:
             // a frame the CPU holds up is not shed for.
@@ -4192,6 +4223,24 @@ pub(crate) const MAX_FILLED_IPT: u32 = 16_384;
 /// Persistent orbits make that free for the picture: a dispatch's length
 /// only slices the work.
 ///
+/// The GPU frame timer's first spans, to the console, where `?gpu_timer=1`
+/// forced it on (a test of whether its marks measure the work: on an
+/// Apple GPU in a browser they are suspect, and off by default).
+fn log_gpu_timings(timings: &[crate::gpu::timer::FrameTiming]) {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static FORCED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    static LOGGED: AtomicU32 = AtomicU32::new(0);
+    if timings.is_empty() || !*FORCED.get_or_init(|| crate::url_param("gpu_timer").as_deref() == Some("1")) {
+        return;
+    }
+    for t in timings {
+        if LOGGED.fetch_add(1, Ordering::Relaxed) >= 120 {
+            return;
+        }
+        log::info!("GPU frame timer: frame {} ui {:.3} ms, engine {:.3} ms", t.frame, t.ui_ms, t.engine_ms);
+    }
+}
+
 /// `gpu_ms` over `iterations` is a measured dispatch; `full_batch` the
 /// full batch's thread-iterations; `budget_ms` the frame's. The fill
 /// moves toward filling `FILL_TARGET` of the budget, growing at most

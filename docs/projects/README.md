@@ -20,6 +20,7 @@ by area, each linking the doc with the detail (finished and paused docs in
 
 | Doc | Status |
 |---|---|
+| [governor-response.md](governor-response.md) | Planned 2026-12-10, for the next release: simulations in a browser steered by whether a frame's steps were done in time (the milliseconds-a-step estimate loops down to one step), flames shed only for a sustained overload and hold while the app is busy elsewhere, and a Gentle / Balanced / Quick response setting. One decision. |
 | [size-study.md](size-study.md) | Measured 2026-11-11: build time, binary size, repository. The profile (fat LTO, one codegen unit) is the build-time lever, not the content; 547 variations as downloads would save ~10% of the web download; the repository's weight is binary history. Seven decisions. |
 | [curated-content.md](curated-content.md) | Built 2026-11-18 on both repositories and merged (PR #172 here): curated items as frozen, canonically named copies for every kind; browsing is Curated or the account's own, anything else by id; curated code trusted by hash; configs name curated items by canonical name; every kind synced by hash through one API import. Left: the production dry run, with the API's deploy in the 0.6 release. |
 | [previews.md](previews.md) | Built 2026-11-27 on branch `previews` here and in ffapi: every built-in's picture rendered by `export_previews` and uploaded to a server store, carried as `preview_url` / `thumbnail_url`. 64 blank Catalog previews listed to fix. |

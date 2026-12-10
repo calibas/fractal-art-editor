@@ -960,9 +960,16 @@ async fn render_sim(
     // renderer is at 0 so it seeds and runs the lot. Batched here for
     // PROGRESS only -- run_steps already submits in watchdog-sized
     // pieces internally, so the driver never sees an unbounded pass
-    // however large `steps` is; polling between batches is also what
-    // keeps the queue from growing without bound.
+    // however large `steps` is; waiting between batches is also what
+    // keeps the queue from growing without bound -- in a browser too,
+    // where a poll returns at once and the wait is `gpu::settled`'s
+    // future: without it a preview queued all of a preset's 20,000 steps
+    // at once (an iPhone lost its device, 2026-12-09).
     const PROGRESS_BATCH: u32 = 512;
+    // A browser's pacing (below): its first batch, and the GPU time a
+    // batch is sized to.
+    const WEB_FIRST_BATCH: u32 = 4;
+    const WEB_BATCH_MS: f64 = 100.0;
     // A terrain's still follows the steps, and takes most of a path
     // traced export: the bar's share of each, in thousandths.
     #[cfg(feature = "terrain")]
@@ -1027,10 +1034,24 @@ async fn render_sim(
             sim.set_layer_transforms(device, queue, &moment.flame);
         }
         let total = moment.sim.steps;
+        // In a browser a batch is sized by what the last one took, from
+        // its submission to the queue's "done" (`gpu::settled`): nothing
+        // there can wait on a submission, so `run_steps` cannot measure,
+        // and a fixed batch is wrong for some model. On an iPhone the
+        // Coupled Turing Lattice's preview -- a 17 x 17 kernel, 289 reads a
+        // cell a step, on the preview's 512 x 512 grid -- lost the device
+        // (2026-12-09). The time includes the page's own frames, so it
+        // over-counts: smaller batches, never larger.
+        let mut batch = if cfg!(target_arch = "wasm32") { WEB_FIRST_BATCH } else { PROGRESS_BATCH };
         loop {
-            let reached =
-                sim.advance_steps(device, queue, &moment.sim, total, Some(PROGRESS_BATCH));
-            let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
+            let before = (sim.step_index(), web_time::Instant::now());
+            let reached = sim.advance_steps(device, queue, &moment.sim, total, Some(batch));
+            crate::gpu::settled(device, queue).await;
+            if cfg!(target_arch = "wasm32") {
+                let ran = sim.step_index().saturating_sub(before.0).max(1) as f64;
+                let per_step = before.1.elapsed().as_secs_f64() * 1000.0 / ran;
+                batch = ((WEB_BATCH_MS / per_step.max(1e-3)) as u32).clamp(1, PROGRESS_BATCH);
+            }
             let steps = sim.step_index() as f64 / total.max(1) as f64;
             progress.on_progress(span((1.0 - still_share) * steps.min(1.0)), 1000);
             if reached {
