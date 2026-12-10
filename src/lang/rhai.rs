@@ -888,12 +888,27 @@ fn is_sim_write(f: &FnCallExpr) -> bool {
 
 /// An argument that is the entry's parameters, its context or a
 /// colouring's sample, passed whole to a helper (P4 step 9c): the helper
-/// reads it by its fields as its caller does.
+/// reads it by its fields as its caller does. The state too
+/// (engine-work-plan.md, C1), read only: the helper is given the caller's
+/// fields ([`helper_fields`]) and may not set one, since Rhai passes a
+/// map by value and a write would be lost. Not from `prepare` or the
+/// perturbation equations, whose state is not the iteration's.
 fn passed_whole(e: &Expr, scope: &Scope) -> Option<Binding> {
     let Expr::Variable(v, _, _) = e else { return None };
     match scope.get(v.1.as_str()) {
         Some(b @ (Binding::Params | Binding::ParamMap(..) | Binding::Ctx | Binding::Cell)) => Some(b.clone()),
+        Some(Binding::State) if !matches!(scope.which, Fn3::Prepare | Fn3::Perturb) => Some(Binding::State),
         _ => None,
+    }
+}
+
+/// The state fields a helper's scope knows: its caller's, where it is
+/// called on the state (`on_state`) or passed it whole; otherwise none.
+fn helper_fields(scope: &Scope, on_state: bool, bound: &[Binding]) -> Vec<String> {
+    if on_state || bound.iter().any(|b| matches!(b, Binding::State)) {
+        scope.fields.clone()
+    } else {
+        Vec::new()
     }
 }
 
@@ -4012,6 +4027,13 @@ impl<'s> Lowerer<'s> {
                 self.index(array, &be.rhs, *flags, scope, *p, false)
             }
             Expr::Dot(be, _, _) => {
+                // A helper passed the state reads it: Rhai's copy, whose
+                // writes the caller would never see.
+                if let Expr::Variable(v, _, p) = &be.lhs {
+                    if scope.which == Fn3::Helper && matches!(scope.get(v.1.as_str()), Some(Binding::State)) {
+                        return self.err(*p, format!("a helper reads the state it is passed, and cannot set it: `{}` is a copy, as Rhai passes a map. Return the value, and set the field where the state is the function's own", v.1));
+                    }
+                }
                 let state = match &be.lhs {
                     Expr::Variable(v, _, _) => matches!(scope.get(v.1.as_str()), Some(Binding::State)),
                     // A variation's state (C2c).
@@ -4605,7 +4627,7 @@ impl<'s> Lowerer<'s> {
             if self.depth > 32 {
                 return self.err(p, "helpers call each other too deep (recursion?)");
             }
-            let mut inner = Scope::new(Fn3::Helper, if on_state { scope.fields.clone() } else { Vec::new() });
+            let mut inner = Scope::new(Fn3::Helper, helper_fields(scope, on_state, &vals));
             for (param, a) in def.params.iter().zip(vals) {
                 inner.bind(param, a);
             }
@@ -5256,6 +5278,47 @@ fn escaped(s, p) {
     s.z.norm_sqr() > p.bailout
 }
 "#;
+
+    /// **A helper may take the state whole** (engine-work-plan.md, C1): it
+    /// reads the caller's fields -- in `step`, in `escaped`, through a
+    /// second helper, and in a colouring's `finish` and `color` -- and runs
+    /// as the same formula with the reads written out. Setting a field of
+    /// the state it was passed is refused, since Rhai's copy would lose
+    /// the write; and the state still cannot be used as a value.
+    #[test]
+    fn a_helper_reads_the_state_it_is_passed() {
+        let head = "fn start(pixel, p, ctx) {\n    #{ z: complex(0.0, 0.0), c: pixel, k: 0.5 }\n}\n";
+        let helped = rh(&format!(
+            "{head}fn size(s) {{ s.z.norm_sqr() }}\n\
+             fn measure(s, p, ctx) {{ size(s) * s.k + p.bailout * 0.0 }}\n\
+             fn step(s, p, ctx) {{\n    s.z = s.z * s.z + s.c * (1.0 + measure(s, p, ctx) * 0.01);\n    s\n}}\n\
+             fn escaped(s, p) {{ measure(s, p, 0) > p.bailout }}\n\
+             const PARAMS = #{{ bailout: 4.0 }};\n"
+        ));
+        let inlined = rh(&format!(
+            "{head}fn step(s, p, ctx) {{\n    s.z = s.z * s.z + s.c * (1.0 + s.z.norm_sqr() * s.k * 0.01);\n    s\n}}\n\
+             fn escaped(s, p) {{ s.z.norm_sqr() * s.k > p.bailout }}\n\
+             const PARAMS = #{{ bailout: 4.0 }};\n"
+        ));
+        same(&helped, &inlined, false);
+        // In a colouring.
+        let src = "fn start(z, p) { #{ near: 10.0 } }\n\
+                   fn step(s, z, p) { s.near = min(s.near, z.abs()); s }\n\
+                   fn level(s) { s.near * 2.0 }\n\
+                   fn finish(s, z, p) { level(s) }\n\
+                   fn color(s, z, p) { vec3(level(s), 0.0, 0.0) }\n";
+        if let Err(d) = coloring(src) {
+            panic!("{}", d.iter().map(|x| x.render(src)).collect::<Vec<_>>().join("\n"));
+        }
+        // What stays refused.
+        for (src, says) in [
+            (format!("{head}fn bump(s) {{ s.k = 1.0; 0.0 }}\nfn step(s, p) {{ let t = bump(s); s }}\n"), "cannot set it"),
+            (format!("{head}fn step(s, p) {{ let t = s; s }}\n"), "read by its fields"),
+        ] {
+            let d = program(&src).err().unwrap_or_else(|| panic!("compiled:\n{src}"));
+            assert!(d.iter().any(|x| x.message.contains(says)), "{src}\n{:?}", d.iter().map(|x| &x.message).collect::<Vec<_>>());
+        }
+    }
 
     /// A loop's `break` and `continue` in every kind (rhai-plugins P7
     /// step 1): a formula's step using both, in a `for` and a `while`,

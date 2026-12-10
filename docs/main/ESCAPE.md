@@ -1088,7 +1088,13 @@ fn escaped(s, p) {
   is the entry's parameters, its context or a colouring's sample binds
   the helper's parameter as it is bound at the call
   (`passed_whole`), so `fn level(p, ctx)` reads `p.radius` and
-  `ctx.width` as its caller would.
+  `ctx.width` as its caller would. **The state too**, read only
+  (engine-work-plan.md, C1): `fn measure(s, p, ctx) { s.z.abs() * s.k }`
+  reads the caller's fields, from `step`, `escaped`, a colouring's
+  functions or another helper. Setting a field of a state passed in is
+  refused: Rhai passes a map by value, so the write would be lost. The
+  helper returns the value, and its caller sets the field. Not from
+  `prepare` or the perturbation equations.
 - **An array passes to a helper by value**, as Rhai and WGSL pass one:
   the helper's own copy, its writes its own (`helper_arg`; where no
   statement may go, and so no write, the caller's read in place). A

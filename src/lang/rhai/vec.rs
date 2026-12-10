@@ -504,7 +504,7 @@ impl Lowerer<'_> {
             if self.depth > 32 {
                 return self.err(p, "helpers call each other too deep (recursion?)");
             }
-            let mut inner = Scope::new(Fn3::Helper, if on_state { scope.fields.clone() } else { Vec::new() });
+            let mut inner = Scope::new(Fn3::Helper, super::helper_fields(scope, on_state, &vals));
             for (param, a) in def.params.iter().zip(vals) {
                 inner.bind(param, a);
             }
@@ -575,9 +575,10 @@ impl Lowerer<'_> {
         if def.params.len() != args.len() || self.probe.get() > 32 {
             return None;
         }
-        let mut inner = Scope::new(Fn3::Helper, Vec::new());
-        for (param, a) in def.params.iter().zip(args.iter()) {
-            let b = super::passed_whole(a, scope).unwrap_or_else(|| self.vec_kind(a, scope).map_or_else(num_marker, vec_marker));
+        let bound: Vec<Binding> =
+            args.iter().map(|a| super::passed_whole(a, scope).unwrap_or_else(|| self.vec_kind(a, scope).map_or_else(num_marker, vec_marker))).collect();
+        let mut inner = Scope::new(Fn3::Helper, super::helper_fields(scope, false, &bound));
+        for (param, b) in def.params.iter().zip(bound) {
             inner.bind(param, b);
         }
         self.probe.set(self.probe.get() + 1);
