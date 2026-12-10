@@ -1055,8 +1055,10 @@ impl App {
         };
 
         // A scripted run may go without it (`FAE_FRAME_LOG_NO_GPU_TIMER`;
-        // frame_log.rs), as a browser without `timestamp-query` does.
-        app.frame_timer = if frame_log::without_gpu_timer() {
+        // frame_log.rs), as a browser without `timestamp-query` does, and
+        // a page given `?gpu_timer=0` (a phone's test, `crate::url_param`).
+        let timer_off_by_url = crate::url_param("gpu_timer").is_some_and(|v| v == "0" || v == "off");
+        app.frame_timer = if frame_log::without_gpu_timer() || timer_off_by_url {
             None
         } else {
             crate::gpu::timer::FrameTimer::new(&app.gpu.device, &app.gpu.queue)
@@ -2002,22 +2004,30 @@ impl App {
 
         // Handle viewport resize immediately (before rendering)
         // WASM: Debounce resizes to prevent rapid resize loops that can freeze the browser
-        if let Some(viewport_size) = ui_response.fractal_viewport_size {
-            // Defensive ceiling. The egui/egui-winit screen_rect can inflate
-            // far beyond the canvas's physical size if pixels_per_point gets
-            // pushed below 1 (iOS Safari does this during pinch-zoom: DPR
-            // drops to ~0.1, screen_rect = inner_size / 0.1 = 10× inflation,
-            // dock panels report 10000+ available pixels, GPU buffer
-            // allocation crashes the tab). Disabled at the source via the
-            // viewport meta tag, but kept here as defense-in-depth.
-            const MAX_VIEWPORT_DIM: u32 = 4096;
-            if viewport_size.0 > MAX_VIEWPORT_DIM || viewport_size.1 > MAX_VIEWPORT_DIM {
-                log::warn!(
-                    "Suspicious fractal viewport size {}x{} (exceeds {}); refusing to resize",
-                    viewport_size.0, viewport_size.1, MAX_VIEWPORT_DIM
-                );
-                return Ok(());
+        //
+        // Defensive ceiling. The egui/egui-winit screen_rect can inflate
+        // far beyond the canvas's physical size if pixels_per_point gets
+        // pushed below 1 (iOS Safari does this during pinch-zoom: DPR
+        // drops to ~0.1, screen_rect = inner_size / 0.1 = 10× inflation,
+        // dock panels report 10000+ available pixels, GPU buffer
+        // allocation crashes the tab). Disabled at the source via the
+        // viewport meta tag, but kept here as defense-in-depth.
+        //
+        // Such a size is ignored and the frame goes on at the size it had.
+        // It used to `return` here, which dropped the frame's encoder
+        // unsubmitted and its surface texture unpresented: harmless on the
+        // desktop, but WebKit keeps an unsubmitted encoder's Metal command
+        // buffer until the encoder is garbage-collected, and loses the
+        // device (reason "destroyed") at 1,000 of them.
+        const MAX_VIEWPORT_DIM: u32 = 4096;
+        let viewport_request = ui_response.fractal_viewport_size.filter(|v| {
+            let sane = v.0 <= MAX_VIEWPORT_DIM && v.1 <= MAX_VIEWPORT_DIM;
+            if !sane {
+                log::warn!("Suspicious fractal viewport size {}x{} (exceeds {MAX_VIEWPORT_DIM}); refusing to resize", v.0, v.1);
             }
+            sane
+        });
+        if let Some(viewport_size) = viewport_request {
 
             // Track resize-pending state so AboutToWait knows to keep
             // the event loop awake until the renderer has caught up.

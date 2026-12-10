@@ -38,12 +38,40 @@ pub(super) fn upscales(render: (u32, u32), display: (u32, u32)) -> bool {
     render != display && render.0 <= display.0 && render.1 <= display.1
 }
 
+/// The ratio the picture is shown at: egui's points to pixels, held on
+/// the web to the canvas's own cap (`WEB_MAX_PIXEL_RATIO`). On an iPhone
+/// egui works at the screen's ratio of 3 while the canvas is meant to be
+/// sized at 1.5, and the upscale pass drew every frame up to three times
+/// the viewport's points, four times the pixels 1.5 asks for; above the
+/// cap egui draws the picture up, as it did before 0.6.
+///
+/// `?pixel_ratio=r` in the page's address puts `r` in the cap's place, to
+/// test on a phone: 1 shows the picture at its points (no upscale pass,
+/// 0.5's path), 3 as 0.6.0 did on an iPhone.
+pub(super) fn shown_ratio(pixels_per_point: f32) -> f32 {
+    #[cfg(browser)]
+    {
+        static CAP: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+        let cap = *CAP.get_or_init(|| {
+            crate::url_param("pixel_ratio")
+                .and_then(|v| v.parse::<f32>().ok())
+                .filter(|r| r.is_finite() && *r > 0.0)
+                .unwrap_or(crate::WEB_MAX_PIXEL_RATIO as f32)
+        });
+        pixels_per_point.min(cap)
+    }
+    #[cfg(not(browser))]
+    {
+        pixels_per_point
+    }
+}
+
 impl super::App {
     /// The physical pixels the viewport's picture covers.
     pub(super) fn display_size(&self) -> (u32, u32) {
         display_size(
             self.fractal_viewport_size,
-            self.egui_layer.ctx.pixels_per_point(),
+            shown_ratio(self.egui_layer.ctx.pixels_per_point()),
             self.gpu.device.limits().max_texture_dimension_2d,
         )
     }
@@ -53,7 +81,7 @@ impl super::App {
         let settings = self.config_manager.system_settings();
         render_size(
             viewport,
-            self.egui_layer.ctx.pixels_per_point(),
+            shown_ratio(self.egui_layer.ctx.pixels_per_point()),
             // The governor's rung, under the setting (governor.rs): an
             // escape picture's or a terrain's. A flame's is the setting
             // alone: the governor holds its frame rate by the dispatch.

@@ -257,6 +257,34 @@ The investigation that produced these tools — and the tooling errors
 that gave confident wrong answers on the way — is recorded in
 [wasm-load-crash.md](archive/projects/wasm-load-crash.md).
 
+### A lost device on Safari
+
+Safari gives a lost device's reason, and in WebKit's source (2026-12)
+`destroyed` comes from three places only:
+
+- `device.destroy()`;
+- 1,000 Metal command buffers made and not yet committed (`Queue.mm`).
+  Every command encoder makes one, released when it is submitted or when
+  the encoder is garbage-collected, so an encoder dropped unsubmitted
+  each frame -- harmless on the desktop -- adds up;
+- the page's GPU instance torn down in the GPU process, which destroys
+  every device it holds.
+
+A GPU process killed for its memory, or a hang, is `unknown`. Never
+`return` from the frame loop after its encoder is made: finish the frame,
+or submit what it holds.
+
+**Switches for a phone**, read from the page's address (`url_param` in
+`src/lib.rs`), logged at start (`URL switches: ...`):
+
+- `?pixel_ratio=r`: the ratio the viewport's picture is shown at, in
+  place of the web's cap of 1.5 (`WEB_MAX_PIXEL_RATIO`). An iPhone's
+  egui works at 3; above the shown ratio egui draws the picture up.
+  `pixel_ratio=1` runs no upscale pass (0.5's path); `pixel_ratio=3`
+  draws up to the screen's pixels, as 0.6.0 did.
+- `?gpu_timer=0`: the quality governor's GPU frame timer off (its
+  timestamp-query passes, three a frame).
+
 ## Testing
 
 - `python scripts/release.py check` compiles the library for
