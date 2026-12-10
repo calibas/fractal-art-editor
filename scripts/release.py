@@ -12,6 +12,7 @@
     python scripts/release.py sync-web           # the web builds + editor page into ../ffbrowser
     python scripts/release.py deploy-api         # build and restart the API on the server; curated sync
     python scripts/release.py deploy-web         # upload the web builds, build the site, check it
+    python scripts/release.py deploy-web --editor  # ...the WASM editor alone: no site build
     python scripts/release.py deploy-test        # the web builds and editor page onto the TEST site
     python scripts/release.py deploy-test --site # ...the local ffbrowser built with them, its dist/ whole
     python scripts/release.py publish            # tag vX.Y.Z, GitHub release with the zips here
@@ -1143,10 +1144,16 @@ def cmd_deploy_web(args):
     shell_dir = s.get("page_shell", DEFAULT_PAGE_SHELL).rstrip("/")
     browser = sibling("ffbrowser")
     print(f"  {api_banner(editor_api(), site)}\n")
+    # `--editor`: the editor's build and page alone, put straight into the
+    # served dist/ (and public/, for the next full build) -- no site build,
+    # the gallery modules and the browser app as they are.
+    builds = [b for b in WEB_BUILDS if b[0] == "pkg"] if args.editor else WEB_BUILDS
+    if args.editor:
+        return deploy_editor(args, s, site, base, browser, builds)
 
     gates = [Gate(f"{rel} built", lambda r=rel: build_matches_head(r),
                   why="each build's version.json says this checkout")
-             for rel, _, _ in WEB_BUILDS]
+             for rel, _, _ in builds]
     # The editor must talk to the site that serves it: a dev build on the
     # live site would send every visitor's requests to localhost.
     gates.append(Gate(f"editor build talks to {site}",
@@ -1250,6 +1257,74 @@ def cmd_deploy_web(args):
     return 0 if verify_web(site) else 1
 
 
+def deploy_editor(args, s, site, base, browser, builds):
+    """`deploy-web --editor`: the WASM editor alone. Its build goes into the
+    server's ffbrowser checkout's public/editor/pkg (so the next full build
+    keeps it) and into dist/editor/pkg, which is served, each swapped in
+    whole; the editor page ffbrowser has -- pulled first, so it is the
+    pushed one, which must be ours -- is copied into dist/editor/. No site
+    build: the browser app, the gallery modules and the pages' shell stay
+    as they are."""
+    import shlex
+    gates = [Gate("pkg built", lambda: build_matches_head("pkg"), why="its version.json says this checkout")]
+    gates.append(Gate(f"editor build talks to {site}", lambda: editor_api_matches(site),
+                      why="build-wasm without --dev-api (a dev build is for a local ffbrowser)"))
+    gates.append(Gate("editor page in ffbrowser",
+                      lambda: (lambda d: (not d, "\n".join(f"{w}: {r}" for r, w in d)))(editor_drift()),
+                      why="`release.py sync-web`, then commit and push in ffbrowser"))
+    gates.append(Gate("ffbrowser ready", lambda: repo_ready(browser, fetch=True),
+                      why="the server pulls origin/main: clean, on main, pushed"))
+    if run_gates(gates, argparse.Namespace(fix=False)):
+        return 1
+    _, local_head = run(["git", "rev-parse", "HEAD"], cwd=browser)
+    want = local_head.strip()
+    rel, dest, live = builds[0]
+    plan = [f"pull ffbrowser {want[:8]} into {s['ssh']}:{base} (for the editor page; nothing is built)",
+            f"upload {rel}/ to {base}/{dest}/ and {base}/dist/{live}/ (each swapped in whole)",
+            f"copy {base}/{EDITOR_DEST.as_posix()}/{{{','.join(EDITOR_FILES)}}} into {base}/dist/editor/",
+            f"check {site} serves the editor's version.json and page"]
+    if args.dry_run:
+        print(f"\n{BOLD}Would:{RESET}")
+        print("\n".join(f"  - {l}" for l in plan))
+        return 0
+    if not confirm(plan):
+        return 1
+
+    q = shlex.quote(base)
+    ok, out = remote(f"cd {q} && git rev-parse HEAD", capture=True)
+    have = next((l.strip() for l in out.splitlines() if re.fullmatch(r"[0-9a-f]{40}", l.strip())), "")
+    if have != want:
+        # In a terminal: the server's git may ask for GitHub credentials.
+        ok, _ = remote(f"cd {q} && git pull --ff-only -q", tty=True)
+        ok2, out = remote(f"cd {q} && git rev-parse HEAD", capture=True)
+        have = next((l.strip() for l in out.splitlines() if re.fullmatch(r"[0-9a-f]{40}", l.strip())), "")
+        if not ok or have != want:
+            print(f"{RED}The server's ffbrowser is at {have[:8] or '?'}, ours {want[:8]}.{RESET} "
+                  f"{DIM}Pull it by hand in {base} (git pull --ff-only), then resume.{RESET}")
+            return 1
+        print(f"  {GREEN}pulled{RESET} ffbrowser -> {want[:8]}")
+    else:
+        print(f"  {GREEN}already at{RESET} ffbrowser {want[:8]}")
+    for target in (f"{base}/{dest}", f"{base}/dist/{live}"):
+        ok, out = upload_dir(ROOT / rel, target)
+        if not ok:
+            print(f"{RED}The upload of {rel} to {target} failed:{RESET}\n{out}")
+            return 1
+        print(f"  {GREEN}uploaded{RESET} {rel} -> {target}")
+    src = f"{base}/{EDITOR_DEST.as_posix()}"
+    copies = "; ".join(f"cp -r {shlex.quote(src + '/' + n)} {shlex.quote(base + '/dist/editor/')}" for n in EDITOR_FILES)
+    ok, out = remote(f"set -e; {copies}", capture=True)
+    if not ok:
+        print(f"{RED}Copying the editor page into dist/editor failed:{RESET}\n{out}")
+        return 1
+    print(f"  {GREEN}copied{RESET} the editor page -> dist/editor/")
+    print()
+    good = verify_builds(site, builds)
+    print(f"\n{GREEN + BOLD + 'Deployed the editor.' if good else RED + BOLD + 'The site does not serve what was built.'}"
+          f"{RESET}")
+    return 0 if good else 1
+
+
 def verify_web(site):
     """What the site serves is what was built (`verify_builds`), and its
     server-rendered pages."""
@@ -1260,12 +1335,12 @@ def verify_web(site):
     return good
 
 
-def verify_builds(site):
-    """What `site` serves is what was built: each build's version.json,
-    and the editor page."""
+def verify_builds(site, builds=None):
+    """What `site` serves is what was built: each build's version.json
+    (`builds`, every web build by default), and the editor page."""
     import json
     good = True
-    for rel, _, live in WEB_BUILDS:
+    for rel, _, live in (builds or WEB_BUILDS):
         want = json.loads((ROOT / rel / "version.json").read_text(encoding="utf-8"))
         status, body = fetch_url(f"{site}/{live}/version.json")
         try:
@@ -1712,7 +1787,7 @@ def cmd_ship(args):
         ("build", lambda: cmd_build(ns(only=None))),
         ("smoke", smoke),
         ("deploy-api", lambda: cmd_deploy_api(ns(dry_run=dry))),
-        ("deploy-web", lambda: cmd_deploy_web(ns(dry_run=dry, types_checked=args.types_checked))),
+        ("deploy-web", lambda: cmd_deploy_web(ns(dry_run=dry, types_checked=args.types_checked, editor=False))),
         ("publish", lambda: cmd_publish(ns(dry_run=dry))),
     ]
     names = [n for n, _ in stages]
@@ -1866,6 +1941,8 @@ def main():
 
     dw = sub.add_parser("deploy-web", help="upload the web app and gallery modules, build the site, check it")
     dw.add_argument("--dry-run", action="store_true", help="run the checks and say what it would do")
+    dw.add_argument("--editor", action="store_true",
+                    help="the WASM editor alone: its build and page into the served dist/, no site build")
     dw.add_argument("--types-checked", action="store_true",
                     help="the gallery typings changed and ffbrowser's wasmTypes.ts follows them")
     dw.set_defaults(fn=cmd_deploy_web)
