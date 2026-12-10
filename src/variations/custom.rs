@@ -439,6 +439,116 @@ fn all_sources(flame: &Flame) -> Vec<&CustomSource> {
 mod tests {
     use super::*;
 
+    const BUDDHABROT: &str = include_str!("../../assets/formulas/variation-buddhabrot.rhai");
+
+    /// **The Buddhabrot variation draws whole orbits of the ones its Filter
+    /// keeps** (engine-work-plan.md, A1), run in the interpreter, f64, for
+    /// thousands of calls. A point either continues its orbit (`w = v^2 +
+    /// c`) or starts the next at `c` itself (`z1 = 0^2 + c`), inside the
+    /// launch square; an orbit draws exactly its points before it escaped
+    /// (the one past the bailout left out), or Max Iterations when
+    /// bounded; and its `c`
+    /// escapes (Escaped) or stays (Bounded) when run again here.
+    #[test]
+    fn the_buddhabrot_variation_draws_whole_kept_orbits() {
+        use crate::lang::builtins::C64;
+        let p = crate::lang::rhai::transformation(BUDDHABROT).unwrap_or_else(|d| panic!("{:?}", d.iter().map(|x| x.render(BUDDHABROT)).collect::<Vec<_>>()));
+        let index = |name: &str| p.params.iter().position(|q| q.name == name).expect(name);
+        // The points an orbit draws, and whether it escaped.
+        let run_orbit = |c: C64, max: usize| -> (usize, bool) {
+            let mut w = C64::ZERO;
+            for k in 1..=max {
+                w = w.mul(w).add(c);
+                if w.norm_sqr() > 4.0 {
+                    return (k - 1, true);
+                }
+            }
+            (max, false)
+        };
+        for (filter, max) in [(0.0, 200usize), (1.0, 60)] {
+            let mut params = crate::lang::interp::ParamValues::defaults(&p);
+            params.values[index("filter")] = (filter, 0.0);
+            params.values[index("max_iter")] = (max as f64, 0.0);
+            let mut run = crate::lang::interp::VariationRun::new(&p, &params, 7);
+            // The orbit being checked: its c, its last point, the points it
+            // has drawn and how many it should.
+            let mut orbit: Option<(C64, C64, usize, usize)> = None;
+            let (mut orbits, mut points) = (0, 0);
+            for call in 0..20_000 {
+                let w = run.call(C64::new(0.1, 0.2), C64::ZERO, 1.0).0;
+                if run.hid() {
+                    continue;
+                }
+                points += 1;
+                let continues = orbit.is_some_and(|(c, v, drawn, len)| drawn < len && (v.mul(v).add(c).sub(w)).abs() <= 1e-12 * (1.0 + w.abs()));
+                if continues {
+                    let (c, _, drawn, len) = orbit.expect("continuing");
+                    orbit = Some((c, w, drawn + 1, len));
+                    continue;
+                }
+                if let Some((c, _, drawn, len)) = orbit {
+                    assert_eq!(drawn, len, "filter {filter}: the orbit of {c:?} drew {drawn} of its {len} points (call {call})");
+                }
+                // A new orbit: it starts at c.
+                let c = w;
+                assert!((c.re + 0.5).abs() <= 1.5 + 1e-12 && c.im.abs() <= 1.5 + 1e-12, "c {c:?} outside the launch square");
+                let (len, escaped) = run_orbit(c, max);
+                assert_eq!(escaped, filter == 0.0, "filter {filter}: c {c:?} escaped {escaped}");
+                orbit = Some((c, w, 1, len));
+                orbits += 1;
+            }
+            assert!(orbits > 20 && points > 5_000, "filter {filter}: {orbits} orbits, {points} points");
+        }
+    }
+
+    /// **The classic Buddhabrot renders** (A1's test, the handoff's): the
+    /// variation alone on an identity transform, Escaped, the camera on
+    /// (-0.5, 0). The density is symmetric about the real axis, as the
+    /// set's orbits are (`c` and its conjugate have conjugate orbits): the
+    /// picture's top half against its bottom half, mirrored, correlates
+    /// past 0.9. Written to `output/buddhabrot.png` to look at.
+    #[test]
+    #[ignore = "needs a GPU, and registers the variation"]
+    fn the_classic_buddhabrot_renders() {
+        let carried = super::carried(BUDDHABROT).expect("a key");
+        let key = carried.entry.clone();
+        let mut config = crate::config::FractalConfig::default();
+        config.render_mode = crate::scene::transforms::RenderMode::TwoD;
+        config.flame.custom_variations.push(carried);
+        let mut t = crate::scene::transforms::Transform::new();
+        t.variations.clear();
+        t.set_variation(&key, 1.0);
+        t.direct_color = 1.0;
+        config.flame.transforms = vec![t];
+        config.pan_x = -0.5;
+        config.pan_y = 0.0;
+        config.zoom = 0.6;
+        let (w, h) = (384u32, 384u32);
+        let Ok((device, queue)) = pollster::block_on(crate::app::export::headless_device()) else {
+            eprintln!("no GPU adapter: skipped");
+            return;
+        };
+        let job = crate::renderer::RenderJob::new(&config, w, h).with_iterations(20_000_000).with_raw(true);
+        let out = pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).expect("render");
+        let _ = std::fs::create_dir_all("output");
+        image::RgbaImage::from_raw(w, h, out.rgba_data.clone()).expect("pixels").save("output/buddhabrot.png").expect("saved");
+        let raw = out.raw.expect("raw");
+        let hits = |x: u32, y: u32| raw.pixel(x, y)[3] as f64;
+        let total: f64 = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).map(|(x, y)| hits(x, y)).sum();
+        assert!(total > 1e5, "{total} hits");
+        let (mut sab, mut saa, mut sbb) = (0.0, 0.0, 0.0);
+        for y in 0..h / 2 {
+            for x in 0..w {
+                let (a, b) = (hits(x, y), hits(x, h - 1 - y));
+                sab += a * b;
+                saa += a * a;
+                sbb += b * b;
+            }
+        }
+        let corr = sab / (saa * sbb).sqrt().max(1e-30);
+        assert!(corr > 0.9, "the top and the mirrored bottom correlate {corr:.3}");
+    }
+
     /// **`ensure` is safe from any thread** (rhai-one-form step 4): eight
     /// threads ensure one flame carrying a source nobody registered, and
     /// each finds the variation registered when its call returns. Before,

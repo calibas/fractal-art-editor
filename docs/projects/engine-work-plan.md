@@ -358,7 +358,33 @@ several are features), one commit each:
 
 **Phase 2: one design each**, after decisions 1 and 2: B2's side
 channel, then D1's records with it; A1 step 1 by hand, then the
-question of step 2.
+question of step 2. All phases are built before the branch merges (the
+user, 2026-12-10).
+
+- **A1 step 1, built 2026-12-10:** `assets/formulas/variation-buddhabrot.rhai`,
+  a shipped example. Each thread keeps one orbit in its state (`c`, its
+  last point, how far along, how long); with it drawn, it draws a fresh
+  `c` from the launch square, runs it once to classify it, and if the
+  Filter (Escaped, Bounded, Every orbit) keeps it, gives back its points
+  one a call; a call that finds none hides its point. Two things the
+  first render showed: an escaped orbit must leave out its last point
+  (past the bailout, it ringed the picture), and the many short orbits
+  fill the launch square and the disc `|z| < 2` evenly, so Min
+  Iterations defaults to 20. Tests:
+  `the_buddhabrot_variation_draws_whole_kept_orbits` (the interpreter,
+  f64: every point continues its orbit or starts one at `c`, every orbit
+  draws its whole length, and its `c` escapes or stays as the Filter
+  says) and `the_classic_buddhabrot_renders` (ignored, GPU: the density
+  is symmetric about the real axis, correlation past 0.9).
+
+  **What it showed about step 2:** about two thirds of the source is
+  the same for any map -- the state, the launch, the classification, the
+  Filter, the hide -- and a third is the map (`buddhabrot_step`). So
+  lowering a formula to such a variation would save each map that
+  boilerplate. The maps waiting for it are the handoff's (billiards,
+  four-body and point-vortex paths, Chialvo and Rulkov), none of them in
+  this repository. Step 2 is the user's call; the recommendation is to
+  build it once a second map needs it.
 
 **Phase 3:** E2, starting with a read of `derive.rs`'s seed.
 

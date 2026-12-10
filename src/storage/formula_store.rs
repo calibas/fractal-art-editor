@@ -29,6 +29,7 @@ pub const EXAMPLES: &[(&str, &str)] = &[
     ("variation-whorl.rhai", include_str!("../../assets/formulas/variation-whorl.rhai")),
     ("variation-scatter.rhai", include_str!("../../assets/formulas/variation-scatter.rhai")),
     ("variation-escape-paths.rhai", include_str!("../../assets/formulas/variation-escape-paths.rhai")),
+    ("variation-buddhabrot.rhai", include_str!("../../assets/formulas/variation-buddhabrot.rhai")),
     ("variation-moran.rhai", include_str!("../../assets/formulas/variation-moran.rhai")),
     ("variation-hopalong.rhai", include_str!("../../assets/formulas/variation-hopalong.rhai")),
     ("variation-martin.rhai", include_str!("../../assets/formulas/variation-martin.rhai")),
