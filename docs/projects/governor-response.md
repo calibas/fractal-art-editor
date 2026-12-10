@@ -133,8 +133,8 @@ desktop app on the reported scenes: lattice4, Lenia and Physarum in a
 browser; a flame while Catalog previews render. For simulations the
 setting picks `N` (step 1): 3, 2 and 1 frames.
 
-Docs: UI.md (the menu), CONFIG.md (the setting), the governor's notes in
-quality-governor.md's successor section of RENDERER.md.
+Docs: UI.md (the menu), CONFIG.md (the setting), and RENDERER.md's
+section on the governor.
 
 ## 4. Decision for the user
 
