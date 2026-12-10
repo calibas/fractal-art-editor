@@ -370,7 +370,15 @@ user, 2026-12-10).
   first render showed: an escaped orbit must leave out its last point
   (past the bailout, it ringed the picture), and the many short orbits
   fill the launch square and the disc `|z| < 2` evenly, so Min
-  Iterations defaults to 20. Tests:
+  Iterations defaults to 20. **Fixed 2026-12-10, after it crashed the
+  editor:** the classifying run first ran whole in one call, up to 64
+  tries of up to Max Iterations steps each -- and under the Escaped
+  filter every `c` inside the set runs all of them -- so a call could
+  cost tens of thousands of steps, a dispatch outran the driver's
+  timeout and the device was lost. The run now lives in the thread's
+  state and advances at most Steps per Call (64) steps a call, the point
+  hidden meanwhile (Tries is gone), so no call is longer than that.
+  Tests:
   `the_buddhabrot_variation_draws_whole_kept_orbits` (the interpreter,
   f64: every point continues its orbit or starts one at `c`, every orbit
   draws its whole length, and its `c` escapes or stays as the Filter
