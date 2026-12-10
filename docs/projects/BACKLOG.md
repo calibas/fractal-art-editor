@@ -415,6 +415,24 @@ tracker's P9 has the table).
   export never run in a page ([v0.6.0-release.md](../archive/projects/v0.6.0-release.md)).
 - **Load on demand** (A variations as data, B a language module, C
   wasm-split): see the size study and decision 15.
+- **The tail renderer compiles the flame's shaders.** Every escape-time
+  and simulation render that is not the viewport's (a Catalog preview, a
+  thumbnail, an export, a video frame) makes a throwaway `FlameRenderer`
+  for the tail alone (`for_tail`: "FlameRenderer Created"), and its
+  `load_config` compiles the flame's compute shaders for whatever flame
+  the config holds, which the tail never runs ("Shaders recompiled during
+  preset load"). A full shader compile a preview: slow and memory-hungry
+  on a phone. Skipping it touches how every non-flame render builds its
+  renderer, the viewport's included. [WASM.md](../WASM.md), *A lost
+  device on Safari*.
+- **Catalog previews from the API.** The server has every built-in's and
+  curated item's preview already (`export_previews --upload`,
+  [previews.md](previews.md)); the Catalog renders its own on the device
+  instead, one at a time. On an iPhone the Coupled Turing Lattice's
+  preview takes 35-40 s (a 17 x 17 kernel on the preview's 512 x 512
+  grid, paced so it no longer loses the device). Fetch the API's, and
+  render on the device only what the API lacks (a local file, an edited
+  entry).
 - **`ship`'s order**, found in the 0.6.0 run. A fix committed after
   `build` fails `deploy-web`'s builds-match-HEAD gate, so 0.6.0's fixes
   waited outside the tree until `publish` was done. Either let the gate
