@@ -1134,7 +1134,7 @@ def editor_api_matches(site):
 
 
 def cmd_deploy_web(args):
-    print(f"{BOLD}Deploying the web app and the gallery modules{RESET}\n")
+    print(f"{BOLD}Deploying {'the WASM editor alone' if args.editor else 'the web app and the gallery modules'}{RESET}\n")
     lacking = missing_settings("ssh", "site", "ffbrowser_dir")
     if lacking:
         print(f"{RED}{lacking}{RESET}")

@@ -501,6 +501,15 @@ pages are filled into it, and the build has just deleted the scripts the
 old copy names), and reads every `version.json` back from the live site.
 It also checks that ffapi serves the pages and that their scripts load.
 A partial upload, or a stale shell, can no longer pass unnoticed.
+
+`deploy-web --editor` deploys the WASM editor alone, for a fix to it
+between releases: `pkg/` into the server's `public/editor/pkg` (so the
+next full build keeps it) and into `dist/editor/pkg`, which is served,
+and the editor page ffbrowser has, pulled first, into `dist/editor/`.
+No site build, no shell copy; the browser app and the gallery modules
+stay as they are. The gates are the editor's: `pkg/` built at HEAD,
+talking to the site's API, and the editor page in ffbrowser matching
+this repository's, pushed.
 Cloudflare's analytics beacon, which it injects into the editor page, is
 removed before the comparison. `deploy-web` stops when a gallery
 module's `.d.ts` differs from the live one. Check ffbrowser's
