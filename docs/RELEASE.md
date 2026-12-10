@@ -527,6 +527,26 @@ current wording.
 The server's update notice (`/app/latest`) reads the newest GitHub
 release by itself, so nothing is set on the server.
 
+### The test site
+
+`test.fractalsforall.com` is served by the same nginx from its own
+directory, against the live API (2026-12-09), for debugging the editor
+and the browser app on a device -- a phone's console has no other way
+in. `python scripts/release.py deploy-test` puts the three web builds
+there (each swapped in whole) and this repository's editor page beside
+the editor's `pkg/`, then checks the site serves them. `--site` builds
+the local ffbrowser instead, as its working tree is (any branch,
+uncommitted changes and all), with the builds copied into its `public/`,
+and swaps its `dist/` in whole. `--dry-run` prints the plan.
+
+Nothing of the production site's is touched: not its checkout, its
+`dist/` or the pages' shell. Builds of any commit may go, but the editor
+build must talk to the test site's API (`[test] api`, the production
+API by default), so a `--dev-api` build is refused. The settings are
+`[test]` in `release.local.toml` (`site`, `dist_dir`; the format is in
+`release.py`'s header). For the phone's switches (`?pixel_ratio=`,
+`?gpu_timer=0`) see [WASM.md](WASM.md), *A lost device on Safari*.
+
 ---
 
 ## 4b. How upgrades reach users

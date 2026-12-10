@@ -12,6 +12,8 @@
     python scripts/release.py sync-web           # the web builds + editor page into ../ffbrowser
     python scripts/release.py deploy-api         # build and restart the API on the server; curated sync
     python scripts/release.py deploy-web         # upload the web builds, build the site, check it
+    python scripts/release.py deploy-test        # the web builds and editor page onto the TEST site
+    python scripts/release.py deploy-test --site # ...the local ffbrowser built with them, its dist/ whole
     python scripts/release.py publish            # tag vX.Y.Z, GitHub release with the zips here
     python scripts/release.py ship 0.6.0         # all of it in order; --from STAGE resumes; --dry-run
     python scripts/release.py build              # every shipping artifact
@@ -35,6 +37,11 @@ this repository's Cargo.toml, never in the docs:
     ffapi_dir = "/home/user/ffapi"           # the server's ffapi checkout
     page_shell = "/opt/ffapi/shell"          # optional: where ffapi reads the pages' shell (this default)
     api_port = 3000              # optional: where /health answers on the server
+
+    [test]                       # optional: a test site on the same server, for deploy-test
+    site = "https://test.example.com"        # what it serves, to check
+    dist_dir = "/home/user/ffbrowser-test/dist"  # the directory nginx serves it from
+    api = "https://example.com"  # optional: the API its builds must talk to (default: production)
 
 Nothing here runs on push, on commit, or on a timer. That is the point:
 the work CI would do is worth automating, the *triggering* is what gets
@@ -1244,7 +1251,17 @@ def cmd_deploy_web(args):
 
 
 def verify_web(site):
-    """What the site serves is what was built: each build's version.json,
+    """What the site serves is what was built (`verify_builds`), and its
+    server-rendered pages."""
+    good = verify_builds(site)
+    good &= verify_pages(site)
+    print(f"\n{GREEN + BOLD + 'Deployed.' if good else RED + BOLD + 'The site does not serve what was built.'}"
+          f"{RESET}")
+    return good
+
+
+def verify_builds(site):
+    """What `site` serves is what was built: each build's version.json,
     and the editor page."""
     import json
     good = True
@@ -1268,10 +1285,139 @@ def verify_web(site):
     same = status == 200 and _same_text((ROOT / "index.html").read_bytes(), body)
     good &= same
     print(f"  {GREEN + 'live' if same else RED + 'STALE'}{RESET}  editor page  {DIM}(status {status}){RESET}")
-    good &= verify_pages(site)
-    print(f"\n{GREEN + BOLD + 'Deployed.' if good else RED + BOLD + 'The site does not serve what was built.'}"
-          f"{RESET}")
     return good
+
+
+def upload_files(files, remote_dir):
+    """`files` ({relative path: bytes}) into `remote_dir` on the server,
+    over what is there: for files beside others an upload must not
+    replace (the editor's page beside its pkg/)."""
+    import io
+    import shlex
+    import tarfile
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for rel, data in sorted(files.items()):
+            info = tarfile.TarInfo(rel)
+            info.size = len(data)
+            info.mtime = int(time.time())
+            tar.addfile(info, io.BytesIO(data))
+    d = shlex.quote(remote_dir)
+    return remote(f"set -e; mkdir -p {d}; tar -xzf - -C {d}", stdin=buf.getvalue())
+
+
+def test_site():
+    """release.local.toml's [test]: (site, dist_dir, api) or an error."""
+    t = local_config().get("test", {})
+    lacking = [k for k in ("site", "dist_dir") if not t.get(k)]
+    if lacking:
+        where = LOCAL_CONFIG.relative_to(ROOT)
+        return None, f"{where} has no [test] {', '.join(lacking)} (its format: release.py's header)"
+    return (t["site"].rstrip("/"), t["dist_dir"].rstrip("/"), t.get("api", PROD_API).rstrip("/")), None
+
+
+def cmd_deploy_test(args):
+    """**The web builds onto the test site** ([test] in release.local.toml),
+    to debug the editor and the browser app on a device: nothing of the
+    production site's is touched -- not its checkout, not its dist/, not
+    the pages' shell. Builds of any commit, uncommitted changes and all,
+    may go: that is what a test is for.
+
+    By default the three web builds go into the test site's dist/ (each
+    swapped in whole), and this repository's editor page beside the
+    editor's pkg/: no site build, the fast loop for the editor. With
+    `--site`, the local ffbrowser -- as its working tree is, any branch --
+    is built here with the builds copied into its public/ (gitignored),
+    and its dist/ swapped in whole, then the editor page as above."""
+    print(f"{BOLD}Deploying to the test site{RESET}\n")
+    lacking = missing_settings("ssh")
+    if lacking:
+        print(f"{RED}{lacking}{RESET}")
+        return 1
+    test, why = test_site()
+    if not test:
+        print(f"{RED}{why}{RESET}")
+        return 1
+    site, dist, api = test
+    print(f"  {api_banner(editor_api(), site)}\n")
+    import json
+    for rel, _, _ in WEB_BUILDS:
+        info_path = ROOT / rel / "version.json"
+        if not info_path.exists():
+            print(f"  {RED}missing{RESET}  {rel}/version.json {DIM}(`release.py build`, or build-wasm){RESET}")
+            return 1
+        info = json.loads(info_path.read_text(encoding="utf-8"))
+        dirty = f" {YELLOW}(uncommitted changes){RESET}" if info.get("git_dirty") else ""
+        print(f"  {rel:<16} {DIM}{info.get('version')} {info.get('git_hash')} {info.get('profile')}, "
+              f"{info.get('built')}{RESET}{dirty}")
+    ok, why = editor_api_matches(api)
+    if not ok:
+        print(f"\n{RED}The editor build does not talk to the test site's API:{RESET} {why}\n"
+              f"{DIM}[test] api in release.local.toml says which ({api}).{RESET}")
+        return 1
+
+    browser = sibling("ffbrowser")
+    page = _files_under(ROOT, EDITOR_FILES)
+    plan = []
+    if args.site:
+        _, branch = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=browser)
+        _, head = run(["git", "rev-parse", "--short=8", "HEAD"], cwd=browser)
+        _, status = run(["git", "status", "--porcelain"], cwd=browser)
+        dirty = f", {len(status.splitlines())} uncommitted" if status.strip() else ""
+        plan += [f"copy the web builds into {browser}/public/ (gitignored there)",
+                 f"build ffbrowser here: {branch.strip()} {head.strip()}{dirty} (`npm run build`)",
+                 f"upload its dist/ to {s_ssh()}:{dist} (swapped in whole)"]
+    else:
+        plan += [f"upload {rel}/ to {dist}/{live}/ (swapped in whole)" for rel, _, live in WEB_BUILDS]
+    plan += [f"upload the editor page ({', '.join(EDITOR_FILES)}) into {dist}/editor/",
+             f"check {site} serves each build's version.json and the editor page"]
+    if args.dry_run:
+        print(f"\n{BOLD}Would:{RESET}")
+        print("\n".join(f"  - {l}" for l in plan))
+        return 0
+    if not confirm(plan):
+        return 1
+
+    if args.site:
+        if not copy_builds(browser, False):
+            return 1
+        import shutil
+        npm = shutil.which("npm")
+        if not npm:
+            print(f"{RED}npm is not on the PATH{RESET}")
+            return 1
+        print(f"\n{DIM}Building ffbrowser…{RESET}")
+        ok, _ = run([npm, "run", "build"], capture=False, cwd=browser)
+        if not ok:
+            print(f"{RED}ffbrowser's build failed.{RESET} {DIM}Nothing was uploaded.{RESET}")
+            return 1
+        ok, out = upload_dir(browser / "dist", dist)
+        if not ok:
+            print(f"{RED}The upload of dist/ failed:{RESET}\n{out}")
+            return 1
+        print(f"  {GREEN}uploaded{RESET} ffbrowser's dist/ -> {dist}")
+    else:
+        for rel, _, live in WEB_BUILDS:
+            ok, out = upload_dir(ROOT / rel, f"{dist}/{live}")
+            if not ok:
+                print(f"{RED}The upload of {rel} failed:{RESET}\n{out}")
+                return 1
+            print(f"  {GREEN}uploaded{RESET} {rel} -> {live}")
+    ok, out = upload_files(page, f"{dist}/editor")
+    if not ok:
+        print(f"{RED}The upload of the editor page failed:{RESET}\n{out}")
+        return 1
+    print(f"  {GREEN}uploaded{RESET} the editor page -> editor/")
+
+    print()
+    good = verify_builds(site)
+    print(f"\n{GREEN + BOLD + 'On the test site: ' + site if good else RED + BOLD + 'The test site does not serve what was uploaded.'}"
+          f"{RESET}")
+    return 0 if good else 1
+
+
+def s_ssh():
+    return server().get("ssh", "?")
 
 
 DEFAULT_PAGE_SHELL = "/opt/ffapi/shell"
@@ -1724,6 +1870,11 @@ def main():
                     help="the gallery typings changed and ffbrowser's wasmTypes.ts follows them")
     dw.set_defaults(fn=cmd_deploy_web)
 
+    dt = sub.add_parser("deploy-test", help="the web builds onto the test site ([test] in release.local.toml)")
+    dt.add_argument("--site", action="store_true",
+                    help="build the local ffbrowser with them and upload its dist/ whole")
+    dt.add_argument("--dry-run", action="store_true", help="check and print the plan, upload nothing")
+    dt.set_defaults(fn=cmd_deploy_test)
     da = sub.add_parser("deploy-api", help="build and restart the API on the server, then the curated sync")
     da.add_argument("--dry-run", action="store_true", help="run the checks and say what it would do")
     da.set_defaults(fn=cmd_deploy_api)
