@@ -770,9 +770,10 @@ fn compile_program(p: ir::Program, name: &str) -> Result<&'static FormulaDef, Ve
         wgsl_derivative: leak(derivative),
         presets: &[],
     }));
-    // A formula with `aux` words renders direct: the perturbed paths
-    // carry no state past the orbit's own (engine-work-plan.md, B2).
-    let perturbs = lang::perturb::perturbation(&p).ok().filter(|_| !p.has_aux());
+    // A formula with `aux` words or a tangent renders direct: the
+    // perturbed paths carry no state past the orbit's own
+    // (engine-work-plan.md, B2, E2).
+    let perturbs = lang::perturb::perturbation(&p).ok().filter(|_| !p.has_aux() && !p.tangent);
     let biomorph = lang::modifiers::biomorph(&p, lang::modifiers::Axis::Re).is_some();
     if let Ok(mut r) = registry().write() {
         r.formulas.insert(name.to_string(), def);

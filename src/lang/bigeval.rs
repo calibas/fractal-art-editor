@@ -498,6 +498,9 @@ impl BigMachine {
             Predef::X | Predef::Y => BigValue::Int(0),
             // A colouring's; a formula with `aux` does not perturb.
             Predef::Aux(_) => BigValue::UInt(0),
+            // Rewritten by `derive::with_tangent`; such a formula does not
+            // perturb either.
+            Predef::Growth | Predef::Lyapunov | Predef::Fli | Predef::Megno => BigValue::Float(self.f(0.0)),
             Predef::ScreenPixel | Predef::Random | Predef::WhiteSq | Predef::DZ | Predef::DPixel => {
                 BigValue::Complex(BigComplex::zero(self.n))
             }

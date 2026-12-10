@@ -643,10 +643,38 @@ fn checked(lowered: Lowered, kind: EntryKind) -> Result<Program, Vec<Diag>> {
                 p.cycle = lowered.cycle;
             }
             p.maps = lowered.maps;
-            Ok(p)
+            with_tangent(p, &lowered.tangent).map_err(|e| vec![Diag::error(Span::default(), e)])
         }
         _ => Err(diags),
     }
+}
+
+/// The program with its tangent (engine-work-plan.md, E2), where
+/// `INFO.tangent` names its seeds; as it is otherwise, but an error where
+/// it reads a chaos indicator without one.
+fn with_tangent(p: Program, names: &[String]) -> Result<Program, String> {
+    use super::derive::Seed;
+    use super::ir::Predef;
+    if names.is_empty() {
+        if let Some(q) = [Predef::Growth, Predef::Lyapunov, Predef::Fli, Predef::Megno].into_iter().find(|q| p.reads(*q)) {
+            let name = format!("{q:?}").to_lowercase();
+            return Err(format!("`ctx.{name}` measures a tangent: `INFO.tangent` names the state fields it starts from, `[\"x\"]`"));
+        }
+        return Ok(p);
+    }
+    let mut seeds = Vec::new();
+    for n in names {
+        if n == "z" && p.kind == EntryKind::Formula {
+            seeds.push(Seed::Z);
+            continue;
+        }
+        let field = field_name(n);
+        let Some(v) = p.vars.iter().position(|v| v.name == field && !v.global && !v.perturb) else {
+            return Err(format!("the tangent starts from `{n}`, which the state has not got"));
+        };
+        seeds.push(Seed::Var(v));
+    }
+    super::derive::with_tangent(&p, &seeds)
 }
 
 /// What a Rhai file holds, by its functions: a colouring has `finish`,
@@ -689,6 +717,9 @@ pub struct Lowered {
     /// A solid's calls of built-in variations, by their `Stmt::Map`'s
     /// `call` (3d-look-and-tools P5).
     pub maps: Vec<super::ir::MapCall>,
+    /// The state fields a formula's or a field's tangent starts from
+    /// (`INFO.tangent`; engine-work-plan.md, E2), as written.
+    pub tangent: Vec<String>,
 }
 
 impl Lowered {
@@ -830,6 +861,11 @@ const CTX_FIELDS: &[(&str, &str)] = &[
     ("aux1", "aux1"),
     ("aux2", "aux2"),
     ("aux3", "aux3"),
+    // The tangent's chaos indicators, a formula's or a field's (E2).
+    ("growth", "growth"),
+    ("lyapunov", "lyapunov"),
+    ("fli", "fli"),
+    ("megno", "megno"),
     // The panel's crease settings, in `creases`.
     ("crease_decay", "crease_decay"),
     ("crease_pattern", "crease_pattern"),
@@ -1572,6 +1608,7 @@ impl<'s> Lowerer<'s> {
         .to_string();
         let mut cycle = None;
         let mut region = None;
+        let mut tangent = Vec::new();
         for (name, v, p) in &info {
             match name.as_str() {
                 // Its identity (design rule 7): a UUID for one of the
@@ -1785,6 +1822,20 @@ impl<'s> Lowerer<'s> {
                     Expr::Array(items, _) if items.iter().all(|i| matches!(i, Expr::StringConstant(..))) => {}
                     _ => return self.err(*p, "`slow` is a list of the parameters committed when a drag ends: `[\"levels\"]`"),
                 },
+                // The state fields a tangent starts from (E2): what
+                // `ctx.growth`, `ctx.lyapunov`, `ctx.fli` and `ctx.megno`
+                // measure (`derive::with_tangent`).
+                "tangent" if matches!(kind, EntryKind::Formula | EntryKind::Field) && !self.coloring => {
+                    let Expr::Array(items, _) = v else {
+                        return self.err(*p, "`tangent` lists the state fields the tangent starts from: one complex, `[\"z\"]`, or one or two numbers, `[\"theta\", \"i\"]`");
+                    };
+                    for i in items.iter() {
+                        let Expr::StringConstant(s, _) = i else {
+                            return self.err(*p, "`tangent` lists state fields by name: `[\"x\"]`");
+                        };
+                        tangent.push(s.to_string());
+                    }
+                }
                 // A field: whether its terms give a gradient (Hillshade's
                 // light), and the field colouring a fresh pick takes.
                 "gradient" if kind == EntryKind::Field => match v {
@@ -1799,7 +1850,7 @@ impl<'s> Lowerer<'s> {
                     }
                 },
                 o if matches!(kind, EntryKind::Field | EntryKind::FieldColoring) => {
-                    let extra = if kind == EntryKind::Field { ", `authors`, `gradient` and `coloring`" } else { " and `authors`" };
+                    let extra = if kind == EntryKind::Field { ", `authors`, `gradient`, `coloring` and `tangent`" } else { " and `authors`" };
                     return self.err(*p, format!("a field's `INFO` has `title`, `id`, `name`, `description`, `author`{extra}, not `{o}`"));
                 }
                 o if kind == EntryKind::Solid => {
@@ -1894,7 +1945,7 @@ impl<'s> Lowerer<'s> {
                 }
                 o => return self.err(
                     *p,
-                    format!("`INFO` has `title`, `id`, `name`, `description`, `author`, `authors`, `center`, `magn`, `maxiter`, `angle`, `cycle`, `coloring` and `coloring_params`, not `{o}`"),
+                    format!("`INFO` has `title`, `id`, `name`, `description`, `author`, `authors`, `center`, `magn`, `maxiter`, `angle`, `cycle`, `coloring`, `coloring_params` and `tangent`, not `{o}`"),
                 ),
             }
         }
@@ -1965,7 +2016,7 @@ impl<'s> Lowerer<'s> {
         default.items.push(Setting { name: "title".into(), value: SettingValue::Strings(vec![title.clone()]), span });
         let setting = region.filter(|r| r != "both");
         let entry = Entry { name: title, setting, span, body: span, sections, default, switch: Settings::default() };
-        Ok(Lowered { entry, cycle, names: Vec::new(), variations: Vec::new(), maps: Vec::new() })
+        Ok(Lowered { entry, cycle, names: Vec::new(), variations: Vec::new(), maps: Vec::new(), tangent })
     }
 
     /// A transformation's function as its section (UF's `transform:`):
@@ -5105,6 +5156,7 @@ impl<'s> Lowerer<'s> {
             ExprKind::Predef(n) => match n.as_str() {
                 "pass" | "maxiter" | "x" | "y" | "width" | "height" | "numiter" | "crease_pattern" | "effect_blend" | "period" => TypeName::Int,
                 "aux0" | "aux1" | "aux2" | "aux3" => TypeName::UInt,
+                "growth" | "lyapunov" | "fli" | "megno" => TypeName::Float,
                 // A colouring's view of the loop (P7 step 2); `prev` and
                 // `step_c` are complex, the default.
                 "bailout" | "degree" | "escape_fraction" | "render_px" | "supersample" | "value" => TypeName::Float,
@@ -6031,6 +6083,171 @@ fn escaped(s, p) { s.z.re > 1e9 }
 "#);
         let r = run(&f, &ParamValues::defaults(&f), None, &Env::at(C64::new(3.0, 4.0), 1));
         assert!((r.z.re - (6.0f64).ln()).abs() < 1e-12 && r.z.im.abs() < 1e-12, "{:?}", r.z);
+    }
+
+    /// **A derived tangent measures what a hand-carried one does**
+    /// (engine-work-plan.md, E2): the standard map seeded at its point
+    /// (`tangent: ["theta", "i"]`), adding `ctx.growth` up, gives the
+    /// shipped twin's exponent -- which carries the 2x2 Jacobian by hand
+    /// and renormalises by its largest entry, as the derived one does --
+    /// to rounding, on the islands and in the sea; and its WGSL validates.
+    #[test]
+    fn the_standard_maps_derived_exponent_is_its_hand_carried_one() {
+        use super::super::interp::field as run_field;
+        let derived_src = r#"
+const PARAMS = #{ k: #{ value: 1.0, min: 0.0, max: 10.0 } };
+const INFO = #{ title: "Derived FTLE", tangent: ["theta", "i"] };
+fn start(pos, p) { #{ theta: pos.re, i: pos.im, value: 0.0 } }
+fn term(s, p, ctx) {
+    let i_new = s.i + p.k * sin(reduce(s.theta));
+    s.theta = s.theta + i_new;
+    s.i = i_new;
+    s.value = ctx.growth / to_float(max(u32(ctx.maxiter), u32(1)));
+    s
+}
+"#;
+        let derived = field(derived_src).unwrap_or_else(|d| panic!("{}", d.iter().map(|x| x.render(derived_src)).collect::<Vec<_>>().join("\n")));
+        assert!(derived.tangent);
+        let twin_src = include_str!("../../assets/formulas/twins/fields/standard_map_ftle.rhai");
+        let twin = field(twin_src).unwrap();
+        let mut spread = Vec::new();
+        for k in [0.6, 1.0, 2.5] {
+            let mut dv = ParamValues::defaults(&derived);
+            dv.values[0].0 = k;
+            let mut tv = ParamValues::defaults(&twin);
+            tv.values[0].0 = k;
+            for (x, y) in [(0.3, 0.1), (1.0, 2.0), (2.5, -0.7), (-1.2, 0.4), (0.01, 3.0)] {
+                let env = Env::at(C64::new(x, y), 300);
+                let (a, b) = (run_field(&derived, &dv, &env), run_field(&twin, &tv, &env));
+                assert!((a - b).abs() <= 1e-9 * (1.0 + b.abs()), "K {k} at ({x}, {y}): derived {a}, hand-carried {b}");
+                spread.push(b);
+            }
+        }
+        assert!(spread.iter().any(|v| *v < 0.05) && spread.iter().any(|v| *v > 0.3), "islands and sea both seen: {spread:?}");
+        #[cfg(not(target_arch = "wasm32"))]
+        super::super::wgsl::validate_field(&super::super::wgsl::field(&derived).unwrap()).unwrap();
+    }
+
+    /// Markus-Lyapunov with the tangent in `x` (the pixel sets `r`, so
+    /// the seed is the state's, not the pixel): the derived exponent is
+    /// the textbook sum of `ln|r_n (1 - 2 x_n)|` past the warmup, in f64.
+    #[test]
+    fn markus_lyapunov_derives_the_textbook_exponent() {
+        use super::super::interp::field as run_field;
+        let src = r#"
+const PARAMS = #{ warmup: #{ value: 50.0 } };
+const INFO = #{ title: "Derived Markus", tangent: ["x"] };
+fn start(pos, p) { #{ pos: pos, x: 0.5, n: 0, value: 0.0 } }
+fn term(s, p, ctx) {
+    let r = if s.n % 2 == 1 { s.pos.im } else { s.pos.re };
+    s.x = clamp(r * s.x * (1.0 - s.x), 0.0, 1.0);
+    let warmup = to_int(p.warmup);
+    s.value = 0.0;
+    if s.n >= warmup { s.value = ctx.growth / to_float(ctx.maxiter - warmup); }
+    s.n += 1;
+    s
+}
+"#;
+        let p = field(src).unwrap_or_else(|d| panic!("{}", d.iter().map(|x| x.render(src)).collect::<Vec<_>>().join("\n")));
+        let values = ParamValues::defaults(&p);
+        let (terms, warmup) = (400u32, 50u32);
+        let mut signs = (0, 0);
+        for (a, b) in [(3.2, 3.8), (2.5, 3.4), (3.9, 3.7), (3.5, 2.9), (3.83, 3.83)] {
+            let (mut x, mut want) = (0.5f64, 0.0);
+            for n in 0..terms {
+                let r = if n % 2 == 1 { b } else { a };
+                if n >= warmup {
+                    want += (r * (1.0 - 2.0 * x)).abs().max(1e-20).ln() / f64::from(terms - warmup);
+                }
+                x = (r * x * (1.0 - x)).clamp(0.0, 1.0);
+            }
+            let got = run_field(&p, &values, &Env::at(C64::new(a, b), terms));
+            assert!((got - want).abs() <= 1e-9 * (1.0 + want.abs()), "A {a}, B {b}: derived {got}, textbook {want}");
+            if want < 0.0 { signs.0 += 1 } else { signs.1 += 1 }
+        }
+        assert!(signs.0 > 0 && signs.1 > 0, "stable and chaotic both seen: {signs:?}");
+    }
+
+    /// MEGNO and the fast Lyapunov indicator on the standard map: the mean
+    /// MEGNO near 2 on an island's torus and far past it in the sea, and
+    /// the FLI at least the growths' sum (its running maximum).
+    #[test]
+    fn megno_and_the_fli_tell_islands_from_the_sea() {
+        use super::super::interp::field as run_field;
+        let at_end = |what: &str| {
+            let src = format!(
+                "const PARAMS = #{{ k: #{{ value: 1.0 }} }};\nconst INFO = #{{ title: \"Indicator\", tangent: [\"theta\", \"i\"] }};\n\
+                 fn start(pos, p) {{ #{{ theta: pos.re, i: pos.im, n: 0, value: 0.0 }} }}\n\
+                 fn term(s, p, ctx) {{\n    let i_new = s.i + p.k * sin(reduce(s.theta));\n    s.theta = s.theta + i_new;\n    s.i = i_new;\n    \
+                 s.n += 1;\n    s.value = 0.0;\n    if s.n == ctx.maxiter {{ s.value = {what}; }}\n    s\n}}\n"
+            );
+            field(&src).unwrap_or_else(|d| panic!("{}", d.iter().map(|x| x.render(&src)).collect::<Vec<_>>().join("\n")))
+        };
+        let (megno, fli, lyap) = (at_end("ctx.megno"), at_end("ctx.fli"), at_end("ctx.lyapunov"));
+        let run = |p: &Program, k: f64, x: f64, y: f64, n: u32| {
+            let mut v = ParamValues::defaults(p);
+            v.values[0].0 = k;
+            run_field(p, &v, &Env::at(C64::new(x, y), n))
+        };
+        let n = 2000;
+        // An island of the K = 0.5 map (near its stable fixed point), and
+        // the K = 6 sea.
+        let island = run(&megno, 0.5, 0.4, 0.0, n);
+        let sea = run(&megno, 6.0, 1.0, 1.0, n);
+        assert!((1.5..2.6).contains(&island), "island MEGNO {island}");
+        assert!(sea > 50.0, "sea MEGNO {sea}");
+        for (k, x, y) in [(0.5, 0.4, 0.0), (6.0, 1.0, 1.0), (1.0, 2.0, 0.5)] {
+            let (f, l) = (run(&fli, k, x, y, n), run(&lyap, k, x, y, n));
+            assert!(f >= l * f64::from(n) - 1e-9 && f >= 0.0, "K {k}: FLI {f}, sum {}", l * f64::from(n));
+        }
+    }
+
+    /// A formula's tangent in its iterate (`tangent: ["z"]`): for z^2 + c
+    /// from z_0 = c the growths add up to `sum ln|2 z_k|` (the norm is the tangent's
+    /// largest entry, not its modulus, which moves the sum by at most
+    /// ln sqrt 2 over the whole orbit), handed to a colouring through an
+    /// `aux` word; the WGSL validates. And the refusals: an indicator
+    /// without a tangent, a seed the state has not got, three seeds, a
+    /// colouring reading one.
+    #[test]
+    fn a_formulas_tangent_reaches_its_colouring_through_aux() {
+        let f = rh(r#"
+const INFO = #{ title: "Tangent", tangent: ["z"] };
+fn start(pixel, p) { #{ z: pixel, c: pixel, aux0: float_bits(0.0) } }
+fn step(s, p, ctx) {
+    s.z = s.z * s.z + s.c;
+    s.aux0 = float_bits(ctx.lyapunov);
+    s
+}
+fn escaped(s, p) { s.z.norm_sqr() > 1e6 }
+"#);
+        let c = coloring("fn finish(s, z, p, ctx) { bits_float(ctx.aux0) }").unwrap();
+        for (x, y) in [(-0.75, 0.1), (-1.3, 0.05), (0.25, 0.0), (-1.9, 0.0)] {
+            let n = 60;
+            let r = run(&f, &ParamValues::defaults(&f), Some((&c, &ParamValues::defaults(&c))), &Env::at(C64::new(x, y), n));
+            // By hand: from z_0 = c, each step's factor 2 z.
+            let cc = C64::new(x, y);
+            let (mut z, mut sum, mut k) = (cc, 0.0, 0u32);
+            while k < r.n {
+                sum += z.scale(2.0).abs().ln();
+                z = z.mul(z).add(cc);
+                k += 1;
+            }
+            let want = sum / f64::from(r.n);
+            // The aux word holds it as f32.
+            assert!((r.index - want).abs() <= 0.35 / f64::from(r.n) + 1e-5 * want.abs().max(1.0), "at ({x}, {y}), {} passes: {} against {want}", r.n, r.index);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        super::super::wgsl::validate_formula(&super::super::wgsl::formula(&f)).unwrap();
+        let refused = |src: &str, what: &str| {
+            let d = if src.contains("fn finish") { coloring(src).err() } else { program(src).err() }.unwrap_or_else(|| panic!("{src}: compiled"));
+            assert!(d.iter().any(|x| x.message.contains(what)), "{src}: {:?}", d.iter().map(|x| &x.message).collect::<Vec<_>>());
+        };
+        let step = "fn step(s, p) { s.z = s.z * s.z + s.c; s }\nfn escaped(s, p) { s.z.norm_sqr() > 4.0 }\n";
+        refused(&format!("fn start(pixel, p) {{ #{{ z: pixel, c: pixel, k: 0.0 }} }}\nfn step(s, p, ctx) {{ s.z = s.z * s.z + s.c; s.k = ctx.growth; s }}\nfn escaped(s, p) {{ s.z.norm_sqr() > 4.0 }}\n"), "INFO.tangent");
+        refused(&format!("const INFO = #{{ tangent: [\"w\"] }};\nfn start(pixel, p) {{ #{{ z: pixel, c: pixel }} }}\n{step}"), "has not got");
+        refused(&format!("const INFO = #{{ tangent: [\"a\", \"b\", \"d\"] }};\nfn start(pixel, p) {{ #{{ z: pixel, c: pixel, a: 0.0, b: 0.0, d: 0.0 }} }}\n{step}"), "one or two");
+        refused("fn finish(s, z, p, ctx) { ctx.lyapunov }", "aux");
     }
 
     /// A formula's `aux` words reach the colouring (engine-work-plan.md,

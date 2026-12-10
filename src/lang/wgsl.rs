@@ -3370,6 +3370,8 @@ impl<'p> Gen<'p> {
             (Predef::Period, _) => "i32(sum.period)".into(),
             // The formula's `aux` words (B2), set after each of its steps.
             (Predef::Aux(k), _) => format!("esc_aux[{k}u]"),
+            // Rewritten as the statements computing them (`derive::with_tangent`).
+            (Predef::Growth | Predef::Lyapunov | Predef::Fli | Predef::Megno, _) => "0.0".into(),
             (Predef::EscapeFraction, _) => "esc_escape_fraction(sum)".into(),
             (Predef::Prev, _) => "z_prev".into(),
             (Predef::StepC, _) => "c".into(),

@@ -347,6 +347,24 @@ pub fn transform(p: &Program, params: &ParamValues, z: C64) -> C64 {
     VariationRun::new(p, params, 1).call(z, C64::ZERO, 1.0).0
 }
 
+/// A field's sum at its point `env.pixel` (mode B), in f64: `start`, then
+/// `term` `env.maxiter` times (20,000 at most, the template's clamp),
+/// adding up each term's `value`, as the field template does.
+pub fn field(p: &Program, params: &ParamValues, env: &Env) -> f64 {
+    let value = p.vars.iter().position(|v| v.name == "s_value" && !v.global && !v.is_array());
+    let mut m = Machine::new(p, params);
+    let mut sh = Shared::new(env);
+    m.exec(&p.global_body, &mut sh);
+    m.exec(&p.init, &mut sh);
+    let mut sum = 0.0;
+    for i in 0..env.maxiter.min(20_000) {
+        sh.pass = i;
+        m.exec(&p.loop_body, &mut sh);
+        sum += value.map_or(0.0, |v| m.vars[v].as_f64());
+    }
+    sum
+}
+
 /// A solid's estimate at `pos` (the KIFS plan, B3): `start`, then `step`
 /// while `escaped` has not, at most `levels` times, then `distance` --
 /// the walk mode D runs, in f64.
@@ -1282,6 +1300,8 @@ fn predef(p: Predef, sh: &Shared) -> Value {
         Predef::Value => Value::Float(sh.index),
         Predef::Rotation => Value::Complex(C64::new(env.rotation.cos(), env.rotation.sin())),
         Predef::Aux(k) => Value::UInt(sh.aux[k as usize & 3]),
+        // Rewritten as the statements computing them (`derive::with_tangent`).
+        Predef::Growth | Predef::Lyapunov | Predef::Fli | Predef::Megno => Value::Float(0.0),
         // A field colouring's inputs: the GPU's alone.
         Predef::FieldSum => Value::Float(0.0),
         Predef::FieldGrad => Value::Complex(C64::ZERO),

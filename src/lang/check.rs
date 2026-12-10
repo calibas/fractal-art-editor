@@ -294,6 +294,7 @@ impl Checker {
             view,
             state: Vec::new(),
             dz_var: None,
+            tangent: false,
             dzq_var: None,
             dpixel_var: None,
             cycle: None,
@@ -1186,6 +1187,20 @@ impl Checker {
                 }
                 Predef::Aux(name.as_bytes()[3] - b'0')
             }
+            // The tangent's chaos indicators (E2): a formula's or a
+            // field's, in its step, once `INFO.tangent` seeds it.
+            "growth" | "lyapunov" | "fli" | "megno" if self.internal => {
+                if !matches!(self.kind, EntryKind::Formula | EntryKind::Field) {
+                    self.error(span, format!("`ctx.{name}` measures a formula's or a field's tangent: a colouring gets it through an `aux` word"));
+                    return None;
+                }
+                match name {
+                    "growth" => Predef::Growth,
+                    "lyapunov" => Predef::Lyapunov,
+                    "fli" => Predef::Fli,
+                    _ => Predef::Megno,
+                }
+            }
             "crease_decay" | "crease_pattern" | "crease_sign" | "crease_reach" | "crease_height" | "crease_slope"
                 if self.internal =>
             {
@@ -1284,8 +1299,8 @@ impl Checker {
         }
         // A field reads its point, the term count, `#pi` and `#e`; its
         // colouring its inputs and its result's places.
-        if self.kind == EntryKind::Field && !matches!(p, Predef::Pixel | Predef::MaxIter | Predef::Pi | Predef::E) {
-            self.error(span, format!("a field reads its point, `ctx.maxiter` (the term count), `#pi` and `#e`, not `#{name}`"));
+        if self.kind == EntryKind::Field && !matches!(p, Predef::Pixel | Predef::MaxIter | Predef::Pi | Predef::E | Predef::Growth | Predef::Lyapunov | Predef::Fli | Predef::Megno) {
+            self.error(span, format!("a field reads its point, `ctx.maxiter` (the term count), the tangent's indicators, `#pi` and `#e`, not `#{name}`"));
             return None;
         }
         if self.kind == EntryKind::FieldColoring

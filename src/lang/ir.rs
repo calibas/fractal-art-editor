@@ -280,6 +280,17 @@ pub enum Predef {
     /// (engine-work-plan.md, B2): 32 bits, as a u32; 0 under a formula
     /// without it.
     Aux(u8),
+    /// The tangent's chaos indicators (engine-work-plan.md, E2), a
+    /// formula's or a field's to read in its step once `INFO.tangent`
+    /// seeds the tangent: this pass's log growth, the mean of them (the
+    /// Lyapunov exponent), the running maximum of their sum (the fast
+    /// Lyapunov indicator), the mean MEGNO. `derive::with_tangent`
+    /// rewrites every read as the statements computing it, so no back
+    /// end sees one.
+    Growth,
+    Lyapunov,
+    Fli,
+    Megno,
     /// A field colouring's inputs (`EntryKind::FieldColoring`): the
     /// field's sum, its gradient, the term count.
     FieldSum,
@@ -312,6 +323,7 @@ impl Predef {
             Predef::RenderPx | Predef::Supersample | Predef::Value => Ty::Float,
             Predef::Rotation => Ty::Complex,
             Predef::Aux(_) => Ty::UInt,
+            Predef::Growth | Predef::Lyapunov | Predef::Fli | Predef::Megno => Ty::Float,
             Predef::FieldSum => Ty::Float,
             Predef::FieldGrad => Ty::Complex,
             Predef::FieldTerms => Ty::Int,
@@ -626,6 +638,9 @@ pub struct Program {
     /// The variable holding the iterate's derivative with respect to
     /// the pixel, in a program the derivative pass extended.
     pub dz_var: Option<VarId>,
+    /// The program carries a tangent seeded from its state's start
+    /// (`derive::with_tangent`; engine-work-plan.md, E2).
+    pub tangent: bool,
     /// Beside it, where the derivative is a Jacobian (`derive::with_jacobian`):
     /// the iterate's `Q`, `dz_var` its `P` (plan, phase 4, step 9d).
     pub dzq_var: Option<VarId>,

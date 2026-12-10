@@ -422,6 +422,67 @@ user, 2026-12-10).
 
 **Phase 3:** E2, starting with a read of `derive.rs`'s seed.
 
+- **E2's design, 2026-12-10, from that read.** `derive.rs` seeds every
+  derivative from the pixel (`d_pixel = 1` as the init starts), and
+  tracks only what follows the pixel and what the iterate needs. The
+  seed generalises without a new mechanism: the Jacobian transform
+  (`with_jacobian`, a pair `(P, Q)` for each real or complex variable)
+  is run with a different root.
+  1. **The seed: `INFO.tangent`**, a formula's or a field's, names the
+     state fields the tangent starts from: one complex field (`["z"]`,
+     the iterate) or one or two real ones (`["x"]`, `["theta", "i"]`).
+     With two reals the pair is the plane's two axes, so the tangent is
+     the whole 2x2 Jacobian the hand-written twins carry. The companions
+     are set as `start` ends (the derivative with respect to the state's
+     start, not the pixel: the pixel's own derivative is zero), and only
+     what the seeded fields depend on gets them.
+  2. **The renormalisation**, appended to every pass: the tangent's
+     size `N` (the largest entry of the seeded fields' 2x2 block, the
+     twins' norm), every companion divided by it, and `ln N` added up.
+  3. **What a program reads**, in its `step` (a field's `term`):
+     `ctx.growth` (`ln N` of this pass), `ctx.lyapunov` (the mean of the
+     growths so far: the exponent), `ctx.fli` (the running maximum of
+     their sum: the fast Lyapunov indicator) and `ctx.megno` (the mean
+     MEGNO, `<Y>_n` with `Y_n = 2/n sum k growth_k`: 0 on a stable
+     orbit, 2 on a torus, growing with chaos). Each includes this pass
+     when read after the state's update; the transform rewrites the
+     reads as the statements that compute them, so the interpreter and
+     the WGSL run them unchanged. Reading one without `INFO.tangent` is
+     an error.
+  4. **A colouring** gets them through B2: the formula keeps
+     `aux0: float_bits(ctx.lyapunov)`, the colouring reads
+     `bits_float(ctx.aux0)`. No second side channel.
+  5. A formula with a tangent renders direct (its perturbation is not
+     registered), as one with `aux` words does.
+  Tests: the standard map's derived exponent against
+  `standard_map_ftle.rhai`'s hand-carried Jacobian (the same norm, so
+  the same numbers to rounding), Markus-Lyapunov's against the textbook
+  sum in f64, MEGNO on the standard map (near 2 on an island, large in
+  the sea), and the field on the GPU against the interpreter.
+
+  **Built 2026-12-10** as designed, with one addition the first test
+  forced: a tangent collapsed to the floor starts again from the
+  identity. Markus-Lyapunov starts at `x = 0.5`, the logistic map's
+  critical point, so the derivative with respect to the start is exactly
+  zero for good, where the textbook sum floors that one term at
+  `ln 1e-20` and goes on; restarting counts the same floor, so the 1D
+  case equals the textbook sum. `derive::with_tangent` (the taint and
+  need analyses take their roots as parameters; `reduce` got its slope,
+  1); `INFO.tangent` and the four `ctx` names (`lang::rhai`,
+  `lang::check`); `interp::field` (a field's sum in f64, for the tests).
+  Results: the standard map equals its twin to 1e-9 in the interpreter
+  and to 1-2 bytes (by one level) of 36,864 on the GPU at three K; the
+  derived Markus-Lyapunov equals the textbook sum to 1e-9; MEGNO 1.5-2.6
+  on a K = 0.5 island and past 50 in the K = 6 sea; a formula's tangent
+  in `z` gives `sum ln|2 z_k|` to within the norm's ln sqrt 2 over the
+  orbit, read by its colouring through `aux0`.
+
+  **Seen while reading:** the built-in Markus-Lyapunov (and its twin)
+  adds `ln|r_n (1 - 2 x_{n+1})|`, pairing each term's `r` with the NEXT
+  `x`; the textbook exponent pairs `r_n` with `x_n`. For a forcing
+  sequence that switches `r` the two differ in finite time. Left as it
+  is (the user's call); the derived exponent is the textbook's.
+
 **Waiting:** B1 (and B3's exact plane with it), E1.
 
 ---

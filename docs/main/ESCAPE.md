@@ -488,7 +488,8 @@ fn escaped(s, p) {
   hybrids), `ctx.maxiter`, `ctx.center`, `ctx.magn`, `ctx.angle` (the
   view's rotation, degrees), `ctx.x`, `ctx.y`, `ctx.width`,
   `ctx.height` (the pixel on the screen), `ctx.random`, `ctx.pixel`.
-  `INFO` gives `title`, `center`, `magn`, `maxiter`, `angle`, and the
+  `INFO` gives `title`, `center`, `magn`, `maxiter`, `angle`, `tangent`
+  (*A tangent and the chaos indicators*, below), and the
   colouring a fresh pick of the formula takes, `coloring` (a built-in
   escape-time colouring) with `coloring_params` (`#{ scale: 5.0 }`): the
   orbit examples, whose orbits never escape, name Orbit Trap or the orbit
@@ -1478,12 +1479,44 @@ fn escaped(s, p) {
   `FieldDef::own_state`, spliced at `//__FIELD_STATE__` where a built-in
   gets the template's eight floats). `INFO` has `title`, `gradient`
   (`true` for a field whose `grad` Hillshade should light) and
-  `coloring`, its default colouring. `ctx.maxiter` is the term count.
+  `coloring`, its default colouring, and `tangent` (below). `ctx.maxiter`
+  is the term count.
   `reduce(t)` (a field's alone) reduces an angle to [-pi, pi] as the
   built-ins' `esc_reduce` does, for a phase that grows term by term; the
   language's `sin` and `cos` reduce their own arguments. A field has no
   `prepare`. Used from the Rhai Editor ("Use as field") or the
   formula picker, as a file (`library::Kind::Field`).
+- **A tangent and the chaos indicators** (engine-work-plan.md, E2), a
+  formula's or a field's: `INFO.tangent` names the state fields the
+  tangent starts from -- one complex (`["z"]`, a formula's iterate) or
+  one or two numbers (`["x"]`, `["theta", "i"]`; two are the plane's two
+  axes, so the tangent is the whole 2x2 Jacobian). The compiler carries
+  it (`lang::derive::with_tangent`: the Jacobian transform rooted at
+  those fields as `start` leaves them, not at the pixel), so nothing is
+  differentiated by hand. Each pass ends by measuring it -- `N`, the
+  largest entry of the seeds' 2x2 block, floored at 1e-20 -- dividing it
+  by `N` and adding `ln N` up; a tangent collapsed to the floor (started
+  on a critical point) starts again from the identity, that pass
+  counting `ln 1e-20` as a hand-carried `ln(max(d, 1e-20))` does. In
+  `step` (a field's `term`) a program reads `ctx.growth` (this pass's
+  `ln N`), `ctx.lyapunov` (their mean: the exponent), `ctx.fli` (the
+  running maximum of their sum, from 0: the fast Lyapunov indicator) and
+  `ctx.megno` (the mean MEGNO, `<Y>_n` with `Y_n = (2/n) sum k growth_k`:
+  0 on a stable orbit, 2 on a torus, growing with chaos), each counting
+  this pass when read after the state's update. Reading one without
+  `INFO.tangent` is an error, and so is a colouring reading one: a
+  formula hands them to its colouring through an `aux` word
+  (`s.aux0 = float_bits(ctx.lyapunov)`, read back with
+  `bits_float(ctx.aux0)`). A formula with a tangent renders direct. The
+  standard map so written (`term`: `let i_new = s.i + p.k *
+  sin(reduce(s.theta)); s.theta = s.theta + i_new; s.i = i_new; s.value
+  = ctx.growth / to_float(ctx.maxiter);`) gives the shipped twin's
+  exponent, which carries the Jacobian by hand: equal to rounding in the
+  interpreter, a few bytes in 36,864 on the GPU
+  (`the_standard_maps_derived_exponent_is_its_hand_carried_one`,
+  `a_derived_tangent_renders_as_the_hand_carried_twin`); Markus-Lyapunov
+  with the tangent in `x` gives the textbook sum
+  (`markus_lyapunov_derives_the_textbook_exponent`).
 - **A Rhai field colouring** (`EntryKind::FieldColoring`, a file with
   `fn shade`): `fn shade(sum, grad, n[, p])` -- the field's sum, its
   summed gradient and the term count -- returns the palette position, or
