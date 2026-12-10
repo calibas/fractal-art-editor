@@ -1,5 +1,10 @@
 # Engine work from the exploration sessions: the plan
 
+> **Archived 2026-12-10:** merged (PR #192). What was left went to
+> [buddhabrot.md](../../experimental/buddhabrot.md) and
+> [exact-u32-parameters.md](../../experimental/exact-u32-parameters.md);
+> E1 is not to be built (the end of section 4).
+
 **Status 2026-12-09:** **phase 1 built** on branch `engine-work`
 (unmerged; §4 lists the commits and where the build departs from this
 plan). All eight decisions made (the user, 2026-12-09: every
@@ -46,7 +51,7 @@ Four things change its list:
    DLA and McCabe among them) are in 0.6.
 
 And "release task #41, already planned" (section A) is the other
-session's own list. Nothing in [BACKLOG.md](BACKLOG.md) plans A1, A2
+session's own list. Nothing in [BACKLOG.md](../../projects/BACKLOG.md) plans A1, A2
 or A3.
 
 ---
@@ -399,7 +404,7 @@ user, 2026-12-10).
   this repository. Step 2 is the user's call; the recommendation is to
   build it once a second map needs it. **The user, 2026-12-10: later,
   not before the merge;** written up with the variation's deep zoom and
-  speed in [buddhabrot.md](../experimental/buddhabrot.md).
+  speed in [buddhabrot.md](../../experimental/buddhabrot.md).
 
 - **B2, built 2026-12-10:** the `aux` side channel as §3.2 (b), in four
   words rather than one: a formula's state fields `aux0` to `aux3` (an
@@ -458,8 +463,12 @@ user, 2026-12-10).
      `ctx.growth` (`ln N` of this pass), `ctx.lyapunov` (the mean of the
      growths so far: the exponent), `ctx.fli` (the running maximum of
      their sum: the fast Lyapunov indicator) and `ctx.megno` (the mean
-     MEGNO, `<Y>_n` with `Y_n = 2/n sum k growth_k`: 0 on a stable
-     orbit, 2 on a torus, growing with chaos). Each includes this pass
+     MEGNO, `<Y>_n` with `Y_n = 2/n sum k growth_k`: for an
+     area-preserving map near 0 on a stable periodic orbit, 2 on a
+     torus, growing with chaos; on a dissipative map it falls without
+     bound on an attracting orbit -- corrected 2026-12-10 from the other
+     session's review, which also noted that FLI and MEGNO compare
+     pixels only at one pass count). Each includes this pass
      when read after the state's update; the transform rewrites the
      reads as the statements that compute them, so the interpreter and
      the WGSL run them unchanged. Reading one without `INFO.tangent` is
@@ -504,7 +513,30 @@ user, 2026-12-10).
   sequences and shown to differ from the twin
   (`the_textbook_markus_lyapunov_example_is_the_textbook_sum`).
 
-**Waiting:** B1 (and B3's exact plane with it), E1.
+**Merged 2026-12-10** (PR #192, every phase built; A1 step 2 left for
+later). What was waiting, after:
+
+- **B1 (and B3's exact plane): planned for later**, the user wanting it:
+  [exact-u32-parameters.md](../../experimental/exact-u32-parameters.md)
+  (two exact 16-bit halves, no config format change).
+- **E1: likely not worth building** (the other session, 2026-12-10).
+  Its own measurement, on its CPU renderer against f64 references
+  (`taylor-evidence.md`, outside this repository): on the vortices every
+  integrator agrees with f64 on 99.8-100% of pixels; on four bodies f32
+  sets the ceiling (f64 runs agree on 99.3%, Taylor 88%, leapfrog 86%),
+  so a wider state would help more than a better integrator. It
+  withdrew two earlier numbers (the vortex 96% against 98.6% did not
+  reproduce; leapfrog's 78% came from a 3,000-step cap). Open: GPU time,
+  since Taylor needs far fewer steps on the slowest pixels (7,144
+  against 33,530 at the 99th percentile) and a GPU group waits for its
+  slowest; on that CPU it was about 10x slower. Not measured here.
+- **The other session's notes:** MEGNO's landmarks hold for
+  area-preserving maps only, and FLI and MEGNO compare pixels only at
+  one pass count (ESCAPE.md corrected). Its "flame export is not
+  reproducible" is by design: the dispatch seed is random unless the
+  config sets `deterministic_rng` (RENDERER.md). Its `hsv()` against a
+  hand-written hue ramp, one level apart on a few pixels, is not looked
+  at (no ramp to compare here).
 
 ---
 

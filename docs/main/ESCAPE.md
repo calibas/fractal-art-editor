@@ -1501,9 +1501,15 @@ fn escaped(s, p) {
   `step` (a field's `term`) a program reads `ctx.growth` (this pass's
   `ln N`), `ctx.lyapunov` (their mean: the exponent), `ctx.fli` (the
   running maximum of their sum, from 0: the fast Lyapunov indicator) and
-  `ctx.megno` (the mean MEGNO, `<Y>_n` with `Y_n = (2/n) sum k growth_k`:
-  0 on a stable orbit, 2 on a torus, growing with chaos), each counting
-  this pass when read after the state's update. Reading one without
+  `ctx.megno` (the mean MEGNO, `<Y>_n` with `Y_n = (2/n) sum k growth_k`),
+  each counting this pass when read after the state's update. MEGNO's
+  landmarks are an area-preserving map's: near 0 on a stable periodic
+  orbit, 2 on a torus, growing with chaos. On a dissipative map an
+  attracting orbit shrinks the tangent, and MEGNO falls without bound
+  (as `lambda n / 2`, `lambda` negative). FLI and MEGNO grow with the
+  pass count, so they compare pixels only at one count: for a formula
+  whose orbits stop at different passes (an escape) read the exponent,
+  a mean, instead. Reading one without
   `INFO.tangent` is an error, and so is a colouring reading one: a
   formula hands them to its colouring through an `aux` word
   (`s.aux0 = float_bits(ctx.lyapunov)`, read back with

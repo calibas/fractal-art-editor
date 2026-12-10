@@ -540,6 +540,10 @@ back to `docs/projects/` when work starts.
 - [wasm-modules.md](../experimental/wasm-modules.md) -- the web app's
   gaps and ways to load parts on demand (decision 15; the size study
   measures it).
+- [exact-u32-parameters.md](../experimental/exact-u32-parameters.md) --
+  exact 32-bit escape parameters as two exact 16-bit halves (no config
+  format change), one hex control; the exact integer plane with them
+  (engine-work B1, B3). The user wants it, later.
 - [buddhabrot.md](../experimental/buddhabrot.md) -- the Buddhabrot
   variation's deep zoom by Metropolis-Hastings sampling of `c` (a
   variation's point weight and the 2D view first), more speed, and any

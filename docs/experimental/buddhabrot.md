@@ -2,7 +2,7 @@
 
 **Status 2026-12-10:** ideas worth investigating, nothing started. What
 exists is the shipped Rhai variation `assets/formulas/variation-buddhabrot.rhai`
-(engine-work plan A1, step 1; [engine-work-plan.md](../projects/engine-work-plan.md)).
+(engine-work plan A1, step 1; [engine-work-plan.md](../archive/projects/engine-work-plan.md)).
 Three directions follow from it: deep zoom by importance sampling (§2),
 more speed (§3), and lowering any formula to such a variation (§4,
 A1 step 2). Each starts with a measurement or a prototype, not a build.
