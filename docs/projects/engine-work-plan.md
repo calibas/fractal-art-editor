@@ -1,8 +1,9 @@
 # Engine work from the exploration sessions: the plan
 
-**Status 2026-12-09:** plan; **all eight decisions made** (the user,
-2026-12-09: every recommendation, §5). Building on branch
-`engine-work`, phase 1 first. It answers
+**Status 2026-12-09:** **phase 1 built** on branch `engine-work`
+(unmerged; §4 lists the commits and where the build departs from this
+plan). All eight decisions made (the user, 2026-12-09: every
+recommendation, §5). Phase 2 is next. It answers
 [ENGINE_WORK.md](ENGINE_WORK.md), a handoff written by a session outside
 this repository. Every claim in it was checked against the code here
 first; where a claim could not be checked, this says so.
@@ -319,9 +320,41 @@ colourings, Outer Billiards' `measure`, `excitable_maps.rhai`,
 files. The handoff says they were delivered as zips. Until they are in
 the repository, those items are tested by tests written here instead.
 
-**Phase 1: small and independent**, each its own commit on main, in
-this order: D1's float image, C1, C2, A3, C4's built-ins, C3's lint,
-A2, B3's message. C5's notes go in with each.
+**Phase 1: small and independent**, each its own commit, in this
+order: D1's float image, C1, C2, A3, C4's built-ins, C3's lint, A2, B3's
+message. C5's notes go in with each.
+
+**Built 2026-12-09** on branch `engine-work` (a branch rather than main:
+several are features), one commit each:
+- **D1** (`2d1bd6ad`): `export --raw out.npy`, every engine's float image
+  before the density effects and the tone map (`renderer::raw`,
+  `RenderJob::with_raw`).
+- **C1** (`4e73cd0c`): a helper may take the state whole, read only.
+- **C2** (`1bc6218d`): `atan2(y, x)` in scripts, and a Maths section in
+  SCRIPTING.md. Rhai's own `atan(y, x)` already was the function.
+- **A3** (`c86de883`): `flame.custom_variation(source)` returns the KEY
+  (a string), which `add_variation` and `set_variation_param` take; no
+  handle type was needed. The script registers nothing: the flame
+  carries the source and `custom::ensure` registers it where it is read.
+- **C4** (`98110ebd`): `count_ones`, `leading_zeros`, `trailing_zeros`,
+  `reverse_bits` (built-ins, exact on every path), `rotate_left` /
+  `rotate_right` (two shifts), `hsv(h, s, v)`. On the way: the ignored
+  GPU parity test over `tests/formulas/` had been failing since
+  2026-11-14 (a stateless colouring has no `ufc_init`); fixed, and every
+  entry agrees.
+- **C3** (`9845b5a9`): `lang::rhai::operator_mixes`, on Rhai's own tokens;
+  every shipped source is clean, so the warning adds no noise. The
+  compile report's `warnings`, empty until now, carries it, and the Rhai
+  Editor shows it without refusing Use.
+- **A2** (`e4072d03`): a field colouring's colour is a separate `fn
+  color(sum, grad, n[, p])` beside `shade`, not `shade` returning a
+  colour as §2 first said: the colourings' reason holds (`shade`'s value
+  still feeds the relief). Other field shaders are byte for byte as they
+  were.
+- **B3** (`93bc3acb`): the centre's error names its range (under 128).
+- **C5** (`f18272a5`): a bool parameter takes a bool in every parameter
+  setter; a helper assigning its parameter is told how (`let y = x;`);
+  the backtick rule written down.
 
 **Phase 2: one design each**, after decisions 1 and 2: B2's side
 channel, then D1's records with it; A1 step 1 by hand, then the
