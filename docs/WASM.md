@@ -270,9 +270,28 @@ Safari gives a lost device's reason, and in WebKit's source (2026-12)
 - the page's GPU instance torn down in the GPU process, which destroys
   every device it holds.
 
-A GPU process killed for its memory, or a hang, is `unknown`. Never
-`return` from the frame loop after its encoder is made: finish the frame,
-or submit what it holds.
+In that source a GPU process killed for its memory, or a hang, is
+`unknown` -- but a shipped Safari is older than WebKit's main, and both
+iPhone failures below look like too much GPU work at once, so do not
+rule a hang out on the reason alone. Never `return` from the frame loop
+after its encoder is made: finish the frame, or submit what it holds.
+
+**What an iPhone 13 showed (2026-12-09):**
+
+- The editor lost its device while loading, and loaded with the GPU
+  frame timer off. The timer's marks are empty passes with an end-of-pass
+  timestamp, which lands after the work before it on Vulkan but not by
+  any promise on Metal; a span that leaves the work out lets the governor
+  run the full batch every frame. So the timer is off for an Apple GPU in
+  a browser (`gpu::device::apple_gpu`), and `?gpu_timer=1` turns it on
+  and logs its first spans (`GPU frame timer: frame ... ui ... engine
+  ...`): spans near zero while the picture is heavy would confirm it.
+- A Catalog preview of the GG Snowflake preset (20,000 steps of a
+  512 x 512 grid) lost the device, while the preset played at its 30
+  steps a frame. A poll returns at once in a browser, so the preview
+  queued every step at once, 256 a submission. Now a headless simulation
+  awaits the GPU between batches (`gpu::settled`), and a browser's
+  submission is at most 32 steps (`WEB_MAX_STEPS_PER_SUBMIT`).
 
 **Switches for a phone**, read from the page's address (`url_param` in
 `src/lib.rs`), logged at start (`URL switches: ...`):
@@ -283,7 +302,8 @@ or submit what it holds.
   `pixel_ratio=1` runs no upscale pass (0.5's path); `pixel_ratio=3`
   draws up to the screen's pixels, as 0.6.0 did.
 - `?gpu_timer=0`: the quality governor's GPU frame timer off (its
-  timestamp-query passes, three a frame).
+  timestamp-query passes, three a frame); `?gpu_timer=1` on where it is
+  off by default (an Apple GPU), with its first 120 spans logged.
 
 ## Testing
 

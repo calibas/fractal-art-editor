@@ -185,6 +185,14 @@ use wgpu::*;
 /// sized from measured cost, and this is only its ceiling.
 const MAX_STEPS_PER_SUBMIT: u32 = 256;
 
+/// The ceiling in a browser, where nothing can be measured (a submission
+/// cannot be waited on, so its cost reads as nothing and the batch sat at
+/// `MAX_STEPS_PER_SUBMIT`). On an iPhone the GG Snowflake preset's preview
+/// -- 20,000 steps of a 512 x 512 grid, 256 a submission -- lost the
+/// device, while the preset played at its 30 steps a frame (2026-12-09).
+/// About a frame's steps, then.
+const WEB_MAX_STEPS_PER_SUBMIT: u32 = 32;
+
 /// Steps in the first submission after a pipeline or grid change,
 /// before anything has been measured. Small enough that even a kernel
 /// an order of magnitude slower than range-5 cyclic CA (phase 3's
@@ -3120,7 +3128,8 @@ impl SimRenderer {
             self.steps_per_submit = (FIRST_SUBMIT * 2 / dispatches.max(1)).clamp(1, FIRST_SUBMIT);
         }
         // The ring holds (step, layer, variant) slots.
-        let per_submit_cap = (MAX_STEPS_PER_SUBMIT / slices as u32).max(1);
+        let ceiling = if cfg!(target_arch = "wasm32") { WEB_MAX_STEPS_PER_SUBMIT } else { MAX_STEPS_PER_SUBMIT };
+        let per_submit_cap = (ceiling / slices as u32).max(1);
         let mut done = 0;
         while done < count {
             let batch = self.steps_per_submit.clamp(1, per_submit_cap).min(count - done);

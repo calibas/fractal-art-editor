@@ -942,8 +942,11 @@ async fn render_sim(
     // renderer is at 0 so it seeds and runs the lot. Batched here for
     // PROGRESS only -- run_steps already submits in watchdog-sized
     // pieces internally, so the driver never sees an unbounded pass
-    // however large `steps` is; polling between batches is also what
-    // keeps the queue from growing without bound.
+    // however large `steps` is; waiting between batches is also what
+    // keeps the queue from growing without bound -- in a browser too,
+    // where a poll returns at once and the wait is `gpu::settled`'s
+    // future: without it a preview queued all of a preset's 20,000 steps
+    // at once (an iPhone lost its device, 2026-12-09).
     const PROGRESS_BATCH: u32 = 512;
     // A terrain's still follows the steps, and takes most of a path
     // traced export: the bar's share of each, in thousandths.
@@ -1012,7 +1015,7 @@ async fn render_sim(
         loop {
             let reached =
                 sim.advance_steps(device, queue, &moment.sim, total, Some(PROGRESS_BATCH));
-            let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
+            crate::gpu::settled(device, queue).await;
             let steps = sim.step_index() as f64 / total.max(1) as f64;
             progress.on_progress(span((1.0 - still_share) * steps.min(1.0)), 1000);
             if reached {

@@ -46,6 +46,17 @@ impl Drop for GpuContext {
     }
 }
 
+/// Whether the device is an Apple GPU, set when it is made: the GPU frame
+/// timer's marks are not to be trusted there in a browser
+/// ([`apple_gpu`]).
+static APPLE_GPU: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the app's device is an Apple GPU (an iPhone, an iPad, a Mac).
+/// In a browser the adapter names its vendor only ("apple").
+pub fn apple_gpu() -> bool {
+    APPLE_GPU.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Set by the device-lost callback, consumed by the frame loop.
 ///
 /// The callback is a plain `fn` with no access to the application, so
@@ -221,6 +232,8 @@ impl GpuContext {
 
         // Log adapter info
         let adapter_info = adapter.get_info();
+        let named_apple = [&adapter_info.name, &adapter_info.driver, &adapter_info.driver_info].iter().any(|s| s.to_ascii_lowercase().contains("apple"));
+        APPLE_GPU.store(named_apple || adapter_info.backend == wgpu::Backend::Metal, std::sync::atomic::Ordering::Relaxed);
         log::info!("GPU Adapter: {}", adapter_info.name);
         log::info!("  Backend: {:?}", adapter_info.backend);
         log::info!("  Device Type: {:?}", adapter_info.device_type);

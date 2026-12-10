@@ -1057,8 +1057,23 @@ impl App {
         // A scripted run may go without it (`FAE_FRAME_LOG_NO_GPU_TIMER`;
         // frame_log.rs), as a browser without `timestamp-query` does, and
         // a page given `?gpu_timer=0` (a phone's test, `crate::url_param`).
-        let timer_off_by_url = crate::url_param("gpu_timer").is_some_and(|v| v == "0" || v == "off");
-        app.frame_timer = if frame_log::without_gpu_timer() || timer_off_by_url {
+        //
+        // And an Apple GPU in a browser: on an iPhone the editor lost its
+        // device while loading with the timer on, and loaded with it off
+        // (2026-12-09). The timer's marks are empty passes with an
+        // end-of-pass timestamp, which lands after the work before it on
+        // Vulkan but not by any promise on Metal; read as a frame's cost,
+        // a span that leaves the work out lets the governor run the full
+        // batch every frame. `?gpu_timer=1` puts it back, and logs what it
+        // measures (`log_gpu_timings`).
+        let timer_url = crate::url_param("gpu_timer");
+        let timer_off_by_url = timer_url.as_deref().is_some_and(|v| v == "0" || v == "off");
+        let timer_forced = timer_url.as_deref() == Some("1");
+        let untrusted = cfg!(target_arch = "wasm32") && crate::gpu::device::apple_gpu() && !timer_forced;
+        if untrusted {
+            log::info!("GPU frame timer off: an Apple GPU in a browser (?gpu_timer=1 turns it on)");
+        }
+        app.frame_timer = if frame_log::without_gpu_timer() || timer_off_by_url || untrusted {
             None
         } else {
             crate::gpu::timer::FrameTimer::new(&app.gpu.device, &app.gpu.queue)
@@ -3987,6 +4002,7 @@ impl App {
         // The GPU's times of the frames a few back (`FrameTimer`): the
         // governor's measure and the frame log's.
         let timings = self.frame_timer.as_mut().map(|t| t.collect()).unwrap_or_default();
+        log_gpu_timings(&timings);
         {
             // The frame's own CPU time, without its waits for the surface:
             // a frame the CPU holds up is not shed for.
@@ -4202,6 +4218,24 @@ pub(crate) const MAX_FILLED_IPT: u32 = 16_384;
 /// Persistent orbits make that free for the picture: a dispatch's length
 /// only slices the work.
 ///
+/// The GPU frame timer's first spans, to the console, where `?gpu_timer=1`
+/// forced it on (a test of whether its marks measure the work: on an
+/// Apple GPU in a browser they are suspect, and off by default).
+fn log_gpu_timings(timings: &[crate::gpu::timer::FrameTiming]) {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static FORCED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    static LOGGED: AtomicU32 = AtomicU32::new(0);
+    if timings.is_empty() || !*FORCED.get_or_init(|| crate::url_param("gpu_timer").as_deref() == Some("1")) {
+        return;
+    }
+    for t in timings {
+        if LOGGED.fetch_add(1, Ordering::Relaxed) >= 120 {
+            return;
+        }
+        log::info!("GPU frame timer: frame {} ui {:.3} ms, engine {:.3} ms", t.frame, t.ui_ms, t.engine_ms);
+    }
+}
+
 /// `gpu_ms` over `iterations` is a measured dispatch; `full_batch` the
 /// full batch's thread-iterations; `budget_ms` the frame's. The fill
 /// moves toward filling `FILL_TARGET` of the budget, growing at most
