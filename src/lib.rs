@@ -180,7 +180,7 @@ fn report_installed_resources() {
 }
 
 #[cfg(all(not(target_arch = "wasm32"), feature = "web-app"))]
-pub fn export_mode(input: &str, output: &str, width: Option<u32>, height: Option<u32>, category: Option<String>, iterations_per_thread: Option<u32>, dump_shader: bool, transparent: bool, premultiplied: bool, engine: crate::app::export::ExportEngine, supersample: bool) {
+pub fn export_mode(input: &str, output: &str, width: Option<u32>, height: Option<u32>, category: Option<String>, iterations_per_thread: Option<u32>, dump_shader: bool, transparent: bool, premultiplied: bool, engine: crate::app::export::ExportEngine, supersample: bool, raw: bool) {
     env_logger::init();
     if dump_shader {
         shader_builder_v2::enable_shader_dump();
@@ -198,9 +198,16 @@ pub fn export_mode(input: &str, output: &str, width: Option<u32>, height: Option
     // `expect` here aborted instead — and the dist profile sets
     // `panic = "abort"`, so a typo'd path produced SIGABRT and a macOS
     // crash report rather than a message. See export_animation_mode.
+    // The raw image is one sample a pixel before the tone map: 2x
+    // supersampling boxes the tone-mapped picture, and transparency is
+    // the tone map's, so neither means anything for it.
+    if raw && (supersample || transparent || premultiplied) {
+        eprintln!("Export failed: --raw writes the picture before the tone map, one sample a pixel; it takes no --supersample, --transparent or --premultiplied");
+        std::process::exit(1);
+    }
     if let Err(e) = pollster::block_on(export_async(
         input, output, width, height, category, iterations_per_thread,
-        transparent, premultiplied, engine, supersample,
+        transparent, premultiplied, engine, supersample, raw,
     )) {
         eprintln!("Export failed: {e}");
         std::process::exit(1);
@@ -240,7 +247,7 @@ pub fn export_animation_mode(
 }
 
 #[cfg(all(not(target_arch = "wasm32"), feature = "web-app"))]
-async fn export_async(input: &str, output: &str, width: Option<u32>, height: Option<u32>, category: Option<String>, iterations_per_thread: Option<u32>, transparent: bool, premultiplied: bool, engine: crate::app::export::ExportEngine, supersample: bool) -> Result<(), Box<dyn std::error::Error>> {
+async fn export_async(input: &str, output: &str, width: Option<u32>, height: Option<u32>, category: Option<String>, iterations_per_thread: Option<u32>, transparent: bool, premultiplied: bool, engine: crate::app::export::ExportEngine, supersample: bool, raw: bool) -> Result<(), Box<dyn std::error::Error>> {
     use std::path::Path;
 
     println!("Fractal Flame Batch Export");
@@ -292,7 +299,8 @@ async fn export_async(input: &str, output: &str, width: Option<u32>, height: Opt
             let stem = flame_name.to_lowercase().replace(" ", "_");
             let n = used_names.entry(stem.clone()).or_insert(0);
             *n += 1;
-            let file = if *n == 1 { format!("{stem}.png") } else { format!("{stem}_{n}.png") };
+            let ext = if raw { "npy" } else { "png" };
+            let file = if *n == 1 { format!("{stem}.{ext}") } else { format!("{stem}_{n}.{ext}") };
             output_path.join(file)
         };
 
@@ -316,9 +324,12 @@ async fn export_async(input: &str, output: &str, width: Option<u32>, height: Opt
         // DEFAULT_EXPORT_ITERATIONS_PER_THREAD).
         let ipt = iterations_per_thread.unwrap_or(crate::config::defaults::DEFAULT_EXPORT_ITERATIONS_PER_THREAD);
 
-        // Call the existing PNG export logic from app
-        // We'll need to add a headless export helper
-        match app::export_headless(config, &output_file, w, h, category.clone(), ipt, transparent, premultiplied, engine, supersample).await {
+        let exported = if raw {
+            app::export::export_raw_headless(config, &output_file, w, h, ipt).await
+        } else {
+            app::export_headless(config, &output_file, w, h, category.clone(), ipt, transparent, premultiplied, engine, supersample).await
+        };
+        match exported {
             Ok(true) => println!("  ✓ Saved to {}", output_file.display()),
             Ok(false) => {
                 eprintln!("  ✗ {} not exported", flame_name);

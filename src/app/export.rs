@@ -271,6 +271,37 @@ pub async fn export_headless(
     .await
 }
 
+/// **The picture before the tone map, as a `.npy` file** (the CLI's
+/// `export --raw`; `renderer::raw`): one render through `render`, its
+/// float image read back before the density effects and the tone map,
+/// written as height x width x 4 `f32`. An escape picture renders one
+/// sample a pixel, its antialiasing turned off, so each value is a
+/// pixel's own and not an average.
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn export_raw_headless(
+    config: &FractalConfig,
+    output_path: &std::path::Path,
+    width: u32,
+    height: u32,
+    iterations_per_thread: u32,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    let one_sample;
+    let config = if config.render_mode == crate::scene::transforms::RenderMode::Escape && config.escape.supersample > 1 {
+        println!("  Antialiasing off for the raw image (the config has {}x)", config.escape.supersample);
+        one_sample = FractalConfig { escape: crate::config::escape::EscapeConfig { supersample: 1, ..config.escape.clone() }, ..config.clone() };
+        &one_sample
+    } else {
+        config
+    };
+    let (device, queue) = headless_device().await?;
+    let job = RenderJob::new(config, width, height).with_iterations_per_thread(iterations_per_thread).with_raw(true);
+    let result = render(&device, &queue, job, &mut NoProgress).await.map_err(|e| Box::<dyn std::error::Error>::from(e.to_string()))?;
+    let image = result.raw.ok_or("the render gave no raw image")?;
+    std::fs::write(output_path, crate::renderer::raw::npy(&image))?;
+    println!("  Raw image: {} x {} x 4 f32", image.height, image.width);
+    Ok(true)
+}
+
 /// Probe the default adapter to discover how large a single storage
 /// buffer binding it supports. The export router uses this to decide
 /// whether the full-resolution histogram fits in one binding (use

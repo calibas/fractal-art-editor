@@ -433,6 +433,7 @@ CLI can print.
 FractalArtEditor export -i config.fae -o out.png -w 3840 -H 2160
 FractalArtEditor export -i tests/visual/configs -o tests/visual/current --category variations
 FractalArtEditor export -i scene.flame -o out/ --transparent --supersample
+FractalArtEditor export -i formula.fae -o out.npy --raw -w 256 -H 256
 ```
 
 | flag | default | meaning |
@@ -449,6 +450,27 @@ FractalArtEditor export -i scene.flame -o out/ --transparent --supersample
 | `--supersample` | off | 2× antialiasing |
 | `--engine` | `auto` | `auto`, `flamerenderer` (alias `flame`), `highres` (alias `tiled`) |
 | `--dump-shader` | off | write the flame shader to `debug_shader_2d.wgsl` / `debug_shader_3d.wgsl` in the working directory |
+| `--raw` | off | write the picture before the tone map as numbers, a `.npy` file, in place of the PNG (*The raw image*, below) |
+
+**The raw image** (`--raw`; `renderer::raw`). Every engine hands the
+tail an `Rgba32Float` image, and `--raw` writes that image before the
+density effects and the tone map: height x width x 4 little-endian
+`f32`, row-major from the top, as numpy's `.npy` (`np.load("out.npy")`).
+It is for checking a formula against a reference implementation without
+decoding a PNG. What the channels hold is the engine's:
+- a flame: the density-weighted mean colour (rgb) and the cumulative hit
+  count (a);
+- an escape picture: the colouring's colour in linear light and its
+  coverage. With a direct-colour colouring (`fn color`), rgb are the
+  three numbers the colouring computed, unrounded: a 32-bit word comes
+  out of one render as two 16-bit halves;
+- a simulation: its colouring's output.
+
+It is one sample a pixel: an escape config's antialiasing is turned off
+for it (and said so), and `--supersample`, `--transparent` and
+`--premultiplied` are refused beside it. An image past the device's
+storage binding (128 MB on the web, so about 2,896 x 2,896) is refused.
+In a batch each file is named as the PNG would be, with `.npy`.
 
 In batch mode each PNG is named after the flame (lower case, spaces as
 underscores; a repeated name gets `_2`, `_3`, …). The installed

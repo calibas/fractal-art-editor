@@ -488,7 +488,7 @@ impl Frames {
         density_mean: f32,
         clock: EffectClock,
     ) -> Result<Vec<u8>, String> {
-        let (_, _, pixels) = crate::renderer::render::finish(renderer, device, queue, config, (width, height, false), encoder, picture, density_mean, false, None, (Some(effects), clock))
+        let (_, _, pixels) = crate::renderer::render::finish(renderer, device, queue, config, (width, height, false), encoder, picture, density_mean, false, None, (Some(effects), clock), None)
             .await
             .map_err(|e| e.to_string())?;
         Ok(pixels)
