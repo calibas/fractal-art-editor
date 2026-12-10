@@ -4479,6 +4479,9 @@ fn escape_rejects_names_that_do_not_exist() {
             "has no parameter",
         ),
         (r#"escape.center("not a number", "0");"#, "is not a plain decimal number"),
+        (r#"escape.center("1e3", "0");"#, "is not a plain decimal number"),
+        (r#"escape.center("256", "0");"#, "outside the view's range: a centre's size is under 128"),
+        (r#"escape.center("0.0", "-4294967040.0");"#, "outside the view's range"),
     ] {
         let text = format!("script(\"X\", \"generator\");\n{src}");
         let e = run(&text, 1).expect_err("must fail");

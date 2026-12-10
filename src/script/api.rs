@@ -2003,11 +2003,19 @@ fn register_escape(engine: &mut Engine) {
         |e: &mut EscapeHandle, re: &str, im: &str| -> Result<(), Box<EvalAltResult>> {
             // A plain decimal, as deep zoom's fixed point reads it: "1e-30"
             // and "nan" parse as f64 and then no reference orbit builds.
+            // And inside its range: 8 integer bits (`fixedpoint::INT_BITS`),
+            // so a centre's size is under 128 -- "256" is a plain decimal,
+            // and was refused as if it were not (engine-work-plan.md, B3).
             for (label, v) in [("re", re), ("im", im)] {
                 if crate::escape::fixedpoint::FixedPoint::from_decimal(v.trim(), 4).is_none() {
-                    return Err(err(format!(
-                        "centre {label} `{v}` is not a plain decimal number (digits, a sign and a point; no exponent)"
-                    )));
+                    let digits = v.trim().trim_start_matches(['-', '+']);
+                    let plain = !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit() || c == '.') && digits.matches('.').count() <= 1 && digits != ".";
+                    let limit = 1u32 << (crate::escape::fixedpoint::INT_BITS - 1);
+                    return Err(err(if plain {
+                        format!("centre {label} `{v}` is outside the view's range: a centre's size is under {limit}, which deep zoom's fixed point holds")
+                    } else {
+                        format!("centre {label} `{v}` is not a plain decimal number (digits, a sign and a point; no exponent)")
+                    }));
                 }
             }
             let mut cfg = e.cfg.borrow_mut();
