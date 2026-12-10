@@ -470,6 +470,39 @@ struct PipelineKey {
     magnifying: bool,
 }
 
+/// **A browser's step timing** (2026-12-09): a submission there cannot be
+/// waited on, so `run_steps`'s own timing reads every step as free -- the
+/// quality governor then let any Steps per Frame through, and the
+/// Coupled Turing Lattice at 200 a frame queued more each frame than an
+/// iPhone finished, until it lost the device. Each submission's done
+/// callback records its time here instead, from submission to done (the
+/// page's own frames included, so it errs dear, never cheap), and counts
+/// what is still in flight, so the interactive driver holds its steps
+/// while a frame's are on the GPU (`SimRenderer::busy`).
+#[derive(Default)]
+struct WebStepTiming {
+    in_flight: std::sync::atomic::AtomicU32,
+    /// The smoothed ms a step, as f64 bits; 0 until a submission is done.
+    ms_per_step: std::sync::atomic::AtomicU64,
+}
+
+impl WebStepTiming {
+    fn ms_per_step(&self) -> f64 {
+        f64::from_bits(self.ms_per_step.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    fn record(&self, per_step: f64) {
+        let old = self.ms_per_step();
+        let new = if old > 0.0 { old * 0.7 + per_step * 0.3 } else { per_step };
+        self.ms_per_step.store(new.to_bits(), std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn forget(&self) {
+        self.ms_per_step.store(0f64.to_bits(), std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 pub struct SimRenderer {
     /// Simulation grid, in cells.
     grid_w: u32,
@@ -613,6 +646,9 @@ pub struct SimRenderer {
     /// run. Used by the interactive driver to size a per-display-frame
     /// budget so catching up to a timeline target never blocks the UI.
     ms_per_step: f64,
+    /// A browser's: its submissions' times and what is in flight
+    /// ([`WebStepTiming`]). Unused on the desktop, whose waits block.
+    web_timing: std::sync::Arc<WebStepTiming>,
     /// The batches timed since the renderer was made, and the last one's
     /// ms a step, raw: the quality governor takes a median of these.
     batches_timed: u64,
@@ -820,6 +856,7 @@ impl SimRenderer {
             color_layers_buffer,
             steps_per_submit: FIRST_SUBMIT,
             ms_per_step: 0.0,
+            web_timing: std::sync::Arc::new(WebStepTiming::default()),
             batches_timed: 0,
             last_step_ms: 0.0,
             needs_seed: true,
@@ -1605,10 +1642,30 @@ impl SimRenderer {
     /// model's first frame is not a stall. Never zero, so a caller
     /// looping on it cannot spin.
     pub fn steps_in(&self, budget_ms: f64) -> u32 {
-        if self.ms_per_step <= 0.0 {
+        let ms_per_step = self.step_cost();
+        if ms_per_step <= 0.0 {
             return FIRST_SUBMIT;
         }
-        ((budget_ms / self.ms_per_step).floor()).clamp(1.0, u32::MAX as f64) as u32
+        ((budget_ms / ms_per_step).floor()).clamp(1.0, u32::MAX as f64) as u32
+    }
+
+    /// The measured ms a step: `run_steps`'s own on the desktop, the done
+    /// callbacks' in a browser ([`WebStepTiming`]). 0 until measured.
+    fn step_cost(&self) -> f64 {
+        if cfg!(target_arch = "wasm32") {
+            self.web_timing.ms_per_step()
+        } else {
+            self.ms_per_step
+        }
+    }
+
+    /// Whether steps submitted earlier are still on the GPU: in a browser,
+    /// where nothing waits for them, the interactive driver takes no steps
+    /// until they are done, so the queue never grows past a frame's
+    /// whatever Steps per Frame says. Always false on the desktop, where
+    /// `run_steps` waits for its own.
+    pub fn busy(&self) -> bool {
+        self.web_timing.in_flight.load(std::sync::atomic::Ordering::Relaxed) > 0
     }
 
     pub fn grid_size(&self) -> (u32, u32) {
@@ -1696,6 +1753,7 @@ impl SimRenderer {
             // The measured step cost describes the OLD kernel or grid; the
             // interactive budget must re-measure with the new one.
             self.ms_per_step = 0.0;
+            self.web_timing.forget();
         }
         true
     }
@@ -2046,6 +2104,7 @@ impl SimRenderer {
         // The measured step cost describes the OLD kernel or grid; the
         // interactive budget must re-measure with the new one.
         self.ms_per_step = 0.0;
+        self.web_timing.forget();
         let seed_pipelines: Vec<(&'static str, ComputePipeline)> = seed_mods
             .iter()
             .map(|(n, m)| (*n, pipeline("Sim Seed", &seed_layout, m)))
@@ -3319,6 +3378,16 @@ impl SimRenderer {
             let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
             queue.submit(std::iter::once(enc.finish()));
             done += batch;
+            #[cfg(target_arch = "wasm32")]
+            {
+                let timing = self.web_timing.clone();
+                timing.in_flight.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let (submitted, steps) = (web_time::Instant::now(), batch as f64);
+                queue.on_submitted_work_done(move || {
+                    timing.record(submitted.elapsed().as_secs_f64() * 1e3 / steps);
+                    timing.in_flight.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+                });
+            }
 
             // Time this submission and size the next one from it.
             let started = web_time::Instant::now();
@@ -3333,10 +3402,19 @@ impl SimRenderer {
             // Not where the wait does not block (a browser): the time is
             // the submit's, near nothing, and the quality governor would
             // read every model as free. It is left unmeasured there.
-            if cfg!(not(target_arch = "wasm32")) {
-                self.batches_timed += 1;
-                self.last_step_ms = per_step;
+            // In a browser the done callbacks measure instead (above), a
+            // frame or more later: the next submission is sized from theirs.
+            if cfg!(target_arch = "wasm32") {
+                let cost = self.web_timing.ms_per_step();
+                self.steps_per_submit = if cost > 0.0 {
+                    (SUBMIT_BUDGET_MS / cost).floor().clamp(1.0, MAX_STEPS_PER_SUBMIT as f64) as u32
+                } else {
+                    FIRST_SUBMIT
+                };
+                continue;
             }
+            self.batches_timed += 1;
+            self.last_step_ms = per_step;
             self.ms_per_step = if self.ms_per_step > 0.0 {
                 self.ms_per_step * 0.7 + per_step * 0.3
             } else {

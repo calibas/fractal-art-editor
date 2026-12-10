@@ -3062,9 +3062,14 @@ impl App {
                     );
                     self.sim_step_once = false;
                 } else {
-                    // Steps per Frame, capped by the governor (D4).
+                    // Steps per Frame, capped by the governor (D4). None
+                    // while a browser's steps from an earlier frame are
+                    // still on the GPU (`SimRenderer::busy`): the queue
+                    // stays a frame deep whatever the setting -- an iPhone
+                    // lost its device at 200 a frame of the Coupled Turing
+                    // Lattice (2026-12-09).
                     let steps = if self.sim_running {
-                        self.governor.sim.steps(final_config.sim.steps_per_frame)
+                        if sim.busy() { 0 } else { self.governor.sim.steps(final_config.sim.steps_per_frame) }
                     } else if self.sim_step_once {
                         1
                     } else {

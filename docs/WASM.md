@@ -297,6 +297,15 @@ after its encoder is made: finish the frame, or submit what it holds.
   it: a fixed batch is wrong for some model. In a browser a headless
   simulation's batch is now sized by what the last one took, submission
   to "done", to about 100 ms (`render_sim`), from 4 steps.
+- The Coupled Turing Lattice playing at more than 200 Steps per Frame
+  lost it too. `run_steps` measured each submission by waiting on it,
+  which returns at once in a browser, so a step read as free and the
+  quality governor let any setting through: each frame queued more than
+  the phone finished. Now in a browser each submission's done callback
+  records its time (`WebStepTiming`), which the governor's cap
+  (`steps_in`) and the next submission's size read, and the Run takes no
+  steps while an earlier frame's are still on the GPU
+  (`SimRenderer::busy`), so the queue stays a frame deep.
 - Not a fault, but a cost: every escape-time or simulation preview makes
   a throwaway renderer for the tail ("FlameRenderer Created"), whose
   `load_config` compiles the flame's compute shaders, which the tail
