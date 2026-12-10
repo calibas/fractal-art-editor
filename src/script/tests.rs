@@ -4405,6 +4405,19 @@ fn escape_centre_keeps_every_digit() {
     assert_eq!(back.escape.center_re, RE);
 }
 
+/// `atan2(y, x)` in a generator script (engine-work-plan.md, C2).
+#[test]
+fn atan2_is_the_formula_languages() {
+    // The angle of (-1, 1) is 3 pi / 4; Rhai's own `atan(y, x)` agrees, and
+    // ints are taken.
+    let text = "script(\"X\", \"generator\");
+        if (atan2(1.0, -1.0) - 2.356194490192345).abs() > 1e-12 { throw \"atan2\"; }
+        if atan2(1, -1) != atan(1.0, -1.0) { throw \"ints\"; }
+        if atan2(0.0, -1.0) != PI() { throw \"the negative axis\"; }
+";
+    run(text, 1).expect("atan2 runs");
+}
+
 /// Unknown names fail loudly rather than sitting in the config.
 #[test]
 fn escape_rejects_names_that_do_not_exist() {

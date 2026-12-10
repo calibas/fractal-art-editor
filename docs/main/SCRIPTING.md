@@ -483,6 +483,23 @@ web and the CLI. Its functions are then `name::f(...)`, and what it
 (`t.variation_names()` — the per-transform version — is under the
 Transform handle above. `palette_names()` is under Palette.)
 
+## Maths
+
+Rhai's own functions, on floats: `sin`, `cos`, `tan` and their inverses
+and hyperbolics, `sqrt`, `exp`, `ln` (natural), `log` (base 10; `log(x,
+base)`), `hypot(x, y)`, `floor`, `ceiling`, `round`, `abs`, `sign`,
+`to_degrees`, `to_radians`, `PI()`, `E()`. An int is not a float to them:
+`sin(1)` fails, `sin(1.0)` works (`to_float()` converts).
+
+| function | returns | meaning |
+| --- | --- | --- |
+| `atan2(y, x)` | float | The angle of the point (x, y), in radians, -pi to pi: the formula language's spelling. Rhai's own is `atan(y, x)`, the same function on floats alone; this one takes ints too. |
+
+The formula language (formulas, colourings, variations; [ESCAPE.md](ESCAPE.md#the-formula-language))
+is a different dialect with its own table. Where the two differ: there,
+`abs` of a complex is its modulus, `mix(a, b, t)` and `fold` exist, and
+every function takes an int where a float is wanted.
+
 ## Built-in geometry
 
 Heavy constructions exposed as single calls. The shipped **L-System

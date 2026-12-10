@@ -2941,6 +2941,13 @@ fn check_lsystem_input(
 fn register_builtins(engine: &mut Engine) {
     use crate::script::builtins::{avoid_xaos_row, schottky_generators, Circle};
 
+    // atan2(y, x), as the formula language spells it (engine-work-plan.md,
+    // C2). Rhai's own is `atan(y, x)`, which takes floats alone; this takes
+    // ints too, as the rest of the API does.
+    engine.register_fn("atan2", |y: Dynamic, x: Dynamic| -> Result<f64, Box<EvalAltResult>> {
+        Ok(num(&y, "atan2's y")?.atan2(num(&x, "atan2's x")?))
+    });
+
     // schottky_generators([[x,y,r] x 4], twist_a, twist_b) -> 4 x 8 numbers
     engine.register_fn(
         "schottky_generators",
