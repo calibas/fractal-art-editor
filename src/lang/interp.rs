@@ -1418,6 +1418,11 @@ pub(crate) fn ubits(op: BinOp, a: u32, b: u32) -> u32 {
 }
 
 fn call(f: Builtin, arg: Value, ty: Ty, dialect: Dialect) -> Value {
+    // An int's or a u32's 32 bits, exactly (`count_ones` and the rest).
+    if f.of_bits() {
+        let r = f.eval_bits(arg.as_uint());
+        return if ty == Ty::UInt { Value::UInt(r) } else { Value::Int(r as i32) };
+    }
     // Fractint's round is floor(x + 0.5), halves always up.
     if f == Builtin::Round && dialect == Dialect::Fractint {
         let r = |x: f64| (x + 0.5).floor();

@@ -4048,6 +4048,17 @@ impl<'p> Gen<'p> {
             let off = self.nbr_offset(a);
             return format!("sim_read(p + {off}).{part}");
         }
+        // An int's or a u32's 32 bits: WGSL's own, for i32 and u32 alike;
+        // a u32's count is a u32, the int the language gives.
+        if f.of_bits() {
+            let name = match f {
+                CountOnes => "countOneBits",
+                LeadingZeros => "countLeadingZeros",
+                TrailingZeros => "countTrailingZeros",
+                _ => "reverseBits",
+            };
+            return if a.ty == Ty::UInt && ty == Ty::Int { format!("i32({name}({v}))") } else { format!("{name}({v})") };
+        }
         // A simulation's stream, init shape, hash and seed (P4 step 5):
         // the template's, an int's 32 bits as its u32.
         match f {
@@ -4203,6 +4214,7 @@ impl<'p> Gen<'p> {
             Fract => format!("fract({v})"),
             Conj | Flip | Cosxx | Hash2 => unreachable!("complex-valued"),
             SampleR | SampleG | SampleB | SampleA | LoadR | LoadG | LoadB | LoadA | Cell | PaletteR | PaletteG | PaletteB | NbrX | NbrY | NbrZ | NbrW | SimRand | InitAt | Pcg | HostInt | Tap | Disc => unreachable!("an image read, emitted above"),
+            CountOnes | LeadingZeros | TrailingZeros | ReverseBits => unreachable!("an int's, emitted above"),
         };
         if ty == Ty::Int {
             format!("i32({real})")
@@ -4218,6 +4230,7 @@ fn complex_helper(f: Builtin) -> Helper {
         SampleR | SampleG | SampleB | SampleA | LoadR | LoadG | LoadB | LoadA | Cell | PaletteR | PaletteG | PaletteB | NbrX | NbrY | NbrZ | NbrW | SimRand | InitAt | Pcg | HostInt | Tap | Disc => unreachable!("an image read, emitted by `Gen::call`"),
         Hash2 => Helper::Hash2,
         Fract | RoundEven | Reduce => unreachable!("emitted by `Gen::call`, real or complex"),
+        CountOnes | LeadingZeros | TrailingZeros | ReverseBits => unreachable!("an int's, emitted by `Gen::call`"),
         Log2 => unreachable!("a real's alone (`Builtin::result_ty`)"),
         // `Gen::call` passes the value through.
         F32 => Helper::CIdent,
@@ -5589,7 +5602,12 @@ pub(crate) mod tests {
         // An effect's reads of its image are an effect's alone
         // (`an_effect_compiles_to_a_module_naga_accepts`), and `reduce` is a
         // field's (`field_twins_render_as_their_builtins`).
-        for (name, _) in super::super::builtins::BUILTINS.iter().filter(|(n, _)| !n.starts_with("__") && *n != "reduce") {
+        for (name, b) in super::super::builtins::BUILTINS.iter().filter(|(n, _)| !n.starts_with("__") && *n != "reduce") {
+            // An int's 32 bits: an int's and an int's again, of an int.
+            if b.of_bits() {
+                let _ = writeln!(calls, "  i = i + {name}(i)");
+                continue;
+            }
             // A real's alone: `log2`.
             if *name != "log2" {
                 let _ = writeln!(calls, "  c = c + {name}(z)");
@@ -6113,6 +6131,9 @@ fn step(s, p) {
             } else if *b == Builtin::Log2 {
                 // A real's alone.
                 format!("z = {name}(real(z)) + #pixel")
+            } else if b.of_bits() {
+                // An int's.
+                format!("z = z + {name}(#maxiter) + #pixel")
             } else {
                 format!("z = {name}(z) + #pixel")
             };
@@ -6158,6 +6179,7 @@ fn step(s, p) {
         ("rhai/cycle.rhai", include_str!("../../tests/formulas/rhai/cycle.rhai")),
         ("rhai/functions.rhai", include_str!("../../tests/formulas/rhai/functions.rhai")),
         ("rhai/coloring.rhai", include_str!("../../tests/formulas/rhai/coloring.rhai")),
+        ("rhai/bits.rhai", include_str!("../../tests/formulas/rhai/bits.rhai")),
     ];
 
     /// Every entry of the test files, checked as the registry checks it
@@ -6476,7 +6498,15 @@ fn step(s, p) {
                         \x20   if (!escaped) {\n        n = params.max_iter;\n    }\n\
                         \x20   let index = coloring_map(OrbitSummary(z, n, escaped, false, 0u, vec2<f32>(0.0, 0.0)), st);\n\
                         \x20   io[2u * g.x] = vec4<f32>(index, select(0.0, 1.0, esc_env_solid), f32(n), select(0.0, 1.0, escaped));";
-            let Some(out) = gpu_program_probe(body, &[&formula(&m), &cw.wgsl], &points, &blocks, MAX) else {
+            // A colouring that keeps no state has no accumulator to start
+            // or step (`needs_accum`, since 2026-11-14): the template calls
+            // neither, and neither may the probe.
+            let body = if cw.needs_accum {
+                body.to_string()
+            } else {
+                body.replace("ufc_init(z)", "vec4<f32>(0.0)").replace("        st = coloring_accum(z, zp, px, st);\n", "")
+            };
+            let Some(out) = gpu_program_probe(&body, &[&formula(&m), &cw.wgsl], &points, &blocks, MAX) else {
                 eprintln!("no GPU");
                 return;
             };

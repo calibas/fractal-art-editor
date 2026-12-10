@@ -1963,7 +1963,10 @@ impl Checker {
         let arg = if arg.ty == Ty::Int && ty != Ty::Int && !matches!(b, Builtin::SimRand | Builtin::Tap | Builtin::Disc) { self.convert(arg, Ty::Float, args[0].span)? } else { arg };
         // A u32's functions are a float's, its value -- but a stream's
         // number, an index and `pcg`'s 32 bits, which take its bits.
-        let (arg, ty) = if arg.ty == Ty::UInt && matches!(b, Builtin::SimRand | Builtin::Tap | Builtin::Disc | Builtin::Pcg) {
+        let (arg, ty) = if arg.ty == Ty::UInt && b.of_bits() {
+            // A u32's bits, as they are (`count_ones` and the rest).
+            (arg, ty)
+        } else if arg.ty == Ty::UInt && matches!(b, Builtin::SimRand | Builtin::Tap | Builtin::Disc | Builtin::Pcg) {
             (IExpr { kind: IExprKind::Convert(Box::new(arg)), ty: Ty::Int }, ty)
         } else if arg.ty == Ty::UInt {
             let arg = self.convert(arg, Ty::Float, args[0].span)?;

@@ -337,7 +337,7 @@ impl Lowerer<'_> {
     fn call_kind(&self, n: &str, args: &[Expr], scope: &Scope) -> Option<Kind> {
         let first = || args.first().and_then(|a| self.vec_kind(a, scope));
         match n {
-            "vec3" | "cross" => Some(Kind::Vec3),
+            "vec3" | "cross" | "hsv" => Some(Kind::Vec3),
             "quat" => Some(Kind::Quat),
             "rgba" | "vec4" | "input" | "input_at" | "read" | "read_at" | "drive" | "scratch" | "memory" | "buffer" | "buffer_at" => Some(Kind::Rgba),
             "palette" | "palette_srgb" | "palette_table" => Some(Kind::Vec3),
@@ -888,6 +888,34 @@ impl Lowerer<'_> {
                     }
                 }
                 V(Vector::new(Kind::Vec3, parts))
+            }
+            // A colour from hue, saturation and value (engine-work-plan.md,
+            // C4): `h` in turns (0 to 1 the circle, wrapping), `s` and `v` 0
+            // to 1, each part `v (1 + s (clamp(|6 fract(h + o) - 3| - 1, 0,
+            // 1) - 1))` for the offsets 0, 2/3 and 1/3 of red, green and
+            // blue. As HSV is written, not converted to linear light.
+            ("hsv", 3) => {
+                let mut parts = Vec::new();
+                for a in args {
+                    match a {
+                        S(s) => parts.push(s),
+                        V(_) => return self.err(p, "`hsv(h, s, v)` takes three numbers: the hue in turns, the saturation and the value"),
+                    }
+                }
+                let v = self.hold(parts.pop().unwrap(), "value");
+                let s = self.hold(parts.pop().unwrap(), "saturation");
+                let h = self.hold(parts.pop().unwrap(), "hue");
+                let f = |x: f64| mk(ExprKind::Float(x), span);
+                let mut out = Vec::new();
+                for o in [0.0, 2.0 / 3.0, 1.0 / 3.0] {
+                    let t = call1("fract", bin(BinOp::Add, h.clone(), f(o), span), span);
+                    let w = bin(BinOp::Sub, call1("abs", bin(BinOp::Sub, bin(BinOp::Mul, t, f(6.0), span), f(3.0), span), span), f(1.0), span);
+                    let lo = self.min_max(w, f(0.0), true, p)?;
+                    let c = self.min_max(lo, f(1.0), false, p)?;
+                    let mixed = bin(BinOp::Add, f(1.0), bin(BinOp::Mul, s.clone(), bin(BinOp::Sub, c, f(1.0), span), span), span);
+                    out.push(bin(BinOp::Mul, v.clone(), mixed, span));
+                }
+                V(Vector::new(Kind::Vec3, out))
             }
             ("vec3", 1) => match args.pop() {
                 Some(S(s)) => {

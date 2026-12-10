@@ -581,7 +581,18 @@ fn escaped(s, p) {
   again only by `to_int`, an error otherwise, so a slip cannot make it
   signed. A parameter is never one (`u32(p.n)` it); its functions are a
   float's, but `pcg`, `rand(k)`, `tap` and `disc` take its bits. The
-  interpreter and deep zoom's reference keep it exactly, as an int. Rhai's names where they differ from UF's:
+  interpreter and deep zoom's reference keep it exactly, as an int.
+  **Functions of 32 bits** (engine-work-plan.md, C4), on an int or a
+  u32, exact on the CPU and the GPU alike (WGSL's own on the GPU):
+  `count_ones(x)`, `leading_zeros(x)` and `trailing_zeros(x)` (ints; 32
+  for 0), `reverse_bits(x)` (the argument's type), and `rotate_left(x,
+  k)` / `rotate_right(x, k)` (two shifts, each by its amount's low five
+  bits, so a turn by 0 or 32 is `x` itself). A float is refused: `u32(x)`
+  makes one. **`hsv(h, s, v)`** is a `vec3`: the hue in turns (0 to 1 the
+  circle, wrapping), the saturation and value 0 to 1, as HSV is written,
+  not converted to linear light (a colouring's `color` is read as linear
+  light). `tests/formulas/rhai/bits.rhai` runs them on the GPU as the
+  interpreter does. Rhai's names where they differ from UF's:
   `ln` the natural log and `log` base 10, `abs` of a complex its
   modulus and `fold` each part's absolute value (the Burning Ship),
   `norm_sqr` the squared modulus, `.re` / `.im`, `arg`, `atan2(y, x)`,

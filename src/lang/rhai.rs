@@ -4662,7 +4662,7 @@ impl<'s> Lowerer<'s> {
                 Val::V(_) => self.err(p, vec::NUMBER_WANTED),
             };
         }
-        if matches!(name, "vec3" | "vec4" | "quat" | "rgba" | "input" | "input_at" | "palette" | "palette_srgb" | "palette_table" | "texture" | "texel" | "read" | "read_at" | "drive" | "scratch" | "memory" | "dot" | "cross" | "length" | "normalize" | "min" | "max" | "clamp")
+        if matches!(name, "vec3" | "vec4" | "quat" | "rgba" | "hsv" | "input" | "input_at" | "palette" | "palette_srgb" | "palette_table" | "texture" | "texel" | "read" | "read_at" | "drive" | "scratch" | "memory" | "dot" | "cross" | "length" | "normalize" | "min" | "max" | "clamp")
             || f.args.iter().any(|a| self.is_vec(a, scope))
         {
             let mut vals: Vec<Val> = args.drain(..).map(Val::S).collect();
@@ -4780,6 +4780,26 @@ impl<'s> Lowerer<'s> {
                 let d = self.binary(BinOp::Sub, b, a.clone(), p)?;
                 let m = self.binary(BinOp::Mul, d, t, p)?;
                 self.binary(BinOp::Add, a, m, p)?
+            }
+            // An int's or a u32's 32 bits turned by `k` (engine-work-plan.md,
+            // C4): two shifts, each by its amount's low five bits, so a
+            // turn by 0 or 32 is the value itself. `x` is held once.
+            "rotate_left" | "rotate_right" => {
+                if args.len() != 2 {
+                    return self.err(p, format!("`{name}(x, k)`: an int or a u32, and how many bits to turn it by"));
+                }
+                let k = args.pop().unwrap();
+                let x = args.pop().unwrap();
+                if !matches!(self.ty_of(&x), TypeName::Int | TypeName::UInt) {
+                    return self.err(p, format!("`{name}` turns an int's or a u32's 32 bits (`u32(x)` makes one of a float)"));
+                }
+                let x = self.hold(x, "bits");
+                let k = self.hold(k, "turn");
+                let back = self.binary(BinOp::Sub, mk(ExprKind::Int(32), span), k.clone(), p)?;
+                let (first, second) = if name == "rotate_left" { (BinOp::Shl, BinOp::Shr) } else { (BinOp::Shr, BinOp::Shl) };
+                let a = self.binary(first, x.clone(), k, p)?;
+                let b = self.binary(second, x, back, p)?;
+                self.binary(BinOp::BitOr, a, b, p)?
             }
             "norm_sqr" => mk(ExprKind::Modulus(Box::new(one(&mut args, self)?)), span),
             // The texture's size, (width, height) in texels (batch 6).
@@ -5278,6 +5298,56 @@ fn escaped(s, p) {
     s.z.norm_sqr() > p.bailout
 }
 "#;
+
+    /// **The functions of 32 bits are exact** (engine-work-plan.md, C4):
+    /// `count_ones`, `leading_zeros`, `trailing_zeros`, `reverse_bits`,
+    /// `rotate_left` and `rotate_right`, of a u32 and of an int, give what
+    /// Rust's own do, at words with the top bit set, zero, and turns of 0,
+    /// 31 and 32. And `hsv` gives the colours HSV names.
+    #[test]
+    fn the_functions_of_bits_are_rusts() {
+        for (word, k) in [(0x8000_0001u32, 7u32), (0u32, 0), (0xffff_ffff, 31), (0x9e37_79b9, 32), (0x0001_0000, 13), (0x7f4a_7c15, 1)] {
+            let src = format!(
+                "fn start(pixel, p) {{ #{{ z: complex(0.0, 0.0) }} }}\n\
+                 fn step(s, p) {{\n\
+                     let w = u32({word});\n\
+                     let i = {int};\n\
+                     let a = count_ones(w) + 64 * leading_zeros(w) + 4096 * trailing_zeros(w) + 262144 * count_ones(i);\n\
+                     let b = to_int(reverse_bits(w)) ^ to_int(rotate_left(w, {k})) ^ (to_int(rotate_right(w, {k})) >> 1) ^ reverse_bits(i) ^ (rotate_left(i, {k}) >> 2) ^ (rotate_right(i, {k}) >> 3);\n\
+                     s.z = complex(to_float(a), to_float(b));\n\
+                     s\n\
+                 }}\n",
+                int = word as i32,
+            );
+            let p = rh(&src);
+            let got = run(&p, &ParamValues::defaults(&p), None, &Env::at(C64::ZERO, 1)).z;
+            let i = word;
+            let a = word.count_ones() + 64 * word.leading_zeros() + 4096 * word.trailing_zeros() + 262144 * i.count_ones();
+            let rl = |x: u32| x.rotate_left(k % 32);
+            let rr = |x: u32| x.rotate_right(k % 32);
+            // Shifts are logical on an int as on a u32.
+            let b = word.reverse_bits() ^ rl(word) ^ (rr(word) >> 1) ^ i.reverse_bits() ^ (rl(i) >> 2) ^ (rr(i) >> 3);
+            assert_eq!(got.re, a as f64, "{word:#x}: the counts");
+            assert_eq!(got.im, (b as i32) as f64, "{word:#x}, {k}: the bits");
+        }
+        // Red, green, and a pale cyan; the hue wraps.
+        for ((h, s, v), want) in [((0.0, 1.0, 1.0), (1.0, 0.0, 0.0)), ((1.0 / 3.0, 1.0, 1.0), (0.0, 1.0, 0.0)), ((0.5, 0.5, 0.8), (0.4, 0.8, 0.8)), ((1.25, 1.0, 0.5), (0.25, 0.5, 0.0))] {
+            let src = format!(
+                "fn start(pixel, p) {{ #{{ z: complex(0.0, 0.0), b: 0.0 }} }}\n\
+                 fn step(s, p) {{\n    let c = hsv({h:?}, {s:?}, {v:?});\n    s.z = complex(c.x, c.y);\n    s.b = c.z;\n    s\n}}\n\
+                 fn escaped(s, p) {{ s.b > 10.0 }}\n"
+            );
+            let p = rh(&src);
+            let z = run(&p, &ParamValues::defaults(&p), None, &Env::at(C64::ZERO, 1)).z;
+            assert!((z.re - want.0).abs() < 1e-12 && (z.im - want.1).abs() < 1e-12, "hsv({h}, {s}, {v}): {z:?}, want {want:?}");
+        }
+        // What is refused, and says why.
+        for (call, says) in [("count_ones(1.5)", "takes an int or a u32"), ("rotate_left(1.5, 2)", "turns an int's")] {
+            let src = format!("fn start(pixel, p) {{ #{{ z: pixel }} }}\nfn step(s, p) {{\n    let t = {call};\n    s\n}}\n");
+            let d = program(&src).err().unwrap_or_else(|| panic!("compiled: {call}"));
+            assert!(d.iter().any(|x| x.message.contains(says)), "{call}: {:?}", d.iter().map(|x| &x.message).collect::<Vec<_>>());
+        }
+    }
 
     /// **A helper may take the state whole** (engine-work-plan.md, C1): it
     /// reads the caller's fields -- in `step`, in `escaped`, through a

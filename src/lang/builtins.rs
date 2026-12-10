@@ -485,6 +485,41 @@ pub enum Builtin {
     /// draws their noise to the bit. Not a good hash: a fast one, which
     /// is what noise wants.
     Hash2,
+    /// An int's or a u32's 32 bits (engine-work-plan.md, C4): how many
+    /// are set, the zeros above the highest set bit and below the lowest
+    /// (32 for 0), each an int; and the bits in reverse order, of the
+    /// argument's type. WGSL's `countOneBits`, `countLeadingZeros`,
+    /// `countTrailingZeros` and `reverseBits`; exact on the CPU, where an
+    /// f64 holds any 32-bit value.
+    CountOnes,
+    LeadingZeros,
+    TrailingZeros,
+    ReverseBits,
+}
+
+impl Builtin {
+    /// One of the functions of an int's 32 bits ([`Builtin::CountOnes`]).
+    pub fn of_bits(self) -> bool {
+        matches!(self, Builtin::CountOnes | Builtin::LeadingZeros | Builtin::TrailingZeros | Builtin::ReverseBits)
+    }
+
+    /// A function of 32 bits on the bits themselves: `count_ones` and the
+    /// rest, the result an int's bits (`reverse_bits`'s the argument's).
+    pub fn eval_bits(self, u: u32) -> u32 {
+        match self {
+            Builtin::CountOnes => u.count_ones(),
+            Builtin::LeadingZeros => u.leading_zeros(),
+            Builtin::TrailingZeros => u.trailing_zeros(),
+            Builtin::ReverseBits => u.reverse_bits(),
+            other => unreachable!("`{}` is not a function of bits", other.name()),
+        }
+    }
+}
+
+/// An int or a u32 held in an f64, as its 32 bits: a negative int's
+/// two's complement, a u32 as it is.
+fn bits_of(x: f64) -> u32 {
+    (x as i64) as u32
 }
 
 /// Every built-in by name (lowered).
@@ -554,6 +589,10 @@ pub const BUILTINS: &[(&str, Builtin)] = &[
     ("expm1", Builtin::Expm1),
     ("log1p", Builtin::Log1p),
     ("f32", Builtin::F32),
+    ("count_ones", Builtin::CountOnes),
+    ("leading_zeros", Builtin::LeadingZeros),
+    ("trailing_zeros", Builtin::TrailingZeros),
+    ("reverse_bits", Builtin::ReverseBits),
 ];
 
 /// What a user function (`@fn(z)`, Fractint's `fn1`..`fn4`) may be set
@@ -611,6 +650,11 @@ impl Builtin {
             return Err(format!("`{}` takes a number, not a bool", self.name()));
         }
         Ok(match self {
+            CountOnes | LeadingZeros | TrailingZeros | ReverseBits if !arg.is_integer() => {
+                return Err(format!("`{}` takes an int or a u32: its 32 bits (`u32(x)` makes one of a float)", self.name()))
+            }
+            CountOnes | LeadingZeros | TrailingZeros => Ty::Int,
+            ReverseBits => arg,
             IsInf | IsNan => Ty::Bool,
             Cabs | Real | Imag | Atan2 => Ty::Float,
             // A simulation's (P4): a stream and a hash take an int, the
@@ -659,6 +703,9 @@ impl Builtin {
         use Builtin::*;
         let i = C64::I;
         match self {
+            // Exact through the interpreter (`interp::call`); here the
+            // result as a u32's value, for a size.
+            CountOnes | LeadingZeros | TrailingZeros | ReverseBits => C64::real(f64::from(self.eval_bits(bits_of(z.re)))),
             Sqr => z.mul(z),
             Sqrt => z.sqrt(),
             Log => z.ln(),
@@ -730,6 +777,7 @@ impl Builtin {
         use Builtin::*;
         let one = C64::ONE;
         match self {
+            CountOnes | LeadingZeros | TrailingZeros | ReverseBits => C64::ZERO,
             Sqr => z.scale(2.0),
             Sqrt => C64::real(0.5).div(z.sqrt()),
             Log => one.div(z),
@@ -767,6 +815,7 @@ impl Builtin {
     pub fn eval_f(self, x: f64) -> f64 {
         use Builtin::*;
         match self {
+            CountOnes | LeadingZeros | TrailingZeros | ReverseBits => f64::from(self.eval_bits(bits_of(x))),
             Sqr => x * x,
             Sqrt => x.sqrt(),
             Log => x.ln(),
