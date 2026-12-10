@@ -603,6 +603,7 @@ fn the_progressive_terrain_is_the_still() {
         false,
         None,
         (None, crate::renderer::effect_chain::EffectClock::default()),
+        None,
     ))
     .unwrap();
     let (mean, far) = apart(&pixels, &still(&device, &queue, &doc));

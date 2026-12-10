@@ -125,28 +125,44 @@ fn set_unit(dpix: VarId) -> IStmt {
     IStmt::Assign(Place::Var(dpix), konst(1.0, 0.0))
 }
 
+/// What a derivative follows: the pixel and the iterate (`#pixel`,
+/// `#z`), as a pixel's derivative does, or a tangent's seeds
+/// ([`with_tangent`]), which may include the iterate but never the pixel.
+#[derive(Clone, Copy)]
+struct Roots {
+    pixel: bool,
+    z: bool,
+}
+
+const PIXEL_ROOTS: Roots = Roots { pixel: true, z: true };
+
 /// Whether each variable follows the pixel: assigned from the pixel, the
 /// iterate, or a variable that does.
 fn tainted(p: &Program) -> Vec<bool> {
-    let mut t = vec![false; p.vars.len()];
+    tainted_from(p, vec![false; p.vars.len()], PIXEL_ROOTS)
+}
+
+/// [`tainted`] from given roots: the variables marked in `t` from the
+/// start, and the predefined values `roots` names.
+fn tainted_from(p: &Program, mut t: Vec<bool>, roots: Roots) -> Vec<bool> {
     loop {
         let mut changed = false;
         let mut visit = |stmts: &[IStmt], t: &mut Vec<bool>| {
-            fn walk(stmts: &[IStmt], t: &mut Vec<bool>, changed: &mut bool) {
+            fn walk(stmts: &[IStmt], t: &mut Vec<bool>, changed: &mut bool, roots: Roots) {
                 for s in stmts {
                     match s {
-                        IStmt::Scope(body) => walk(body, t, changed),
+                        IStmt::Scope(body) => walk(body, t, changed, roots),
                         IStmt::Host(..) => {}
                         IStmt::Break | IStmt::Continue | IStmt::Return => {}
                         IStmt::Assign(Place::Var(v), e) => {
-                            if !t[*v] && follows(e, t) {
+                            if !t[*v] && follows_from(e, t, roots) {
                                 t[*v] = true;
                                 *changed = true;
                             }
                         }
                         // A solid's map follows the pixel as its input does.
                         IStmt::Map { input, out, .. } => {
-                            if input.iter().any(|x| follows(x, t)) {
+                            if input.iter().any(|x| follows_from(x, t, roots)) {
                                 for v in out {
                                     if !t[*v] {
                                         t[*v] = true;
@@ -157,7 +173,7 @@ fn tainted(p: &Program) -> Vec<bool> {
                         }
                         // An array follows the pixel once an element does.
                         IStmt::SetElem { var, index, value } => {
-                            if !t[*var] && (follows(value, t) || follows(index, t)) {
+                            if !t[*var] && (follows_from(value, t, roots) || follows_from(index, t, roots)) {
                                 t[*var] = true;
                                 *changed = true;
                             }
@@ -165,15 +181,15 @@ fn tainted(p: &Program) -> Vec<bool> {
                         IStmt::Assign(..) => {}
                         IStmt::If { arms, otherwise } => {
                             for (_, b) in arms {
-                                walk(b, t, changed);
+                                walk(b, t, changed, roots);
                             }
-                            walk(otherwise, t, changed);
+                            walk(otherwise, t, changed, roots);
                         }
-                        IStmt::While { body, .. } | IStmt::Repeat { body, .. } => walk(body, t, changed),
+                        IStmt::While { body, .. } | IStmt::Repeat { body, .. } => walk(body, t, changed, roots),
                     }
                 }
             }
-            walk(stmts, t, &mut changed);
+            walk(stmts, t, &mut changed, roots);
         };
         visit(&p.init, &mut t);
         visit(&p.loop_body, &mut t);
@@ -187,6 +203,12 @@ fn tainted(p: &Program) -> Vec<bool> {
 /// to the iterate, or to a variable it depends on. (A test only picks
 /// which assignment runs, which a derivative does not see.)
 fn needed(p: &Program) -> Vec<bool> {
+    needed_from(p, vec![false; p.vars.len()], true)
+}
+
+/// [`needed`] from given roots: the variables marked in `need` from the
+/// start, and the iterate where `z` (what the iterate's assignments read).
+fn needed_from(p: &Program, mut need: Vec<bool>, z: bool) -> Vec<bool> {
     fn mark(e: &IExpr, need: &mut [bool], changed: &mut bool) {
         match &e.kind {
             IExprKind::Var(v) => {
@@ -210,17 +232,17 @@ fn needed(p: &Program) -> Vec<bool> {
             _ => {}
         }
     }
-    fn walk(stmts: &[IStmt], need: &mut Vec<bool>, changed: &mut bool) {
+    fn walk(stmts: &[IStmt], need: &mut Vec<bool>, changed: &mut bool, z: bool) {
         for s in stmts {
             match s {
-                IStmt::Scope(body) => walk(body, need, changed),
+                IStmt::Scope(body) => walk(body, need, changed, z),
                 IStmt::Host(_, args) => {
                     for x in args {
                         mark(x, need, changed);
                     }
                 }
                 IStmt::Break | IStmt::Continue | IStmt::Return => {}
-                IStmt::Assign(Place::Z, e) => mark(e, need, changed),
+                IStmt::Assign(Place::Z, e) if z => mark(e, need, changed),
                 IStmt::Assign(Place::Var(v), e) if need[*v] => mark(e, need, changed),
                 IStmt::SetElem { var, index, value } if need[*var] => {
                     mark(index, need, changed);
@@ -234,19 +256,18 @@ fn needed(p: &Program) -> Vec<bool> {
                 IStmt::Assign(..) | IStmt::SetElem { .. } | IStmt::Map { .. } => {}
                 IStmt::If { arms, otherwise } => {
                     for (_, b) in arms {
-                        walk(b, need, changed);
+                        walk(b, need, changed, z);
                     }
-                    walk(otherwise, need, changed);
+                    walk(otherwise, need, changed, z);
                 }
-                IStmt::While { body, .. } | IStmt::Repeat { body, .. } => walk(body, need, changed),
+                IStmt::While { body, .. } | IStmt::Repeat { body, .. } => walk(body, need, changed, z),
             }
         }
     }
-    let mut need = vec![false; p.vars.len()];
     loop {
         let mut changed = false;
-        walk(&p.init, &mut need, &mut changed);
-        walk(&p.loop_body, &mut need, &mut changed);
+        walk(&p.init, &mut need, &mut changed, z);
+        walk(&p.loop_body, &mut need, &mut changed, z);
         if !changed {
             return need;
         }
@@ -255,12 +276,19 @@ fn needed(p: &Program) -> Vec<bool> {
 
 /// Whether an expression's value follows the pixel.
 fn follows(e: &IExpr, t: &[bool]) -> bool {
+    follows_from(e, t, PIXEL_ROOTS)
+}
+
+/// [`follows`] for given roots.
+fn follows_from(e: &IExpr, t: &[bool], roots: Roots) -> bool {
+    let f = |a: &IExpr| follows_from(a, t, roots);
     match &e.kind {
         IExprKind::Var(v) => t[*v],
-        IExprKind::Elem(v, a) => t[*v] || follows(a, t),
-        IExprKind::Predef(Predef::Pixel | Predef::Z) => true,
-        IExprKind::Convert(a) | IExprKind::Unary(_, a) | IExprKind::PowInt(a, _) | IExprKind::Modulus(a) | IExprKind::Call(_, a) | IExprKind::UserCall(_, a) | IExprKind::UserDeriv(_, a) | IExprKind::UserJac(_, a, _) => follows(a, t),
-        IExprKind::MakeComplex(a, b) | IExprKind::Binary(_, a, b) | IExprKind::UserDiff(_, a, b) => follows(a, t) || follows(b, t),
+        IExprKind::Elem(v, a) => t[*v] || f(a),
+        IExprKind::Predef(Predef::Pixel) => roots.pixel,
+        IExprKind::Predef(Predef::Z) => roots.z,
+        IExprKind::Convert(a) | IExprKind::Unary(_, a) | IExprKind::PowInt(a, _) | IExprKind::Modulus(a) | IExprKind::Call(_, a) | IExprKind::UserCall(_, a) | IExprKind::UserDeriv(_, a) | IExprKind::UserJac(_, a, _) => f(a),
+        IExprKind::MakeComplex(a, b) | IExprKind::Binary(_, a, b) | IExprKind::UserDiff(_, a, b) => f(a) || f(b),
         _ => false,
     }
 }
@@ -461,6 +489,8 @@ impl D<'_> {
                     Zero => return Ok(None),
                     // An effect's image: no formula derives through it.
                     SampleR | SampleG | SampleB | SampleA | LoadR | LoadG | LoadB | LoadA | Cell | PaletteR | PaletteG | PaletteB | NbrX | NbrY | NbrZ | NbrW | SimRand | InitAt | Pcg | HostInt | Tap | Disc | Hash2 => return Ok(None),
+                    // Functions of an int's bits: constant between their jumps.
+                    CountOnes | LeadingZeros | TrailingZeros | ReverseBits | FloatBits | BitsFloat => return Ok(None),
                     // A sawtooth's slope is 1, between its jumps.
                     Fract => return Ok(Some(da)),
                     Sqrt => bin(BinOp::Div, konst(0.5, 0.0), call(Sqrt, a)),
@@ -548,6 +578,301 @@ pub fn with_jacobian(p: &Program) -> Option<Program> {
     out.dzq_var = Some(dz.1);
     out.dpixel_var = Some(dpix);
     Some(out)
+}
+
+/// What a tangent starts from ([`with_tangent`]): the iterate, or a
+/// state variable, real or complex.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Seed {
+    Z,
+    Var(VarId),
+}
+
+/// **The program carrying a tangent** (engine-work-plan.md, E2): the
+/// derivative of its state with respect to the state's start -- `seeds`,
+/// one complex variable (or the iterate) or one or two real ones, as
+/// `start` (the init) leaves them -- rather than the pixel. With two real
+/// seeds they are the plane's two axes, so the tangent is the whole 2x2
+/// real Jacobian; one real seed is a line; a complex one its own plane.
+///
+/// It is [`with_jacobian`]'s transform from other roots: a pair `(P, Q)`
+/// for every variable the seeds depend on that follows them, set as the
+/// init ends (each seed's to the identity, the rest zero; the pixel's
+/// own derivative stays zero). Every pass then ends by measuring the
+/// tangent -- `N`, the largest entry of the seeds' 2x2 block, floored at
+/// 1e-20 -- dividing every pair by it and adding `ln N` up, so it never
+/// overflows; a tangent collapsed to the floor (started on a critical
+/// point, say) starts again from the identity. The chaos indicators ([`Predef::Growth`], `Lyapunov`,
+/// `Fli`, `Megno`) read in the loop are rewritten as the statements
+/// computing them from the tangent as it stands, so each counts this
+/// pass when read after the state's update; the back ends never see
+/// them. An error where the loop holds what the Jacobian cannot follow
+/// (a `break`, an early `return`), an array the seeds read follows them,
+/// or an indicator is read outside the loop.
+pub fn with_tangent(p: &Program, seeds: &[Seed]) -> Result<Program, String> {
+    let complex = |s: &Seed| match s {
+        Seed::Z => true,
+        Seed::Var(v) => p.vars[*v].ty == Ty::Complex,
+    };
+    match seeds {
+        [a] if complex(a) || p.vars.get(match a { Seed::Var(v) => *v, Seed::Z => 0 }).is_some_and(|v| v.ty == Ty::Float) => {}
+        [a, b] if !complex(a) && !complex(b) && a != b => {}
+        _ => return Err("a tangent starts from one complex state field or one or two real ones".into()),
+    }
+    for s in seeds {
+        if let Seed::Var(v) = s {
+            let var = &p.vars[*v];
+            if var.global || var.is_array() || !matches!(var.ty, Ty::Float | Ty::Complex) {
+                return Err(format!("the tangent's `{}` is not a number the state keeps", var.name.trim_start_matches("s_")));
+            }
+        }
+    }
+    let indicators = [Predef::Growth, Predef::Lyapunov, Predef::Fli, Predef::Megno];
+    let read_in = |stmts: &[IStmt]| stmts_read(stmts, &|q| indicators.contains(&q));
+    if read_in(&p.init) || p.bailout.as_ref().is_some_and(|b| expr_reads(b, &|q| indicators.contains(&q))) {
+        return Err("the chaos indicators (`ctx.growth`, `ctx.lyapunov`, `ctx.fli`, `ctx.megno`) are read in `step`".into());
+    }
+    let seed_z = seeds.contains(&Seed::Z);
+    let mut start = vec![false; p.vars.len()];
+    for s in seeds {
+        if let Seed::Var(v) = s {
+            start[*v] = true;
+        }
+    }
+    let taint = tainted_from(p, start.clone(), Roots { pixel: false, z: seed_z });
+    let need = needed_from(p, start, seed_z);
+    if let Some(i) = p.vars.iter().enumerate().position(|(i, v)| v.is_array() && taint[i] && need[i]) {
+        return Err(format!("the tangent cannot follow an array (`{}`)", p.vars[i].name.trim_start_matches("s_")));
+    }
+    let mut out = p.clone();
+    let companion = |out: &mut Program, name: String, ty: Ty| {
+        out.vars.push(Var { name, ty, span: Default::default(), stored_real: false, global: false, perturb: false, dims: Vec::new(), size: Vec::new() });
+        out.vars.len() - 1
+    };
+    let mut dvar: Vec<Option<(VarId, VarId)>> = vec![None; p.vars.len()];
+    let mut pairs = Vec::new();
+    for (i, v) in p.vars.iter().enumerate() {
+        if matches!(v.ty, Ty::Complex | Ty::Float) && need[i] && taint[i] && !v.global && !v.is_array() {
+            let pv = companion(&mut out, format!("t_{}", v.name), Ty::Complex);
+            let qv = companion(&mut out, format!("tq_{}", v.name), Ty::Complex);
+            dvar[i] = Some((pv, qv));
+            pairs.push((pv, qv));
+        }
+    }
+    let dz = (companion(&mut out, "t_z".to_string(), Ty::Complex), companion(&mut out, "tq_z".to_string(), Ty::Complex));
+    pairs.push(dz);
+    let dpix = pixel_unit(&mut out);
+    // The indicators' running sums: passes, growths, their running
+    // maximum, the MEGNO sums; and what a measure or a read computes.
+    let real = |out: &mut Program, name: &str| companion(out, name.to_string(), Ty::Float);
+    let [n, sum, fli, wsum, ysum, norm, rg, rl, rf, rm] =
+        ["t_passes", "t_sum", "t_fli", "t_wsum", "t_ysum", "t_norm", "t_growth", "t_lyapunov", "t_fli_now", "t_megno"].map(|name| real(&mut out, name));
+    let j = J { dvar: &dvar, dz, dpix, base: out.vars.len(), temps: RefCell::new(Vec::new()), prelude: RefCell::new(Vec::new()) };
+    let body = j.stmts(&p.loop_body).ok_or("the tangent cannot follow this step (a `break`, an early `return`, or a call it has no derivative for)")?;
+    out.vars.extend(j.temps.into_inner());
+
+    // The seeds' 2x2 block, entry by entry: a real value's pair has
+    // Q = conj(P), so its row is (2 re P, -2 im P); a complex one's
+    // columns are P + Q and i (P - Q).
+    let seed_pairs: Vec<(VarId, VarId, bool)> = seeds
+        .iter()
+        .map(|s| match s {
+            Seed::Z => (dz.0, dz.1, true),
+            Seed::Var(v) => {
+                let (pv, qv) = dvar[*v].expect("a seed follows itself");
+                (pv, qv, p.vars[*v].ty == Ty::Complex)
+            }
+        })
+        .collect();
+    let fvar = |v: VarId| IExpr { kind: IExprKind::Var(v), ty: Ty::Float };
+    let flt = |x: f64| IExpr { kind: IExprKind::Float(x), ty: Ty::Float };
+    let fbin = |op: BinOp, a: IExpr, b: IExpr| IExpr { kind: IExprKind::Binary(op, Box::new(a), Box::new(b)), ty: Ty::Float };
+    let fcall = |f: Builtin, a: IExpr| IExpr { kind: IExprKind::Call(f, Box::new(a)), ty: Ty::Float };
+    let gt = |a: IExpr, b: IExpr| IExpr { kind: IExprKind::Binary(BinOp::Gt, Box::new(a), Box::new(b)), ty: Ty::Bool };
+    let set = |v: VarId, e: IExpr| IStmt::Assign(Place::Var(v), e);
+    let measure = || {
+        let mut s = vec![set(norm, flt(1e-20))];
+        for &(pv, qv, cplx) in &seed_pairs {
+            let entries: Vec<IExpr> = if cplx {
+                let plus = bin(BinOp::Add, var(pv), var(qv));
+                let minus = bin(BinOp::Sub, var(pv), var(qv));
+                vec![fcall(Builtin::Real, plus.clone()), fcall(Builtin::Imag, plus), fcall(Builtin::Imag, minus.clone()), fcall(Builtin::Real, minus)]
+            } else {
+                vec![fbin(BinOp::Mul, flt(2.0), fcall(Builtin::Real, var(pv))), fbin(BinOp::Mul, flt(2.0), fcall(Builtin::Imag, var(pv)))]
+            };
+            for e in entries {
+                let a = fcall(Builtin::Abs, e);
+                s.push(IStmt::If { arms: vec![(gt(a.clone(), fvar(norm)), vec![set(norm, a)])], otherwise: Vec::new() });
+            }
+        }
+        s
+    };
+    // A read: the indicators with this pass counted, from the sums so far
+    // and the tangent as it stands.
+    let read = || {
+        let mut s = measure();
+        let k = fbin(BinOp::Add, fvar(n), flt(1.0));
+        s.push(set(rg, fcall(Builtin::Log, fvar(norm))));
+        s.push(set(rl, fbin(BinOp::Div, fbin(BinOp::Add, fvar(sum), fvar(rg)), k.clone())));
+        s.push(set(rf, fbin(BinOp::Add, fvar(sum), fvar(rg))));
+        s.push(IStmt::If { arms: vec![(gt(fvar(fli), fvar(rf)), vec![set(rf, fvar(fli))])], otherwise: Vec::new() });
+        let y = fbin(BinOp::Div, fbin(BinOp::Mul, flt(2.0), fbin(BinOp::Add, fvar(wsum), fbin(BinOp::Mul, k.clone(), fvar(rg)))), k.clone());
+        s.push(set(rm, fbin(BinOp::Div, fbin(BinOp::Add, fvar(ysum), y), k)));
+        s
+    };
+    let swap = |q: Predef| match q {
+        Predef::Growth => Some(fvar(rg)),
+        Predef::Lyapunov => Some(fvar(rl)),
+        Predef::Fli => Some(fvar(rf)),
+        Predef::Megno => Some(fvar(rm)),
+        _ => None,
+    };
+    let mut body = rewrite_reads(&body, &|q| indicators.contains(&q), &read, &swap);
+    // The pass's end: measured, counted, renormalised.
+    body.extend(measure());
+    body.push(set(rg, fcall(Builtin::Log, fvar(norm))));
+    body.push(set(n, fbin(BinOp::Add, fvar(n), flt(1.0))));
+    body.push(set(sum, fbin(BinOp::Add, fvar(sum), fvar(rg))));
+    body.push(IStmt::If { arms: vec![(gt(fvar(sum), fvar(fli)), vec![set(fli, fvar(sum))])], otherwise: Vec::new() });
+    body.push(set(wsum, fbin(BinOp::Add, fvar(wsum), fbin(BinOp::Mul, fvar(n), fvar(rg)))));
+    body.push(set(ysum, fbin(BinOp::Add, fvar(ysum), fbin(BinOp::Div, fbin(BinOp::Mul, flt(2.0), fvar(wsum)), fvar(n)))));
+    // The tangent from the state as it stands: every pair zero, each
+    // seed's the identity.
+    let zero = konst(0.0, 0.0);
+    let reals: Vec<&(VarId, VarId, bool)> = seed_pairs.iter().filter(|s| !s.2).collect();
+    let mut seeded = Vec::new();
+    for &(pv, qv) in &pairs {
+        seeded.push(set(pv, zero.clone()));
+        seeded.push(set(qv, zero.clone()));
+    }
+    for &(pv, qv, cplx) in &seed_pairs {
+        let (sp, sq) = if cplx {
+            (konst(1.0, 0.0), zero.clone())
+        } else if reals.first().is_some_and(|s| s.0 == pv) {
+            // re(d): the first axis.
+            (konst(0.5, 0.0), konst(0.5, 0.0))
+        } else {
+            // im(d): the second.
+            (konst(0.0, -0.5), konst(0.0, 0.5))
+        };
+        seeded.push(set(pv, sp));
+        seeded.push(set(qv, sq));
+    }
+    // Renormalised; or, collapsed to the floor (a critical point, where
+    // the derivative is zero and would stay so), started again: that pass
+    // counts ln 1e-20, as a hand-carried `ln(max(d, 1e-20))` does.
+    let by = as_cx(&fvar(norm));
+    let mut scaled = Vec::new();
+    for &(pv, qv) in &pairs {
+        scaled.push(set(pv, bin(BinOp::Div, var(pv), by.clone())));
+        scaled.push(set(qv, bin(BinOp::Div, var(qv), by.clone())));
+    }
+    body.push(IStmt::If { arms: vec![(gt(fvar(norm), flt(1e-20)), scaled)], otherwise: seeded.clone() });
+
+    // The init as it was, then the tangent from the state it leaves, the
+    // sums zero.
+    let mut init = vec![set(dpix, zero.clone())];
+    init.extend(p.init.iter().cloned());
+    init.extend(seeded);
+    for v in [n, sum, fli, wsum, ysum] {
+        init.push(set(v, flt(0.0)));
+    }
+    out.init = init;
+    out.loop_body = body;
+    out.tangent = true;
+    Ok(out)
+}
+
+/// Whether an expression reads a predefined value `which` picks.
+fn expr_reads(e: &IExpr, which: &dyn Fn(Predef) -> bool) -> bool {
+    let f = |a: &IExpr| expr_reads(a, which);
+    match &e.kind {
+        IExprKind::Predef(q) => which(*q),
+        IExprKind::Elem(_, a) | IExprKind::Convert(a) | IExprKind::Unary(_, a) | IExprKind::PowInt(a, _) | IExprKind::Modulus(a) | IExprKind::Call(_, a) | IExprKind::UserCall(_, a) | IExprKind::UserDeriv(_, a) | IExprKind::UserJac(_, a, _) => f(a),
+        IExprKind::MakeComplex(a, b) | IExprKind::Binary(_, a, b) | IExprKind::UserDiff(_, a, b) => f(a) || f(b),
+        IExprKind::Host(_, args) => args.iter().any(f),
+        _ => false,
+    }
+}
+
+/// Whether statements read a predefined value `which` picks, anywhere.
+fn stmts_read(stmts: &[IStmt], which: &dyn Fn(Predef) -> bool) -> bool {
+    stmts.iter().any(|s| own_reads(s, which) || children(s).iter().any(|b| stmts_read(b, which)))
+}
+
+/// Whether a statement's own expressions (not its bodies') read one.
+fn own_reads(s: &IStmt, which: &dyn Fn(Predef) -> bool) -> bool {
+    let r = |e: &IExpr| expr_reads(e, which);
+    match s {
+        IStmt::Assign(_, e) => r(e),
+        IStmt::SetElem { index, value, .. } => r(index) || r(value),
+        IStmt::If { arms, .. } => arms.iter().any(|(c, _)| r(c)),
+        IStmt::While { cond, .. } | IStmt::Repeat { cond, .. } => r(cond),
+        IStmt::Map { input, .. } => input.iter().any(r),
+        IStmt::Host(_, args) => args.iter().any(r),
+        IStmt::Scope(_) | IStmt::Break | IStmt::Continue | IStmt::Return => false,
+    }
+}
+
+/// A statement's bodies.
+fn children(s: &IStmt) -> Vec<&[IStmt]> {
+    match s {
+        IStmt::If { arms, otherwise } => arms.iter().map(|(_, b)| b.as_slice()).chain(std::iter::once(otherwise.as_slice())).collect(),
+        IStmt::While { body, .. } | IStmt::Repeat { body, .. } | IStmt::Scope(body) => vec![body.as_slice()],
+        _ => Vec::new(),
+    }
+}
+
+/// `e` with each predefined value `swap` answers replaced.
+fn swap_expr(e: &IExpr, swap: &dyn Fn(Predef) -> Option<IExpr>) -> IExpr {
+    let b = |a: &IExpr| Box::new(swap_expr(a, swap));
+    let kind = match &e.kind {
+        IExprKind::Predef(q) => match swap(*q) {
+            Some(x) => return x,
+            None => e.kind.clone(),
+        },
+        IExprKind::Elem(v, a) => IExprKind::Elem(*v, b(a)),
+        IExprKind::Convert(a) => IExprKind::Convert(b(a)),
+        IExprKind::Unary(op, a) => IExprKind::Unary(*op, b(a)),
+        IExprKind::PowInt(a, k) => IExprKind::PowInt(b(a), *k),
+        IExprKind::Modulus(a) => IExprKind::Modulus(b(a)),
+        IExprKind::Call(f, a) => IExprKind::Call(*f, b(a)),
+        IExprKind::UserCall(f, a) => IExprKind::UserCall(*f, b(a)),
+        IExprKind::UserDeriv(f, a) => IExprKind::UserDeriv(*f, b(a)),
+        IExprKind::UserJac(f, a, q) => IExprKind::UserJac(*f, b(a), *q),
+        IExprKind::MakeComplex(x, y) => IExprKind::MakeComplex(b(x), b(y)),
+        IExprKind::Binary(op, x, y) => IExprKind::Binary(*op, b(x), b(y)),
+        IExprKind::UserDiff(f, x, y) => IExprKind::UserDiff(*f, b(x), b(y)),
+        IExprKind::Host(h, args) => IExprKind::Host(*h, args.iter().map(|a| swap_expr(a, swap)).collect()),
+        other => other.clone(),
+    };
+    IExpr { kind, ty: e.ty }
+}
+
+/// Statements with every read of a predefined value `which` picks
+/// replaced by `swap`'s variable, `read`'s statements computing them put
+/// before each statement whose own expressions read one.
+fn rewrite_reads(stmts: &[IStmt], which: &dyn Fn(Predef) -> bool, read: &dyn Fn() -> Vec<IStmt>, swap: &dyn Fn(Predef) -> Option<IExpr>) -> Vec<IStmt> {
+    let mut out = Vec::new();
+    for s in stmts {
+        if own_reads(s, which) {
+            out.extend(read());
+        }
+        let e = |x: &IExpr| swap_expr(x, swap);
+        let body = |b: &[IStmt]| rewrite_reads(b, which, read, swap);
+        out.push(match s {
+            IStmt::Assign(place, x) => IStmt::Assign(place.clone(), e(x)),
+            IStmt::SetElem { var, index, value } => IStmt::SetElem { var: *var, index: e(index), value: e(value) },
+            IStmt::If { arms, otherwise } => IStmt::If { arms: arms.iter().map(|(c, b)| (e(c), body(b))).collect(), otherwise: body(otherwise) },
+            IStmt::While { cond, body: b } => IStmt::While { cond: e(cond), body: body(b) },
+            IStmt::Repeat { body: b, cond } => IStmt::Repeat { body: body(b), cond: e(cond) },
+            IStmt::Map { call, input, out } => IStmt::Map { call: *call, input: Box::new([e(&input[0]), e(&input[1]), e(&input[2])]), out: *out },
+            IStmt::Host(h, args) => IStmt::Host(*h, args.iter().map(e).collect()),
+            IStmt::Scope(b) => IStmt::Scope(body(b)),
+            other => other.clone(),
+        });
+    }
+    out
 }
 
 /// A derivative pair `(P, Q)`, `None` for zero.
@@ -749,8 +1074,12 @@ impl J<'_> {
         let factor = match fun {
             Sqr => times(konst(2.0, 0.0), a),
             Ident | F32 => return Some(da),
-            Zero | Round | Trunc | Ceil | Floor | RoundEven | Log2 | IsInf | IsNan | Reduce => return None,
+            Zero | Round | Trunc | Ceil | Floor | RoundEven | Log2 | IsInf | IsNan => return None,
+            // An angle brought into one turn: itself less whole turns,
+            // slope 1, as `fract`'s (a field's; the standard map's).
+            Reduce => return Some(da),
             SampleR | SampleG | SampleB | SampleA | LoadR | LoadG | LoadB | LoadA | Cell | PaletteR | PaletteG | PaletteB | NbrX | NbrY | NbrZ | NbrW | SimRand | InitAt | Pcg | HostInt | Tap | Disc | Hash2 => return None,
+            CountOnes | LeadingZeros | TrailingZeros | ReverseBits | FloatBits | BitsFloat => return None,
             Fract => return Some(da),
             Sqrt => bin(BinOp::Div, konst(0.5, 0.0), call(Sqrt, a)),
             Log => bin(BinOp::Div, one, a),

@@ -744,6 +744,13 @@ pub fn config_accum_width(escape: &crate::config::escape::EscapeConfig) -> Accum
     layer_of(escape).map_or(AccumWidth::Narrow, accum_width)
 }
 
+/// Whether a config's terminal records carry its formula's `aux` words
+/// (engine-work-plan.md, B2): whenever the formula has them, whatever the
+/// colouring, so a colouring edit still recolours the records.
+pub fn config_records_aux(escape: &crate::config::escape::EscapeConfig) -> bool {
+    find_formula(&escape.formula).is_some_and(assembler::formula_has_aux)
+}
+
 /// [`accum_is_wide`] for a config's colouring name. A name that is not
 /// a mode-A colouring (a field's, a mode-D walk's) is narrow, and is
 /// not warned about as `get_coloring` would.

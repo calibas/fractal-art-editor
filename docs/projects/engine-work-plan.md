@@ -1,11 +1,12 @@
 # Engine work from the exploration sessions: the plan
 
-**Status 2026-12-09:** plan, nothing built. It answers
+**Status 2026-12-09:** **phase 1 built** on branch `engine-work`
+(unmerged; §4 lists the commits and where the build departs from this
+plan). All eight decisions made (the user, 2026-12-09: every
+recommendation, §5). Phase 2 is next. It answers
 [ENGINE_WORK.md](ENGINE_WORK.md), a handoff written by a session outside
 this repository. Every claim in it was checked against the code here
-first; where a claim could not be checked, this says so. Eight
-decisions are the user's (§5), and nothing past phase 1 starts before
-them.
+first; where a claim could not be checked, this says so.
 
 **The short version.** Of the handoff's 14 items:
 
@@ -319,38 +320,211 @@ colourings, Outer Billiards' `measure`, `excitable_maps.rhai`,
 files. The handoff says they were delivered as zips. Until they are in
 the repository, those items are tested by tests written here instead.
 
-**Phase 1: small and independent**, each its own commit on main, in
-this order: D1's float image, C1, C2, A3, C4's built-ins, C3's lint,
-A2, B3's message. C5's notes go in with each.
+**Phase 1: small and independent**, each its own commit, in this
+order: D1's float image, C1, C2, A3, C4's built-ins, C3's lint, A2, B3's
+message. C5's notes go in with each.
+
+**Built 2026-12-09** on branch `engine-work` (a branch rather than main:
+several are features), one commit each:
+- **D1** (`2d1bd6ad`): `export --raw out.npy`, every engine's float image
+  before the density effects and the tone map (`renderer::raw`,
+  `RenderJob::with_raw`).
+- **C1** (`4e73cd0c`): a helper may take the state whole, read only.
+- **C2** (`1bc6218d`): `atan2(y, x)` in scripts, and a Maths section in
+  SCRIPTING.md. Rhai's own `atan(y, x)` already was the function.
+- **A3** (`c86de883`): `flame.custom_variation(source)` returns the KEY
+  (a string), which `add_variation` and `set_variation_param` take; no
+  handle type was needed. The script registers nothing: the flame
+  carries the source and `custom::ensure` registers it where it is read.
+- **C4** (`98110ebd`): `count_ones`, `leading_zeros`, `trailing_zeros`,
+  `reverse_bits` (built-ins, exact on every path), `rotate_left` /
+  `rotate_right` (two shifts), `hsv(h, s, v)`. On the way: the ignored
+  GPU parity test over `tests/formulas/` had been failing since
+  2026-11-14 (a stateless colouring has no `ufc_init`); fixed, and every
+  entry agrees.
+- **C3** (`9845b5a9`): `lang::rhai::operator_mixes`, on Rhai's own tokens;
+  every shipped source is clean, so the warning adds no noise. The
+  compile report's `warnings`, empty until now, carries it, and the Rhai
+  Editor shows it without refusing Use.
+- **A2** (`e4072d03`): a field colouring's colour is a separate `fn
+  color(sum, grad, n[, p])` beside `shade`, not `shade` returning a
+  colour as §2 first said: the colourings' reason holds (`shade`'s value
+  still feeds the relief). Other field shaders are byte for byte as they
+  were.
+- **B3** (`93bc3acb`): the centre's error names its range (under 128).
+- **C5** (`f18272a5`): a bool parameter takes a bool in every parameter
+  setter; a helper assigning its parameter is told how (`let y = x;`);
+  the backtick rule written down.
 
 **Phase 2: one design each**, after decisions 1 and 2: B2's side
 channel, then D1's records with it; A1 step 1 by hand, then the
-question of step 2.
+question of step 2. All phases are built before the branch merges (the
+user, 2026-12-10).
+
+- **A1 step 1, built 2026-12-10:** `assets/formulas/variation-buddhabrot.rhai`,
+  a shipped example. Each thread keeps one orbit in its state (`c`, its
+  last point, how far along, how long); with it drawn, it draws a fresh
+  `c` from the launch square, runs it once to classify it, and if the
+  Filter (Escaped, Bounded, Every orbit) keeps it, gives back its points
+  one a call; a call that finds none hides its point. Two things the
+  first render showed: an escaped orbit must leave out its last point
+  (past the bailout, it ringed the picture), and the many short orbits
+  fill the launch square and the disc `|z| < 2` evenly, so Min
+  Iterations defaults to 20. **Fixed 2026-12-10, after it crashed the
+  editor:** the classifying run first ran whole in one call, up to 64
+  tries of up to Max Iterations steps each -- and under the Escaped
+  filter every `c` inside the set runs all of them -- so a call could
+  cost tens of thousands of steps, a dispatch outran the driver's
+  timeout and the device was lost. The run now lives in the thread's
+  state and advances at most Steps per Call (64) steps a call, the point
+  hidden meanwhile (Tries is gone), so no call is longer than that.
+  Then, measured by in-view hits a millisecond (512 x 512, 1e8
+  samples): the main cardioid and period-2 bulb rejected at once (power
+  2), and Steps per Call 8 rather than 64 -- the GPU's lockstep groups
+  make a drawing thread wait for its classifying neighbours -- took it
+  from 159k to about 560k, 3.5x (budgets 2, 4, 16, 64 and 256 were
+  slower). Tests:
+  `the_buddhabrot_variation_draws_whole_kept_orbits` (the interpreter,
+  f64: every point continues its orbit or starts one at `c`, every orbit
+  draws its whole length, and its `c` escapes or stays as the Filter
+  says) and `the_classic_buddhabrot_renders` (ignored, GPU: the density
+  is symmetric about the real axis, correlation past 0.9).
+
+  **What it showed about step 2:** about two thirds of the source is
+  the same for any map -- the state, the launch, the classification, the
+  Filter, the hide -- and a third is the map (`buddhabrot_step`). So
+  lowering a formula to such a variation would save each map that
+  boilerplate. The maps waiting for it are the handoff's (billiards,
+  four-body and point-vortex paths, Chialvo and Rulkov), none of them in
+  this repository. Step 2 is the user's call; the recommendation is to
+  build it once a second map needs it. **The user, 2026-12-10: later,
+  not before the merge;** written up with the variation's deep zoom and
+  speed in [buddhabrot.md](../experimental/buddhabrot.md).
+
+- **B2, built 2026-12-10:** the `aux` side channel as §3.2 (b), in four
+  words rather than one: a formula's state fields `aux0` to `aux3` (an
+  int, a `u32` or a bool; a float through `float_bits(x)`, read back by
+  `bits_float`), read by any colouring as `ctx.aux0` to `ctx.aux3`
+  (`Predef::Aux`; 0 where the formula has none). The formula's WGSL
+  gains `formula_aux`, which the direct template calls after `start`
+  and each step into a private `esc_aux`; the terminal record gains a
+  `vec4<u32>` after the tags (16 bytes, only for a formula with words,
+  whatever the colouring, so a colouring edit still recolours); the
+  recolour pass and the layer probe load it. Offset relief keeps the
+  pixel's words across its neighbours' orbits. A formula with words
+  never perturbs (its perturbation is not registered). Every other
+  shader is byte-identical (the shader dumps). Tests:
+  `a_formulas_aux_words_reach_the_colouring` (the interpreter: a count,
+  a float's bits, a bool, a missing word, a formula without words; the
+  WGSL validates; the two refusals) and
+  `a_formulas_aux_words_reach_the_records_and_the_recolour` (ignored,
+  GPU: the records hold the words exactly; a colouring reading
+  `ctx.aux0` draws the count's picture, iterated and recoloured).
+- **D1's records, built 2026-12-10:** `export --records` writes mode A's
+  terminal records as a `.npy` of one structured dtype
+  (`renderer::raw::RECORD_DTYPE`: `z`, `dz`, `n`, `escaped`, `converged`,
+  `period`, `aux`), row-major from the top; beside `--raw` as
+  `NAME.records.npy`, from the same render (`RenderJob::with_records`,
+  `RenderOutput::records`, `EscapeRenderer::read_records`, which waits by
+  the queue's callback). One sample a pixel; a field, mode D, a terrain
+  or another engine is refused. pyfae gets the raw image and the records
+  as arrays (`render(..., raw=True, records=True)`, `Image.raw()`,
+  `Image.records()`), which phase 1's raw image had not. Tests:
+  `an_escape_renders_records_are_its_orbits_ends` (each record's `z` is
+  the raw image's red and green to the bit, its count the blue and its
+  `aux0`; the `.npy` bytes field by field; antialiased is refused) and
+  pyfae's `test_an_escape_render_gives_its_raw_image_and_records`.
 
 **Phase 3:** E2, starting with a read of `derive.rs`'s seed.
+
+- **E2's design, 2026-12-10, from that read.** `derive.rs` seeds every
+  derivative from the pixel (`d_pixel = 1` as the init starts), and
+  tracks only what follows the pixel and what the iterate needs. The
+  seed generalises without a new mechanism: the Jacobian transform
+  (`with_jacobian`, a pair `(P, Q)` for each real or complex variable)
+  is run with a different root.
+  1. **The seed: `INFO.tangent`**, a formula's or a field's, names the
+     state fields the tangent starts from: one complex field (`["z"]`,
+     the iterate) or one or two real ones (`["x"]`, `["theta", "i"]`).
+     With two reals the pair is the plane's two axes, so the tangent is
+     the whole 2x2 Jacobian the hand-written twins carry. The companions
+     are set as `start` ends (the derivative with respect to the state's
+     start, not the pixel: the pixel's own derivative is zero), and only
+     what the seeded fields depend on gets them.
+  2. **The renormalisation**, appended to every pass: the tangent's
+     size `N` (the largest entry of the seeded fields' 2x2 block, the
+     twins' norm), every companion divided by it, and `ln N` added up.
+  3. **What a program reads**, in its `step` (a field's `term`):
+     `ctx.growth` (`ln N` of this pass), `ctx.lyapunov` (the mean of the
+     growths so far: the exponent), `ctx.fli` (the running maximum of
+     their sum: the fast Lyapunov indicator) and `ctx.megno` (the mean
+     MEGNO, `<Y>_n` with `Y_n = 2/n sum k growth_k`: 0 on a stable
+     orbit, 2 on a torus, growing with chaos). Each includes this pass
+     when read after the state's update; the transform rewrites the
+     reads as the statements that compute them, so the interpreter and
+     the WGSL run them unchanged. Reading one without `INFO.tangent` is
+     an error.
+  4. **A colouring** gets them through B2: the formula keeps
+     `aux0: float_bits(ctx.lyapunov)`, the colouring reads
+     `bits_float(ctx.aux0)`. No second side channel.
+  5. A formula with a tangent renders direct (its perturbation is not
+     registered), as one with `aux` words does.
+  Tests: the standard map's derived exponent against
+  `standard_map_ftle.rhai`'s hand-carried Jacobian (the same norm, so
+  the same numbers to rounding), Markus-Lyapunov's against the textbook
+  sum in f64, MEGNO on the standard map (near 2 on an island, large in
+  the sea), and the field on the GPU against the interpreter.
+
+  **Built 2026-12-10** as designed, with one addition the first test
+  forced: a tangent collapsed to the floor starts again from the
+  identity. Markus-Lyapunov starts at `x = 0.5`, the logistic map's
+  critical point, so the derivative with respect to the start is exactly
+  zero for good, where the textbook sum floors that one term at
+  `ln 1e-20` and goes on; restarting counts the same floor, so the 1D
+  case equals the textbook sum. `derive::with_tangent` (the taint and
+  need analyses take their roots as parameters; `reduce` got its slope,
+  1); `INFO.tangent` and the four `ctx` names (`lang::rhai`,
+  `lang::check`); `interp::field` (a field's sum in f64, for the tests).
+  Results: the standard map equals its twin to 1e-9 in the interpreter
+  and to 1-2 bytes (by one level) of 36,864 on the GPU at three K; the
+  derived Markus-Lyapunov equals the textbook sum to 1e-9; MEGNO 1.5-2.6
+  on a K = 0.5 island and past 50 in the K = 6 sea; a formula's tangent
+  in `z` gives `sum ln|2 z_k|` to within the norm's ln sqrt 2 over the
+  orbit, read by its colouring through `aux0`.
+
+  **Seen while reading:** the built-in Markus-Lyapunov (and its twin)
+  adds `ln|r_n (1 - 2 x_{n+1})|`, pairing each term's `r` with the NEXT
+  `x`; the textbook exponent pairs `r_n` with `x_n`. For a forcing
+  sequence that switches `r` the two differ in finite time. Left as it
+  is (the user's call); the derived exponent is the textbook's. **The
+  user, 2026-12-10:** the built-in and its twin stay as they are; the
+  textbook version ships beside them as a Rhai example,
+  `assets/formulas/field-markus-lyapunov-textbook.rhai` (the tangent in
+  `x`, `ctx.growth`), tested against the textbook sum in f64 for two
+  sequences and shown to differ from the twin
+  (`the_textbook_markus_lyapunov_example_is_the_textbook_sum`).
 
 **Waiting:** B1 (and B3's exact plane with it), E1.
 
 ---
 
-## 5. Decisions for the user
+## 5. Decisions (the user, 2026-12-09: every recommendation)
 
-1. **A1's route**: a Rhai variation in the flame engine (recommended),
-   or a histogram mode in the escape engine.
-2. **B2's shape**: the fixed `aux` side channel (recommended), named
-   fields, or a formula's own colour.
-3. **B1**: leave it (recommended for now), or the two-entry `u32`
-   parameter. B3's exact plane follows this answer.
-4. **C3**: a warning (recommended) or an error, once the shipped
-   sources have been run through it.
-5. **C4**: built-ins in place of an import mechanism (recommended).
-6. **D1's format**: `.npy` alone (recommended), or EXR as well, which
-   needs a new dependency.
-7. **E1**: wait until its formulas are in the repository and measured
-   (recommended).
-8. **The reference scripts**: where they go (`tests/formulas/` for the
-   ones that become tests), and whether any of them should ship as
-   curated content.
+1. **A1's route: a Rhai variation in the flame engine.** Step 1 by hand;
+   step 2 (lowering a formula to one) only if step 1 shows the need.
+   Not a histogram mode in the escape engine.
+2. **B2's shape: the fixed `aux` side channel.** Not named fields, not
+   a formula's own colour.
+3. **B1: left for now.** No exact 32-bit parameter; B3's exact plane
+   waits with it.
+4. **C3: a warning**, once the shipped sources have been run through
+   it. Not an error.
+5. **C4: built-ins**, no import mechanism.
+6. **D1's format: `.npy` alone.** No EXR, so no new dependency.
+7. **E1: waits** until its formulas are in the repository and measured.
+8. **The reference scripts** go in `tests/formulas/` (with their numpy
+   references beside them) as they arrive and become tests. None ships
+   as curated content for now.
 
 ---
 

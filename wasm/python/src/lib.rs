@@ -119,9 +119,22 @@ fn data(v: Value) -> (Vec<u8>, Value) {
 }
 
 /// A frame: its pixels, and its numbers as the note.
+/// A frame's RGBA, then (where the render asked for them) its raw image
+/// and its records as `.npy` files, the info giving each one's length.
 fn frame_output(frame: Frame) -> Result<(Vec<u8>, Value), String> {
-    let info = frame.info();
-    Ok((frame.out.rgba_data, info))
+    let mut info = frame.info();
+    let mut out = frame.out.rgba_data;
+    if let Some(raw) = &frame.out.raw {
+        let npy = fae::renderer::raw::npy(raw);
+        info["raw_bytes"] = json!(npy.len());
+        out.extend_from_slice(&npy);
+    }
+    if let Some(records) = &frame.out.records {
+        let npy = fae::renderer::raw::records_npy(records);
+        info["records_bytes"] = json!(npy.len());
+        out.extend_from_slice(&npy);
+    }
+    Ok((out, info))
 }
 
 fn with_gpu<R>(f: impl FnOnce(&mut Gpu) -> Result<R, String>) -> Result<R, String> {

@@ -1916,6 +1916,94 @@ mod tests {
         assert_eq!(same, gpu.len(), "the GPU's stream is the interpreter's");
     }
 
+    /// **A formula's `aux` words reach the records and the colouring** on
+    /// the GPU (engine-work-plan.md, B2). The formula counts its steps in
+    /// `aux0`, keeps `Re z`'s bits in `aux1` and `Im z > 0` in `aux2`: the
+    /// records hold them exactly (the count is the record's own `n`, the
+    /// bits its `z`'s). A colouring reading `ctx.aux0` draws the picture a
+    /// colouring reading the count does, iterated and then recoloured from
+    /// the records; and a recolour of the count's picture, as one that
+    /// started there, matches it too.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_formulas_aux_words_reach_the_records_and_the_recolour() {
+        use crate::config::escape::{CustomDialect, CustomSource};
+        use crate::lang::EntryKind;
+        const COUNTED: &str = "const PARAMS = #{ bailout: 4.0 };\nconst INFO = #{ title: \"Counted\" };\n\
+                               fn start(pixel, p) { #{ z: complex(0.0, 0.0), c: pixel, aux0: u32(0), aux1: float_bits(0.0), aux2: false } }\n\
+                               fn step(s, p) {\n    s.z = s.z * s.z + s.c;\n    s.aux0 = s.aux0 + u32(1);\n    \
+                               s.aux1 = float_bits(s.z.re);\n    s.aux2 = s.z.im > 0.0;\n    s\n}\n\
+                               fn escaped(s, p) { s.z.norm_sqr() > p.bailout }\n";
+        const BY_AUX: &str = "const INFO = #{ title: \"By Aux\" };\nfn finish(s, z, p, ctx) { ctx.aux0.to_float() * 0.013 }\n";
+        const BY_COUNT: &str = "const INFO = #{ title: \"By Count\" };\nfn finish(s, z, p, ctx) { ctx.numiter.to_float() * 0.013 }\n";
+        let colour = |mut esc: crate::config::escape::EscapeConfig, text: &str| {
+            let src = CustomSource { dialect: CustomDialect::Rhai, entry: crate::lang::rhai::title(text).unwrap_or_default(), source: text.into(), variations: Vec::new() };
+            esc.coloring = crate::escape::custom::name_of(EntryKind::Coloring, &src);
+            esc.custom_coloring = Some(src);
+            crate::escape::custom::ensure(&esc);
+            esc
+        };
+        let mut esc = crate::config::escape::EscapeConfig::default();
+        esc.max_iter = 300;
+        esc.bailout = 4.0;
+        esc.center_re = "-0.6".into();
+        esc.center_im = "0".into();
+        esc.zoom_log2 = 0.4;
+        let esc = with_rhai(esc, COUNTED);
+        let by_aux = colour(esc.clone(), BY_AUX);
+        let by_count = colour(esc, BY_COUNT);
+        assert!(crate::escape::config_records_aux(&by_aux), "the formula has no aux words");
+
+        let (device, queue) = repro_device();
+        let config = crate::config::FractalConfig::default();
+        let (w, h) = (128u32, 96u32);
+        let renderer = crate::renderer::compute_kernel::FlameRenderer::with_palette_size(
+            &device, &queue, wgpu::TextureFormat::Rgba8Unorm, w, h, &config.flame, config.palette_size,
+        );
+        let mut escape = crate::escape::EscapeRenderer::new(&device, w, h);
+        escape.force_direct = true;
+        let settle = |escape: &mut crate::escape::EscapeRenderer, esc: &crate::config::escape::EscapeConfig| {
+            let mut guard = 0u32;
+            loop {
+                let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("aux") });
+                let settled = escape.render(&device, &queue, &mut enc, esc, renderer.palette_view(), renderer.palette_generation());
+                queue.submit(std::iter::once(enc.finish()));
+                let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+                if settled {
+                    break;
+                }
+                guard += 1;
+                assert!(guard < 100_000);
+            }
+            let px: Vec<f32> = bytemuck::cast_slice(&crate::escape::terrain::gpu_tests::read_texture(&device, &queue, escape.output_texture_for_test(), 0, w, h, 16)).to_vec();
+            (px, escape.last_path)
+        };
+
+        let (a, path_a) = settle(&mut escape, &by_aux);
+        let recs = escape.read_results_full(&device, &queue).expect("records");
+        let escaped = recs.iter().filter(|r| r.tags & 1 != 0).count();
+        assert!(escaped > 1000 && escaped < recs.len(), "the view shows too little: {escaped} of {} escaped", recs.len());
+        for (i, r) in recs.iter().enumerate() {
+            assert_eq!(r.aux[0], r.n, "pixel {i}: the count");
+            assert_eq!(r.aux[1], r.z[0].to_bits(), "pixel {i}: Re z's bits");
+            assert_eq!(r.aux[2], u32::from(r.z[1] > 0.0), "pixel {i}: Im z > 0");
+            assert_eq!(r.aux[3], 0, "pixel {i}: a word the formula has not got");
+        }
+        let (b, path_b) = settle(&mut escape, &by_count);
+        let (a2, path_a2) = settle(&mut escape, &by_aux);
+        escape.destroy();
+        println!("paths: {path_a}, {path_b}, {path_a2}");
+        assert_eq!(path_a, "direct");
+        assert_eq!((path_b, path_a2), ("recolor", "recolor"), "a colouring edit did not recolour the records");
+        let lit = a.chunks(4).filter(|p| p[3] > 0.5 && p[..3].iter().any(|c| *c > 0.0)).count();
+        assert!(lit > 1000, "the picture is dark ({lit} lit)");
+        assert_eq!(differing(&a, &b), 0.0, "the aux count against the count, recoloured");
+        assert_eq!(differing(&a, &a2), 0.0, "the aux count recoloured against itself iterated");
+        // And the count's picture iterated afresh, as the recolour drew it.
+        let fresh = output_on(&device, &queue, &renderer, &by_count, w, h, false);
+        assert_eq!(differing(&fresh, &b), 0.0, "the count iterated against recoloured");
+    }
+
     /// **A formula that calls a variation renders as the formula with the
     /// variation written out** (the KIFS plan, C1e's gate): a Mandelbrot
     /// bent each step by a variation of the user's, carried in the config

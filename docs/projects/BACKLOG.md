@@ -10,7 +10,8 @@ list them as open.
 When an item becomes a project, give it a plan in `docs/projects/` and
 take it off this list. When one is done or dropped, delete its line.
 
-**Active elsewhere:** the
+**Active elsewhere:** the governor's response
+([governor-response.md](governor-response.md), next release), the
 API update plan ([api-updates.md](../archive/projects/api-updates.md); step 4 built on
 branches, [rhai-scripts-online.md](../archive/projects/rhai-scripts-online.md)) and
 the size study ([size-study.md](size-study.md)).
@@ -539,6 +540,11 @@ back to `docs/projects/` when work starts.
 - [wasm-modules.md](../experimental/wasm-modules.md) -- the web app's
   gaps and ways to load parts on demand (decision 15; the size study
   measures it).
+- [buddhabrot.md](../experimental/buddhabrot.md) -- the Buddhabrot
+  variation's deep zoom by Metropolis-Hastings sampling of `c` (a
+  variation's point weight and the 2D view first), more speed, and any
+  formula lowered to such a variation (engine-work A1 step 2, later by
+  the user's call). Prototype and measure first.
 
 ## Decided: will not do
 

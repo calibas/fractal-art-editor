@@ -77,13 +77,19 @@ class Image:
     """A rendered frame: RGBA bytes, `width` x `height`, and its numbers
     (`info`: iterations, ms, iterations_per_thread)."""
 
-    def __init__(self, engine, rgba, info, config):
+    def __init__(self, engine, out, info, config):
         self._engine = engine
         self._config = config  # JSON text, or a callable giving it
-        self.rgba = rgba
         self.info = info
         self.width = info["width"]
         self.height = info["height"]
+        # The RGBA, then the raw image's and the records' .npy files
+        # where the render asked for them.
+        n = self.width * self.height * 4
+        self.rgba = out[:n]
+        raw_len, rec_len = info.get("raw_bytes", 0), info.get("records_bytes", 0)
+        self._raw = out[n:n + raw_len] if raw_len else None
+        self._records = out[n + raw_len:n + raw_len + rec_len] if rec_len else None
 
     def png(self):
         """The PNG the CLI writes for this frame, its config and numbers
@@ -104,6 +110,26 @@ class Image:
         """An (height, width, 4) uint8 array."""
         import numpy
         return numpy.frombuffer(self.rgba, numpy.uint8).reshape(self.height, self.width, 4)
+
+    def raw(self):
+        """The picture before the tone map, an (height, width, 4) float32
+        array, as the CLI's `export --raw` writes it. Needs the render's
+        `raw=True`."""
+        return self._npy(self._raw, "raw")
+
+    def records(self):
+        """An escape-time picture's per-pixel orbit records, an (height,
+        width) structured array -- fields z, dz, n, escaped, converged,
+        period, aux -- as `export --records` writes them. Needs the
+        render's `records=True`."""
+        return self._npy(self._records, "records")
+
+    def _npy(self, data, what):
+        if data is None:
+            raise ValueError(f"this frame has no {what}: render with {what}=True")
+        import io
+        import numpy
+        return numpy.load(io.BytesIO(data))
 
     def to_pil(self):
         from PIL import Image as PILImage
@@ -199,7 +225,8 @@ class Engine:
     # --- rendering -------------------------------------------------------
 
     def render(self, config, width, height, *, iterations=None, iterations_per_thread=None,
-               transparent=False, premultiplied=False, sticky=False, sequence=False):
+               transparent=False, premultiplied=False, sticky=False, sequence=False,
+               raw=False, records=False):
         """A config (Config, dict, JSON, or a path) at `width` x `height`.
 
         `iterations`: the flame's budget (default: the config's own).
@@ -207,12 +234,15 @@ class Engine:
         frame continues the last sequence frame -- a simulation runs on to
         this frame's step count rather than from its seed. `sticky`: fewer
         shader compiles across a batch of different flames, at the price
-        of the CLI's exact picture.
+        of the CLI's exact picture. `raw`, `records`: the picture before
+        the tone map and an escape-time picture's orbit records too
+        (`Image.raw`, `Image.records`), one sample a pixel -- an escape
+        config's antialiasing is turned off for them.
         """
         text = _text(config)
         request = {"fn": "render", "config": text, "width": width, "height": height,
                    "transparent": transparent, "premultiplied": premultiplied,
-                   "sticky": sticky, "sequence": sequence}
+                   "sticky": sticky, "sequence": sequence, "raw": raw, "records": records}
         if iterations:
             request["iterations"] = int(iterations)
         if iterations_per_thread:

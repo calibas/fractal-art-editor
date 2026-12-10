@@ -130,6 +130,20 @@ enum Commands {
         /// Force a render engine (auto = size-based routing; flamerenderer / highres force one path — for parity testing)
         #[arg(long, value_enum, default_value_t = fae::ExportEngine::Auto)]
         engine: fae::ExportEngine,
+
+        /// Write the picture before the tone map as numbers: a .npy file
+        /// (height x width x 4, f32) in place of the PNG. One sample a
+        /// pixel: an escape picture's antialiasing is turned off for it.
+        #[arg(long)]
+        raw: bool,
+
+        /// Write an escape-time picture's per-pixel orbit records as a .npy
+        /// file (height x width, a structured dtype: z, dz, n, escaped,
+        /// converged, period, aux) in place of the PNG -- or, beside --raw,
+        /// next to its .npy as NAME.records.npy, from the same render. One
+        /// sample a pixel, as --raw.
+        #[arg(long)]
+        records: bool,
     },
 
     /// Export animation to video (pipes directly to ffmpeg, requires ffmpeg in PATH)
@@ -380,11 +394,11 @@ fn main() {
                     list_params,
                 );
             }
-            Some(Commands::Export { input, output, width, height, category, iterations_per_thread, dump_shader, transparent, premultiplied, supersample, strip_metadata, engine }) => {
+            Some(Commands::Export { input, output, width, height, category, iterations_per_thread, dump_shader, transparent, premultiplied, supersample, strip_metadata, engine, raw, records }) => {
                 // Before any render: the encoder reads this from a global.
                 fae::png_metadata::set_strip_metadata(strip_metadata);
                 // Run in headless export mode
-                fae::export_mode(&input, &output, width, height, category, iterations_per_thread, dump_shader, transparent, premultiplied, engine, supersample);
+                fae::export_mode(&input, &output, width, height, category, iterations_per_thread, dump_shader, transparent, premultiplied, engine, supersample, raw, records);
             }
             Some(Commands::ExportAnimation { config, animation, output, width, height, fps, iterations_per_thread, video_codec, hw_accel, video_quality, audio, audio_offset, audio_fade_in, audio_fade_out, audio_bitrate, render_scale, upscaler, escape_supersample }) => {
                 use fae::animation::export::{HardwareAccel, VideoCodec};

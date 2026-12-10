@@ -94,6 +94,15 @@ pub struct RenderJob<'a> {
     /// background are what the average is finished with.
     pub moments: &'a [FractalConfig],
 
+    /// Also read the picture back as floats, before the tone map and the
+    /// density effects (`RenderOutput::raw`; `renderer::raw`). Off by
+    /// default.
+    pub raw: bool,
+
+    /// Also read an escape-time render's terminal records back
+    /// (`RenderOutput::records`; engine-work-plan.md, D1). Off by default.
+    pub records: bool,
+
     /// The renderer is `render`'s own and dies with this job, so its
     /// iteration buffers can go once the tone map has run. Set by
     /// `render`, never by a caller of `render_with`, whose renderer
@@ -130,6 +139,8 @@ impl<'a> RenderJob<'a> {
             pixel_scale: 1.0,
             effect_clock: EffectClock::STILL,
             moments: &[],
+            raw: false,
+            records: false,
             throwaway_renderer: false,
             #[cfg(test)]
             restarted_orbits: false,
@@ -195,6 +206,21 @@ impl<'a> RenderJob<'a> {
         self
     }
 
+    /// Also read the picture back as floats (`RenderOutput::raw`).
+    pub fn with_raw(mut self, raw: bool) -> Self {
+        self.raw = raw;
+        self
+    }
+
+    /// Also read an escape-time render's terminal records back
+    /// (`RenderOutput::records`). The render must take one sample a pixel
+    /// (antialiasing off, no motion blur) of an escape-time formula; it
+    /// fails otherwise.
+    pub fn with_records(mut self, records: bool) -> Self {
+        self.records = records;
+        self
+    }
+
     /// Continue a caller-owned engine instead of building a fresh one.
     /// A video loop passes this; a still render does not.
     pub fn with_engines(mut self, engines: &'a mut RenderEngines) -> Self {
@@ -215,6 +241,12 @@ pub struct RenderOutput {
     /// 1.0 when the feature is off, and always 1.0 for the two
     /// non-flame generators, which have no chaos game to miss with.
     pub frame_coverage: f32,
+    /// The picture before the tone map, where the job asked for it
+    /// (`RenderJob::with_raw`).
+    pub raw: Option<crate::renderer::raw::RawImage>,
+    /// An escape-time render's terminal records, where the job asked for
+    /// them (`RenderJob::with_records`).
+    pub records: Option<crate::renderer::raw::Records>,
 }
 
 /// The names a config gives that this build has no engine entry for: an
@@ -545,6 +577,10 @@ pub async fn render_with(
     if job.config.render_mode == crate::scene::transforms::RenderMode::Escape {
         return render_escape(renderer, device, queue, job, progress, start_time).await;
     }
+    // Orbit records are an escape-time picture's (`with_records`).
+    if job.records {
+        return Err(RenderError::PixelReadFailed("records are an escape-time picture's: this config renders no orbit a pixel".to_string()));
+    }
 
     // Simulation mode: a third generator on the same tail. Dispatching
     // here is what gives thumbnails, CLI export, video and the gallery
@@ -804,6 +840,7 @@ pub async fn render_with(
         job.config.zoom,
     );
     let density_mean = renderer.mean_density();
+    let mut raw = None;
     let (width, height, rgba_data) = finish(
         renderer,
         device,
@@ -816,6 +853,7 @@ pub async fn render_with(
         job.throwaway_renderer,
         None,
         (job.engines.as_deref_mut().map(|e| &mut e.effects), job.effect_clock),
+        job.raw.then_some(&mut raw),
     )
     .await?;
 
@@ -836,6 +874,8 @@ pub async fn render_with(
         total_iterations: total_rendered,
         render_time_ms,
         frame_coverage: renderer.frame_coverage_fraction(),
+        raw,
+        records: None,
     })
 }
 
@@ -1109,6 +1149,7 @@ async fn render_sim(
     let sim_view = picture;
     // A simulation's alpha is not a hit count: density effects read it
     // as it is.
+    let mut raw = None;
     let pixels = finish(
         renderer,
         device,
@@ -1121,6 +1162,7 @@ async fn render_sim(
         false,
         Some(oom_scope),
         (effects_slot, effect_clock),
+        job.raw.then_some(&mut raw),
     )
     .await;
 
@@ -1155,6 +1197,8 @@ async fn render_sim(
         total_iterations: job.config.sim.steps as u64,
         render_time_ms,
         frame_coverage: 1.0,
+        raw,
+        records: None,
     })
 }
 
@@ -1217,6 +1261,10 @@ async fn render_escape(
     // only its generator differs, and the tail is this one.
     #[cfg(feature = "terrain")]
     if job.config.escape.terrain_active() {
+        // Its pixels are the terrain's, not the plane's orbits.
+        if job.records {
+            return Err(RenderError::PixelReadFailed("records are a flat escape-time picture's, not a terrain's".to_string()));
+        }
         return render_escape_terrain(renderer, device, queue, job, progress, start_time).await;
     }
 
@@ -1243,6 +1291,7 @@ async fn render_escape(
     // frame a corpse.
     let caller_owned = job.engines.is_some();
     let (config, width, height, transparent) = (job.config, job.width, job.height, job.transparent);
+    let want_raw = job.raw;
     let mut owned: Option<crate::escape::EscapeRenderer> = None;
     let make = || crate::escape::EscapeRenderer::new(device, job.width, job.height);
     let mut effects_slot: Option<&mut Option<EffectChainRunner>> = None;
@@ -1416,9 +1465,31 @@ async fn render_escape(
         Some(v) if (renders > 1 && !solid_path) || solid_blurred => v,
         _ => escape_renderer.output_view(),
     };
+    // The terminal records, while the renderer still holds them: one
+    // sample a pixel of the one render, or they describe something else
+    // than the picture's pixels.
+    let records = if job.records {
+        let read = if solid_path || renders > 1 || got_ss > 1 {
+            Err("the records take one sample a pixel: antialiasing off and no motion blur".to_string())
+        } else {
+            escape_renderer.read_records(device, queue, &job.config.escape).await
+        };
+        match read {
+            Ok(data) => Some(crate::renderer::raw::Records { width, height, data }),
+            Err(e) => {
+                if !caller_owned {
+                    escape_renderer.destroy();
+                }
+                return Err(RenderError::PixelReadFailed(e));
+            }
+        }
+    } else {
+        None
+    };
     // An escape image's alpha is not a hit count: density effects read
     // it as it is.
-    let pixels = finish(renderer, device, queue, config, (width, height, transparent), None, Picture::Image(escape_view), 1.0, false, Some(oom_scope), (effects_slot, effect_clock)).await;
+    let mut raw = None;
+    let pixels = finish(renderer, device, queue, config, (width, height, transparent), None, Picture::Image(escape_view), 1.0, false, Some(oom_scope), (effects_slot, effect_clock), want_raw.then_some(&mut raw)).await;
     // Readback completion (or the memory error found before it) proves
     // every submission finished -- the safe destroy point.
     if !caller_owned {
@@ -1444,6 +1515,8 @@ async fn render_escape(
         total_iterations: job.config.escape.max_iter as u64,
         render_time_ms,
         frame_coverage: 1.0,
+        raw,
+        records,
     })
 }
 
@@ -1471,6 +1544,7 @@ pub(crate) async fn finish(
     throwaway: bool,
     oom_scope: Option<wgpu::ErrorScopeGuard>,
     (carried, clock): (Option<&mut Option<EffectChainRunner>>, EffectClock),
+    raw: Option<&mut Option<crate::renderer::raw::RawImage>>,
 ) -> Result<(u32, u32, Vec<u8>), RenderError> {
     let tail = Tail::new(config, density_mean);
 
@@ -1503,6 +1577,12 @@ pub(crate) async fn finish(
     let mut encoder = encoder.unwrap_or_else(|| {
         device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Tail") })
     });
+    // The picture as numbers, recorded after the generator's last passes
+    // and before anything of the tail.
+    let capture = match raw.is_some() {
+        true => Some(crate::renderer::raw::RawCapture::record(device, &mut encoder, picture.view(renderer)).map_err(RenderError::PixelReadFailed)?),
+        false => None,
+    };
     tail.tone_map(renderer, device, queue, &mut encoder, effect_chain.as_deref_mut(), picture);
     queue.submit(std::iter::once(encoder.finish()));
 
@@ -1568,6 +1648,9 @@ pub(crate) async fn finish(
     // owed either. A carried one stays for the next frame.
     if let Some(chain) = &own {
         chain.destroy();
+    }
+    if let (Some(slot), Some(capture)) = (raw, capture) {
+        *slot = Some(capture.read(device).await.map_err(RenderError::PixelReadFailed)?);
     }
     pixels
 }
@@ -1696,6 +1779,7 @@ async fn render_escape_terrain(
     let oom_scope = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
     let caller_owned = job.engines.is_some();
     let (job_w, job_h, transparent) = (job.width, job.height, job.transparent);
+    let want_raw = job.raw;
     let mut owned: Option<EscapeTerrain> = None;
     // The still sizes the renderer itself: to the frame, or to its tiles.
     let (tile_w, tile_h) = crate::escape::terrain_tiers::still_tile(job.width, job.height);
@@ -1806,7 +1890,8 @@ async fn render_escape_terrain(
         Some(v) if separate => v,
         _ => terrain.output_view(),
     };
-    let pixels = finish(renderer, device, queue, config, (job_w, job_h, transparent), None, Picture::Image(picture), 1.0, false, Some(oom_scope), (effects_slot, effect_clock)).await;
+    let mut raw = None;
+    let pixels = finish(renderer, device, queue, config, (job_w, job_h, transparent), None, Picture::Image(picture), 1.0, false, Some(oom_scope), (effects_slot, effect_clock), want_raw.then_some(&mut raw)).await;
     if !caller_owned {
         terrain.destroy();
     }
@@ -1830,6 +1915,8 @@ async fn render_escape_terrain(
         total_iterations: config.escape.max_iter as u64,
         render_time_ms,
         frame_coverage: 1.0,
+        raw,
+        records: None,
     })
 }
 

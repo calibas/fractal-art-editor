@@ -488,7 +488,8 @@ fn escaped(s, p) {
   hybrids), `ctx.maxiter`, `ctx.center`, `ctx.magn`, `ctx.angle` (the
   view's rotation, degrees), `ctx.x`, `ctx.y`, `ctx.width`,
   `ctx.height` (the pixel on the screen), `ctx.random`, `ctx.pixel`.
-  `INFO` gives `title`, `center`, `magn`, `maxiter`, `angle`, and the
+  `INFO` gives `title`, `center`, `magn`, `maxiter`, `angle`, `tangent`
+  (*A tangent and the chaos indicators*, below), and the
   colouring a fresh pick of the formula takes, `coloring` (a built-in
   escape-time colouring) with `coloring_params` (`#{ scale: 5.0 }`): the
   orbit examples, whose orbits never escape, name Orbit Trap or the orbit
@@ -557,6 +558,9 @@ fn escaped(s, p) {
   `perturb_when(p)` says when they hold. Without them, deep zoom
   derives the equations itself (phase 3).
 - Helpers (other functions) are inlined and read only their arguments.
+  A helper's parameters are read only: `x = x + 1.0` in one is refused,
+  and `let y = x;` gives it a copy to change. (An array argument is the
+  helper's own copy, which it may write; below.)
   `if` is a value as well as a statement in `start`, `step` and
   helpers; `escaped` is one test, its `let`s substituted.
 - Values are int, float, bool and complex (`complex(re, im)`); a bool
@@ -581,7 +585,28 @@ fn escaped(s, p) {
   again only by `to_int`, an error otherwise, so a slip cannot make it
   signed. A parameter is never one (`u32(p.n)` it); its functions are a
   float's, but `pcg`, `rand(k)`, `tap` and `disc` take its bits. The
-  interpreter and deep zoom's reference keep it exactly, as an int. Rhai's names where they differ from UF's:
+  interpreter and deep zoom's reference keep it exactly, as an int.
+  **Functions of 32 bits** (engine-work-plan.md, C4), on an int or a
+  u32, exact on the CPU and the GPU alike (WGSL's own on the GPU):
+  `count_ones(x)`, `leading_zeros(x)` and `trailing_zeros(x)` (ints; 32
+  for 0), `reverse_bits(x)` (the argument's type), and `rotate_left(x,
+  k)` / `rotate_right(x, k)` (two shifts, each by its amount's low five
+  bits, so a turn by 0 or 32 is `x` itself). A float is refused: `u32(x)`
+  makes one. **`float_bits(x)`** is a real's f32 bits as a `u32`
+  (WGSL's `bitcast`; the interpreter rounds its f64 to f32 first) and
+  **`bits_float(k)`** the f32 a `u32` or an int's bits are, exact both
+  ways: how a float rides in an `aux` word (below). **`hsv(h, s, v)`** is a `vec3`: the hue in turns (0 to 1 the
+  circle, wrapping), the saturation and value 0 to 1, as HSV is written,
+  not converted to linear light (a colouring's `color` is read as linear
+  light). `tests/formulas/rhai/bits.rhai` runs them on the GPU as the
+  interpreter does. **Precedence is Rhai's, not C's**: `^` and `|` bind
+  at one level, below `+`, `*` and every comparison, `&` below the
+  comparisons too, and the shifts ABOVE `*` and `+` -- so `v0 + a ^ b` is
+  `(v0 + a) ^ b` and `a + b << 2` is `a + (b << 2)`. A bitwise operator
+  beside any other operator, or a shift beside arithmetic, without
+  parentheses, is a warning (`lang::rhai::operator_mixes`; the Rhai
+  Editor shows it, and `compile()`'s report lists it), never an error.
+  Rhai's names where they differ from UF's:
   `ln` the natural log and `log` base 10, `abs` of a complex its
   modulus and `fold` each part's absolute value (the Burning Ship),
   `norm_sqr` the squared modulus, `.re` / `.im`, `arg`, `atan2(y, x)`,
@@ -652,7 +677,24 @@ fn escaped(s, p) {
       `ctx.render_px` (a render pixel's size in the plane) and
       `ctx.supersample` (render pixels per output pixel: the supersample
       factor times the render scale, so a distance in output pixels holds
-      still as antialiasing changes).
+      still as antialiasing changes);
+    - anywhere, **the formula's `aux` words** (engine-work-plan.md, B2):
+      `ctx.aux0` to `ctx.aux3`, each a `u32`, as the formula's state
+      fields `aux0` to `aux3` stand after its last pass (in `start`,
+      after its `start`; in `step`, after the pass). A formula keeps in
+      them what its colouring should see beyond `z` -- a cipher's word,
+      a count, a statistic: an int or a `u32` as its bits, a bool as 1
+      or 0, a float as `float_bits(x)` (its f32 bits, a `u32`), read
+      back with `bits_float(ctx.aux1)`. A float field named `aux0` is
+      refused with that advice, and a formula reading `ctx.aux0` is told
+      it is the colouring's. A word the formula has not got reads 0, so
+      every colouring still pairs with every formula. The words ride in
+      the terminal records (16 bytes more a pixel, for a formula that
+      has them, whatever the colouring), so a colouring edit still
+      recolours; a formula with them renders direct, never perturbed.
+      `a_formulas_aux_words_reach_the_colouring` (the interpreter) and
+      `a_formulas_aux_words_reach_the_records_and_the_recolour` (the GPU,
+      ignored) hold them exact.
 
     A colouring counts its own passes in its state.
   - `INFO` takes, beside the title: `region` (`"inside"`, `"outside"`
@@ -1088,7 +1130,13 @@ fn escaped(s, p) {
   is the entry's parameters, its context or a colouring's sample binds
   the helper's parameter as it is bound at the call
   (`passed_whole`), so `fn level(p, ctx)` reads `p.radius` and
-  `ctx.width` as its caller would.
+  `ctx.width` as its caller would. **The state too**, read only
+  (engine-work-plan.md, C1): `fn measure(s, p, ctx) { s.z.abs() * s.k }`
+  reads the caller's fields, from `step`, `escaped`, a colouring's
+  functions or another helper. Setting a field of a state passed in is
+  refused: Rhai passes a map by value, so the write would be lost. The
+  helper returns the value, and its caller sets the field. Not from
+  `prepare` or the perturbation equations.
 - **An array passes to a helper by value**, as Rhai and WGSL pass one:
   the helper's own copy, its writes its own (`helper_arg`; where no
   statement may go, and so no write, the caller's read in place). A
@@ -1431,17 +1479,60 @@ fn escaped(s, p) {
   `FieldDef::own_state`, spliced at `//__FIELD_STATE__` where a built-in
   gets the template's eight floats). `INFO` has `title`, `gradient`
   (`true` for a field whose `grad` Hillshade should light) and
-  `coloring`, its default colouring. `ctx.maxiter` is the term count.
+  `coloring`, its default colouring, and `tangent` (below). `ctx.maxiter`
+  is the term count.
   `reduce(t)` (a field's alone) reduces an angle to [-pi, pi] as the
   built-ins' `esc_reduce` does, for a phase that grows term by term; the
   language's `sin` and `cos` reduce their own arguments. A field has no
   `prepare`. Used from the Rhai Editor ("Use as field") or the
   formula picker, as a file (`library::Kind::Field`).
+- **A tangent and the chaos indicators** (engine-work-plan.md, E2), a
+  formula's or a field's: `INFO.tangent` names the state fields the
+  tangent starts from -- one complex (`["z"]`, a formula's iterate) or
+  one or two numbers (`["x"]`, `["theta", "i"]`; two are the plane's two
+  axes, so the tangent is the whole 2x2 Jacobian). The compiler carries
+  it (`lang::derive::with_tangent`: the Jacobian transform rooted at
+  those fields as `start` leaves them, not at the pixel), so nothing is
+  differentiated by hand. Each pass ends by measuring it -- `N`, the
+  largest entry of the seeds' 2x2 block, floored at 1e-20 -- dividing it
+  by `N` and adding `ln N` up; a tangent collapsed to the floor (started
+  on a critical point) starts again from the identity, that pass
+  counting `ln 1e-20` as a hand-carried `ln(max(d, 1e-20))` does. In
+  `step` (a field's `term`) a program reads `ctx.growth` (this pass's
+  `ln N`), `ctx.lyapunov` (their mean: the exponent), `ctx.fli` (the
+  running maximum of their sum, from 0: the fast Lyapunov indicator) and
+  `ctx.megno` (the mean MEGNO, `<Y>_n` with `Y_n = (2/n) sum k growth_k`:
+  0 on a stable orbit, 2 on a torus, growing with chaos), each counting
+  this pass when read after the state's update. Reading one without
+  `INFO.tangent` is an error, and so is a colouring reading one: a
+  formula hands them to its colouring through an `aux` word
+  (`s.aux0 = float_bits(ctx.lyapunov)`, read back with
+  `bits_float(ctx.aux0)`). A formula with a tangent renders direct. The
+  standard map so written (`term`: `let i_new = s.i + p.k *
+  sin(reduce(s.theta)); s.theta = s.theta + i_new; s.i = i_new; s.value
+  = ctx.growth / to_float(ctx.maxiter);`) gives the shipped twin's
+  exponent, which carries the Jacobian by hand: equal to rounding in the
+  interpreter, a few bytes in 36,864 on the GPU
+  (`the_standard_maps_derived_exponent_is_its_hand_carried_one`,
+  `a_derived_tangent_renders_as_the_hand_carried_twin`); Markus-Lyapunov
+  with the tangent in `x` gives the textbook sum
+  (`markus_lyapunov_derives_the_textbook_exponent`), and ships so, as
+  the example `field-markus-lyapunov-textbook.rhai` beside the built-in
+  (which pairs each term's `r` with the next `x`).
 - **A Rhai field colouring** (`EntryKind::FieldColoring`, a file with
   `fn shade`): `fn shade(sum, grad, n[, p])` -- the field's sum, its
   summed gradient and the term count -- returns the palette position, or
   `#{ t, lum }`, `lum` multiplying the colour (Hillshade's light). It is
   offered in a field's colouring picker (`library::Kind::FieldColoring`).
+  **A colour, not a palette position** (engine-work-plan.md, A2): beside
+  `shade`, `fn color(sum, grad, n[, p])` ends with a `vec3` in linear
+  light, or an `rgba`, its `a` the coverage -- the pixel's colour,
+  whatever the palette, as an escape colouring's `color` is beside
+  `finish`. `shade` still gives the value the relief reads. It is the
+  program's final section, emitted as `field_direct`, which the assembler
+  calls in place of the palette's colour only for a colouring that has it
+  (`FieldColoringDef::direct`): every other field shader is byte for byte
+  as it was.
 - **The built-in fields' twins** (`escape::twins::FIELD_TWINS`,
   `FIELD_COLORING_TWINS`, `assets/formulas/twins/fields/*.rhai`; step 6):
   Weierstrass, Markus-Lyapunov and Standard Map FTLE, and the Field
@@ -2590,7 +2681,10 @@ Mode D's march steps by the integer factor in `flags` bits 4-7.
 
 Each iterate template writes a terminal record per pixel on its
 finishing pass — `z`, `dz`, `n`, the classification and the
-accumulator: 32 bytes, 40 with a wide accumulator. When the next frame's
+accumulator: 32 bytes, 40 with a wide accumulator; and a formula's `aux`
+words after them at the next 16 bytes, for a formula that has them
+(`assembler::record_bytes`; the recolour pass and its key carry the
+same flag). When the next frame's
 **iteration identity** is unchanged (formula, params, view, `max_iter`,
 bailout, damping, the compiled derivative and interior flags, the sample
 offset, the lens and the transformations with their amounts

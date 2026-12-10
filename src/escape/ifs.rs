@@ -13551,6 +13551,57 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {{
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
+    /// **A derived tangent renders as a hand-carried one** (engine-work-
+    /// plan.md, E2): the standard map written with `tangent: ["theta",
+    /// "i"]` and `ctx.growth` against the shipped twin, which carries the
+    /// 2x2 Jacobian by hand -- each at the built-in's preset, as K varies,
+    /// through `renderer::render`, byte for byte but for 0.1%; f32 rounds
+    /// the two orders of the same arithmetic apart on a few pixels of the
+    /// chaotic sea.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_derived_tangent_renders_as_the_hand_carried_twin() {
+        use crate::config::escape::{CustomDialect, CustomSource};
+        use crate::lang::EntryKind;
+        const DERIVED: &str = "const PARAMS = #{ k: #{ value: 1.0, min: 0.0, max: 10.0 } };\n\
+                               const INFO = #{ title: \"Derived FTLE\", tangent: [\"theta\", \"i\"], coloring: \"field_diverging\" };\n\
+                               fn start(pos, p) { #{ theta: pos.re, i: pos.im, value: 0.0 } }\n\
+                               fn term(s, p, ctx) {\n    let i_new = s.i + p.k * sin(reduce(s.theta));\n    s.theta = s.theta + i_new;\n    \
+                               s.i = i_new;\n    s.value = ctx.growth / to_float(max(u32(ctx.maxiter), u32(1)));\n    s\n}\n";
+        let (device, queue) = device();
+        let def = crate::escape::fields::get_field("standard_map_ftle").expect("the built-in");
+        let preset = &def.presets[0];
+        let derived = CustomSource { dialect: CustomDialect::Rhai, entry: "Derived FTLE".into(), source: DERIVED.into(), variations: Vec::new() };
+        let twin = crate::escape::twins::field_custom_source("standard_map_ftle").expect("the twin");
+        let mut failures = Vec::new();
+        for k in [1.0f32, 2.5, 0.7] {
+            let config = |src: &CustomSource| {
+                let mut c = crate::config::FractalConfig::default();
+                c.render_mode = RenderMode::Escape;
+                c.escape.formula = crate::escape::custom::name_of(EntryKind::Field, src);
+                c.escape.custom_formula = Some(src.clone());
+                c.escape.coloring = "field_diverging".into();
+                c.escape.center_re = preset.center_re.to_string();
+                c.escape.center_im = preset.center_im.to_string();
+                c.escape.zoom_log2 = preset.zoom_log2;
+                c.escape.max_iter = preset.max_iter;
+                c.escape.formula_params.insert("k".into(), k);
+                c
+            };
+            let go = |cfg: &crate::config::FractalConfig| pollster::block_on(crate::renderer::render(&device, &queue, crate::renderer::RenderJob::new(cfg, W, H), &mut crate::renderer::NoProgress)).expect("render").rgba_data;
+            let (a, b) = (go(&config(&derived)), go(&config(&twin)));
+            let differ = a.iter().zip(&b).filter(|(x, y)| x != y).count();
+            let worst = a.iter().zip(&b).map(|(x, y)| (*x as i32 - *y as i32).abs()).max().unwrap_or(0);
+            let distinct: std::collections::BTreeSet<&[u8]> = b.chunks(4).collect();
+            println!("  K {k}: {differ} of {} bytes differ (worst {worst}), {} distinct colours", a.len(), distinct.len());
+            assert!(distinct.len() > 8, "K {k}: too little drawn to compare");
+            if differ * 1000 > a.len() {
+                failures.push(format!("K {k}: {differ} bytes differ, worst {worst}"));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
     /// **The field twins render as their built-ins** (docs/projects/rhai-
     /// solids-fields.md): each built-in field at its first preset with its
     /// colouring, and each field colouring over Weierstrass -- the field,

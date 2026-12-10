@@ -433,6 +433,8 @@ CLI can print.
 FractalArtEditor export -i config.fae -o out.png -w 3840 -H 2160
 FractalArtEditor export -i tests/visual/configs -o tests/visual/current --category variations
 FractalArtEditor export -i scene.flame -o out/ --transparent --supersample
+FractalArtEditor export -i formula.fae -o out.npy --raw -w 256 -H 256
+FractalArtEditor export -i formula.fae -o out.npy --raw --records   # out.npy and out.records.npy
 ```
 
 | flag | default | meaning |
@@ -449,6 +451,51 @@ FractalArtEditor export -i scene.flame -o out/ --transparent --supersample
 | `--supersample` | off | 2× antialiasing |
 | `--engine` | `auto` | `auto`, `flamerenderer` (alias `flame`), `highres` (alias `tiled`) |
 | `--dump-shader` | off | write the flame shader to `debug_shader_2d.wgsl` / `debug_shader_3d.wgsl` in the working directory |
+| `--raw` | off | write the picture before the tone map as numbers, a `.npy` file, in place of the PNG (*The raw image*, below) |
+| `--records` | off | write an escape-time picture's per-pixel orbit records, a `.npy` file, in place of the PNG; beside `--raw`, as `NAME.records.npy` next to its file, from the same render (*The records*, below) |
+
+**The raw image** (`--raw`; `renderer::raw`). Every engine hands the
+tail an `Rgba32Float` image, and `--raw` writes that image before the
+density effects and the tone map: height x width x 4 little-endian
+`f32`, row-major from the top, as numpy's `.npy` (`np.load("out.npy")`).
+It is for checking a formula against a reference implementation without
+decoding a PNG. What the channels hold is the engine's:
+- a flame: the density-weighted mean colour (rgb) and the cumulative hit
+  count (a);
+- an escape picture: the colouring's colour in linear light and its
+  coverage. With a direct-colour colouring (`fn color`), rgb are the
+  three numbers the colouring computed, unrounded: a 32-bit word comes
+  out of one render as two 16-bit halves;
+- a simulation: its colouring's output.
+
+It is one sample a pixel: an escape config's antialiasing is turned off
+for it (and said so), and `--supersample`, `--transparent` and
+`--premultiplied` are refused beside it. An image past the device's
+storage binding (128 MB on the web, so about 2,896 x 2,896) is refused.
+In a batch each file is named as the PNG would be, with `.npy`.
+
+**The records** (`--records`; engine-work-plan.md, D1). An escape-time
+formula's terminal records -- what each pixel's orbit ended as, which
+the recolour cache keeps -- without the colouring: a `.npy` of shape
+height x width in one structured dtype (`renderer::raw::RECORD_DTYPE`),
+row-major from the top, so `np.load(f)["n"]` is the count image:
+
+| field | type | meaning |
+| --- | --- | --- |
+| `z` | 2 x `f32` | the orbit's last `z` (re, im) |
+| `dz` | 2 x `f32` | its derivative per render pixel, where the colouring compiled it in (`ctx.dz`); its seed otherwise |
+| `n` | `u32` | the passes run (`max_iter` for an orbit that stayed) |
+| `escaped`, `converged` | `bool` | the orbit escaped; a convergent formula's settled |
+| `period` | `u32` | the period it was found to repeat at; 0 for none, or where nothing looked (a colouring reading `ctx.period` turns the check on) |
+| `aux` | 4 x `u32` | the formula's `aux` words ([ESCAPE.md](ESCAPE.md), B2); zero for a formula without them |
+
+Mode A's alone: a field (mode B) writes no records and mode D's hold its
+walk, so both are refused, as is any other engine. One sample a pixel,
+as `--raw` (antialiasing turned off; a render with more samples is
+refused through the API, `RenderJob::with_records`), and records past
+the device's storage binding are refused. pyfae gets both as arrays
+(`render(..., raw=True, records=True)`, `Image.raw()`,
+`Image.records()`).
 
 In batch mode each PNG is named after the flame (lower case, spaces as
 underscores; a repeated name gets `_2`, `_3`, …). The installed

@@ -62,6 +62,25 @@ def test_escape_and_simulation_render(eng):
         assert lit(eng.render(os.path.join(CONFIGS, path), 96, 72)) > 1000, path
 
 
+def test_an_escape_render_gives_its_raw_image_and_records(eng):
+    # The CLI's --raw and --records, as arrays (engine-work-plan.md, D1).
+    image = eng.render(os.path.join(CONFIGS, "escape/burning-ship.fae"), 96, 72, raw=True, records=True)
+    raw, records = image.raw(), image.records()
+    assert raw.shape == (72, 96, 4) and raw.dtype.name == "float32"
+    assert records.shape == (72, 96)
+    assert set(records.dtype.names) == {"z", "dz", "n", "escaped", "converged", "period", "aux"}
+    assert 0 < records["escaped"].mean() < 1
+    # An escaped orbit stopped short of the ceiling; one that stayed ran it.
+    ceiling = records["n"].max()
+    assert (records["n"][records["escaped"]] < ceiling).all()
+    assert len(image.rgba) == 96 * 72 * 4, "the RGBA is the picture alone"
+    # A render that did not ask has neither; a flame has no records.
+    with pytest.raises(ValueError):
+        eng.render(os.path.join(CONFIGS, "escape/burning-ship.fae"), 32, 24).raw()
+    with pytest.raises(ff.EngineError):
+        eng.render(os.path.join(CONFIGS, "2d", "plastic-sierpinski.fflame"), 32, 24, records=True)
+
+
 def test_a_sequence_runs_a_simulation_on(eng):
     """A sequence frame continues the last one's field: stepping to 2N
     from a frame at N is the field a still at 2N draws from the seed."""

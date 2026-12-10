@@ -74,6 +74,7 @@ the key (`"scale_max"` → "Scale Max").
 | `flame.remove_transform(i)` | — | Removes normal transform `i`. Later indices shift down — refresh handles. |
 | `flame.clear_transforms()` | — | Removes all normal transforms. |
 | `flame.name` | string | Read/write property: the flame's name. |
+| `flame.custom_variation(source)` | string | A Rhai variation (`fn variation(z, p)`, [VARIATIONS.md](VARIATIONS.md#variations-written-in-rhai)) the flame carries: the source is compiled to check it and kept in the flame, once however often this is called, and the KEY it is carried under is returned -- what the editor's Use gives it, from its `INFO.id` or `INFO.name` and its text. Pass the key to `t.add_variation(key, weight)` and `t.set_variation_param(key, param, value)`, whose parameter names are checked against the source. Write the source as a backtick string. Nothing is registered by the script: wherever the saved flame is opened, the variation registers from the source it carries. |
 
 ### Convergence
 
@@ -297,7 +298,7 @@ iteration count is its `levels` parameter (`escape.param("levels",
 | `escape.layer(name, blend, weight)` | — | A **texture layer**: a second coloring blended into the first before the palette lookup -- stripes or a trap over a smooth gradient. `blend` is `"screen"`, `"multiply"`, `"add"`, `"overlay"` or `"mix"`; `weight` runs 0..1 (techmatt's composites use screen at 0.85). Only one of the two colorings may be an orbit average -- they share one accumulator -- and a pair that breaks that is drawn as the base coloring alone. A new layer coloring starts with the parameters a fresh pick in the panel takes. |
 | `escape.layer_param(name, value)` | — | A parameter of the layer's coloring, checked like `coloring_param`. |
 | `escape.no_layer()` | — | Removes the texture layer. |
-| `escape.center(re, im)` | — | The view centre, as **decimal STRINGS** — plain decimals (digits, a sign, a point; no exponent, which deep zoom's fixed point cannot read). See the note below — this is the one place a float would quietly cost you the deep zoom. |
+| `escape.center(re, im)` | — | The view centre, as **decimal STRINGS** — plain decimals (digits, a sign, a point; no exponent, which deep zoom's fixed point cannot read), each under 128 in size (the fixed point's integer bits). A whole number needs no point (`"100"`). See the note below — this is the one place a float would quietly cost you the deep zoom. |
 | `escape.center_re` / `escape.center_im` | string | Read the centre back, still as text. |
 | `escape.zoom` | float | Read/write `zoom_log2`: the **exponent in BASE 2**, so zoom 30 is 2³⁰×, and animating it linearly reads as constant zoom speed. Note the panel displays base 10 (log10) — the engine, the `.fae` field and this API are all base 2, which is what the deep-zoom maths needs; multiply by 3.3219 to go from a displayed log10 to this. |
 | `escape.max_iter` | int | Read/write the iteration cap. Deep views need far more than shallow ones; too low reads as a flat wash. |
@@ -306,7 +307,7 @@ iteration count is its `levels` parameter (`escape.param("levels",
 | `escape.rotation` | float | Read/write the view rotation, in radians. |
 | `escape.julia(re, im)` | — | Switch to the Julia plane at that constant. |
 | `escape.no_julia()` | — | Back to the parameter plane. |
-| `escape.param(name, value)` | — | A formula parameter (a field's or a distance set's too), checked against the registry: an unknown name throws and lists the ones the formula has. |
+| `escape.param(name, value)` | — | A formula parameter (a field's or a distance set's too), checked against the registry: an unknown name throws and lists the ones the formula has. A bool parameter takes `true` or `false` (stored as 1 or 0, as the panel stores it), and so do `escape.coloring_param`, `escape.layer_param`, `sim.param` and `sim.coloring_param`. |
 | `escape.coloring_param(name, value)` | — | The same for the coloring. |
 | `escape.params()` | array | The current formula's parameter names. |
 | `escape.coloring_params()` | array | The current coloring's parameter names. |
@@ -482,6 +483,31 @@ web and the CLI. Its functions are then `name::f(...)`, and what it
 
 (`t.variation_names()` — the per-transform version — is under the
 Transform handle above. `palette_names()` is under Palette.)
+
+## Sources in a script
+
+A formula, colouring or variation source passed to `escape.custom_formula`,
+`escape.custom_coloring` or `flame.custom_variation` is easiest written as
+a backtick string, which runs over lines. A backtick string cannot hold a
+backtick: a source that needs one goes in a normal string (`"..."`, its
+quotes and newlines escaped).
+
+## Maths
+
+Rhai's own functions, on floats: `sin`, `cos`, `tan` and their inverses
+and hyperbolics, `sqrt`, `exp`, `ln` (natural), `log` (base 10; `log(x,
+base)`), `hypot(x, y)`, `floor`, `ceiling`, `round`, `abs`, `sign`,
+`to_degrees`, `to_radians`, `PI()`, `E()`. An int is not a float to them:
+`sin(1)` fails, `sin(1.0)` works (`to_float()` converts).
+
+| function | returns | meaning |
+| --- | --- | --- |
+| `atan2(y, x)` | float | The angle of the point (x, y), in radians, -pi to pi: the formula language's spelling. Rhai's own is `atan(y, x)`, the same function on floats alone; this one takes ints too. |
+
+The formula language (formulas, colourings, variations; [ESCAPE.md](ESCAPE.md#the-formula-language))
+is a different dialect with its own table. Where the two differ: there,
+`abs` of a complex is its modulus, `mix(a, b, t)` and `fold` exist, and
+every function takes an int where a float is wanted.
 
 ## Built-in geometry
 

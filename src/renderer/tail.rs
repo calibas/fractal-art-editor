@@ -50,7 +50,7 @@ impl<'v> Picture<'v> {
         }
     }
 
-    fn view<'a>(&self, renderer: &'a FlameRenderer) -> &'a TextureView
+    pub(crate) fn view<'a>(&self, renderer: &'a FlameRenderer) -> &'a TextureView
     where
         'v: 'a,
     {

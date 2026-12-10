@@ -4405,6 +4405,81 @@ fn escape_centre_keeps_every_digit() {
     assert_eq!(back.escape.center_re, RE);
 }
 
+/// **A generator script carries a Rhai variation** (engine-work-plan.md,
+/// A3): `flame.custom_variation(source)` gives the key the editor's Use
+/// would carry it under, puts the source in the flame once however often
+/// it is called, and the key works with `add_variation` and
+/// `set_variation_param`, its parameters checked by name. Nothing is
+/// registered: the test runs in the parallel suite, where a registry
+/// write can deadlock it.
+#[test]
+fn a_script_carries_a_rhai_variation() {
+    const SRC: &str = "const INFO = #{ name: \"script_swirl\" };
+const PARAMS = #{ twist: 1.0 };
+fn variation(z, p) { z * complex(cos(p.twist * z.abs()), sin(p.twist * z.abs())) }
+";
+    let text = format!(
+        "script(\"X\", \"generator\");
+         let src = `{SRC}`;
+         let v = flame.custom_variation(src);
+         if flame.custom_variation(src) != v {{ throw \"a second call gives another key\"; }}
+         let t = flame.add_transform();
+         t.add_variation(v, 0.75);
+         t.set_variation_param(v, \"twist\", 2.5);
+"
+    );
+    let out = run(&text, 1).expect("the script runs");
+    let key = crate::variations::custom::key_of(SRC).expect("a key");
+    let flame = &out.config.flame;
+    assert_eq!(flame.custom_variations.len(), 1, "carried once");
+    assert_eq!(flame.custom_variations[0].entry, key);
+    assert_eq!(flame.custom_variations[0].source, SRC);
+    assert_eq!(flame.transforms[0].variations.get(&key).copied(), Some(0.75));
+    assert_eq!(flame.transforms[0].variation_params.get(&format!("{key}.twist")).copied(), Some(2.5));
+    assert!(!crate::variations::custom::is_registered(&key), "registered by the script");
+    // What is refused, and says why.
+    for (body, says) in [
+        (format!("let v = flame.custom_variation(`{SRC}`);
+flame.add_transform().set_variation_param(v, \"twst\", 1.0);"), "has no parameter `twst`"),
+        ("flame.custom_variation(`fn variation(z, p) { z }`);".to_string(), "names itself"),
+        ("flame.custom_variation(`const INFO = #{ name: \"broken_one\" };
+fn variation(z, p) { z + nothing }`);".to_string(), "does not compile"),
+    ] {
+        let e = run(&format!("script(\"X\", \"generator\");
+{body}"), 1).expect_err("must fail");
+        assert!(format!("{e:?}").contains(says), "expected `{says}`: {e:?}");
+    }
+}
+
+/// A bool parameter is set by a bool (engine-work-plan.md, C5): stored as
+/// 1 or 0, as the panel stores it.
+#[test]
+fn a_bool_parameter_takes_a_bool() {
+    let src = "const PARAMS = #{ flip_it: #{ value: false, caption: \"Flip\" } };
+fn start(pixel, p) { #{ z: pixel } }
+fn step(s, p) { if p.flip_it { s.z = -s.z; } s }
+";
+    let text = format!("script(\"X\", \"generator\");
+escape.custom_formula(`{src}`);
+escape.param(\"flip_it\", true);
+");
+    let out = run(&text, 1).expect("the script runs");
+    assert_eq!(out.config.escape.formula_params.get("flip_it").copied(), Some(1.0));
+}
+
+/// `atan2(y, x)` in a generator script (engine-work-plan.md, C2).
+#[test]
+fn atan2_is_the_formula_languages() {
+    // The angle of (-1, 1) is 3 pi / 4; Rhai's own `atan(y, x)` agrees, and
+    // ints are taken.
+    let text = "script(\"X\", \"generator\");
+        if (atan2(1.0, -1.0) - 2.356194490192345).abs() > 1e-12 { throw \"atan2\"; }
+        if atan2(1, -1) != atan(1.0, -1.0) { throw \"ints\"; }
+        if atan2(0.0, -1.0) != PI() { throw \"the negative axis\"; }
+";
+    run(text, 1).expect("atan2 runs");
+}
+
 /// Unknown names fail loudly rather than sitting in the config.
 #[test]
 fn escape_rejects_names_that_do_not_exist() {
@@ -4420,6 +4495,9 @@ fn escape_rejects_names_that_do_not_exist() {
             "has no parameter",
         ),
         (r#"escape.center("not a number", "0");"#, "is not a plain decimal number"),
+        (r#"escape.center("1e3", "0");"#, "is not a plain decimal number"),
+        (r#"escape.center("256", "0");"#, "outside the view's range: a centre's size is under 128"),
+        (r#"escape.center("0.0", "-4294967040.0");"#, "outside the view's range"),
     ] {
         let text = format!("script(\"X\", \"generator\");\n{src}");
         let e = run(&text, 1).expect_err("must fail");

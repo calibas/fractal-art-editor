@@ -294,6 +294,7 @@ impl Checker {
             view,
             state: Vec::new(),
             dz_var: None,
+            tangent: false,
             dzq_var: None,
             dpixel_var: None,
             cycle: None,
@@ -338,6 +339,16 @@ impl Checker {
         }
         globals.sort_unstable();
         program.globals = globals;
+        // A formula's `aux` words hold 32 bits (B2): an int's or a u32's,
+        // or a float's through `float_bits`.
+        if self.kind == EntryKind::Formula {
+            for (k, v) in program.aux_fields().iter().enumerate() {
+                let Some(v) = *v else { continue };
+                if !matches!(program.vars[v].ty, Ty::Int | Ty::UInt | Ty::Bool) {
+                    self.error(program.vars[v].span, format!("`aux{k}` holds 32 bits for the colouring: a u32 or an int, or `float_bits(x)` for a float"));
+                }
+            }
+        }
         // A variation's array past an array's cap is a table, or one
         // `prepare` alone holds: it runs in the init pass, once per
         // transform, its values in the transform's block (capped above).
@@ -448,7 +459,9 @@ impl Checker {
                 (EntryKind::Solid, SectionKind::Global | SectionKind::Init | SectionKind::Loop | SectionKind::Bailout | SectionKind::Final) => true,
                 // A field: its start and its term; its colouring's `shade`.
                 (EntryKind::Field, SectionKind::Init | SectionKind::Loop) => true,
-                (EntryKind::FieldColoring, SectionKind::Transform) => true,
+                // A field colouring's `shade`, and its `color` (A2) as the
+                // final section.
+                (EntryKind::FieldColoring, SectionKind::Transform | SectionKind::Final) => true,
                 _ => false,
             };
             if !allowed {
@@ -1166,6 +1179,28 @@ impl Checker {
                 }
                 p
             }
+            // A formula's `aux` words, a colouring's to read anywhere (B2).
+            "aux0" | "aux1" | "aux2" | "aux3" if self.internal => {
+                if self.kind != EntryKind::Coloring {
+                    self.error(span, format!("`ctx.{name}` is a colouring's: a formula sets `s.{name}`"));
+                    return None;
+                }
+                Predef::Aux(name.as_bytes()[3] - b'0')
+            }
+            // The tangent's chaos indicators (E2): a formula's or a
+            // field's, in its step, once `INFO.tangent` seeds it.
+            "growth" | "lyapunov" | "fli" | "megno" if self.internal => {
+                if !matches!(self.kind, EntryKind::Formula | EntryKind::Field) {
+                    self.error(span, format!("`ctx.{name}` measures a formula's or a field's tangent: a colouring gets it through an `aux` word"));
+                    return None;
+                }
+                match name {
+                    "growth" => Predef::Growth,
+                    "lyapunov" => Predef::Lyapunov,
+                    "fli" => Predef::Fli,
+                    _ => Predef::Megno,
+                }
+            }
             "crease_decay" | "crease_pattern" | "crease_sign" | "crease_reach" | "crease_height" | "crease_slope"
                 if self.internal =>
             {
@@ -1264,8 +1299,8 @@ impl Checker {
         }
         // A field reads its point, the term count, `#pi` and `#e`; its
         // colouring its inputs and its result's places.
-        if self.kind == EntryKind::Field && !matches!(p, Predef::Pixel | Predef::MaxIter | Predef::Pi | Predef::E) {
-            self.error(span, format!("a field reads its point, `ctx.maxiter` (the term count), `#pi` and `#e`, not `#{name}`"));
+        if self.kind == EntryKind::Field && !matches!(p, Predef::Pixel | Predef::MaxIter | Predef::Pi | Predef::E | Predef::Growth | Predef::Lyapunov | Predef::Fli | Predef::Megno) {
+            self.error(span, format!("a field reads its point, `ctx.maxiter` (the term count), the tangent's indicators, `#pi` and `#e`, not `#{name}`"));
             return None;
         }
         if self.kind == EntryKind::FieldColoring
@@ -1662,7 +1697,10 @@ impl Checker {
                     Predef::Pixel | Predef::VarColor | Predef::VarHide | Predef::VarRgbR | Predef::VarRgbG | Predef::VarRgbB | Predef::WOut | Predef::PixelZ => {
                         self.section == SectionKind::Transform && self.kind != EntryKind::Effect
                     }
-                    Predef::EffectR | Predef::EffectG | Predef::EffectB | Predef::EffectA | Predef::EffectBlend | Predef::EffectAmount => self.section == SectionKind::Transform,
+                    Predef::EffectR | Predef::EffectG | Predef::EffectB | Predef::EffectA | Predef::EffectBlend | Predef::EffectAmount => {
+                        // And a field colouring's `color`, its final section (A2).
+                        self.section == SectionKind::Transform || (self.kind == EntryKind::FieldColoring && self.section == SectionKind::Final)
+                    }
                     _ => false,
                 };
                 if !ok {
@@ -1960,10 +1998,13 @@ impl Checker {
         };
         // An int argument becomes a float unless the result is an int, or
         // it is a stream's number (`rand(k)`).
-        let arg = if arg.ty == Ty::Int && ty != Ty::Int && !matches!(b, Builtin::SimRand | Builtin::Tap | Builtin::Disc) { self.convert(arg, Ty::Float, args[0].span)? } else { arg };
+        let arg = if arg.ty == Ty::Int && ty != Ty::Int && !matches!(b, Builtin::SimRand | Builtin::Tap | Builtin::Disc | Builtin::BitsFloat) { self.convert(arg, Ty::Float, args[0].span)? } else { arg };
         // A u32's functions are a float's, its value -- but a stream's
         // number, an index and `pcg`'s 32 bits, which take its bits.
-        let (arg, ty) = if arg.ty == Ty::UInt && matches!(b, Builtin::SimRand | Builtin::Tap | Builtin::Disc | Builtin::Pcg) {
+        let (arg, ty) = if arg.ty == Ty::UInt && (b.of_bits() || b == Builtin::BitsFloat) {
+            // A u32's bits, as they are (`count_ones` and the rest).
+            (arg, ty)
+        } else if arg.ty == Ty::UInt && matches!(b, Builtin::SimRand | Builtin::Tap | Builtin::Disc | Builtin::Pcg) {
             (IExpr { kind: IExprKind::Convert(Box::new(arg)), ty: Ty::Int }, ty)
         } else if arg.ty == Ty::UInt {
             let arg = self.convert(arg, Ty::Float, args[0].span)?;

@@ -40,6 +40,11 @@ use super::Dialect;
 
 /// The per-pixel environment a custom program reads, declared by every
 /// template that hosts one and set at the top of its entry point.
+/// The formula's `aux` words as the colouring reads them (B2): declared
+/// by the escape assembler only for a shader whose formula has them or
+/// whose colouring reads them, so every other shader stays as it was.
+pub const AUX_DECL: &str = "var<private> esc_aux: vec4<u32>;";
+
 pub const ENV_DECLS: &str = "\
 // The pixel's environment, for custom formulas and colourings
 // (escape::lang): its position and the frame's size in render pixels,
@@ -1405,6 +1410,19 @@ pub fn field_coloring(p: &Program) -> Result<String, String> {
     }
     g.stmts(&p.transform, 1, &mut body);
     let _ = writeln!(body, "    {FIELD_SHADE_RETURN}\n}}");
+    // Its colour (engine-work-plan.md, A2): the template's `field_direct`,
+    // which the assembler calls in place of the palette where a colouring
+    // has one (`FieldColoringDef::direct`). Opaque unless it says.
+    if !p.final_body.is_empty() {
+        const DIRECT_RETURN: &str = "return vec4<f32>(effect_r, effect_g, effect_b, effect_a);";
+        g.ret = DIRECT_RETURN;
+        body.push_str("\nfn field_direct(sum: f32, grad: vec2<f32>, n_terms: u32) -> vec4<f32> {\n    var effect_r = 0.0;\n    var effect_g = 0.0;\n    var effect_b = 0.0;\n    var effect_a = 1.0;\n");
+        for (i, v) in p.vars.iter().enumerate() {
+            let _ = writeln!(body, "    {};", var_decl(i, v));
+        }
+        g.stmts(&p.final_body, 1, &mut body);
+        let _ = writeln!(body, "    {DIRECT_RETURN}\n}}");
+    }
     Ok(g.finish("", body))
 }
 
@@ -1479,6 +1497,21 @@ pub fn formula(p: &Program) -> String {
         body,
         "fn formula_bailout(s: FormulaState, pixel: vec2<f32>) -> bool {{\n    return {test};\n}}\n"
     );
+    // The `aux` words (engine-work-plan.md, B2): what the colouring reads
+    // as `ctx.aux0` to `ctx.aux3`, as bits. Emitted only for a formula
+    // that has them; the template calls it after each step.
+    if p.has_aux() {
+        let word = |v: Option<VarId>| match v {
+            Some(i) if !g.locals[i] => match p.vars[i].ty {
+                Ty::UInt => format!("s.v{i}"),
+                Ty::Bool => format!("select(0u, 1u, s.v{i})"),
+                _ => format!("bitcast<u32>(s.v{i})"),
+            },
+            _ => "0u".to_string(),
+        };
+        let words: Vec<String> = p.aux_fields().into_iter().map(word).collect();
+        let _ = write!(body, "\nfn formula_aux(s: FormulaState) -> vec4<u32> {{\n    return vec4<u32>({});\n}}\n", words.join(", "));
+    }
     // Where the test ends the orbit, whether it settled
     // (`perturb::settle_of`): the template's `converged`.
     let settled = p.bailout.as_ref().and_then(super::perturb::settle_of).map_or_else(|| "false".to_string(), |t| g.expr(&t));
@@ -3335,6 +3368,10 @@ impl<'p> Gen<'p> {
             (Predef::Escaped, _) => "sum.escaped".into(),
             (Predef::Converged, _) => "sum.converged".into(),
             (Predef::Period, _) => "i32(sum.period)".into(),
+            // The formula's `aux` words (B2), set after each of its steps.
+            (Predef::Aux(k), _) => format!("esc_aux[{k}u]"),
+            // Rewritten as the statements computing them (`derive::with_tangent`).
+            (Predef::Growth | Predef::Lyapunov | Predef::Fli | Predef::Megno, _) => "0.0".into(),
             (Predef::EscapeFraction, _) => "esc_escape_fraction(sum)".into(),
             (Predef::Prev, _) => "z_prev".into(),
             (Predef::StepC, _) => "c".into(),
@@ -4048,6 +4085,24 @@ impl<'p> Gen<'p> {
             let off = self.nbr_offset(a);
             return format!("sim_read(p + {off}).{part}");
         }
+        // The bit casts (B2): WGSL's own.
+        if f == FloatBits {
+            return format!("bitcast<u32>({v})");
+        }
+        if f == BitsFloat {
+            return format!("bitcast<f32>({v})");
+        }
+        // An int's or a u32's 32 bits: WGSL's own, for i32 and u32 alike;
+        // a u32's count is a u32, the int the language gives.
+        if f.of_bits() {
+            let name = match f {
+                CountOnes => "countOneBits",
+                LeadingZeros => "countLeadingZeros",
+                TrailingZeros => "countTrailingZeros",
+                _ => "reverseBits",
+            };
+            return if a.ty == Ty::UInt && ty == Ty::Int { format!("i32({name}({v}))") } else { format!("{name}({v})") };
+        }
         // A simulation's stream, init shape, hash and seed (P4 step 5):
         // the template's, an int's 32 bits as its u32.
         match f {
@@ -4203,6 +4258,7 @@ impl<'p> Gen<'p> {
             Fract => format!("fract({v})"),
             Conj | Flip | Cosxx | Hash2 => unreachable!("complex-valued"),
             SampleR | SampleG | SampleB | SampleA | LoadR | LoadG | LoadB | LoadA | Cell | PaletteR | PaletteG | PaletteB | NbrX | NbrY | NbrZ | NbrW | SimRand | InitAt | Pcg | HostInt | Tap | Disc => unreachable!("an image read, emitted above"),
+            CountOnes | LeadingZeros | TrailingZeros | ReverseBits | FloatBits | BitsFloat => unreachable!("an int's, emitted above"),
         };
         if ty == Ty::Int {
             format!("i32({real})")
@@ -4218,6 +4274,7 @@ fn complex_helper(f: Builtin) -> Helper {
         SampleR | SampleG | SampleB | SampleA | LoadR | LoadG | LoadB | LoadA | Cell | PaletteR | PaletteG | PaletteB | NbrX | NbrY | NbrZ | NbrW | SimRand | InitAt | Pcg | HostInt | Tap | Disc => unreachable!("an image read, emitted by `Gen::call`"),
         Hash2 => Helper::Hash2,
         Fract | RoundEven | Reduce => unreachable!("emitted by `Gen::call`, real or complex"),
+        CountOnes | LeadingZeros | TrailingZeros | ReverseBits | FloatBits | BitsFloat => unreachable!("an int's, emitted by `Gen::call`"),
         Log2 => unreachable!("a real's alone (`Builtin::result_ty`)"),
         // `Gen::call` passes the value through.
         F32 => Helper::CIdent,
@@ -5452,6 +5509,7 @@ fn cparam(i: u32) -> f32 {
 fn fdata4(i: u32) -> vec4<f32> {
     return vec4<f32>(f32(i));
 }
+var<private> esc_aux: vec4<u32>;
 ";
 
 
@@ -5589,7 +5647,17 @@ pub(crate) mod tests {
         // An effect's reads of its image are an effect's alone
         // (`an_effect_compiles_to_a_module_naga_accepts`), and `reduce` is a
         // field's (`field_twins_render_as_their_builtins`).
-        for (name, _) in super::super::builtins::BUILTINS.iter().filter(|(n, _)| !n.starts_with("__") && *n != "reduce") {
+        for (name, b) in super::super::builtins::BUILTINS.iter().filter(|(n, _)| !n.starts_with("__") && *n != "reduce") {
+            // An int's 32 bits: an int's and an int's again, of an int.
+            if b.of_bits() {
+                let _ = writeln!(calls, "  i = i + {name}(i)");
+                continue;
+            }
+            // A float's bits and back (B2): a real's, and an int's.
+            if matches!(b, Builtin::FloatBits | Builtin::BitsFloat) {
+                let _ = writeln!(calls, "  f = f + bits_float(float_bits(f)) + bits_float(i)");
+                continue;
+            }
             // A real's alone: `log2`.
             if *name != "log2" {
                 let _ = writeln!(calls, "  c = c + {name}(z)");
@@ -6113,6 +6181,12 @@ fn step(s, p) {
             } else if *b == Builtin::Log2 {
                 // A real's alone.
                 format!("z = {name}(real(z)) + #pixel")
+            } else if b.of_bits() {
+                // An int's.
+                format!("z = z + {name}(#maxiter) + #pixel")
+            } else if matches!(b, Builtin::FloatBits | Builtin::BitsFloat) {
+                // A float's bits and back (B2).
+                format!("z = z + bits_float(float_bits(real(z))) + #pixel")
             } else {
                 format!("z = {name}(z) + #pixel")
             };
@@ -6158,6 +6232,7 @@ fn step(s, p) {
         ("rhai/cycle.rhai", include_str!("../../tests/formulas/rhai/cycle.rhai")),
         ("rhai/functions.rhai", include_str!("../../tests/formulas/rhai/functions.rhai")),
         ("rhai/coloring.rhai", include_str!("../../tests/formulas/rhai/coloring.rhai")),
+        ("rhai/bits.rhai", include_str!("../../tests/formulas/rhai/bits.rhai")),
     ];
 
     /// Every entry of the test files, checked as the registry checks it
@@ -6476,7 +6551,15 @@ fn step(s, p) {
                         \x20   if (!escaped) {\n        n = params.max_iter;\n    }\n\
                         \x20   let index = coloring_map(OrbitSummary(z, n, escaped, false, 0u, vec2<f32>(0.0, 0.0)), st);\n\
                         \x20   io[2u * g.x] = vec4<f32>(index, select(0.0, 1.0, esc_env_solid), f32(n), select(0.0, 1.0, escaped));";
-            let Some(out) = gpu_program_probe(body, &[&formula(&m), &cw.wgsl], &points, &blocks, MAX) else {
+            // A colouring that keeps no state has no accumulator to start
+            // or step (`needs_accum`, since 2026-11-14): the template calls
+            // neither, and neither may the probe.
+            let body = if cw.needs_accum {
+                body.to_string()
+            } else {
+                body.replace("ufc_init(z)", "vec4<f32>(0.0)").replace("        st = coloring_accum(z, zp, px, st);\n", "")
+            };
+            let Some(out) = gpu_program_probe(&body, &[&formula(&m), &cw.wgsl], &points, &blocks, MAX) else {
                 eprintln!("no GPU");
                 return;
             };

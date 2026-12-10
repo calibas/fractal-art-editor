@@ -496,6 +496,11 @@ impl BigMachine {
             // reference point; `lang::perturb` refuses formulas that
             // read them. Zero keeps this total.
             Predef::X | Predef::Y => BigValue::Int(0),
+            // A colouring's; a formula with `aux` does not perturb.
+            Predef::Aux(_) => BigValue::UInt(0),
+            // Rewritten by `derive::with_tangent`; such a formula does not
+            // perturb either.
+            Predef::Growth | Predef::Lyapunov | Predef::Fli | Predef::Megno => BigValue::Float(self.f(0.0)),
             Predef::ScreenPixel | Predef::Random | Predef::WhiteSq | Predef::DZ | Predef::DPixel => {
                 BigValue::Complex(BigComplex::zero(self.n))
             }
@@ -737,6 +742,9 @@ impl BigMachine {
             // An effect's image, and the noise functions: never in a
             // reference orbit.
             SampleR | SampleG | SampleB | SampleA | LoadR | LoadG | LoadB | LoadA | Cell | PaletteR | PaletteG | PaletteB | NbrX | NbrY | NbrZ | NbrW | SimRand | InitAt | Pcg | HostInt | Tap | Disc | Fract | Hash2 | Log2 => return Err(Stop),
+            // Ints' (`call` takes them first), and the bit casts: never in
+            // a reference orbit.
+            CountOnes | LeadingZeros | TrailingZeros | ReverseBits | FloatBits | BitsFloat => return Err(Stop),
             Sin => {
                 let (s, c) = z.re.sin_cos();
                 let (ch, sh) = self.cosh_sinh(&z.im)?;
@@ -804,6 +812,19 @@ impl BigMachine {
 
     fn call(&self, f: Builtin, arg: BigValue, ty: Ty) -> R<BigValue> {
         use Builtin::*;
+        if matches!(f, FloatBits | BitsFloat) {
+            return Err(Stop);
+        }
+        // An int's or a u32's 32 bits, as the interpreter takes them.
+        if f.of_bits() {
+            let u = match arg {
+                BigValue::Int(i) => i as u32,
+                BigValue::UInt(u) => u,
+                _ => return Err(Stop),
+            };
+            let r = f.eval_bits(u);
+            return Ok(if ty == Ty::UInt { BigValue::UInt(r) } else { BigValue::Int(r as i32) });
+        }
         let dialect = self.prog.dialect;
         if f == Round && dialect == Dialect::Fractint {
             let r = |x: f64| (x + 0.5).floor();

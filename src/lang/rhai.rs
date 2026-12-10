@@ -120,7 +120,9 @@ use ::rhai::{ASTFlags, Engine, Expr, FlowControl, FnCallExpr, OptimizationLevel,
 use std::collections::HashMap;
 
 /// Vectors (the KIFS plan, B1), split into scalars here.
+mod lint;
 mod vec;
+pub use lint::operator_mixes;
 use vec::Val;
 
 type R<T> = Result<T, Diag>;
@@ -641,10 +643,38 @@ fn checked(lowered: Lowered, kind: EntryKind) -> Result<Program, Vec<Diag>> {
                 p.cycle = lowered.cycle;
             }
             p.maps = lowered.maps;
-            Ok(p)
+            with_tangent(p, &lowered.tangent).map_err(|e| vec![Diag::error(Span::default(), e)])
         }
         _ => Err(diags),
     }
+}
+
+/// The program with its tangent (engine-work-plan.md, E2), where
+/// `INFO.tangent` names its seeds; as it is otherwise, but an error where
+/// it reads a chaos indicator without one.
+fn with_tangent(p: Program, names: &[String]) -> Result<Program, String> {
+    use super::derive::Seed;
+    use super::ir::Predef;
+    if names.is_empty() {
+        if let Some(q) = [Predef::Growth, Predef::Lyapunov, Predef::Fli, Predef::Megno].into_iter().find(|q| p.reads(*q)) {
+            let name = format!("{q:?}").to_lowercase();
+            return Err(format!("`ctx.{name}` measures a tangent: `INFO.tangent` names the state fields it starts from, `[\"x\"]`"));
+        }
+        return Ok(p);
+    }
+    let mut seeds = Vec::new();
+    for n in names {
+        if n == "z" && p.kind == EntryKind::Formula {
+            seeds.push(Seed::Z);
+            continue;
+        }
+        let field = field_name(n);
+        let Some(v) = p.vars.iter().position(|v| v.name == field && !v.global && !v.perturb) else {
+            return Err(format!("the tangent starts from `{n}`, which the state has not got"));
+        };
+        seeds.push(Seed::Var(v));
+    }
+    super::derive::with_tangent(&p, &seeds)
 }
 
 /// What a Rhai file holds, by its functions: a colouring has `finish`,
@@ -687,6 +717,9 @@ pub struct Lowered {
     /// A solid's calls of built-in variations, by their `Stmt::Map`'s
     /// `call` (3d-look-and-tools P5).
     pub maps: Vec<super::ir::MapCall>,
+    /// The state fields a formula's or a field's tangent starts from
+    /// (`INFO.tangent`; engine-work-plan.md, E2), as written.
+    pub tangent: Vec<String>,
 }
 
 impl Lowered {
@@ -823,6 +856,16 @@ const CTX_FIELDS: &[(&str, &str)] = &[
     // `color`; the view's rotation, (cos, sin).
     ("value", "value"),
     ("rotation", "rotation"),
+    // A formula's `aux` words, as a colouring reads them (B2).
+    ("aux0", "aux0"),
+    ("aux1", "aux1"),
+    ("aux2", "aux2"),
+    ("aux3", "aux3"),
+    // The tangent's chaos indicators, a formula's or a field's (E2).
+    ("growth", "growth"),
+    ("lyapunov", "lyapunov"),
+    ("fli", "fli"),
+    ("megno", "megno"),
     // The panel's crease settings, in `creases`.
     ("crease_decay", "crease_decay"),
     ("crease_pattern", "crease_pattern"),
@@ -888,12 +931,27 @@ fn is_sim_write(f: &FnCallExpr) -> bool {
 
 /// An argument that is the entry's parameters, its context or a
 /// colouring's sample, passed whole to a helper (P4 step 9c): the helper
-/// reads it by its fields as its caller does.
+/// reads it by its fields as its caller does. The state too
+/// (engine-work-plan.md, C1), read only: the helper is given the caller's
+/// fields ([`helper_fields`]) and may not set one, since Rhai passes a
+/// map by value and a write would be lost. Not from `prepare` or the
+/// perturbation equations, whose state is not the iteration's.
 fn passed_whole(e: &Expr, scope: &Scope) -> Option<Binding> {
     let Expr::Variable(v, _, _) = e else { return None };
     match scope.get(v.1.as_str()) {
         Some(b @ (Binding::Params | Binding::ParamMap(..) | Binding::Ctx | Binding::Cell)) => Some(b.clone()),
+        Some(Binding::State) if !matches!(scope.which, Fn3::Prepare | Fn3::Perturb) => Some(Binding::State),
         _ => None,
+    }
+}
+
+/// The state fields a helper's scope knows: its caller's, where it is
+/// called on the state (`on_state`) or passed it whole; otherwise none.
+fn helper_fields(scope: &Scope, on_state: bool, bound: &[Binding]) -> Vec<String> {
+    if on_state || bound.iter().any(|b| matches!(b, Binding::State)) {
+        scope.fields.clone()
+    } else {
+        Vec::new()
     }
 }
 
@@ -1550,6 +1608,7 @@ impl<'s> Lowerer<'s> {
         .to_string();
         let mut cycle = None;
         let mut region = None;
+        let mut tangent = Vec::new();
         for (name, v, p) in &info {
             match name.as_str() {
                 // Its identity (design rule 7): a UUID for one of the
@@ -1763,6 +1822,20 @@ impl<'s> Lowerer<'s> {
                     Expr::Array(items, _) if items.iter().all(|i| matches!(i, Expr::StringConstant(..))) => {}
                     _ => return self.err(*p, "`slow` is a list of the parameters committed when a drag ends: `[\"levels\"]`"),
                 },
+                // The state fields a tangent starts from (E2): what
+                // `ctx.growth`, `ctx.lyapunov`, `ctx.fli` and `ctx.megno`
+                // measure (`derive::with_tangent`).
+                "tangent" if matches!(kind, EntryKind::Formula | EntryKind::Field) && !self.coloring => {
+                    let Expr::Array(items, _) = v else {
+                        return self.err(*p, "`tangent` lists the state fields the tangent starts from: one complex, `[\"z\"]`, or one or two numbers, `[\"theta\", \"i\"]`");
+                    };
+                    for i in items.iter() {
+                        let Expr::StringConstant(s, _) = i else {
+                            return self.err(*p, "`tangent` lists state fields by name: `[\"x\"]`");
+                        };
+                        tangent.push(s.to_string());
+                    }
+                }
                 // A field: whether its terms give a gradient (Hillshade's
                 // light), and the field colouring a fresh pick takes.
                 "gradient" if kind == EntryKind::Field => match v {
@@ -1777,7 +1850,7 @@ impl<'s> Lowerer<'s> {
                     }
                 },
                 o if matches!(kind, EntryKind::Field | EntryKind::FieldColoring) => {
-                    let extra = if kind == EntryKind::Field { ", `authors`, `gradient` and `coloring`" } else { " and `authors`" };
+                    let extra = if kind == EntryKind::Field { ", `authors`, `gradient`, `coloring` and `tangent`" } else { " and `authors`" };
                     return self.err(*p, format!("a field's `INFO` has `title`, `id`, `name`, `description`, `author`{extra}, not `{o}`"));
                 }
                 o if kind == EntryKind::Solid => {
@@ -1872,7 +1945,7 @@ impl<'s> Lowerer<'s> {
                 }
                 o => return self.err(
                     *p,
-                    format!("`INFO` has `title`, `id`, `name`, `description`, `author`, `authors`, `center`, `magn`, `maxiter`, `angle`, `cycle`, `coloring` and `coloring_params`, not `{o}`"),
+                    format!("`INFO` has `title`, `id`, `name`, `description`, `author`, `authors`, `center`, `magn`, `maxiter`, `angle`, `cycle`, `coloring`, `coloring_params` and `tangent`, not `{o}`"),
                 ),
             }
         }
@@ -1938,12 +2011,12 @@ impl<'s> Lowerer<'s> {
             EntryKind::SimColoring => sections.push(self.sim_coloring_section(span)?),
             EntryKind::SimModel => sections.push(self.sim_model_section(span)?),
             EntryKind::Field => sections.extend(self.field_sections(span)?),
-            EntryKind::FieldColoring => sections.push(self.field_coloring_section(span)?),
+            EntryKind::FieldColoring => sections.extend(self.field_coloring_sections(span)?),
         }
         default.items.push(Setting { name: "title".into(), value: SettingValue::Strings(vec![title.clone()]), span });
         let setting = region.filter(|r| r != "both");
         let entry = Entry { name: title, setting, span, body: span, sections, default, switch: Settings::default() };
-        Ok(Lowered { entry, cycle, names: Vec::new(), variations: Vec::new(), maps: Vec::new() })
+        Ok(Lowered { entry, cycle, names: Vec::new(), variations: Vec::new(), maps: Vec::new(), tangent })
     }
 
     /// A transformation's function as its section (UF's `transform:`):
@@ -2127,7 +2200,7 @@ impl<'s> Lowerer<'s> {
     /// A field colouring's `shade(sum, grad, n, p)` as its section: the
     /// field's sum (a number), its gradient (a complex), the term count (an
     /// int); its last value the palette position, or `#{ t, lum }`.
-    fn field_coloring_section(&mut self, span: Span) -> R<Section> {
+    fn field_coloring_sections(&mut self, span: Span) -> R<Vec<Section>> {
         let Some(f) = self.fns.get("shade").cloned() else {
             return self.err(Position::NONE, "a field colouring has `fn shade(sum, grad, n, p)`");
         };
@@ -2148,7 +2221,34 @@ impl<'s> Lowerer<'s> {
         self.body_returning(rest, &Returns::FieldShade, &mut scope, &mut body)?;
         let Some(fin) = final_value(last) else { return self.err(last.position(), RESULT) };
         self.put_result(&Returns::FieldShade, fin, last.position(), &mut scope, &mut body)?;
-        Ok(Section { kind: SectionKind::Transform, span, body, last_is_bailout: false, labelled: true })
+        let mut sections = vec![Section { kind: SectionKind::Transform, span, body, last_is_bailout: false, labelled: true }];
+        // **A colour, not a palette position** (engine-work-plan.md, A2):
+        // `color(sum, grad, n[, p])` beside `shade`, as a colouring's
+        // `color` is beside `finish` -- `shade`'s value still the relief's
+        // -- ending with a `vec3` in linear light, or an `rgba`, its `a`
+        // the coverage. The final section, which a field colouring has
+        // no other use for (`wgsl::field_coloring`'s `field_direct`).
+        if let Some(c) = self.fns.get("color").cloned() {
+            if c.params.len() < 3 || c.params.len() > 4 {
+                return self.err(c.body.position(), "`color(sum, grad, n)` or `color(sum, grad, n, p)`");
+            }
+            let mut scope = Scope::new(Fn3::Effect, Vec::new());
+            for (name, predef) in c.params.iter().zip(["field_sum", "field_grad", "field_terms"]) {
+                scope.bind(name, Binding::Value(mk(ExprKind::Predef(predef.into()), span)));
+            }
+            if let Some(p) = c.params.get(3) {
+                scope.bind(p, Binding::Params);
+            }
+            const COLOR: &str = "`color` ends with the colour: a `vec3` in linear light, or an `rgba`, its `a` the coverage";
+            let stmts = c.body.statements();
+            let Some((last, rest)) = stmts.split_last() else { return self.err(c.body.position(), COLOR) };
+            let mut body = Vec::new();
+            self.body_returning(rest, &Returns::Color, &mut scope, &mut body)?;
+            let Some(fin) = final_value(last) else { return self.err(last.position(), COLOR) };
+            self.put_result(&Returns::Color, fin, last.position(), &mut scope, &mut body)?;
+            sections.push(Section { kind: SectionKind::Final, span, body, last_is_bailout: false, labelled: true });
+        }
+        Ok(sections)
     }
 
     /// A simulation model's function as its section (P4), the one
@@ -3999,6 +4099,11 @@ impl<'s> Lowerer<'s> {
         match e {
             Expr::Variable(v, _, p) => match scope.get(v.1.as_str()) {
                 Some(Binding::Local(n)) => Ok(mk(ExprKind::Name(n.clone()), span)),
+                // A helper's argument, substituted where it is read
+                // (engine-work-plan.md, C5).
+                Some(Binding::Value(_) | Binding::VecValue(_)) if scope.which == Fn3::Helper => {
+                    self.err(*p, format!("`{}` is a helper's parameter, which is read only: copy it into a variable to change it (`let y = {};`)", v.1, v.1))
+                }
                 Some(_) => self.err(*p, format!("`{}` is not a variable to set", v.1)),
                 None => self.err(*p, format!("`{}` is not declared: `let {} = ...`", v.1, v.1)),
             },
@@ -4012,6 +4117,13 @@ impl<'s> Lowerer<'s> {
                 self.index(array, &be.rhs, *flags, scope, *p, false)
             }
             Expr::Dot(be, _, _) => {
+                // A helper passed the state reads it: Rhai's copy, whose
+                // writes the caller would never see.
+                if let Expr::Variable(v, _, p) = &be.lhs {
+                    if scope.which == Fn3::Helper && matches!(scope.get(v.1.as_str()), Some(Binding::State)) {
+                        return self.err(*p, format!("a helper reads the state it is passed, and cannot set it: `{}` is a copy, as Rhai passes a map. Return the value, and set the field where the state is the function's own", v.1));
+                    }
+                }
                 let state = match &be.lhs {
                     Expr::Variable(v, _, _) => matches!(scope.get(v.1.as_str()), Some(Binding::State)),
                     // A variation's state (C2c).
@@ -4605,7 +4717,7 @@ impl<'s> Lowerer<'s> {
             if self.depth > 32 {
                 return self.err(p, "helpers call each other too deep (recursion?)");
             }
-            let mut inner = Scope::new(Fn3::Helper, if on_state { scope.fields.clone() } else { Vec::new() });
+            let mut inner = Scope::new(Fn3::Helper, helper_fields(scope, on_state, &vals));
             for (param, a) in def.params.iter().zip(vals) {
                 inner.bind(param, a);
             }
@@ -4640,7 +4752,7 @@ impl<'s> Lowerer<'s> {
                 Val::V(_) => self.err(p, vec::NUMBER_WANTED),
             };
         }
-        if matches!(name, "vec3" | "vec4" | "quat" | "rgba" | "input" | "input_at" | "palette" | "palette_srgb" | "palette_table" | "texture" | "texel" | "read" | "read_at" | "drive" | "scratch" | "memory" | "dot" | "cross" | "length" | "normalize" | "min" | "max" | "clamp")
+        if matches!(name, "vec3" | "vec4" | "quat" | "rgba" | "hsv" | "input" | "input_at" | "palette" | "palette_srgb" | "palette_table" | "texture" | "texel" | "read" | "read_at" | "drive" | "scratch" | "memory" | "dot" | "cross" | "length" | "normalize" | "min" | "max" | "clamp")
             || f.args.iter().any(|a| self.is_vec(a, scope))
         {
             let mut vals: Vec<Val> = args.drain(..).map(Val::S).collect();
@@ -4758,6 +4870,26 @@ impl<'s> Lowerer<'s> {
                 let d = self.binary(BinOp::Sub, b, a.clone(), p)?;
                 let m = self.binary(BinOp::Mul, d, t, p)?;
                 self.binary(BinOp::Add, a, m, p)?
+            }
+            // An int's or a u32's 32 bits turned by `k` (engine-work-plan.md,
+            // C4): two shifts, each by its amount's low five bits, so a
+            // turn by 0 or 32 is the value itself. `x` is held once.
+            "rotate_left" | "rotate_right" => {
+                if args.len() != 2 {
+                    return self.err(p, format!("`{name}(x, k)`: an int or a u32, and how many bits to turn it by"));
+                }
+                let k = args.pop().unwrap();
+                let x = args.pop().unwrap();
+                if !matches!(self.ty_of(&x), TypeName::Int | TypeName::UInt) {
+                    return self.err(p, format!("`{name}` turns an int's or a u32's 32 bits (`u32(x)` makes one of a float)"));
+                }
+                let x = self.hold(x, "bits");
+                let k = self.hold(k, "turn");
+                let back = self.binary(BinOp::Sub, mk(ExprKind::Int(32), span), k.clone(), p)?;
+                let (first, second) = if name == "rotate_left" { (BinOp::Shl, BinOp::Shr) } else { (BinOp::Shr, BinOp::Shl) };
+                let a = self.binary(first, x.clone(), k, p)?;
+                let b = self.binary(second, x, back, p)?;
+                self.binary(BinOp::BitOr, a, b, p)?
             }
             "norm_sqr" => mk(ExprKind::Modulus(Box::new(one(&mut args, self)?)), span),
             // The texture's size, (width, height) in texels (batch 6).
@@ -5023,6 +5155,8 @@ impl<'s> Lowerer<'s> {
             ExprKind::Name(n) => self.types.get(n).copied().unwrap_or(TypeName::Complex),
             ExprKind::Predef(n) => match n.as_str() {
                 "pass" | "maxiter" | "x" | "y" | "width" | "height" | "numiter" | "crease_pattern" | "effect_blend" | "period" => TypeName::Int,
+                "aux0" | "aux1" | "aux2" | "aux3" => TypeName::UInt,
+                "growth" | "lyapunov" | "fli" | "megno" => TypeName::Float,
                 // A colouring's view of the loop (P7 step 2); `prev` and
                 // `step_c` are complex, the default.
                 "bailout" | "degree" | "escape_fraction" | "render_px" | "supersample" | "value" => TypeName::Float,
@@ -5256,6 +5390,116 @@ fn escaped(s, p) {
     s.z.norm_sqr() > p.bailout
 }
 "#;
+
+    /// **The functions of 32 bits are exact** (engine-work-plan.md, C4):
+    /// `count_ones`, `leading_zeros`, `trailing_zeros`, `reverse_bits`,
+    /// `rotate_left` and `rotate_right`, of a u32 and of an int, give what
+    /// Rust's own do, at words with the top bit set, zero, and turns of 0,
+    /// 31 and 32. And `hsv` gives the colours HSV names.
+    #[test]
+    fn the_functions_of_bits_are_rusts() {
+        for (word, k) in [(0x8000_0001u32, 7u32), (0u32, 0), (0xffff_ffff, 31), (0x9e37_79b9, 32), (0x0001_0000, 13), (0x7f4a_7c15, 1)] {
+            let src = format!(
+                "fn start(pixel, p) {{ #{{ z: complex(0.0, 0.0) }} }}\n\
+                 fn step(s, p) {{\n\
+                     let w = u32({word});\n\
+                     let i = {int};\n\
+                     let a = count_ones(w) + 64 * leading_zeros(w) + 4096 * trailing_zeros(w) + 262144 * count_ones(i);\n\
+                     let b = to_int(reverse_bits(w)) ^ to_int(rotate_left(w, {k})) ^ (to_int(rotate_right(w, {k})) >> 1) ^ reverse_bits(i) ^ (rotate_left(i, {k}) >> 2) ^ (rotate_right(i, {k}) >> 3);\n\
+                     s.z = complex(to_float(a), to_float(b));\n\
+                     s\n\
+                 }}\n",
+                int = word as i32,
+            );
+            let p = rh(&src);
+            let got = run(&p, &ParamValues::defaults(&p), None, &Env::at(C64::ZERO, 1)).z;
+            let i = word;
+            let a = word.count_ones() + 64 * word.leading_zeros() + 4096 * word.trailing_zeros() + 262144 * i.count_ones();
+            let rl = |x: u32| x.rotate_left(k % 32);
+            let rr = |x: u32| x.rotate_right(k % 32);
+            // Shifts are logical on an int as on a u32.
+            let b = word.reverse_bits() ^ rl(word) ^ (rr(word) >> 1) ^ i.reverse_bits() ^ (rl(i) >> 2) ^ (rr(i) >> 3);
+            assert_eq!(got.re, a as f64, "{word:#x}: the counts");
+            assert_eq!(got.im, (b as i32) as f64, "{word:#x}, {k}: the bits");
+        }
+        // Red, green, and a pale cyan; the hue wraps.
+        for ((h, s, v), want) in [((0.0, 1.0, 1.0), (1.0, 0.0, 0.0)), ((1.0 / 3.0, 1.0, 1.0), (0.0, 1.0, 0.0)), ((0.5, 0.5, 0.8), (0.4, 0.8, 0.8)), ((1.25, 1.0, 0.5), (0.25, 0.5, 0.0))] {
+            let src = format!(
+                "fn start(pixel, p) {{ #{{ z: complex(0.0, 0.0), b: 0.0 }} }}\n\
+                 fn step(s, p) {{\n    let c = hsv({h:?}, {s:?}, {v:?});\n    s.z = complex(c.x, c.y);\n    s.b = c.z;\n    s\n}}\n\
+                 fn escaped(s, p) {{ s.b > 10.0 }}\n"
+            );
+            let p = rh(&src);
+            let z = run(&p, &ParamValues::defaults(&p), None, &Env::at(C64::ZERO, 1)).z;
+            assert!((z.re - want.0).abs() < 1e-12 && (z.im - want.1).abs() < 1e-12, "hsv({h}, {s}, {v}): {z:?}, want {want:?}");
+        }
+        // What is refused, and says why.
+        for (call, says) in [("count_ones(1.5)", "takes an int or a u32"), ("rotate_left(1.5, 2)", "turns an int's")] {
+            let src = format!("fn start(pixel, p) {{ #{{ z: pixel }} }}\nfn step(s, p) {{\n    let t = {call};\n    s\n}}\n");
+            let d = program(&src).err().unwrap_or_else(|| panic!("compiled: {call}"));
+            assert!(d.iter().any(|x| x.message.contains(says)), "{call}: {:?}", d.iter().map(|x| &x.message).collect::<Vec<_>>());
+        }
+    }
+
+    /// A helper's parameters are read only (engine-work-plan.md, C5): an
+    /// assignment to one is refused, saying how to write it; a copy in a
+    /// variable is the helper's own, the caller's value untouched.
+    #[test]
+    fn a_helpers_parameters_are_read_only() {
+        let src = "fn bump(x) { x = x + 1.0; x * 2.0 }\n\
+                   fn start(pixel, p) { #{ z: complex(0.0, 0.0), k: 3.0 } }\n\
+                   fn step(s, p) { let b = bump(s.k); s.z = complex(b, s.k); s }\n";
+        let d = program(src).err().expect("refused");
+        assert!(
+            d.iter().any(|x| x.message.contains("`x` is a helper's parameter, which is read only")),
+            "{:?}",
+            d.iter().map(|x| &x.message).collect::<Vec<_>>()
+        );
+        let p = rh(&src.replace("fn bump(x) { x = x + 1.0; x * 2.0 }", "fn bump(x) { let y = x; y = y + 1.0; y * 2.0 }"));
+        let z = run(&p, &ParamValues::defaults(&p), None, &Env::at(C64::ZERO, 1)).z;
+        assert_eq!((z.re, z.im), (8.0, 3.0), "bump(3) is 8, and k stays 3");
+    }
+
+    /// **A helper may take the state whole** (engine-work-plan.md, C1): it
+    /// reads the caller's fields -- in `step`, in `escaped`, through a
+    /// second helper, and in a colouring's `finish` and `color` -- and runs
+    /// as the same formula with the reads written out. Setting a field of
+    /// the state it was passed is refused, since Rhai's copy would lose
+    /// the write; and the state still cannot be used as a value.
+    #[test]
+    fn a_helper_reads_the_state_it_is_passed() {
+        let head = "fn start(pixel, p, ctx) {\n    #{ z: complex(0.0, 0.0), c: pixel, k: 0.5 }\n}\n";
+        let helped = rh(&format!(
+            "{head}fn size(s) {{ s.z.norm_sqr() }}\n\
+             fn measure(s, p, ctx) {{ size(s) * s.k + p.bailout * 0.0 }}\n\
+             fn step(s, p, ctx) {{\n    s.z = s.z * s.z + s.c * (1.0 + measure(s, p, ctx) * 0.01);\n    s\n}}\n\
+             fn escaped(s, p) {{ measure(s, p, 0) > p.bailout }}\n\
+             const PARAMS = #{{ bailout: 4.0 }};\n"
+        ));
+        let inlined = rh(&format!(
+            "{head}fn step(s, p, ctx) {{\n    s.z = s.z * s.z + s.c * (1.0 + s.z.norm_sqr() * s.k * 0.01);\n    s\n}}\n\
+             fn escaped(s, p) {{ s.z.norm_sqr() * s.k > p.bailout }}\n\
+             const PARAMS = #{{ bailout: 4.0 }};\n"
+        ));
+        same(&helped, &inlined, false);
+        // In a colouring.
+        let src = "fn start(z, p) { #{ near: 10.0 } }\n\
+                   fn step(s, z, p) { s.near = min(s.near, z.abs()); s }\n\
+                   fn level(s) { s.near * 2.0 }\n\
+                   fn finish(s, z, p) { level(s) }\n\
+                   fn color(s, z, p) { vec3(level(s), 0.0, 0.0) }\n";
+        if let Err(d) = coloring(src) {
+            panic!("{}", d.iter().map(|x| x.render(src)).collect::<Vec<_>>().join("\n"));
+        }
+        // What stays refused.
+        for (src, says) in [
+            (format!("{head}fn bump(s) {{ s.k = 1.0; 0.0 }}\nfn step(s, p) {{ let t = bump(s); s }}\n"), "cannot set it"),
+            (format!("{head}fn step(s, p) {{ let t = s; s }}\n"), "read by its fields"),
+        ] {
+            let d = program(&src).err().unwrap_or_else(|| panic!("compiled:\n{src}"));
+            assert!(d.iter().any(|x| x.message.contains(says)), "{src}\n{:?}", d.iter().map(|x| &x.message).collect::<Vec<_>>());
+        }
+    }
 
     /// A loop's `break` and `continue` in every kind (rhai-plugins P7
     /// step 1): a formula's step using both, in a `for` and a `while`,
@@ -5839,6 +6083,289 @@ fn escaped(s, p) { s.z.re > 1e9 }
 "#);
         let r = run(&f, &ParamValues::defaults(&f), None, &Env::at(C64::new(3.0, 4.0), 1));
         assert!((r.z.re - (6.0f64).ln()).abs() < 1e-12 && r.z.im.abs() < 1e-12, "{:?}", r.z);
+    }
+
+    /// **A derived tangent measures what a hand-carried one does**
+    /// (engine-work-plan.md, E2): the standard map seeded at its point
+    /// (`tangent: ["theta", "i"]`), adding `ctx.growth` up, gives the
+    /// shipped twin's exponent -- which carries the 2x2 Jacobian by hand
+    /// and renormalises by its largest entry, as the derived one does --
+    /// to rounding, on the islands and in the sea; and its WGSL validates.
+    #[test]
+    fn the_standard_maps_derived_exponent_is_its_hand_carried_one() {
+        use super::super::interp::field as run_field;
+        let derived_src = r#"
+const PARAMS = #{ k: #{ value: 1.0, min: 0.0, max: 10.0 } };
+const INFO = #{ title: "Derived FTLE", tangent: ["theta", "i"] };
+fn start(pos, p) { #{ theta: pos.re, i: pos.im, value: 0.0 } }
+fn term(s, p, ctx) {
+    let i_new = s.i + p.k * sin(reduce(s.theta));
+    s.theta = s.theta + i_new;
+    s.i = i_new;
+    s.value = ctx.growth / to_float(max(u32(ctx.maxiter), u32(1)));
+    s
+}
+"#;
+        let derived = field(derived_src).unwrap_or_else(|d| panic!("{}", d.iter().map(|x| x.render(derived_src)).collect::<Vec<_>>().join("\n")));
+        assert!(derived.tangent);
+        let twin_src = include_str!("../../assets/formulas/twins/fields/standard_map_ftle.rhai");
+        let twin = field(twin_src).unwrap();
+        let mut spread = Vec::new();
+        for k in [0.6, 1.0, 2.5] {
+            let mut dv = ParamValues::defaults(&derived);
+            dv.values[0].0 = k;
+            let mut tv = ParamValues::defaults(&twin);
+            tv.values[0].0 = k;
+            for (x, y) in [(0.3, 0.1), (1.0, 2.0), (2.5, -0.7), (-1.2, 0.4), (0.01, 3.0)] {
+                let env = Env::at(C64::new(x, y), 300);
+                let (a, b) = (run_field(&derived, &dv, &env), run_field(&twin, &tv, &env));
+                assert!((a - b).abs() <= 1e-9 * (1.0 + b.abs()), "K {k} at ({x}, {y}): derived {a}, hand-carried {b}");
+                spread.push(b);
+            }
+        }
+        assert!(spread.iter().any(|v| *v < 0.05) && spread.iter().any(|v| *v > 0.3), "islands and sea both seen: {spread:?}");
+        #[cfg(not(target_arch = "wasm32"))]
+        super::super::wgsl::validate_field(&super::super::wgsl::field(&derived).unwrap()).unwrap();
+    }
+
+    /// Markus-Lyapunov with the tangent in `x` (the pixel sets `r`, so
+    /// the seed is the state's, not the pixel): the derived exponent is
+    /// the textbook sum of `ln|r_n (1 - 2 x_n)|` past the warmup, in f64.
+    #[test]
+    fn markus_lyapunov_derives_the_textbook_exponent() {
+        use super::super::interp::field as run_field;
+        let src = r#"
+const PARAMS = #{ warmup: #{ value: 50.0 } };
+const INFO = #{ title: "Derived Markus", tangent: ["x"] };
+fn start(pos, p) { #{ pos: pos, x: 0.5, n: 0, value: 0.0 } }
+fn term(s, p, ctx) {
+    let r = if s.n % 2 == 1 { s.pos.im } else { s.pos.re };
+    s.x = clamp(r * s.x * (1.0 - s.x), 0.0, 1.0);
+    let warmup = to_int(p.warmup);
+    s.value = 0.0;
+    if s.n >= warmup { s.value = ctx.growth / to_float(ctx.maxiter - warmup); }
+    s.n += 1;
+    s
+}
+"#;
+        let p = field(src).unwrap_or_else(|d| panic!("{}", d.iter().map(|x| x.render(src)).collect::<Vec<_>>().join("\n")));
+        let values = ParamValues::defaults(&p);
+        let (terms, warmup) = (400u32, 50u32);
+        let mut signs = (0, 0);
+        for (a, b) in [(3.2, 3.8), (2.5, 3.4), (3.9, 3.7), (3.5, 2.9), (3.83, 3.83)] {
+            let (mut x, mut want) = (0.5f64, 0.0);
+            for n in 0..terms {
+                let r = if n % 2 == 1 { b } else { a };
+                if n >= warmup {
+                    want += (r * (1.0 - 2.0 * x)).abs().max(1e-20).ln() / f64::from(terms - warmup);
+                }
+                x = (r * x * (1.0 - x)).clamp(0.0, 1.0);
+            }
+            let got = run_field(&p, &values, &Env::at(C64::new(a, b), terms));
+            assert!((got - want).abs() <= 1e-9 * (1.0 + want.abs()), "A {a}, B {b}: derived {got}, textbook {want}");
+            if want < 0.0 { signs.0 += 1 } else { signs.1 += 1 }
+        }
+        assert!(signs.0 > 0 && signs.1 > 0, "stable and chaotic both seen: {signs:?}");
+    }
+
+    /// The shipped textbook Markus-Lyapunov
+    /// (`field-markus-lyapunov-textbook.rhai`) is the textbook sum, each
+    /// term's `r` paired with its own `x`, for the classic AB and a
+    /// three-letter sequence; and not the built-in's twin, which pairs `r`
+    /// with the next `x` -- the two differ where the sequence switches `r`.
+    #[test]
+    fn the_textbook_markus_lyapunov_example_is_the_textbook_sum() {
+        use super::super::interp::field as run_field;
+        let src = include_str!("../../assets/formulas/field-markus-lyapunov-textbook.rhai");
+        let p = field(src).unwrap_or_else(|d| panic!("{}", d.iter().map(|x| x.render(src)).collect::<Vec<_>>().join("
+")));
+        let twin = field(include_str!("../../assets/formulas/twins/fields/markus_lyapunov.rhai")).unwrap();
+        let set = |p: &Program, bits: f64, len: f64| {
+            let mut v = ParamValues::defaults(p);
+            for (i, q) in p.params.iter().enumerate() {
+                match q.name.as_str() {
+                    "seq_bits" => v.values[i].0 = bits,
+                    "seq_len" => v.values[i].0 = len,
+                    _ => {}
+                }
+            }
+            v
+        };
+        let (terms, warmup) = (300u32, 50u32);
+        let mut apart = 0;
+        for (bits, len) in [(2.0, 2.0), (6.0, 3.0)] {
+            for (a, b) in [(3.2, 3.8), (2.5, 3.4), (3.9, 3.7), (3.5, 2.9)] {
+                let (mut x, mut want) = (0.5f64, 0.0);
+                for n in 0..terms {
+                    let r = if (bits as u32 >> (n % len as u32)) & 1 == 1 { b } else { a };
+                    if n >= warmup {
+                        want += (r * (1.0 - 2.0 * x)).abs().max(1e-20).ln() / f64::from(terms - warmup);
+                    }
+                    x = (r * x * (1.0 - x)).clamp(0.0, 1.0);
+                }
+                let env = Env::at(C64::new(a, b), terms);
+                let got = run_field(&p, &set(&p, bits, len), &env);
+                assert!((got - want).abs() <= 1e-9 * (1.0 + want.abs()), "{bits}/{len} at ({a}, {b}): {got} against the textbook {want}");
+                let theirs = run_field(&twin, &set(&twin, bits, len), &env);
+                apart += usize::from((theirs - got).abs() > 1e-3);
+            }
+        }
+        assert!(apart > 0, "the textbook and the built-in's pairing never differed");
+    }
+
+    /// MEGNO and the fast Lyapunov indicator on the standard map: the mean
+    /// MEGNO near 2 on an island's torus and far past it in the sea, and
+    /// the FLI at least the growths' sum (its running maximum).
+    #[test]
+    fn megno_and_the_fli_tell_islands_from_the_sea() {
+        use super::super::interp::field as run_field;
+        let at_end = |what: &str| {
+            let src = format!(
+                "const PARAMS = #{{ k: #{{ value: 1.0 }} }};\nconst INFO = #{{ title: \"Indicator\", tangent: [\"theta\", \"i\"] }};\n\
+                 fn start(pos, p) {{ #{{ theta: pos.re, i: pos.im, n: 0, value: 0.0 }} }}\n\
+                 fn term(s, p, ctx) {{\n    let i_new = s.i + p.k * sin(reduce(s.theta));\n    s.theta = s.theta + i_new;\n    s.i = i_new;\n    \
+                 s.n += 1;\n    s.value = 0.0;\n    if s.n == ctx.maxiter {{ s.value = {what}; }}\n    s\n}}\n"
+            );
+            field(&src).unwrap_or_else(|d| panic!("{}", d.iter().map(|x| x.render(&src)).collect::<Vec<_>>().join("\n")))
+        };
+        let (megno, fli, lyap) = (at_end("ctx.megno"), at_end("ctx.fli"), at_end("ctx.lyapunov"));
+        let run = |p: &Program, k: f64, x: f64, y: f64, n: u32| {
+            let mut v = ParamValues::defaults(p);
+            v.values[0].0 = k;
+            run_field(p, &v, &Env::at(C64::new(x, y), n))
+        };
+        let n = 2000;
+        // An island of the K = 0.5 map (near its stable fixed point), and
+        // the K = 6 sea.
+        let island = run(&megno, 0.5, 0.4, 0.0, n);
+        let sea = run(&megno, 6.0, 1.0, 1.0, n);
+        assert!((1.5..2.6).contains(&island), "island MEGNO {island}");
+        assert!(sea > 50.0, "sea MEGNO {sea}");
+        for (k, x, y) in [(0.5, 0.4, 0.0), (6.0, 1.0, 1.0), (1.0, 2.0, 0.5)] {
+            let (f, l) = (run(&fli, k, x, y, n), run(&lyap, k, x, y, n));
+            assert!(f >= l * f64::from(n) - 1e-9 && f >= 0.0, "K {k}: FLI {f}, sum {}", l * f64::from(n));
+        }
+    }
+
+    /// A formula's tangent in its iterate (`tangent: ["z"]`): for z^2 + c
+    /// from z_0 = c the growths add up to `sum ln|2 z_k|` (the norm is the tangent's
+    /// largest entry, not its modulus, which moves the sum by at most
+    /// ln sqrt 2 over the whole orbit), handed to a colouring through an
+    /// `aux` word; the WGSL validates. And the refusals: an indicator
+    /// without a tangent, a seed the state has not got, three seeds, a
+    /// colouring reading one.
+    #[test]
+    fn a_formulas_tangent_reaches_its_colouring_through_aux() {
+        let f = rh(r#"
+const INFO = #{ title: "Tangent", tangent: ["z"] };
+fn start(pixel, p) { #{ z: pixel, c: pixel, aux0: float_bits(0.0) } }
+fn step(s, p, ctx) {
+    s.z = s.z * s.z + s.c;
+    s.aux0 = float_bits(ctx.lyapunov);
+    s
+}
+fn escaped(s, p) { s.z.norm_sqr() > 1e6 }
+"#);
+        let c = coloring("fn finish(s, z, p, ctx) { bits_float(ctx.aux0) }").unwrap();
+        for (x, y) in [(-0.75, 0.1), (-1.3, 0.05), (0.25, 0.0), (-1.9, 0.0)] {
+            let n = 60;
+            let r = run(&f, &ParamValues::defaults(&f), Some((&c, &ParamValues::defaults(&c))), &Env::at(C64::new(x, y), n));
+            // By hand: from z_0 = c, each step's factor 2 z.
+            let cc = C64::new(x, y);
+            let (mut z, mut sum, mut k) = (cc, 0.0, 0u32);
+            while k < r.n {
+                sum += z.scale(2.0).abs().ln();
+                z = z.mul(z).add(cc);
+                k += 1;
+            }
+            let want = sum / f64::from(r.n);
+            // The aux word holds it as f32.
+            assert!((r.index - want).abs() <= 0.35 / f64::from(r.n) + 1e-5 * want.abs().max(1.0), "at ({x}, {y}), {} passes: {} against {want}", r.n, r.index);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        super::super::wgsl::validate_formula(&super::super::wgsl::formula(&f)).unwrap();
+        let refused = |src: &str, what: &str| {
+            let d = if src.contains("fn finish") { coloring(src).err() } else { program(src).err() }.unwrap_or_else(|| panic!("{src}: compiled"));
+            assert!(d.iter().any(|x| x.message.contains(what)), "{src}: {:?}", d.iter().map(|x| &x.message).collect::<Vec<_>>());
+        };
+        let step = "fn step(s, p) { s.z = s.z * s.z + s.c; s }\nfn escaped(s, p) { s.z.norm_sqr() > 4.0 }\n";
+        refused(&format!("fn start(pixel, p) {{ #{{ z: pixel, c: pixel, k: 0.0 }} }}\nfn step(s, p, ctx) {{ s.z = s.z * s.z + s.c; s.k = ctx.growth; s }}\nfn escaped(s, p) {{ s.z.norm_sqr() > 4.0 }}\n"), "INFO.tangent");
+        refused(&format!("const INFO = #{{ tangent: [\"w\"] }};\nfn start(pixel, p) {{ #{{ z: pixel, c: pixel }} }}\n{step}"), "has not got");
+        refused(&format!("const INFO = #{{ tangent: [\"a\", \"b\", \"d\"] }};\nfn start(pixel, p) {{ #{{ z: pixel, c: pixel, a: 0.0, b: 0.0, d: 0.0 }} }}\n{step}"), "one or two");
+        refused("fn finish(s, z, p, ctx) { ctx.lyapunov }", "aux");
+    }
+
+    /// A formula's `aux` words reach the colouring (engine-work-plan.md,
+    /// B2): a u32 exactly, a float as its bits through `float_bits` and
+    /// back through `bits_float`, a bool as 1 or 0, and a word the formula
+    /// has not got as zero -- under any formula, so every pair compiles.
+    #[test]
+    fn a_formulas_aux_words_reach_the_colouring() {
+        let f = rh(r#"
+fn start(pixel, p) { #{ z: complex(0.0, 0.0), c: pixel, aux0: u32(0), aux1: float_bits(0.0), aux2: false } }
+fn step(s, p) {
+    s.z = s.z * s.z + s.c;
+    if s.z.re > 0.0 { s.aux0 = s.aux0 + u32(1); }
+    s.aux1 = float_bits(s.z.norm_sqr());
+    s.aux2 = s.z.im > 0.0;
+    s
+}
+fn escaped(s, p) { s.z.norm_sqr() > 4.0 }
+"#);
+        let col = |body: &str| {
+            let src = format!("fn finish(s, z, p, ctx) {{ {body} }}");
+            coloring(&src).unwrap_or_else(|d| panic!("{}", d.iter().map(|x| x.render(&src)).collect::<Vec<_>>().join("\n")))
+        };
+        let (c0, c1, c2, c3) = (col("ctx.aux0.to_float()"), col("bits_float(ctx.aux1)"), col("ctx.aux2.to_float()"), col("ctx.aux3.to_float() + 7.0"));
+        let mandel = rh(include_str!("../../assets/formulas/mandelbrot.rhai"));
+        for (x, y) in [(0.3, 0.5), (-0.75, 0.1), (0.26, 0.0), (-1.9, 0.01)] {
+            let env = Env::at(C64::new(x, y), 200);
+            // The orbit by hand, as the words count it.
+            let (c, mut z, mut positive, mut n) = (C64::new(x, y), C64::ZERO, 0u32, 0);
+            loop {
+                z = z.mul(z).add(c);
+                n += 1;
+                positive += u32::from(z.re > 0.0);
+                if z.norm_sqr() > 4.0 || n == 200 {
+                    break;
+                }
+            }
+            let index = |c: &Program, f: &Program| run(f, &ParamValues::defaults(f), Some((c, &ParamValues::defaults(c))), &env).index;
+            assert_eq!(index(&c0, &f), f64::from(positive), "at ({x}, {y})");
+            assert_eq!(index(&c1, &f), f64::from(z.norm_sqr() as f32), "at ({x}, {y})");
+            assert_eq!(index(&c2, &f), if z.im > 0.0 { 1.0 } else { 0.0 }, "at ({x}, {y})");
+            assert_eq!(index(&c3, &f), 7.0, "at ({x}, {y}): a word the formula has not got");
+            assert_eq!(index(&c0, &mandel), 0.0, "at ({x}, {y}): a formula without words");
+        }
+        // The words compile to the shader's: the formula's packed by
+        // `formula_aux`, the colouring's read from `esc_aux`.
+        let w = super::super::wgsl::formula(&f);
+        assert!(w.contains("fn formula_aux(s: FormulaState) -> vec4<u32>"), "{w}");
+        assert!(w.contains("bitcast<u32>") || w.contains("select(0u, 1u,"), "{w}");
+        assert!(!super::super::wgsl::formula(&mandel).contains("formula_aux"));
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            super::super::wgsl::validate_formula(&w).unwrap();
+            for c in [&c0, &c1, &c2, &c3] {
+                let cw = super::super::wgsl::coloring(c);
+                assert!(cw.wgsl.contains("esc_aux["), "{}", cw.wgsl);
+                super::super::wgsl::validate_coloring(&cw).unwrap();
+            }
+        }
+        // A word holds 32 bits: a float is refused (with the way to keep
+        // one), and the colouring's `ctx.aux0` is not the formula's.
+        let refused = |src: &str, what: &str| {
+            let d = program(src).err().unwrap_or_else(|| panic!("{src}: compiled"));
+            assert!(d.iter().any(|x| x.message.contains(what)), "{src}: {:?}", d.iter().map(|x| &x.message).collect::<Vec<_>>());
+        };
+        refused(
+            "fn start(pixel, p) { #{ z: pixel, aux0: 0.5 } }\nfn step(s, p) { s.z = s.z * s.z; s }\nfn escaped(s, p) { s.z.norm_sqr() > 4.0 }\n",
+            "float_bits",
+        );
+        refused(
+            "fn start(pixel, p, ctx) { #{ z: pixel, k: ctx.aux0 } }\nfn step(s, p) { s.z = s.z * s.z; s }\nfn escaped(s, p) { s.z.norm_sqr() > 4.0 }\n",
+            "colouring's",
+        );
     }
 
     /// The examples the editor offers compile, and run as their UF twins

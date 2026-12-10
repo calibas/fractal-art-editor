@@ -1220,6 +1220,54 @@ fn reads_env(wgsl: &str) -> bool {
     wgsl.contains("esc_env_")
 }
 
+/// Whether a formula has `aux` words for its colouring
+/// (engine-work-plan.md, B2): a program whose state names `aux0` to
+/// `aux3` (`lang::wgsl::formula` emits `formula_aux` for it).
+pub fn formula_has_aux(formula: &FormulaDef) -> bool {
+    formula.wgsl.contains("fn formula_aux(")
+}
+
+/// Whether a colouring reads the formula's `aux` words (`ctx.aux0`..).
+fn reads_aux(wgsl: &str) -> bool {
+    wgsl.contains("esc_aux[")
+}
+
+/// The `aux` words in a template (B2). `decl`: the module declares
+/// `esc_aux` (the formula sets it or a colouring reads it). `record`:
+/// the terminal record carries it after the tags -- the iterate pass
+/// stores it, the recolour pass and the layer probe load it before
+/// colouring. Neither: the template unchanged, so every other shader
+/// stays byte-identical.
+fn with_aux(template: String, decl: bool, record: bool) -> String {
+    if !decl && !record {
+        return template;
+    }
+    let mut out = Vec::new();
+    if decl {
+        out.push(crate::lang::wgsl::AUX_DECL.to_string());
+    }
+    for line in template.lines() {
+        out.push(line.to_string());
+        if !record {
+            continue;
+        }
+        let indent: String = line.chars().take_while(|c| c.is_whitespace()).collect();
+        match line.trim() {
+            "tags: u32," => out.push(format!("{indent}aux: vec4<u32>,")),
+            "select(0u, 1u, escaped) | select(0u, 2u, converged) | (period << 2u)," => out.push(format!("{indent}esc_aux,")),
+            "let r = results[gid.y * params.width + gid.x];" | "let r = results[y * params.width + x];" => {
+                out.push(format!("{indent}esc_aux = r.aux;"))
+            }
+            // Offset relief runs orbits beside the pixel's own, each
+            // setting the words: the pixel's are kept for its colour
+            // and record (restored at `//__RELIEF_ORBITS__`).
+            "let run = esc_run(pixel);" => out.push(format!("{indent}let aux_own = esc_aux;")),
+            _ => {}
+        }
+    }
+    out.join("\n")
+}
+
 /// The pixel's environment for a custom formula or colouring
 /// (`escape::lang`): declared at the top, and set where the entry point
 /// knows its pixel. Only when a program reads it, so every built-in
@@ -1318,26 +1366,34 @@ fn with_solid(template: String, on: bool) -> String {
 /// The direct template's lines for a PROGRAM formula
 /// (`FormulaFeature::Program`): its state seeded from the pixel, its
 /// loop, and its own bailout test in place of the metric's.
-fn program_c_decl() -> Vec<String> {
-    vec![
+fn program_c_decl(aux: bool) -> Vec<String> {
+    let mut out = vec![
         // c is the pixel for the colourings' accumulators; the program
         // reads `#pixel` itself.
         "    let c = pixel;".to_string(),
         "    var fs = formula_init(pixel);".to_string(),
         "    z = fs.z;".to_string(),
-    ]
+    ];
+    // Its `aux` words, for the colouring's `start` and after each step.
+    if aux {
+        out.push("    esc_aux = formula_aux(fs);".to_string());
+    }
+    out
 }
 
 /// A program carrying its derivative (`derivative`: the formula's
 /// `wgsl_derivative` is compiled in) reports it after each step; the
 /// template's seed is never read, since the escape test follows.
-fn program_step(z_before: bool, derivative: bool) -> Vec<String> {
+fn program_step(z_before: bool, derivative: bool, aux: bool) -> Vec<String> {
     let mut out = Vec::new();
     if z_before {
         out.push("        let z_before = z;".to_string());
     }
     out.push("        fs = formula_loop(fs, pixel);".to_string());
     out.push("        z = fs.z;".to_string());
+    if aux {
+        out.push("        esc_aux = formula_aux(fs);".to_string());
+    }
     if derivative {
         out.push("        dz = formula_dz(fs);".to_string());
     }
@@ -1742,6 +1798,18 @@ pub fn result_bytes(width: AccumWidth) -> u64 {
         AccumWidth::Wide => RESULT_BYTES_WIDE,
         AccumWidth::Extended(k) => (RESULT_BYTES_WIDE + 16 * k as u64).next_multiple_of(16),
     }
+}
+
+/// [`result_bytes`] with the formula's `aux` words (B2) when it has
+/// them: a `vec4<u32>` after the tags, at the next 16-byte boundary.
+pub fn record_bytes(width: AccumWidth, aux: bool) -> u64 {
+    let base = result_bytes(width);
+    if aux { base.next_multiple_of(16) + 16 } else { base }
+}
+
+/// Where a record's `aux` words start, when it has them.
+pub fn record_aux_offset(width: AccumWidth) -> u64 {
+    result_bytes(width).next_multiple_of(16)
 }
 
 /// The escape test spliced into the loop for escaping formulas.
@@ -6376,7 +6444,7 @@ fn escape_main(@builtin(global_invocation_id) gid: vec3<u32>) {
 /// under each, and the renderer folds the flag into both the cache
 /// key and the pipeline key so the two always agree.
 pub fn assemble_recolor(coloring: &ColoringDef, has_derivative: bool) -> String {
-    assemble_recolor_layered(coloring, None, has_derivative)
+    assemble_recolor_layered(coloring, None, has_derivative, false)
 }
 
 /// [`assemble_recolor`] with a texture layer. The records were written
@@ -6422,12 +6490,13 @@ fn layer_probe_main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
 /// The recolour module with [`LAYER_PROBE_WGSL`]'s entry point
 /// (`layer_probe_main`) appended. `layer` must be a layer that fits.
-pub fn assemble_layer_probe(coloring: &ColoringDef, layer: &ColoringDef, has_derivative: bool) -> String {
+pub fn assemble_layer_probe(coloring: &ColoringDef, layer: &ColoringDef, has_derivative: bool, aux: bool) -> String {
     let width = accum_owner(coloring, Some(layer)).map_or(AccumWidth::Narrow, |(o, _)| crate::escape::accum_width(o));
     format!(
         "{}\n{}",
-        assemble_recolor_layered(coloring, Some(layer), has_derivative),
-        with_accum_width(LAYER_PROBE_WGSL, width)
+        assemble_recolor_layered(coloring, Some(layer), has_derivative, aux),
+        // The recolour module above declares `esc_aux`; the probe loads it.
+        with_aux(with_accum_width(LAYER_PROBE_WGSL, width), false, aux)
     )
 }
 
@@ -6435,6 +6504,9 @@ pub fn assemble_recolor_layered(
     coloring: &ColoringDef,
     layer: Option<&ColoringDef>,
     has_derivative: bool,
+    // The records carry the formula's `aux` words (B2): written by an
+    // iterate pass whose formula has them.
+    aux: bool,
 ) -> String {
     let layer = layer.filter(|l| crate::escape::layer_fits(coloring, l));
     let colors_interior = coloring.has_feature(ColoringFeature::ColorsInterior);
@@ -6444,6 +6516,8 @@ pub fn assemble_recolor_layered(
     let template = with_alpha(with_accum_width(RECOLOR_TEMPLATE, width), coloring, "state");
     let env = reads_env(coloring.wgsl) || layer.is_some_and(|l| reads_env(l.wgsl));
     let template = with_env(with_solid(template, reads_env(coloring.wgsl)), env, EnvAt::Recolor);
+    let reads = reads_aux(coloring.wgsl) || layer.is_some_and(|l| reads_aux(l.wgsl));
+    let template = with_aux(template, aux || reads, aux);
     for line in template.lines() {
         match line.trim() {
             "//__PALETTE_MAP__" => out.push(PALETTE_MAP_WGSL.trim().to_string()),
@@ -9714,6 +9788,16 @@ pub fn assemble_field_with_lens(
             "//__FIELD_STATE__" => out.push(FIELD_STATE_WGSL.trim_end().to_string()),
             "//__FIELD__" => out.push(field.wgsl.trim().to_string()),
             "//__FIELD_COLORING__" => out.push(coloring.wgsl.trim().to_string()),
+            // A colouring's own colour (`FieldColoringDef::direct`), in
+            // place of the palette's; every other shader byte for byte as
+            // it was.
+            "let rgb = esc_palette(t) * clamp(shade.lum, 0.0, 4.0);" if coloring.direct => {
+                out.push("    let direct = field_direct(sum, grad, terms);".to_string());
+                out.push("    let rgb = direct.rgb;".to_string());
+            }
+            "textureStore(out_tex, vec2<i32>(i32(gid.x), i32(py)), vec4<f32>(rgb, 1.0));" if coloring.direct => {
+                out.push("    textureStore(out_tex, vec2<i32>(i32(gid.x), i32(py)), vec4<f32>(rgb, direct.a));".to_string());
+            }
             _ => out.push(line.to_string()),
         }
     }
@@ -9873,6 +9957,11 @@ pub fn assemble_layered(
     );
     let env = reads_env(formula.wgsl) || reads_env(coloring.wgsl) || layer.is_some_and(|l| reads_env(l.wgsl));
     let template = with_env(with_solid(template, reads_env(coloring.wgsl)), env, EnvAt::Direct);
+    // The formula's `aux` words (B2): set by a program that has them,
+    // read by a colouring that asks, stored in the records.
+    let aux = program && formula_has_aux(formula);
+    let reads = reads_aux(coloring.wgsl) || layer.is_some_and(|l| reads_aux(l.wgsl));
+    let template = with_aux(template, aux || reads, aux);
     // UF's loop order (SkipsEscapingIterate): after the escape test.
     let late = owner.as_ref().is_some_and(|(o, _)| o.has_feature(ColoringFeature::SkipsEscapingIterate));
     for line in template.lines() {
@@ -9899,6 +9988,9 @@ pub fn assemble_layered(
                 // again, for the colour and the records.
                 if width.ext() > 0 && relief_orbits == ReliefOrbits::Offset {
                     out.push("        ufc_ext = accum_ext;".to_string());
+                }
+                if aux && relief_orbits == ReliefOrbits::Offset {
+                    out.push("        esc_aux = aux_own;".to_string());
                 }
             }
             // An extended colouring's state past the accumulator, as the
@@ -10084,7 +10176,7 @@ pub fn assemble_layered(
                     out.push(escape_test(formula.escape_metric));
                 }
             }
-            "//__C_DECL__" if program => out.extend(program_c_decl()),
+            "//__C_DECL__" if program => out.extend(program_c_decl(aux)),
             "//__C_DECL__" => {
                 // MutatesC formulas write c back each step (Spider).
                 let kw = if mutates_c { "var" } else { "let" };
@@ -10106,7 +10198,7 @@ pub fn assemble_layered(
                 }
             }
             "//__STEP__" if program => {
-                out.extend(program_step(convergent || needs_accum, needs_derivative));
+                out.extend(program_step(convergent || needs_accum, needs_derivative, aux));
                 // The Iteration transformations (C4), on the state the
                 // program carries.
                 if crate::escape::lens::has_stage(lens, "esc_iter") {
@@ -10369,8 +10461,8 @@ mod tests {
                     &assemble_perturbed_layered(base, Some(layer), false, PerturbTier::Power(2), None),
                     &format!("{what} (perturbed)"),
                 );
-                validate(&assemble_recolor_layered(base, Some(layer), true), &format!("{what} (recolour)"));
-                validate(&assemble_layer_probe(base, layer, true), &format!("{what} (layer probe)"));
+                validate(&assemble_recolor_layered(base, Some(layer), true, false), &format!("{what} (recolour)"));
+                validate(&assemble_layer_probe(base, layer, true, false), &format!("{what} (layer probe)"));
             }
         }
         assert!(pairs > 100 && refused > 0, "{pairs} pairs, {refused} refused");
@@ -11188,11 +11280,11 @@ mod tests {
             assert!(src.contains("let accum_ext = ufc_ext;"));
             assert_eq!(src.contains("ufc_ext = accum_ext;"), orbits == ReliefOrbits::Offset, "{orbits:?}");
         }
-        let src = assemble_recolor_layered(c, None, false);
+        let src = assemble_recolor_layered(c, None, false, false);
         validate(&src, "recolour");
         assert!(src.contains("ufc_ext = r.accum_ext;"));
         let layer = crate::escape::get_coloring("smooth");
-        let src = assemble_layer_probe(layer, c, false);
+        let src = assemble_layer_probe(layer, c, false, false);
         validate(&src, "layer probe");
         for floatexp in [false, true] {
             let src = assemble_perturbed(c, floatexp, PerturbTier::Power(2));

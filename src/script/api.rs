@@ -32,6 +32,16 @@ use crate::scene::palette::ColorStop;
 /// without this `t.weight = 1` fails with "function not found" — a wall
 /// for exactly the audience this feature is for. Every numeric entry
 /// point below takes `Dynamic` and comes through here.
+/// A parameter's value: a number, or a bool -- which a bool parameter
+/// stores as 1 or 0 (engine-work-plan.md, C5: `escape.param("flip", true)`
+/// was "expects a number, got a bool").
+fn param_value(d: &Dynamic, what: &str) -> Result<f64, Box<EvalAltResult>> {
+    match d.as_bool() {
+        Ok(b) => Ok(if b { 1.0 } else { 0.0 }),
+        Err(_) => num(d, what),
+    }
+}
+
 fn num(d: &Dynamic, what: &str) -> Result<f64, Box<EvalAltResult>> {
     if let Ok(f) = d.as_float() {
         // A NaN or an infinity saves as `null`, and the file no longer
@@ -690,6 +700,22 @@ fn register_flame(engine: &mut Engine) {
         },
     );
 
+    // A Rhai variation the flame carries (engine-work-plan.md, A3): the
+    // source compiled to check it, carried in `Flame::custom_variations`
+    // under its key, as the editor's Use carries one, and the key given
+    // for `add_variation` and `set_variation_param`. Nothing is
+    // registered here: wherever the flame is read, `custom::ensure`
+    // registers what it carries.
+    engine.register_fn("custom_variation", |f: &mut FlameHandle, source: &str| -> Result<String, Box<EvalAltResult>> {
+        let key = custom_variation_params(source)?.0;
+        let mut cfg = f.cfg.borrow_mut();
+        if !cfg.flame.custom_variations.iter().any(|s| s.entry == key) {
+            let carried = crate::variations::custom::carried(source).ok_or_else(|| err("the variation names itself by `INFO.id` or `INFO.name`"))?;
+            cfg.flame.custom_variations.push(carried);
+        }
+        Ok(key)
+    });
+
     engine.register_fn("transform_count", |f: &mut FlameHandle| -> i64 {
         f.cfg.borrow().flame.transforms.len() as i64
     });
@@ -936,7 +962,7 @@ fn register_transform(engine: &mut Engine) {
         "add_variation",
         |t: &mut TransformHandle, name: &str, weight: Dynamic| -> Result<(), Box<EvalAltResult>> {
             let weight = num(&weight, "variation weight")?;
-            if crate::variations::global_registry().get(name).is_none() {
+            if crate::variations::global_registry().get(name).is_none() && carried_source(&t.cfg.borrow(), name).is_none() {
                 return Err(err(format!("unknown variation `{name}`")));
             }
             t.with(|x| x.set_variation(name, weight as f32))
@@ -961,7 +987,7 @@ fn register_transform(engine: &mut Engine) {
             let (var, param) = key
                 .split_once('.')
                 .ok_or_else(|| err(format!("param key `{key}` must look like \"variation.param\"")))?;
-            validate_variation_param(var, param)?;
+            validate_variation_param(&t.cfg.borrow(), var, param)?;
             t.with(|x| {
                 x.variation_params.insert(key.to_string(), value as f32);
             })
@@ -972,7 +998,7 @@ fn register_transform(engine: &mut Engine) {
         "set_variation_param",
         |t: &mut TransformHandle, var: &str, param: &str, value: Dynamic| -> Result<(), Box<EvalAltResult>> {
             let value = num(&value, "parameter value")?;
-            validate_variation_param(var, param)?;
+            validate_variation_param(&t.cfg.borrow(), var, param)?;
             t.with(|x| {
                 x.variation_params
                     .insert(format!("{var}.{param}"), value as f32);
@@ -1303,7 +1329,7 @@ fn register_transform(engine: &mut Engine) {
             let (var, param) = key
                 .split_once('.')
                 .ok_or_else(|| err(format!("param key `{key}` must look like \"variation.param\"")))?;
-            validate_variation_param(var, param)?;
+            validate_variation_param(&t.cfg.borrow(), var, param)?;
             // Falls back to the variation's declared default, so a script
             // reading an untouched parameter sees what the renderer uses.
             t.with(|x| x.variation_param_or_default(var, param) as f64)
@@ -1406,13 +1432,44 @@ fn mean_log_scale(flame: &crate::scene::transforms::Flame) -> Option<f64> {
     Some(acc)
 }
 
-fn validate_variation_param(var: &str, param: &str) -> Result<(), Box<EvalAltResult>> {
-    let registry = crate::variations::global_registry();
-    let info = registry
-        .get(var)
-        .ok_or_else(|| err(format!("unknown variation `{var}`")))?;
-    if !info.parameters.iter().any(|p| p.name == param) {
-        let known: Vec<String> = info.parameters.iter().map(|p| p.name.to_string()).collect();
+/// The source of the Rhai variation `key` the config's flame carries.
+fn carried_source(cfg: &FractalConfig, key: &str) -> Option<String> {
+    cfg.flame.custom_variations.iter().find(|s| s.entry == key).map(|s| s.source.clone())
+}
+
+/// A Rhai variation's key and its parameters' names, as it registers
+/// them (a complex one as `name_re` and `name_im`): compiled against the
+/// variations it calls, and remembered by source, so a script setting
+/// many parameters compiles it once. No registry is written.
+fn custom_variation_params(source: &str) -> Result<(String, Vec<String>), Box<EvalAltResult>> {
+    use std::sync::{Mutex, OnceLock};
+    static SEEN: OnceLock<Mutex<std::collections::HashMap<String, (String, Vec<String>)>>> = OnceLock::new();
+    let seen = SEEN.get_or_init(Default::default);
+    if let Some(hit) = seen.lock().ok().and_then(|s| s.get(source).cloned()) {
+        return Ok(hit);
+    }
+    let src = crate::variations::custom::carried(source).ok_or_else(|| err("a variation names itself: `const INFO = #{ id: \"...\" }`, or `name`"))?;
+    let calls = crate::lang::rhai::carried_variations(&src);
+    let dl = crate::lang::rhai::with_variations(&calls, || crate::variations::custom::compile_as(source, &src.entry)).map_err(|e| err(format!("the variation does not compile: {e}")))?;
+    let found = (src.entry, dl.parameters.into_iter().map(|p| p.name).collect::<Vec<_>>());
+    if let Ok(mut s) = seen.lock() {
+        s.insert(source.to_string(), found.clone());
+    }
+    Ok(found)
+}
+
+fn validate_variation_param(cfg: &FractalConfig, var: &str, param: &str) -> Result<(), Box<EvalAltResult>> {
+    // The registry's guard released before a carried source compiles,
+    // which reads the registry again.
+    let built_in: Option<Vec<String>> = crate::variations::global_registry().get(var).map(|info| info.parameters.iter().map(|p| p.name.to_string()).collect());
+    let known: Vec<String> = match built_in {
+        Some(names) => names,
+        None => match carried_source(cfg, var) {
+            Some(source) => custom_variation_params(&source)?.1,
+            None => return Err(err(format!("unknown variation `{var}`"))),
+        },
+    };
+    if !known.iter().any(|p| p == param) {
         return Err(err(format!(
             "variation `{var}` has no parameter `{param}` (has: {})",
             if known.is_empty() { "none".to_string() } else { known.join(", ") }
@@ -1537,14 +1594,14 @@ fn register_sim(engine: &mut Engine) {
     // Dynamic, through `num`: `sim.param("feed", 1)` was "function not
     // found" for want of a `1.0`.
     engine.register_fn("param", |e: &mut SimHandle, name: &str, v: Dynamic| -> Result<(), Box<EvalAltResult>> {
-        let v = num(&v, name)?;
+        let v = param_value(&v, name)?;
         let mut cfg = e.cfg.borrow_mut();
         enter(&mut cfg);
         model_params(&mut cfg).insert(name.to_string(), v as f32);
         Ok(())
     });
     engine.register_fn("coloring_param", |e: &mut SimHandle, name: &str, v: Dynamic| -> Result<(), Box<EvalAltResult>> {
-        let v = num(&v, name)?;
+        let v = param_value(&v, name)?;
         let mut cfg = e.cfg.borrow_mut();
         enter(&mut cfg);
         coloring_params(&mut cfg).insert(name.to_string(), v as f32);
@@ -1956,11 +2013,19 @@ fn register_escape(engine: &mut Engine) {
         |e: &mut EscapeHandle, re: &str, im: &str| -> Result<(), Box<EvalAltResult>> {
             // A plain decimal, as deep zoom's fixed point reads it: "1e-30"
             // and "nan" parse as f64 and then no reference orbit builds.
+            // And inside its range: 8 integer bits (`fixedpoint::INT_BITS`),
+            // so a centre's size is under 128 -- "256" is a plain decimal,
+            // and was refused as if it were not (engine-work-plan.md, B3).
             for (label, v) in [("re", re), ("im", im)] {
                 if crate::escape::fixedpoint::FixedPoint::from_decimal(v.trim(), 4).is_none() {
-                    return Err(err(format!(
-                        "centre {label} `{v}` is not a plain decimal number (digits, a sign and a point; no exponent)"
-                    )));
+                    let digits = v.trim().trim_start_matches(['-', '+']);
+                    let plain = !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit() || c == '.') && digits.matches('.').count() <= 1 && digits != ".";
+                    let limit = 1u32 << (crate::escape::fixedpoint::INT_BITS - 1);
+                    return Err(err(if plain {
+                        format!("centre {label} `{v}` is outside the view's range: a centre's size is under {limit}, which deep zoom's fixed point holds")
+                    } else {
+                        format!("centre {label} `{v}` is not a plain decimal number (digits, a sign and a point; no exponent)")
+                    }));
                 }
             }
             let mut cfg = e.cfg.borrow_mut();
@@ -2275,7 +2340,7 @@ fn register_escape(engine: &mut Engine) {
     engine.register_fn(
         "param",
         |e: &mut EscapeHandle, name: &str, value: Dynamic| -> Result<(), Box<EvalAltResult>> {
-            let value = num(&value, name)?;
+            let value = param_value(&value, name)?;
             let mut cfg = e.cfg.borrow_mut();
             // The formula's, the field's or the solid's.
             let (owner, parameters) = crate::escape::owner_params(&cfg.escape, crate::escape::ParamOf::Formula)
@@ -2302,7 +2367,7 @@ fn register_escape(engine: &mut Engine) {
     engine.register_fn(
         "coloring_param",
         |e: &mut EscapeHandle, name: &str, value: Dynamic| -> Result<(), Box<EvalAltResult>> {
-            let value = num(&value, name)?;
+            let value = param_value(&value, name)?;
             let mut cfg = e.cfg.borrow_mut();
             // The colouring that renders: the formula's family's.
             let (owner, parameters) = crate::escape::owner_params(&cfg.escape, crate::escape::ParamOf::Coloring)
@@ -2355,7 +2420,7 @@ fn register_escape(engine: &mut Engine) {
     engine.register_fn(
         "layer_param",
         |e: &mut EscapeHandle, name: &str, value: Dynamic| -> Result<(), Box<EvalAltResult>> {
-            let value = num(&value, name)?;
+            let value = param_value(&value, name)?;
             let mut cfg = e.cfg.borrow_mut();
             let def = crate::escape::find_coloring(&cfg.escape.layer.coloring)
                 .ok_or_else(|| err("no texture layer - call escape.layer(...) first"))?;
@@ -2940,6 +3005,13 @@ fn check_lsystem_input(
 /// Group recipes and the helpers that map them onto transforms.
 fn register_builtins(engine: &mut Engine) {
     use crate::script::builtins::{avoid_xaos_row, schottky_generators, Circle};
+
+    // atan2(y, x), as the formula language spells it (engine-work-plan.md,
+    // C2). Rhai's own is `atan(y, x)`, which takes floats alone; this takes
+    // ints too, as the rest of the API does.
+    engine.register_fn("atan2", |y: Dynamic, x: Dynamic| -> Result<f64, Box<EvalAltResult>> {
+        Ok(num(&y, "atan2's y")?.atan2(num(&x, "atan2's x")?))
+    });
 
     // schottky_generators([[x,y,r] x 4], twist_a, twist_b) -> 4 x 8 numbers
     engine.register_fn(

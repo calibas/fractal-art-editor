@@ -5,6 +5,7 @@ pub mod effect_chain;
 pub mod effect_timeline;
 mod effect_passes;
 pub mod histogram;
+pub mod raw;
 pub mod render;
 pub mod shade_pass;
 pub mod sticky;

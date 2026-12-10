@@ -456,6 +456,7 @@ pub fn compile_field_coloring(src: &CustomSource, name: &str) -> Result<&'static
         name: leak(name.to_string()),
         display_name: display_name(&p),
         parameters: Box::leak(param_defs(&p).into_boxed_slice()),
+        direct: !p.final_body.is_empty(),
         wgsl: leak(wgsl),
     };
     let def: &'static super::fields::FieldColoringDef = Box::leak(Box::new(def));
@@ -769,7 +770,10 @@ fn compile_program(p: ir::Program, name: &str) -> Result<&'static FormulaDef, Ve
         wgsl_derivative: leak(derivative),
         presets: &[],
     }));
-    let perturbs = lang::perturb::perturbation(&p).ok();
+    // A formula with `aux` words or a tangent renders direct: the
+    // perturbed paths carry no state past the orbit's own
+    // (engine-work-plan.md, B2, E2).
+    let perturbs = lang::perturb::perturbation(&p).ok().filter(|_| !p.has_aux() && !p.tangent);
     let biomorph = lang::modifiers::biomorph(&p, lang::modifiers::Axis::Re).is_some();
     if let Ok(mut r) = registry().write() {
         r.formulas.insert(name.to_string(), def);

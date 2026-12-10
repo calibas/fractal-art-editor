@@ -29,6 +29,7 @@ pub const EXAMPLES: &[(&str, &str)] = &[
     ("variation-whorl.rhai", include_str!("../../assets/formulas/variation-whorl.rhai")),
     ("variation-scatter.rhai", include_str!("../../assets/formulas/variation-scatter.rhai")),
     ("variation-escape-paths.rhai", include_str!("../../assets/formulas/variation-escape-paths.rhai")),
+    ("variation-buddhabrot.rhai", include_str!("../../assets/formulas/variation-buddhabrot.rhai")),
     ("variation-moran.rhai", include_str!("../../assets/formulas/variation-moran.rhai")),
     ("variation-hopalong.rhai", include_str!("../../assets/formulas/variation-hopalong.rhai")),
     ("variation-martin.rhai", include_str!("../../assets/formulas/variation-martin.rhai")),
@@ -51,6 +52,7 @@ pub const EXAMPLES: &[(&str, &str)] = &[
     ("kifs-2d.rhai", include_str!("../../assets/formulas/kifs-2d.rhai")),
     ("whorled-mandelbrot.rhai", include_str!("../../assets/formulas/whorled-mandelbrot.rhai")),
     ("frothy-basin.rhai", include_str!("../../assets/formulas/frothy-basin.rhai")),
+    ("field-markus-lyapunov-textbook.rhai", include_str!("../../assets/formulas/field-markus-lyapunov-textbook.rhai")),
     // Animation tracks (docs/archive/projects/rhai-tracks.md).
     ("track-breathing.rhai", include_str!("../../assets/formulas/track-breathing.rhai")),
     ("track-springy-zoom.rhai", include_str!("../../assets/formulas/track-springy-zoom.rhai")),
