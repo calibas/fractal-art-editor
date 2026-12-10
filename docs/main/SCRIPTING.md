@@ -74,6 +74,7 @@ the key (`"scale_max"` → "Scale Max").
 | `flame.remove_transform(i)` | — | Removes normal transform `i`. Later indices shift down — refresh handles. |
 | `flame.clear_transforms()` | — | Removes all normal transforms. |
 | `flame.name` | string | Read/write property: the flame's name. |
+| `flame.custom_variation(source)` | string | A Rhai variation (`fn variation(z, p)`, [VARIATIONS.md](VARIATIONS.md#variations-written-in-rhai)) the flame carries: the source is compiled to check it and kept in the flame, once however often this is called, and the KEY it is carried under is returned -- what the editor's Use gives it, from its `INFO.id` or `INFO.name` and its text. Pass the key to `t.add_variation(key, weight)` and `t.set_variation_param(key, param, value)`, whose parameter names are checked against the source. Write the source as a backtick string. Nothing is registered by the script: wherever the saved flame is opened, the variation registers from the source it carries. |
 
 ### Convergence
 

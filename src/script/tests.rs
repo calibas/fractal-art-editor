@@ -4405,6 +4405,52 @@ fn escape_centre_keeps_every_digit() {
     assert_eq!(back.escape.center_re, RE);
 }
 
+/// **A generator script carries a Rhai variation** (engine-work-plan.md,
+/// A3): `flame.custom_variation(source)` gives the key the editor's Use
+/// would carry it under, puts the source in the flame once however often
+/// it is called, and the key works with `add_variation` and
+/// `set_variation_param`, its parameters checked by name. Nothing is
+/// registered: the test runs in the parallel suite, where a registry
+/// write can deadlock it.
+#[test]
+fn a_script_carries_a_rhai_variation() {
+    const SRC: &str = "const INFO = #{ name: \"script_swirl\" };
+const PARAMS = #{ twist: 1.0 };
+fn variation(z, p) { z * complex(cos(p.twist * z.abs()), sin(p.twist * z.abs())) }
+";
+    let text = format!(
+        "script(\"X\", \"generator\");
+         let src = `{SRC}`;
+         let v = flame.custom_variation(src);
+         if flame.custom_variation(src) != v {{ throw \"a second call gives another key\"; }}
+         let t = flame.add_transform();
+         t.add_variation(v, 0.75);
+         t.set_variation_param(v, \"twist\", 2.5);
+"
+    );
+    let out = run(&text, 1).expect("the script runs");
+    let key = crate::variations::custom::key_of(SRC).expect("a key");
+    let flame = &out.config.flame;
+    assert_eq!(flame.custom_variations.len(), 1, "carried once");
+    assert_eq!(flame.custom_variations[0].entry, key);
+    assert_eq!(flame.custom_variations[0].source, SRC);
+    assert_eq!(flame.transforms[0].variations.get(&key).copied(), Some(0.75));
+    assert_eq!(flame.transforms[0].variation_params.get(&format!("{key}.twist")).copied(), Some(2.5));
+    assert!(!crate::variations::custom::is_registered(&key), "registered by the script");
+    // What is refused, and says why.
+    for (body, says) in [
+        (format!("let v = flame.custom_variation(`{SRC}`);
+flame.add_transform().set_variation_param(v, \"twst\", 1.0);"), "has no parameter `twst`"),
+        ("flame.custom_variation(`fn variation(z, p) { z }`);".to_string(), "names itself"),
+        ("flame.custom_variation(`const INFO = #{ name: \"broken_one\" };
+fn variation(z, p) { z + nothing }`);".to_string(), "does not compile"),
+    ] {
+        let e = run(&format!("script(\"X\", \"generator\");
+{body}"), 1).expect_err("must fail");
+        assert!(format!("{e:?}").contains(says), "expected `{says}`: {e:?}");
+    }
+}
+
 /// `atan2(y, x)` in a generator script (engine-work-plan.md, C2).
 #[test]
 fn atan2_is_the_formula_languages() {

@@ -690,6 +690,22 @@ fn register_flame(engine: &mut Engine) {
         },
     );
 
+    // A Rhai variation the flame carries (engine-work-plan.md, A3): the
+    // source compiled to check it, carried in `Flame::custom_variations`
+    // under its key, as the editor's Use carries one, and the key given
+    // for `add_variation` and `set_variation_param`. Nothing is
+    // registered here: wherever the flame is read, `custom::ensure`
+    // registers what it carries.
+    engine.register_fn("custom_variation", |f: &mut FlameHandle, source: &str| -> Result<String, Box<EvalAltResult>> {
+        let key = custom_variation_params(source)?.0;
+        let mut cfg = f.cfg.borrow_mut();
+        if !cfg.flame.custom_variations.iter().any(|s| s.entry == key) {
+            let carried = crate::variations::custom::carried(source).ok_or_else(|| err("the variation names itself by `INFO.id` or `INFO.name`"))?;
+            cfg.flame.custom_variations.push(carried);
+        }
+        Ok(key)
+    });
+
     engine.register_fn("transform_count", |f: &mut FlameHandle| -> i64 {
         f.cfg.borrow().flame.transforms.len() as i64
     });
@@ -936,7 +952,7 @@ fn register_transform(engine: &mut Engine) {
         "add_variation",
         |t: &mut TransformHandle, name: &str, weight: Dynamic| -> Result<(), Box<EvalAltResult>> {
             let weight = num(&weight, "variation weight")?;
-            if crate::variations::global_registry().get(name).is_none() {
+            if crate::variations::global_registry().get(name).is_none() && carried_source(&t.cfg.borrow(), name).is_none() {
                 return Err(err(format!("unknown variation `{name}`")));
             }
             t.with(|x| x.set_variation(name, weight as f32))
@@ -961,7 +977,7 @@ fn register_transform(engine: &mut Engine) {
             let (var, param) = key
                 .split_once('.')
                 .ok_or_else(|| err(format!("param key `{key}` must look like \"variation.param\"")))?;
-            validate_variation_param(var, param)?;
+            validate_variation_param(&t.cfg.borrow(), var, param)?;
             t.with(|x| {
                 x.variation_params.insert(key.to_string(), value as f32);
             })
@@ -972,7 +988,7 @@ fn register_transform(engine: &mut Engine) {
         "set_variation_param",
         |t: &mut TransformHandle, var: &str, param: &str, value: Dynamic| -> Result<(), Box<EvalAltResult>> {
             let value = num(&value, "parameter value")?;
-            validate_variation_param(var, param)?;
+            validate_variation_param(&t.cfg.borrow(), var, param)?;
             t.with(|x| {
                 x.variation_params
                     .insert(format!("{var}.{param}"), value as f32);
@@ -1303,7 +1319,7 @@ fn register_transform(engine: &mut Engine) {
             let (var, param) = key
                 .split_once('.')
                 .ok_or_else(|| err(format!("param key `{key}` must look like \"variation.param\"")))?;
-            validate_variation_param(var, param)?;
+            validate_variation_param(&t.cfg.borrow(), var, param)?;
             // Falls back to the variation's declared default, so a script
             // reading an untouched parameter sees what the renderer uses.
             t.with(|x| x.variation_param_or_default(var, param) as f64)
@@ -1406,13 +1422,44 @@ fn mean_log_scale(flame: &crate::scene::transforms::Flame) -> Option<f64> {
     Some(acc)
 }
 
-fn validate_variation_param(var: &str, param: &str) -> Result<(), Box<EvalAltResult>> {
-    let registry = crate::variations::global_registry();
-    let info = registry
-        .get(var)
-        .ok_or_else(|| err(format!("unknown variation `{var}`")))?;
-    if !info.parameters.iter().any(|p| p.name == param) {
-        let known: Vec<String> = info.parameters.iter().map(|p| p.name.to_string()).collect();
+/// The source of the Rhai variation `key` the config's flame carries.
+fn carried_source(cfg: &FractalConfig, key: &str) -> Option<String> {
+    cfg.flame.custom_variations.iter().find(|s| s.entry == key).map(|s| s.source.clone())
+}
+
+/// A Rhai variation's key and its parameters' names, as it registers
+/// them (a complex one as `name_re` and `name_im`): compiled against the
+/// variations it calls, and remembered by source, so a script setting
+/// many parameters compiles it once. No registry is written.
+fn custom_variation_params(source: &str) -> Result<(String, Vec<String>), Box<EvalAltResult>> {
+    use std::sync::{Mutex, OnceLock};
+    static SEEN: OnceLock<Mutex<std::collections::HashMap<String, (String, Vec<String>)>>> = OnceLock::new();
+    let seen = SEEN.get_or_init(Default::default);
+    if let Some(hit) = seen.lock().ok().and_then(|s| s.get(source).cloned()) {
+        return Ok(hit);
+    }
+    let src = crate::variations::custom::carried(source).ok_or_else(|| err("a variation names itself: `const INFO = #{ id: \"...\" }`, or `name`"))?;
+    let calls = crate::lang::rhai::carried_variations(&src);
+    let dl = crate::lang::rhai::with_variations(&calls, || crate::variations::custom::compile_as(source, &src.entry)).map_err(|e| err(format!("the variation does not compile: {e}")))?;
+    let found = (src.entry, dl.parameters.into_iter().map(|p| p.name).collect::<Vec<_>>());
+    if let Ok(mut s) = seen.lock() {
+        s.insert(source.to_string(), found.clone());
+    }
+    Ok(found)
+}
+
+fn validate_variation_param(cfg: &FractalConfig, var: &str, param: &str) -> Result<(), Box<EvalAltResult>> {
+    // The registry's guard released before a carried source compiles,
+    // which reads the registry again.
+    let built_in: Option<Vec<String>> = crate::variations::global_registry().get(var).map(|info| info.parameters.iter().map(|p| p.name.to_string()).collect());
+    let known: Vec<String> = match built_in {
+        Some(names) => names,
+        None => match carried_source(cfg, var) {
+            Some(source) => custom_variation_params(&source)?.1,
+            None => return Err(err(format!("unknown variation `{var}`"))),
+        },
+    };
+    if !known.iter().any(|p| p == param) {
         return Err(err(format!(
             "variation `{var}` has no parameter `{param}` (has: {})",
             if known.is_empty() { "none".to_string() } else { known.join(", ") }
