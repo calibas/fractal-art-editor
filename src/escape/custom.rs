@@ -456,6 +456,7 @@ pub fn compile_field_coloring(src: &CustomSource, name: &str) -> Result<&'static
         name: leak(name.to_string()),
         display_name: display_name(&p),
         parameters: Box::leak(param_defs(&p).into_boxed_slice()),
+        direct: !p.final_body.is_empty(),
         wgsl: leak(wgsl),
     };
     let def: &'static super::fields::FieldColoringDef = Box::leak(Box::new(def));

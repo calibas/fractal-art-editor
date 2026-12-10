@@ -1466,6 +1466,15 @@ fn escaped(s, p) {
   summed gradient and the term count -- returns the palette position, or
   `#{ t, lum }`, `lum` multiplying the colour (Hillshade's light). It is
   offered in a field's colouring picker (`library::Kind::FieldColoring`).
+  **A colour, not a palette position** (engine-work-plan.md, A2): beside
+  `shade`, `fn color(sum, grad, n[, p])` ends with a `vec3` in linear
+  light, or an `rgba`, its `a` the coverage -- the pixel's colour,
+  whatever the palette, as an escape colouring's `color` is beside
+  `finish`. `shade` still gives the value the relief reads. It is the
+  program's final section, emitted as `field_direct`, which the assembler
+  calls in place of the palette's colour only for a colouring that has it
+  (`FieldColoringDef::direct`): every other field shader is byte for byte
+  as it was.
 - **The built-in fields' twins** (`escape::twins::FIELD_TWINS`,
   `FIELD_COLORING_TWINS`, `assets/formulas/twins/fields/*.rhai`; step 6):
   Weierstrass, Markus-Lyapunov and Standard Map FTLE, and the Field

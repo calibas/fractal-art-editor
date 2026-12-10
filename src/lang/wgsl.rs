@@ -1405,6 +1405,19 @@ pub fn field_coloring(p: &Program) -> Result<String, String> {
     }
     g.stmts(&p.transform, 1, &mut body);
     let _ = writeln!(body, "    {FIELD_SHADE_RETURN}\n}}");
+    // Its colour (engine-work-plan.md, A2): the template's `field_direct`,
+    // which the assembler calls in place of the palette where a colouring
+    // has one (`FieldColoringDef::direct`). Opaque unless it says.
+    if !p.final_body.is_empty() {
+        const DIRECT_RETURN: &str = "return vec4<f32>(effect_r, effect_g, effect_b, effect_a);";
+        g.ret = DIRECT_RETURN;
+        body.push_str("\nfn field_direct(sum: f32, grad: vec2<f32>, n_terms: u32) -> vec4<f32> {\n    var effect_r = 0.0;\n    var effect_g = 0.0;\n    var effect_b = 0.0;\n    var effect_a = 1.0;\n");
+        for (i, v) in p.vars.iter().enumerate() {
+            let _ = writeln!(body, "    {};", var_decl(i, v));
+        }
+        g.stmts(&p.final_body, 1, &mut body);
+        let _ = writeln!(body, "    {DIRECT_RETURN}\n}}");
+    }
     Ok(g.finish("", body))
 }
 

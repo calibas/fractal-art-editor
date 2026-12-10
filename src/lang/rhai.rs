@@ -1955,7 +1955,7 @@ impl<'s> Lowerer<'s> {
             EntryKind::SimColoring => sections.push(self.sim_coloring_section(span)?),
             EntryKind::SimModel => sections.push(self.sim_model_section(span)?),
             EntryKind::Field => sections.extend(self.field_sections(span)?),
-            EntryKind::FieldColoring => sections.push(self.field_coloring_section(span)?),
+            EntryKind::FieldColoring => sections.extend(self.field_coloring_sections(span)?),
         }
         default.items.push(Setting { name: "title".into(), value: SettingValue::Strings(vec![title.clone()]), span });
         let setting = region.filter(|r| r != "both");
@@ -2144,7 +2144,7 @@ impl<'s> Lowerer<'s> {
     /// A field colouring's `shade(sum, grad, n, p)` as its section: the
     /// field's sum (a number), its gradient (a complex), the term count (an
     /// int); its last value the palette position, or `#{ t, lum }`.
-    fn field_coloring_section(&mut self, span: Span) -> R<Section> {
+    fn field_coloring_sections(&mut self, span: Span) -> R<Vec<Section>> {
         let Some(f) = self.fns.get("shade").cloned() else {
             return self.err(Position::NONE, "a field colouring has `fn shade(sum, grad, n, p)`");
         };
@@ -2165,7 +2165,34 @@ impl<'s> Lowerer<'s> {
         self.body_returning(rest, &Returns::FieldShade, &mut scope, &mut body)?;
         let Some(fin) = final_value(last) else { return self.err(last.position(), RESULT) };
         self.put_result(&Returns::FieldShade, fin, last.position(), &mut scope, &mut body)?;
-        Ok(Section { kind: SectionKind::Transform, span, body, last_is_bailout: false, labelled: true })
+        let mut sections = vec![Section { kind: SectionKind::Transform, span, body, last_is_bailout: false, labelled: true }];
+        // **A colour, not a palette position** (engine-work-plan.md, A2):
+        // `color(sum, grad, n[, p])` beside `shade`, as a colouring's
+        // `color` is beside `finish` -- `shade`'s value still the relief's
+        // -- ending with a `vec3` in linear light, or an `rgba`, its `a`
+        // the coverage. The final section, which a field colouring has
+        // no other use for (`wgsl::field_coloring`'s `field_direct`).
+        if let Some(c) = self.fns.get("color").cloned() {
+            if c.params.len() < 3 || c.params.len() > 4 {
+                return self.err(c.body.position(), "`color(sum, grad, n)` or `color(sum, grad, n, p)`");
+            }
+            let mut scope = Scope::new(Fn3::Effect, Vec::new());
+            for (name, predef) in c.params.iter().zip(["field_sum", "field_grad", "field_terms"]) {
+                scope.bind(name, Binding::Value(mk(ExprKind::Predef(predef.into()), span)));
+            }
+            if let Some(p) = c.params.get(3) {
+                scope.bind(p, Binding::Params);
+            }
+            const COLOR: &str = "`color` ends with the colour: a `vec3` in linear light, or an `rgba`, its `a` the coverage";
+            let stmts = c.body.statements();
+            let Some((last, rest)) = stmts.split_last() else { return self.err(c.body.position(), COLOR) };
+            let mut body = Vec::new();
+            self.body_returning(rest, &Returns::Color, &mut scope, &mut body)?;
+            let Some(fin) = final_value(last) else { return self.err(last.position(), COLOR) };
+            self.put_result(&Returns::Color, fin, last.position(), &mut scope, &mut body)?;
+            sections.push(Section { kind: SectionKind::Final, span, body, last_is_bailout: false, labelled: true });
+        }
+        Ok(sections)
     }
 
     /// A simulation model's function as its section (P4), the one

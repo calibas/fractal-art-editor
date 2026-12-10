@@ -448,7 +448,9 @@ impl Checker {
                 (EntryKind::Solid, SectionKind::Global | SectionKind::Init | SectionKind::Loop | SectionKind::Bailout | SectionKind::Final) => true,
                 // A field: its start and its term; its colouring's `shade`.
                 (EntryKind::Field, SectionKind::Init | SectionKind::Loop) => true,
-                (EntryKind::FieldColoring, SectionKind::Transform) => true,
+                // A field colouring's `shade`, and its `color` (A2) as the
+                // final section.
+                (EntryKind::FieldColoring, SectionKind::Transform | SectionKind::Final) => true,
                 _ => false,
             };
             if !allowed {
@@ -1662,7 +1664,10 @@ impl Checker {
                     Predef::Pixel | Predef::VarColor | Predef::VarHide | Predef::VarRgbR | Predef::VarRgbG | Predef::VarRgbB | Predef::WOut | Predef::PixelZ => {
                         self.section == SectionKind::Transform && self.kind != EntryKind::Effect
                     }
-                    Predef::EffectR | Predef::EffectG | Predef::EffectB | Predef::EffectA | Predef::EffectBlend | Predef::EffectAmount => self.section == SectionKind::Transform,
+                    Predef::EffectR | Predef::EffectG | Predef::EffectB | Predef::EffectA | Predef::EffectBlend | Predef::EffectAmount => {
+                        // And a field colouring's `color`, its final section (A2).
+                        self.section == SectionKind::Transform || (self.kind == EntryKind::FieldColoring && self.section == SectionKind::Final)
+                    }
                     _ => false,
                 };
                 if !ok {

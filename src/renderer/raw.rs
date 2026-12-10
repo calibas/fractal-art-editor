@@ -361,6 +361,61 @@ mod tests {
         assert!((span / (w - 1) as f32 - dx).abs() < 1e-3 * dx, "evenly spaced");
     }
 
+    /// **A field colouring's own colour** (engine-work-plan.md, A2): a
+    /// field whose one term is the pixel's coordinates (`value` its x, the
+    /// gradient's y its y), and a field colouring whose `color` writes
+    /// `(sum, grad.y, 0.25)`. The raw image is those numbers, whatever the
+    /// palette: x along the rows, y down the columns. And the field shader
+    /// of a colouring without `color` is the one it was.
+    #[test]
+    fn a_field_colouring_gives_its_own_colour() {
+        let Some((device, queue)) = device() else {
+            eprintln!("skipped: no GPU");
+            return;
+        };
+        let field = rhai(
+            "const INFO = #{ title: \"Coordinates\" };\n\
+             fn start(pos, p) { #{ pos: pos, value: 0.0, grad: complex(0.0, 0.0) } }\n\
+             fn term(s, p) { s.value = s.pos.re; s.grad = complex(0.0, s.pos.im); s }\n",
+        );
+        let coloring = rhai(
+            "fn shade(sum, grad, n) { sum }\n\
+             fn color(sum, grad, n) { vec3(sum, grad.im, 0.25) }\n",
+        );
+        let mut config = crate::config::FractalConfig::default();
+        config.render_mode = crate::scene::transforms::RenderMode::Escape;
+        config.escape.formula = crate::escape::custom::name_of(crate::lang::EntryKind::Field, &field);
+        config.escape.custom_formula = Some(field);
+        config.escape.coloring = crate::escape::custom::name_of(crate::lang::EntryKind::FieldColoring, &coloring);
+        config.escape.custom_coloring = Some(coloring);
+        config.escape.max_iter = 1;
+        config.escape.supersample = 1;
+        let src = config.escape.custom_coloring.clone().unwrap();
+        let def = crate::escape::custom::compile_field_coloring(&src, &config.escape.coloring).expect("compiles");
+        assert!(def.direct && def.wgsl.contains("fn field_direct("), "{}", def.wgsl);
+        let (w, h) = (40u32, 24u32);
+        let job = crate::renderer::RenderJob::new(&config, w, h).with_raw(true);
+        let out = pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).expect("render");
+        let image = out.raw.expect("a raw image");
+        for y in 0..h {
+            for x in 0..w {
+                let [r, g, b, a] = image.pixel(x, y);
+                assert_eq!((b, a), (0.25, 1.0), "({x}, {y})");
+                assert_eq!(r.to_bits(), image.pixel(x, 0)[0].to_bits(), "({x}, {y})");
+                assert_eq!(g.to_bits(), image.pixel(0, y)[1].to_bits(), "({x}, {y})");
+            }
+        }
+        let dx = image.pixel(1, 0)[0] - image.pixel(0, 0)[0];
+        let dy = image.pixel(0, 0)[1] - image.pixel(0, 1)[1];
+        assert!(dx > 0.0 && (dx - dy).abs() < 1e-3 * dx, "dx {dx}, dy {dy}");
+        // Without `color`, the palette's, the shader byte for byte.
+        let weierstrass = crate::escape::fields::get_field("weierstrass").expect("a built-in field");
+        for c in crate::escape::fields::FIELD_COLORINGS {
+            let src = crate::escape::assembler::assemble_field(weierstrass, c);
+            assert!(!src.contains("field_direct"), "{}", c.name);
+        }
+    }
+
     /// A flame's raw image is its accumulator: the hit count in alpha,
     /// non-negative and finite everywhere, some pixels hit.
     #[test]

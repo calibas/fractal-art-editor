@@ -63,6 +63,11 @@ pub struct FieldColoringDef {
     pub display_name: &'static str,
     pub parameters: &'static [ParamDef],
     pub wgsl: &'static str,
+    /// Whether `wgsl` also defines `field_direct(sum, grad, n_terms) ->
+    /// vec4<f32>`, the pixel's colour in linear light and its coverage,
+    /// which the template then takes in place of the palette (a Rhai field
+    /// colouring's `fn color`; engine-work-plan.md, A2).
+    pub direct: bool,
 }
 
 // ====================================================================
@@ -312,6 +317,7 @@ fn field_step(n: u32, p: vec2<f32>, s: FieldState) -> FieldStep {
 pub static FIELD_VALUE: FieldColoringDef = FieldColoringDef {
     name: "field_value",
     display_name: "Field Value",
+    direct: false,
     parameters: &[
         ParamDef::new(
             "scale",
@@ -339,6 +345,7 @@ fn field_color(sum: f32, grad: vec2<f32>, n_terms: u32) -> FieldShade {
 pub static FIELD_DIVERGING: FieldColoringDef = FieldColoringDef {
     name: "field_diverging",
     display_name: "Diverging",
+    direct: false,
     parameters: &[ParamDef::new(
         "scale",
         "Scale",
@@ -362,6 +369,7 @@ fn field_color(sum: f32, grad: vec2<f32>, n_terms: u32) -> FieldShade {
 pub static FIELD_HILLSHADE: FieldColoringDef = FieldColoringDef {
     name: "field_hillshade",
     display_name: "Hillshade",
+    direct: false,
     parameters: &[
         ParamDef::new(
             "azimuth",

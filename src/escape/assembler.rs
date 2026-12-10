@@ -9714,6 +9714,16 @@ pub fn assemble_field_with_lens(
             "//__FIELD_STATE__" => out.push(FIELD_STATE_WGSL.trim_end().to_string()),
             "//__FIELD__" => out.push(field.wgsl.trim().to_string()),
             "//__FIELD_COLORING__" => out.push(coloring.wgsl.trim().to_string()),
+            // A colouring's own colour (`FieldColoringDef::direct`), in
+            // place of the palette's; every other shader byte for byte as
+            // it was.
+            "let rgb = esc_palette(t) * clamp(shade.lum, 0.0, 4.0);" if coloring.direct => {
+                out.push("    let direct = field_direct(sum, grad, terms);".to_string());
+                out.push("    let rgb = direct.rgb;".to_string());
+            }
+            "textureStore(out_tex, vec2<i32>(i32(gid.x), i32(py)), vec4<f32>(rgb, 1.0));" if coloring.direct => {
+                out.push("    textureStore(out_tex, vec2<i32>(i32(gid.x), i32(py)), vec4<f32>(rgb, direct.a));".to_string());
+            }
             _ => out.push(line.to_string()),
         }
     }
