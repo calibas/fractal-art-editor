@@ -292,6 +292,15 @@ after its encoder is made: finish the frame, or submit what it holds.
   queued every step at once, 256 a submission. Now a headless simulation
   awaits the GPU between batches (`gpu::settled`), and a browser's
   submission is at most 32 steps (`WEB_MAX_STEPS_PER_SUBMIT`).
+- The Coupled Turing Lattice's preview (`lattice4`: a 17 x 17 kernel,
+  289 reads a cell a step, on the preview's 512 x 512 grid) still lost
+  it: a fixed batch is wrong for some model. In a browser a headless
+  simulation's batch is now sized by what the last one took, submission
+  to "done", to about 100 ms (`render_sim`), from 4 steps.
+- Not a fault, but a cost: every escape-time or simulation preview makes
+  a throwaway renderer for the tail ("FlameRenderer Created"), whose
+  `load_config` compiles the flame's compute shaders, which the tail
+  never runs ("Shaders recompiled during preset load").
 
 **Switches for a phone**, read from the page's address (`url_param` in
 `src/lib.rs`), logged at start (`URL switches: ...`):
