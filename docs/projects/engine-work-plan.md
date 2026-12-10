@@ -397,7 +397,9 @@ user, 2026-12-10).
   boilerplate. The maps waiting for it are the handoff's (billiards,
   four-body and point-vortex paths, Chialvo and Rulkov), none of them in
   this repository. Step 2 is the user's call; the recommendation is to
-  build it once a second map needs it.
+  build it once a second map needs it. **The user, 2026-12-10: later,
+  not before the merge;** written up with the variation's deep zoom and
+  speed in [buddhabrot.md](../experimental/buddhabrot.md).
 
 - **B2, built 2026-12-10:** the `aux` side channel as §3.2 (b), in four
   words rather than one: a formula's state fields `aux0` to `aux3` (an
@@ -494,7 +496,13 @@ user, 2026-12-10).
   adds `ln|r_n (1 - 2 x_{n+1})|`, pairing each term's `r` with the NEXT
   `x`; the textbook exponent pairs `r_n` with `x_n`. For a forcing
   sequence that switches `r` the two differ in finite time. Left as it
-  is (the user's call); the derived exponent is the textbook's.
+  is (the user's call); the derived exponent is the textbook's. **The
+  user, 2026-12-10:** the built-in and its twin stay as they are; the
+  textbook version ships beside them as a Rhai example,
+  `assets/formulas/field-markus-lyapunov-textbook.rhai` (the tangent in
+  `x`, `ctx.growth`), tested against the textbook sum in f64 for two
+  sequences and shown to differ from the twin
+  (`the_textbook_markus_lyapunov_example_is_the_textbook_sum`).
 
 **Waiting:** B1 (and B3's exact plane with it), E1.
 

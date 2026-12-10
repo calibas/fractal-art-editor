@@ -52,6 +52,7 @@ pub const EXAMPLES: &[(&str, &str)] = &[
     ("kifs-2d.rhai", include_str!("../../assets/formulas/kifs-2d.rhai")),
     ("whorled-mandelbrot.rhai", include_str!("../../assets/formulas/whorled-mandelbrot.rhai")),
     ("frothy-basin.rhai", include_str!("../../assets/formulas/frothy-basin.rhai")),
+    ("field-markus-lyapunov-textbook.rhai", include_str!("../../assets/formulas/field-markus-lyapunov-textbook.rhai")),
     // Animation tracks (docs/archive/projects/rhai-tracks.md).
     ("track-breathing.rhai", include_str!("../../assets/formulas/track-breathing.rhai")),
     ("track-springy-zoom.rhai", include_str!("../../assets/formulas/track-springy-zoom.rhai")),

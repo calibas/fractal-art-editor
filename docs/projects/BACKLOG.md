@@ -540,6 +540,11 @@ back to `docs/projects/` when work starts.
 - [wasm-modules.md](../experimental/wasm-modules.md) -- the web app's
   gaps and ways to load parts on demand (decision 15; the size study
   measures it).
+- [buddhabrot.md](../experimental/buddhabrot.md) -- the Buddhabrot
+  variation's deep zoom by Metropolis-Hastings sampling of `c` (a
+  variation's point weight and the 2D view first), more speed, and any
+  formula lowered to such a variation (engine-work A1 step 2, later by
+  the user's call). Prototype and measure first.
 
 ## Decided: will not do
 

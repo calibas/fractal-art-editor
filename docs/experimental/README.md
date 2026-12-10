@@ -10,6 +10,7 @@ it goes to [docs/archive/](../archive/) with a banner saying so.
 
 | Doc | What it is |
 |---|---|
+| [buddhabrot.md](buddhabrot.md) | The Buddhabrot variation's next steps: deep zoom by Metropolis-Hastings sampling of `c` (needs a variation's point weight and the 2D view), more speed, and lowering any formula to such a variation (engine-work A1 step 2). Written 2026-12-10; measure first. |
 | [terrain-speed.md](terrain-speed.md) | A deep escape terrain's section renders out of the governor's reach. A rough outline; measure first. |
 | [preview-slicing.md](preview-slicing.md) | The Fractal Browser's previews as a job advanced a few ms a frame. Planned 2026-11-04; four decisions. |
 | [camera-lens-everywhere.md](camera-lens-everywhere.md) | The camera lens in every mode. Planned 2026-10-10; three decisions. |

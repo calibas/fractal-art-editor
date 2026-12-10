@@ -6168,6 +6168,51 @@ fn term(s, p, ctx) {
         assert!(signs.0 > 0 && signs.1 > 0, "stable and chaotic both seen: {signs:?}");
     }
 
+    /// The shipped textbook Markus-Lyapunov
+    /// (`field-markus-lyapunov-textbook.rhai`) is the textbook sum, each
+    /// term's `r` paired with its own `x`, for the classic AB and a
+    /// three-letter sequence; and not the built-in's twin, which pairs `r`
+    /// with the next `x` -- the two differ where the sequence switches `r`.
+    #[test]
+    fn the_textbook_markus_lyapunov_example_is_the_textbook_sum() {
+        use super::super::interp::field as run_field;
+        let src = include_str!("../../assets/formulas/field-markus-lyapunov-textbook.rhai");
+        let p = field(src).unwrap_or_else(|d| panic!("{}", d.iter().map(|x| x.render(src)).collect::<Vec<_>>().join("
+")));
+        let twin = field(include_str!("../../assets/formulas/twins/fields/markus_lyapunov.rhai")).unwrap();
+        let set = |p: &Program, bits: f64, len: f64| {
+            let mut v = ParamValues::defaults(p);
+            for (i, q) in p.params.iter().enumerate() {
+                match q.name.as_str() {
+                    "seq_bits" => v.values[i].0 = bits,
+                    "seq_len" => v.values[i].0 = len,
+                    _ => {}
+                }
+            }
+            v
+        };
+        let (terms, warmup) = (300u32, 50u32);
+        let mut apart = 0;
+        for (bits, len) in [(2.0, 2.0), (6.0, 3.0)] {
+            for (a, b) in [(3.2, 3.8), (2.5, 3.4), (3.9, 3.7), (3.5, 2.9)] {
+                let (mut x, mut want) = (0.5f64, 0.0);
+                for n in 0..terms {
+                    let r = if (bits as u32 >> (n % len as u32)) & 1 == 1 { b } else { a };
+                    if n >= warmup {
+                        want += (r * (1.0 - 2.0 * x)).abs().max(1e-20).ln() / f64::from(terms - warmup);
+                    }
+                    x = (r * x * (1.0 - x)).clamp(0.0, 1.0);
+                }
+                let env = Env::at(C64::new(a, b), terms);
+                let got = run_field(&p, &set(&p, bits, len), &env);
+                assert!((got - want).abs() <= 1e-9 * (1.0 + want.abs()), "{bits}/{len} at ({a}, {b}): {got} against the textbook {want}");
+                let theirs = run_field(&twin, &set(&twin, bits, len), &env);
+                apart += usize::from((theirs - got).abs() > 1e-3);
+            }
+        }
+        assert!(apart > 0, "the textbook and the built-in's pairing never differed");
+    }
+
     /// MEGNO and the fast Lyapunov indicator on the standard map: the mean
     /// MEGNO near 2 on an island's torus and far past it in the sea, and
     /// the FLI at least the growths' sum (its running maximum).

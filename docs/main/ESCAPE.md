@@ -1516,7 +1516,9 @@ fn escaped(s, p) {
   (`the_standard_maps_derived_exponent_is_its_hand_carried_one`,
   `a_derived_tangent_renders_as_the_hand_carried_twin`); Markus-Lyapunov
   with the tangent in `x` gives the textbook sum
-  (`markus_lyapunov_derives_the_textbook_exponent`).
+  (`markus_lyapunov_derives_the_textbook_exponent`), and ships so, as
+  the example `field-markus-lyapunov-textbook.rhai` beside the built-in
+  (which pairs each term's `r` with the next `x`).
 - **A Rhai field colouring** (`EntryKind::FieldColoring`, a file with
   `fn shade`): `fn shade(sum, grad, n[, p])` -- the field's sum, its
   summed gradient and the term count -- returns the palette position, or
