@@ -57,6 +57,9 @@ struct Registry {
     perturbable: HashMap<String, (Arc<ir::Program>, lang::perturb::Perturbable, &'static str)>,
     /// What each reference identity handed out names ([`reference_identity`]).
     references: HashMap<u64, ReferenceInputs>,
+    /// Each formula's step weight and its state as words, for a
+    /// resumable render ([`resume`]; docs/projects/resumable-orbits.md).
+    resume: HashMap<String, Resume>,
     /// The formulas declaring their degree at infinity ([`escape_degree`]).
     degrees: HashMap<String, Arc<ir::Program>>,
     /// Whether each formula has a nucleus search ([`offers_nucleus`]).
@@ -92,6 +95,25 @@ struct ReferenceInputs {
 fn registry() -> &'static RwLock<Registry> {
     static R: OnceLock<RwLock<Registry>> = OnceLock::new();
     R.get_or_init(|| RwLock::new(Registry::default()))
+}
+
+/// A compiled formula's resumable form (docs/projects/resumable-orbits.md):
+/// its step's estimated cost in Mandelbrot steps (`lang::cost`), and its
+/// state's pack and unpack (`lang::wgsl::formula_resume`), the words a
+/// pixel takes, for the plain program and for the one carrying its
+/// derivative (empty where it has none).
+#[derive(Clone, Copy, Debug)]
+pub struct Resume {
+    pub weight: f64,
+    pub wgsl: &'static str,
+    pub words: u32,
+    pub wgsl_derivative: &'static str,
+    pub words_derivative: u32,
+}
+
+/// A compiled formula's [`Resume`], by its name.
+pub fn resume(name: &str) -> Option<Resume> {
+    registry().read().ok()?.resume.get(name).copied()
 }
 
 /// Why a source the config carries under `name` did not compile: its
@@ -747,6 +769,13 @@ fn compile_program(p: ir::Program, name: &str) -> Result<&'static FormulaDef, Ve
     // and analytic relief; empty when the iterate has none, which those
     // report as they do for a built-in without one.
     let derivative = lang::wgsl::formula_with_derivative(&p).unwrap_or_default();
+    // What a resumable render needs (docs/projects/resumable-orbits.md):
+    // the step's estimated cost, and the state as words, for both forms.
+    let resume = {
+        let (wgsl, words) = lang::wgsl::formula_resume(&p);
+        let (wgsl_derivative, words_derivative) = lang::wgsl::formula_resume_with_derivative(&p).unwrap_or_default();
+        Resume { weight: lang::cost::step_weight(&p), wgsl: leak(wgsl), words, wgsl_derivative: leak(wgsl_derivative), words_derivative }
+    };
     #[cfg(not(target_arch = "wasm32"))]
     for w in [&wgsl, &derivative] {
         if w.is_empty() {
@@ -777,6 +806,7 @@ fn compile_program(p: ir::Program, name: &str) -> Result<&'static FormulaDef, Ve
     let biomorph = lang::modifiers::biomorph(&p, lang::modifiers::Axis::Re).is_some();
     if let Ok(mut r) = registry().write() {
         r.formulas.insert(name.to_string(), def);
+        r.resume.insert(name.to_string(), resume);
         r.biomorph.insert(name.to_string(), biomorph);
         let p = Arc::new(p);
         if p.sized_by_settings() {

@@ -1916,6 +1916,163 @@ mod tests {
         assert_eq!(same, gpu.len(), "the GPU's stream is the interpreter's");
     }
 
+    /// Render `esc` to settled on a renderer `setup` prepares: the output
+    /// image, the records, the paths taken and the calls it took.
+    fn settle_with(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        renderer: &crate::renderer::compute_kernel::FlameRenderer,
+        esc: &crate::config::escape::EscapeConfig,
+        (w, h): (u32, u32),
+        setup: impl FnOnce(&mut crate::escape::EscapeRenderer),
+    ) -> (Vec<f32>, Vec<crate::escape::renderer::IterRecord>, std::collections::BTreeSet<&'static str>, u32) {
+        let mut escape = crate::escape::EscapeRenderer::new(device, w, h);
+        escape.force_direct = true;
+        setup(&mut escape);
+        let mut paths = std::collections::BTreeSet::new();
+        let mut calls = 0u32;
+        loop {
+            let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("settle") });
+            let done = escape.render(device, queue, &mut enc, esc, renderer.palette_view(), renderer.palette_generation());
+            queue.submit(std::iter::once(enc.finish()));
+            let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+            paths.insert(escape.last_path);
+            calls += 1;
+            if done {
+                break;
+            }
+            assert!(calls < 100_000, "never settled");
+        }
+        let px: Vec<f32> = bytemuck::cast_slice(&crate::escape::terrain::gpu_tests::read_texture(device, queue, escape.output_texture_for_test(), 0, w, h, 16)).to_vec();
+        let recs = escape.read_results_full(device, queue).unwrap_or_default();
+        escape.destroy();
+        (px, recs, paths, calls)
+    }
+
+    /// **A resumed render is the direct render, bit for bit**
+    /// (docs/projects/resumable-orbits.md): the same formula and colouring
+    /// rendered with the orbits run whole (direct) and in windows of passes
+    /// with the state stored and loaded between them (resumable, forced)
+    /// give the same image and the same records -- under colourings with a
+    /// narrow, a wide and an extended accumulator, the period check and the
+    /// derivative, and a formula with `aux` words.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_resumed_render_is_the_direct_render() {
+        use crate::config::escape::{CustomDialect, CustomSource};
+        use crate::lang::EntryKind;
+        const AUX: &str = "const PARAMS = #{ bailout: 4.0 };\nconst INFO = #{ title: \"Aux Counted\" };\n\
+                           fn start(pixel, p) { #{ z: complex(0.0, 0.0), c: pixel, aux0: u32(0), flip: false } }\n\
+                           fn step(s, p) {\n    s.z = s.z * s.z + s.c;\n    s.aux0 = s.aux0 + u32(1);\n    s.flip = !s.flip;\n    s\n}\n\
+                           fn escaped(s, p) { s.z.norm_sqr() > p.bailout }\n";
+        const SIX: &str = "const INFO = #{ title: \"Six Floats\" };\nfn start(z, p) { #{ a: 0.0, b: 0.0, c: 0.0, d: 0.0, e: 0.0, f: 0.0 } }\n\
+                           fn step(s, z, p) { s.a += z.re; s.b += z.im; s.c += 1.0; s.d = max(s.d, z.norm_sqr()); s.e = s.b * 0.5; s.f = s.c * 0.25; s }\n\
+                           fn finish(s, z, p) { (s.a + s.b + s.d * 0.1 + s.e + s.f) * 0.01 + s.c * 0.003 }\n";
+        let (device, queue) = repro_device();
+        let config = crate::config::FractalConfig::default();
+        let (w, h) = (96u32, 64u32);
+        let renderer = crate::renderer::compute_kernel::FlameRenderer::with_palette_size(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, w, h, &config.flame, config.palette_size);
+        let mut base = crate::config::escape::EscapeConfig::default();
+        base.max_iter = 300;
+        base.bailout = 4.0;
+        base.center_re = "-0.6".into();
+        base.center_im = "0".into();
+        base.zoom_log2 = 0.4;
+        let six = CustomSource { dialect: CustomDialect::Rhai, entry: "Six Floats".into(), source: SIX.into(), variations: Vec::new() };
+        let cases: Vec<(&str, crate::config::escape::EscapeConfig)> = {
+            let m = with_rhai(base.clone(), include_str!("../../assets/formulas/mandelbrot.rhai"));
+            let a = with_rhai(base.clone(), AUX);
+            let colour = |mut e: crate::config::escape::EscapeConfig, c: &str| {
+                e.coloring = c.into();
+                e
+            };
+            let mut x = m.clone();
+            x.coloring = crate::escape::custom::name_of(EntryKind::Coloring, &six);
+            x.custom_coloring = Some(six.clone());
+            vec![
+                ("smooth", colour(m.clone(), "smooth")),
+                ("period", colour(m.clone(), "period")),
+                ("distance", colour(m.clone(), "distance_estimate")),
+                ("orbit trap (wide)", colour(m.clone(), "orbit_trap")),
+                ("six floats (extended)", x),
+                ("aux formula", colour(a, "smooth")),
+            ]
+        };
+        for (what, esc) in cases {
+            crate::escape::custom::ensure(&esc);
+            // Interior detection stops a bounded orbit early on the direct
+            // path (invisibly: the pixel is not drawn), which the resumable
+            // path does not do; off, the records compare whole.
+            let (dp, dr, dpaths, _) = settle_with(&device, &queue, &renderer, &esc, (w, h), |e| e.disable_interior = true);
+            let (rp, rr, rpaths, calls) = settle_with(&device, &queue, &renderer, &esc, (w, h), |e| e.force_resumable = true);
+            println!("{what}: direct {dpaths:?}, resumable {rpaths:?} in {calls} calls");
+            assert!(dpaths.contains("direct") && !dpaths.contains("resumable"), "{what}: {dpaths:?}");
+            assert!(rpaths.contains("resumable"), "{what}: {rpaths:?}");
+            assert!(calls > 3, "{what}: the resumable render took one window");
+            let lit = dp.chunks(4).filter(|p| p[3] > 0.5).count();
+            assert!(lit > 500, "{what}: too little drawn ({lit})");
+            let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+            assert_eq!(bits(&dp), bits(&rp), "{what}: the images differ");
+            assert_eq!(dr.len(), rr.len(), "{what}: record counts");
+            for (i, (a, b)) in dr.iter().zip(&rr).enumerate() {
+                assert_eq!((a.n, a.tags, a.z[0].to_bits(), a.z[1].to_bits(), a.aux), (b.n, b.tags, b.z[0].to_bits(), b.z[1].to_bits(), b.aux), "{what}: record {i}");
+            }
+        }
+    }
+
+    /// **An expensive formula resumes on its own, and only it does**
+    /// (docs/projects/resumable-orbits.md): a step with an inner loop
+    /// bounded by a parameter (the shape of the Taylor integrators) routes
+    /// resumable by its estimate, renders in several windows, and gives the
+    /// direct render's image at a size where the direct render is safe;
+    /// the built-in Mandelbrot and the shipped Rhai one route direct.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn an_expensive_formula_resumes_and_only_it() {
+        const HEAVY: &str = "const PARAMS = #{ bailout: 4.0, inner: #{ value: 60, min: 1, max: 4000 } };\nconst INFO = #{ title: \"Heavy\" };\n\
+                             fn start(pixel, p) { #{ z: complex(0.0, 0.0), c: pixel } }\n\
+                             fn step(s, p) {\n    let w = s.z;\n    for k in 0..p.inner {\n        w = w * complex(0.999, 0.001) + s.c * 0.0001;\n    }\n    \
+                             s.z = s.z * s.z + s.c + (w - s.z) * 0.000001;\n    s\n}\n\
+                             fn escaped(s, p) { s.z.norm_sqr() > p.bailout }\n";
+        let (device, queue) = repro_device();
+        let config = crate::config::FractalConfig::default();
+        let (w, h) = (48u32, 32u32);
+        let renderer = crate::renderer::compute_kernel::FlameRenderer::with_palette_size(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, w, h, &config.flame, config.palette_size);
+        let mut esc = crate::config::escape::EscapeConfig::default();
+        esc.max_iter = 4000;
+        esc.bailout = 4.0;
+        esc.coloring = "smooth".into();
+        esc.center_re = "-0.6".into();
+        esc.center_im = "0".into();
+        esc.zoom_log2 = 0.4;
+        let esc = with_rhai(esc, HEAVY);
+        crate::escape::custom::ensure(&esc);
+        let r = crate::escape::custom::resume(&esc.formula).expect("a resumable form");
+        println!("heavy: weight {:.0}, a pixel {:.2e}", r.weight, r.weight * esc.max_iter as f64);
+        let (rp, _, rpaths, calls) = settle_with(&device, &queue, &renderer, &esc, (w, h), |_| {});
+        assert!(rpaths.contains("resumable"), "the heavy formula took {rpaths:?}");
+        assert!(calls > 3, "one window ({calls} calls)");
+        // The same render direct: at this size and count a pixel's orbit is
+        // a few milliseconds, safe either way.
+        let (dp, _, dpaths, _) = settle_with(&device, &queue, &renderer, &esc, (w, h), |e| {
+            e.deny_resumable = true;
+            e.disable_interior = true;
+        });
+        assert!(dpaths.contains("direct") && !dpaths.contains("resumable"), "{dpaths:?}");
+        let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        assert_eq!(bits(&rp), bits(&dp), "the heavy formula's image, resumed against rendered again");
+        // Cheap formulas route direct.
+        for (what, mut e) in [
+            ("built-in", crate::config::escape::EscapeConfig::default()),
+            ("shipped Rhai", with_rhai(crate::config::escape::EscapeConfig::default(), include_str!("../../assets/formulas/mandelbrot.rhai"))),
+        ] {
+            e.max_iter = 5000;
+            crate::escape::custom::ensure(&e);
+            let (_, _, paths, _) = settle_with(&device, &queue, &renderer, &e, (w, h), |_| {});
+            assert!(!paths.contains("resumable"), "{what} took {paths:?}");
+        }
+    }
+
     /// **A formula's `aux` words reach the records and the colouring** on
     /// the GPU (engine-work-plan.md, B2). The formula counts its steps in
     /// `aux0`, keeps `Re z`'s bits in `aux1` and `Im z > 0` in `aux2`: the

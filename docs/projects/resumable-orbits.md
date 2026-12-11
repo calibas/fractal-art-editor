@@ -1,8 +1,17 @@
 # Resumable orbits: expensive escape-time formulas without a lost device
 
-**Status 2026-12-10:** plan; building on branch `resumable-orbits`. The
-user's constraints: it must handle expensive escape-time formulas, and it
-must add no overhead for everything else.
+**Status 2026-12-10:** built on branch `resumable-orbits` (unmerged;
+PR.md). The user's constraints: it must handle expensive escape-time
+formulas, and it must add no overhead for everything else. What changed
+from the plan while building: the windows are sized row by row (each
+row's last measurement bounds the next; a row not measured is priced at
+twice the costliest), not by the perturbed path's pacer and not by one
+cost for the whole frame -- two sizings that failed are recorded in
+`renderer/resume.rs`; a pixel finished in an earlier window returns at
+once; the first band is capped at 64k pixels. Measured through the CLI:
+the point-vortex scene at 1920 x 1080 in 46 s (longest window 188 ms),
+the four-body at 320 x 240 in 44 s (377 ms), both of which lost the
+device direct.
 
 ## 1. The failure
 
@@ -99,9 +108,15 @@ until it is.
 ### 3.4 The dispatch
 
 As the perturbed path: a chunk key restarts the window on any change of
-what is iterated; `next_chunk` sizes the next window from measured GPU
-time against the frame budget (the interactive target, or the CLI's
-200 ms); the first window is one pass. One pass of the whole frame is the
+what is iterated, and the next window is sized from measured GPU time
+against the frame budget (the interactive target, or the CLI's 200 ms);
+the first window is one pass. **Not the perturbed path's pacer itself**
+(found reading it): its smallest chunk is 16 iterations and its seed is
+calibrated for cheap ones, and 16 passes of the four-body step over a
+1080p frame could pass the limit alone. The resumable path keeps its own:
+one pass first, then sized from the completion time of the last window
+(measured from when it was recorded, so it errs long), at most doubling
+a window, one window in flight at a time. One pass of the whole frame is the
 smallest unit, so if one pass over the frame measures past the budget
 (an absurd step at an 8K export) the frame is also split into row bands.
 The image is resolved after every window, so the picture fills in as it
