@@ -1455,6 +1455,76 @@ pub fn validate_solid(wgsl: &str) -> Result<(), String> {
     validate_module(&format!("{STUBS}{wgsl}"))
 }
 
+/// **A formula's state as words, for a resumable render**
+/// (docs/projects/resumable-orbits.md): `formula_pack(s, b)` writes the
+/// whole `FormulaState` into the template's `rs_words` storage array from
+/// word `b`, `formula_unpack(b)` reads it back, exactly -- a float or an
+/// int by its bits, a complex as two, a bool as 0 or 1, an array element
+/// by element. WGSL keeps `bool` out of storage, so the struct cannot be
+/// stored as it is. The fields are [`formula`]'s, in its order. Returns
+/// the WGSL and the words a pixel takes. Emitted apart from the formula,
+/// so only a resumable shader carries it.
+pub fn formula_resume(p: &Program) -> (String, u32) {
+    let locals = local_vars(p);
+    let mut fields: Vec<(String, Ty, Option<usize>)> = vec![("z".into(), Ty::Complex, None)];
+    for (i, v) in p.vars.iter().enumerate() {
+        if !v.global && !v.perturb && !locals[i] {
+            fields.push((format!("v{i}"), v.ty, v.is_array().then(|| v.len())));
+        }
+    }
+    if p.reads(Predef::Pass) {
+        fields.push(("npass".into(), Ty::Int, None));
+    }
+    // One element's store and load at word `at` (a WGSL index).
+    let store = |e: &str, ty: Ty, at: &str| -> String {
+        match ty {
+            Ty::Float => format!("rs_words[{at}] = bitcast<u32>({e});"),
+            Ty::Int => format!("rs_words[{at}] = bitcast<u32>({e});"),
+            Ty::UInt => format!("rs_words[{at}] = {e};"),
+            Ty::Bool => format!("rs_words[{at}] = select(0u, 1u, {e});"),
+            Ty::Complex => format!("rs_words[{at}] = bitcast<u32>({e}.x); rs_words[{at} + 1u] = bitcast<u32>({e}.y);"),
+        }
+    };
+    let load = |e: &str, ty: Ty, at: &str| -> String {
+        match ty {
+            Ty::Float => format!("{e} = bitcast<f32>(rs_words[{at}]);"),
+            Ty::Int => format!("{e} = bitcast<i32>(rs_words[{at}]);"),
+            Ty::UInt => format!("{e} = rs_words[{at}];"),
+            Ty::Bool => format!("{e} = rs_words[{at}] != 0u;"),
+            Ty::Complex => format!("{e} = vec2<f32>(bitcast<f32>(rs_words[{at}]), bitcast<f32>(rs_words[{at} + 1u]));"),
+        }
+    };
+    let mut pack = String::from("fn formula_pack(s: FormulaState, b: u32) {\n");
+    let mut unpack = String::from("fn formula_unpack(b: u32) -> FormulaState {\n    var s: FormulaState;\n");
+    let mut off = 0u32;
+    for (name, ty, len) in fields {
+        let w = if ty == Ty::Complex { 2 } else { 1 };
+        match len {
+            None => {
+                let at = format!("b + {off}u");
+                let _ = writeln!(pack, "    {}", store(&format!("s.{name}"), ty, &at));
+                let _ = writeln!(unpack, "    {}", load(&format!("s.{name}"), ty, &at));
+                off += w;
+            }
+            Some(n) => {
+                let at = format!("b + {off}u + k * {w}u");
+                let _ = writeln!(pack, "    for (var k = 0u; k < {n}u; k = k + 1u) {{\n        {}\n    }}", store(&format!("s.{name}[k]"), ty, &at));
+                let _ = writeln!(unpack, "    for (var k = 0u; k < {n}u; k = k + 1u) {{\n        {}\n    }}", load(&format!("s.{name}[k]"), ty, &at));
+                off += w * n as u32;
+            }
+        }
+    }
+    pack.push_str("}\n\n");
+    unpack.push_str("    return s;\n}\n");
+    (format!("{pack}{unpack}"), off)
+}
+
+/// [`formula_resume`] for the program carrying its derivative, as
+/// [`formula_with_derivative`] compiles it: the same derived program.
+pub fn formula_resume_with_derivative(p: &Program) -> Option<(String, u32)> {
+    super::derive::with_derivative(p).map(|d| formula_resume(&d))
+}
+
 /// The WGSL of a formula program.
 pub fn formula(p: &Program) -> String {
     let mut g = Gen::new(p, Ctx::Formula, "uff_");

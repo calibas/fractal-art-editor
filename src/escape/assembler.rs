@@ -1363,6 +1363,135 @@ fn with_solid(template: String, on: bool) -> String {
     out.join("\n")
 }
 
+/// Words a resumable pixel keeps before its formula's state: the flags
+/// (done, escaped, converged), the pass count, the period, `z`, `dz`, the
+/// accumulator, an extended colouring's `ufc_ext`, and the period check's
+/// checkpoint (`chk_z`, `chk_i`; kept whether a colouring asks or not).
+/// docs/projects/resumable-orbits.md, section 3.2.
+pub fn resume_header_words(width: AccumWidth) -> u32 {
+    14 + 4 * width.ext() as u32
+}
+
+/// The direct template as a resumable one (docs/projects/resumable-orbits.md,
+/// section 3.3): each dispatch runs passes `rs_p.iter_start` to
+/// `rs_p.iter_end` of every pixel's orbit, loading the state the last
+/// window stored and storing it again; a pixel shows only once its orbit
+/// has ended. `formula_resume` is the formula's pack and unpack, `words`
+/// its state's size; `ext` the colouring's extra vec4s; `period` whether
+/// the period check's variables exist, `aux` whether the formula has
+/// `aux` words.
+fn with_resume(template: String, formula_resume: &str, words: u32, width: AccumWidth, period: bool, aux: bool) -> String {
+    let ext = width.ext() as u32;
+    let off = resume_header_words(width);
+    let stride = off + words;
+    let f = |w: u32| format!("bitcast<f32>(rs_words[rs_b + {w}u])");
+    let mut load = vec![
+        format!("    let rs_b = rs_index * {stride}u;"),
+        "    var rs_from = rs_p.iter_start;".to_string(),
+        "    let rs_to = min(rs_p.iter_end, params.max_iter);".to_string(),
+        "    var rs_was_done = false;".to_string(),
+        "    if (rs_p.iter_start > 0u) {".to_string(),
+        "        let rs_flags = rs_words[rs_b];".to_string(),
+        "        n = rs_words[rs_b + 1u];".to_string(),
+        "        period = rs_words[rs_b + 2u];".to_string(),
+        format!("        z = vec2<f32>({}, {});", f(3), f(4)),
+        format!("        dz = vec2<f32>({}, {});", f(5), f(6)),
+        format!("        accum_state = vec4<f32>({}, {}, {}, {});", f(7), f(8), f(9), f(10)),
+    ];
+    for k in 0..ext {
+        let b = 11 + 4 * k;
+        load.push(format!("        ufc_ext[{k}] = vec4<f32>({}, {}, {}, {});", f(b), f(b + 1), f(b + 2), f(b + 3)));
+    }
+    let pc = 11 + 4 * ext;
+    if period {
+        load.push(format!("        chk_z = vec2<f32>({}, {});", f(pc), f(pc + 1)));
+        load.push(format!("        chk_i = rs_words[rs_b + {}u];", pc + 2));
+    }
+    load.push(format!("        fs = formula_unpack(rs_b + {off}u);"));
+    if aux {
+        load.push("        esc_aux = formula_aux(fs);".to_string());
+    }
+    load.extend([
+        "        escaped = (rs_flags & 2u) != 0u;".to_string(),
+        "        converged = (rs_flags & 4u) != 0u;".to_string(),
+        "        if ((rs_flags & 1u) != 0u) {".to_string(),
+        "            rs_was_done = true;".to_string(),
+        "            rs_from = rs_to;".to_string(),
+        "        }".to_string(),
+        "    }".to_string(),
+    ]);
+    let u = |e: &str, w: u32| format!("    rs_words[rs_b + {w}u] = bitcast<u32>({e});");
+    let mut store = vec![
+        "    rs_done = rs_was_done || escaped || converged || period > 0u || rs_to >= params.max_iter;".to_string(),
+        "    if (rs_done && !escaped) {".to_string(),
+        "        n = params.max_iter;".to_string(),
+        "    }".to_string(),
+        "    rs_words[rs_b] = select(0u, 1u, rs_done) | select(0u, 2u, escaped) | select(0u, 4u, converged);".to_string(),
+        "    rs_words[rs_b + 1u] = n;".to_string(),
+        "    rs_words[rs_b + 2u] = period;".to_string(),
+        u("z.x", 3),
+        u("z.y", 4),
+        u("dz.x", 5),
+        u("dz.y", 6),
+        u("accum_state.x", 7),
+        u("accum_state.y", 8),
+        u("accum_state.z", 9),
+        u("accum_state.w", 10),
+    ];
+    for k in 0..ext {
+        let b = 11 + 4 * k;
+        for (i, c) in ["x", "y", "z", "w"].iter().enumerate() {
+            store.push(u(&format!("ufc_ext[{k}].{c}"), b + i as u32));
+        }
+    }
+    if period {
+        store.push(u("chk_z.x", pc));
+        store.push(u("chk_z.y", pc + 1));
+        store.push(format!("    rs_words[rs_b + {}u] = chk_i;", pc + 2));
+    }
+    store.push(format!("    formula_pack(fs, rs_b + {off}u);"));
+    let mut out = vec![
+        "// The resumable path's state and window (docs/projects/resumable-orbits.md).".to_string(),
+        "struct ResumeParams {\n    iter_start: u32,\n    iter_end: u32,\n    _pad0: u32,\n    _pad1: u32,\n}".to_string(),
+        "@group(3) @binding(0) var<storage, read_write> rs_words: array<u32>;".to_string(),
+        "@group(3) @binding(1) var<uniform> rs_p: ResumeParams;".to_string(),
+        "var<private> rs_index: u32;".to_string(),
+        "var<private> rs_done: bool;".to_string(),
+        formula_resume.trim().to_string(),
+    ];
+    for line in template.lines() {
+        match line.trim_end() {
+            "    for (var i = 0u; i < params.max_iter; i = i + 1u) {" => {
+                out.extend(load.iter().cloned());
+                out.push("    for (var i = rs_from; i < rs_to; i = i + 1u) {".to_string());
+            }
+            "    if (!escaped) {" => out.push("    //__RS_STORE__".to_string()),
+            "    let run = esc_run(pixel);" => {
+                out.push("    rs_index = py * params.width + gid.x;".to_string());
+                // A pixel finished in an earlier window keeps the colour,
+                // height and record it wrote then: nothing to load, run or
+                // store, so the windows cost only the pixels still running.
+                out.push(format!("    if (rs_p.iter_start > 0u && (rs_words[rs_index * {stride}u] & 1u) != 0u) {{"));
+                out.push("        return;".to_string());
+                out.push("    }".to_string());
+                out.push(line.to_string());
+                out.push("    if (!rs_done) {".to_string());
+                out.push("        textureStore(out_tex, vec2<i32>(i32(gid.x), i32(py)), vec4<f32>(0.0));".to_string());
+                out.push("        textureStore(height_tex, vec2<i32>(i32(gid.x), i32(py)), vec4<f32>(0.0));".to_string());
+                out.push("        return;".to_string());
+                out.push("    }".to_string());
+            }
+            _ => out.push(line.to_string()),
+        }
+    }
+    // The post-loop `if (!escaped) { n = max_iter; }`: its two remaining
+    // lines go, the store takes its place.
+    let joined = out.join("\n");
+    let marker = "    //__RS_STORE__\n        n = params.max_iter;\n    }";
+    assert!(joined.contains(marker), "the direct template's post-loop count moved");
+    joined.replacen(marker, &store.join("\n"), 1)
+}
+
 /// The direct template's lines for a PROGRAM formula
 /// (`FormulaFeature::Program`): its state seeded from the pixel, its
 /// loop, and its own bailout test in place of the metric's.
@@ -9905,6 +10034,48 @@ pub fn assemble_layered(
     relief_orbits: ReliefOrbits,
     lens: Option<&str>,
 ) -> String {
+    assemble_direct(formula, coloring, layer, damped, interior_detect, analytic_relief, relief_orbits, lens, None)
+}
+
+/// [`assemble_layered`]'s resumable form, for a program formula
+/// (docs/projects/resumable-orbits.md): its orbits run in windows of
+/// passes across dispatches, each pixel's state kept in `rs_words`
+/// (group 3). No interior detection and no relief orbits; `resume` is the
+/// formula's [`crate::escape::custom::Resume`].
+pub fn assemble_resumable(
+    formula: &FormulaDef,
+    coloring: &ColoringDef,
+    layer: Option<&ColoringDef>,
+    damped: bool,
+    analytic_relief: bool,
+    lens: Option<&str>,
+    resume: crate::escape::custom::Resume,
+) -> String {
+    assemble_direct(formula, coloring, layer, damped, false, analytic_relief, ReliefOrbits::None, lens, Some(resume))
+}
+
+/// The words one pixel of [`assemble_resumable`]'s shader keeps, for the
+/// renderer's buffer: computed from the same inputs the assembler reads.
+pub fn resumable_words(formula: &FormulaDef, coloring: &ColoringDef, layer: Option<&ColoringDef>, analytic_relief: bool, resume: crate::escape::custom::Resume) -> u32 {
+    let layer = layer.filter(|l| crate::escape::layer_fits(coloring, l));
+    let either = |f: ColoringFeature| coloring.has_feature(f) || layer.is_some_and(|l| l.has_feature(f));
+    let width = accum_owner(coloring, layer).map_or(AccumWidth::Narrow, |(o, _)| crate::escape::accum_width(o));
+    let derivative = (either(ColoringFeature::NeedsDerivative) || analytic_relief) && !formula.wgsl_derivative.is_empty();
+    resume_header_words(width) + if derivative { resume.words_derivative } else { resume.words }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn assemble_direct(
+    formula: &FormulaDef,
+    coloring: &ColoringDef,
+    layer: Option<&ColoringDef>,
+    damped: bool,
+    interior_detect: bool,
+    analytic_relief: bool,
+    relief_orbits: ReliefOrbits,
+    lens: Option<&str>,
+    resume: Option<crate::escape::custom::Resume>,
+) -> String {
     let layer = layer.filter(|l| crate::escape::layer_fits(coloring, l));
     let either = |f: ColoringFeature| coloring.has_feature(f) || layer.is_some_and(|l| l.has_feature(f));
     let owner = accum_owner(coloring, layer);
@@ -9962,6 +10133,15 @@ pub fn assemble_layered(
     let aux = program && formula_has_aux(formula);
     let reads = reads_aux(coloring.wgsl) || layer.is_some_and(|l| reads_aux(l.wgsl));
     let template = with_aux(template, aux || reads, aux);
+    // The resumable form (a program formula only): its state's pack and
+    // unpack, for the plain program or the one carrying its derivative.
+    let template = match resume {
+        Some(r) if program => {
+            let (wgsl, words) = if needs_derivative { (r.wgsl_derivative, r.words_derivative) } else { (r.wgsl, r.words) };
+            with_resume(template, wgsl, words, width, needs_period, aux)
+        }
+        _ => template,
+    };
     // UF's loop order (SkipsEscapingIterate): after the escape test.
     let late = owner.as_ref().is_some_and(|(o, _)| o.has_feature(ColoringFeature::SkipsEscapingIterate));
     for line in template.lines() {
@@ -10226,6 +10406,76 @@ mod tests {
     use super::*;
     use crate::escape::{COLORINGS, FORMULAS};
     use wgpu::naga;
+
+    /// **The resumable template validates** (docs/projects/resumable-orbits.md):
+    /// program formulas with every kind of state (a complex, ints, bools,
+    /// arrays, `aux` words), under colourings with a narrow, a wide and an
+    /// extended accumulator, the period check and the derivative -- each
+    /// through naga and the operator lint, its markers gone, its state
+    /// stored and loaded, no interior detection; and its size what
+    /// `resumable_words` tells the renderer. The direct shader of the same
+    /// pair carries none of it.
+    #[test]
+    fn the_resumable_template_validates() {
+        use crate::config::escape::{CustomDialect, CustomSource};
+        use crate::lang::EntryKind;
+        let validate = |src: &str, what: &str| {
+            let module = naga::front::wgsl::parse_str(src).unwrap_or_else(|e| panic!("{what} parse: {}", e.emit_to_string(src)));
+            naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all())
+                .validate(&module)
+                .unwrap_or_else(|e| panic!("{what} validation: {e:?}"));
+            assert!(crate::variations::shader_lint::mixed_operators(src).is_empty(), "{what}: operator mix");
+        };
+        let formulas = [
+            (CustomDialect::Rhai, "Mandelbrot", include_str!("../../assets/formulas/mandelbrot.rhai").to_string()),
+            (
+                CustomDialect::Rhai,
+                "Aux",
+                "const INFO = #{ title: \"Aux\" };\nfn start(pixel, p) { #{ z: complex(0.0, 0.0), c: pixel, aux0: u32(0), aux1: false } }\n\
+                 fn step(s, p) { s.z = s.z * s.z + s.c; s.aux0 = s.aux0 + u32(1); s.aux1 = s.z.re > 0.0; s }\nfn escaped(s, p) { s.z.norm_sqr() > 4.0 }\n"
+                    .to_string(),
+            ),
+            (
+                CustomDialect::UltraFractal,
+                "A",
+                "A {\ninit:\n z = 0\n complex h[4]\n int t = 0\n bool seen[2]\nloop:\n h[t % 4] = z\n t = t + 1\n seen[t % 2] = true\n\
+                 z = sqr(z) + #pixel + h[(t + 3) % 4] * 0.01\nbailout:\n |z| < 4\n}"
+                    .to_string(),
+            ),
+        ];
+        let ext_src = CustomSource {
+            dialect: CustomDialect::Rhai,
+            entry: "Six".into(),
+            source: "const INFO = #{ title: \"Six\" };\nfn start(z, p) { #{ a: 0.0, b: 0.0, c: 0.0, d: 0.0, e: 0.0, f: 0.0 } }\n\
+                     fn step(s, z, p) { s.a += z.re; s.b += z.im; s.c += 1.0; s.d = s.a; s.e = s.b; s.f = s.c; s }\n\
+                     fn finish(s, z, p) { s.a + s.b + s.c + s.d * 0.1 + s.e * 0.2 + s.f * 0.01 }\n"
+                .into(),
+            variations: Vec::new(),
+        };
+        let ext = crate::escape::custom::compile_coloring(&ext_src, &crate::escape::custom::name_of(EntryKind::Coloring, &ext_src)).expect("compiles");
+        assert!(crate::escape::accum_width(ext).ext() > 0, "the six-float colouring is not extended");
+        let colorings = [crate::escape::get_coloring("smooth"), crate::escape::get_coloring("period"), crate::escape::get_coloring("distance_estimate"), ext];
+        for (dialect, entry, text) in formulas {
+            let src = CustomSource { dialect, entry: entry.into(), source: text, variations: Vec::new() };
+            let name = crate::escape::custom::name_of(EntryKind::Formula, &src);
+            let f = crate::escape::custom::compile_formula(&src, &name).expect("compiles");
+            let resume = crate::escape::custom::resume(&name).expect("a resumable form");
+            for c in colorings {
+                for analytic in [false, true] {
+                    let what = format!("{entry} x {} analytic={analytic}", c.name);
+                    let src = assemble_resumable(f, c, None, false, analytic, None, resume);
+                    validate(&src, &what);
+                    assert!(!src.contains("//__"), "{what} left a marker");
+                    assert!(src.contains("formula_pack(fs, rs_b + ") && src.contains("fs = formula_unpack(rs_b + "), "{what}: the state is not kept");
+                    assert!(!src.contains("formula_same(fs, isnap)"), "{what}: interior detection in a resumable shader");
+                    let words = resumable_words(f, c, None, analytic, resume);
+                    assert!(src.contains(&format!("let rs_b = rs_index * {words}u;")), "{what}: the stride is not {words}");
+                    let direct = assemble_layered(f, c, None, false, true, analytic, ReliefOrbits::None, None);
+                    assert!(!direct.contains("rs_words"), "{what}: the direct shader carries the resumable state");
+                }
+            }
+        }
+    }
 
     /// The `fdata` slot (row, component) a one-line accessor reads.
     fn fdata_slot(src: &str, name: &str) -> (usize, usize) {

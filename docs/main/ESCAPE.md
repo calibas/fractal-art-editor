@@ -2539,7 +2539,41 @@ Windows) loses the device, so no path issues an unbounded one.
 
 - **Direct and field** renders have no per-pixel resume state, so they
   split by **row band**: `DIRECT_DISPATCH_BUDGET` (2.5e11
-  pixel-iterations) per dispatch.
+  pixel-iterations) per dispatch. A custom formula's pixel-iterations
+  count its step weight (`lang::cost::step_weight`, in Mandelbrot steps:
+  every built-in is 1), so its bands are that much thinner.
+- **Resumable** renders ([resumable-orbits.md](../projects/resumable-orbits.md);
+  `renderer/resume.rs`) are for an expensive custom formula, whose one
+  pixel's orbit no band can split: a pixel's estimated cost, step weight
+  times `max_iter` (times three with offset relief's orbits), past
+  `RESUME_THRESHOLD` (2e7, about a Mandelbrot pixel at 17 million
+  iterations; every shipped formula at its defaults is far below), or a
+  formula a slow direct band marked heavy this session. Each pixel keeps
+  its state in a buffer -- the program's `FormulaState` packed into
+  words (`lang::wgsl::formula_resume`: WGSL keeps `bool` out of storage),
+  the accumulator and `ufc_ext`, `z`, `dz`, the count, the flags, the
+  period check's checkpoint -- and the frame advances in **windows of
+  passes**, one band of rows at a time where one pass over the frame is
+  too long. The shader is the direct template rewritten at four places
+  (`assembler::assemble_resumable`): the state loaded, the loop's window,
+  the state stored, and an unfinished pixel showing nothing; no interior
+  detection, no relief orbits; a pixel finished in an earlier window
+  returns at once. Windows are sized row by row, as the solid path
+  tracer's bands are: each row keeps its last band's milliseconds and the
+  passes they covered, an upper bound on the next window over it (a
+  row's pixels only finish), a row not yet measured priced at twice the
+  costliest; a band takes rows while their prices fit the target (the
+  app's 24 ms, the CLI's 200 ms), a window as many passes as eight of the
+  costliest rows hold, at most twice the last. The first band is one pass
+  over the rows the weight allows (`FIRST_WINDOW_UNITS`), at most 64k
+  pixels. One window is in flight at a time. A resumed render is the direct render bit for bit, image and
+  records (`a_resumed_render_is_the_direct_render`, interior detection
+  off on the direct side). Measured through the CLI on the GTX 1660 SUPER
+  (target 200 ms): the point-vortex formula, whose direct render crashed
+  the editor's viewport, renders 640 x 360 in 5.7 s and 1920 x 1080 in
+  46 s, its longest window 188 ms; the four-body formula, which lost the
+  device direct at 32 x 24, renders 320 x 240 in 44 s, its longest window
+  377 ms.
 - **Perturbed** renders keep per-pixel state (48 bytes a pixel; more for
   Phoenix's deep rung, a wide accumulator or a carried derivative) and
   split by **iteration window**. The first chunk is sized from a static

@@ -28,6 +28,7 @@ use super::assembler::{self, LAYER_PARAM_VEC4S, PARAM_VEC4S};
 use super::reference::OrbitCache;
 
 mod clearance;
+mod resume;
 mod solid_path;
 pub use solid_path::{EXPORT_FRAME_MS, IDLE_FRAME_MS, VIEWPORT_FRAME_MS};
 
@@ -1043,6 +1044,17 @@ pub struct EscapeRenderer {
     /// the perturbed one past the switch).
     #[cfg(test)]
     pub(crate) force_direct: bool,
+    /// Test-only: a custom formula resumes its orbits however cheap
+    /// (docs/projects/resumable-orbits.md).
+    #[cfg(test)]
+    pub(crate) force_resumable: bool,
+    /// Test-only: no formula resumes (a direct reference for one that
+    /// would).
+    #[cfg(test)]
+    pub(crate) deny_resumable: bool,
+    /// The resumable path's state buffer, window and pacing
+    /// (docs/projects/resumable-orbits.md; `renderer::resume`).
+    resume: resume::ResumeState,
     /// Test-only: with `force_perturbed`, use the floatexp rung.
     #[cfg(test)]
     pub(crate) force_floatexp: bool,
@@ -2075,6 +2087,11 @@ impl EscapeRenderer {
             force_perturbed: false,
             #[cfg(test)]
             force_direct: false,
+            #[cfg(test)]
+            force_resumable: false,
+            #[cfg(test)]
+            deny_resumable: false,
+            resume: Default::default(),
             #[cfg(test)]
             force_floatexp: false,
             #[cfg(test)]
@@ -5224,7 +5241,12 @@ impl EscapeRenderer {
         // Offset relief and Embossed run two orbits beside the pixel's
         // own, so a pixel can cost three loops, not one.
         let orbits = if escape.shading.wants_offset_orbits() { 3 } else { 1 };
-        let per_row = (self.width as u64).saturating_mul(escape.max_iter.max(1) as u64) * orbits;
+        // A custom formula's pass costs its step weight in Mandelbrot
+        // passes (`lang::cost`; docs/projects/resumable-orbits.md): its bands
+        // are that much thinner. A built-in's is 1, its band as it was.
+        let weight = super::custom::resume(&escape.formula).map_or(1.0, |r| r.weight.max(1.0));
+        let per_row = ((self.width as u64).saturating_mul(escape.max_iter.max(1) as u64) * orbits) as f64 * weight;
+        let per_row = per_row.min(u64::MAX as f64) as u64;
         let budget = DIRECT_DISPATCH_BUDGET >> shift;
         let rows = budget / per_row.max(1);
         (rows.max(1) as u32).min(self.height.max(1))
@@ -9425,6 +9447,15 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
         // (a stale one would blame an unrelated loss).
         PERTURB_RENDER_IN_FLIGHT.store(false, std::sync::atomic::Ordering::Relaxed);
 
+        // An expensive custom formula resumes its orbits across
+        // dispatches (docs/projects/resumable-orbits.md): no dispatch may
+        // hold a whole orbit of it. Everything else takes the bands below.
+        if let Some(resume) = self.resume_route(escape) {
+            if let Some(done) = self.render_resumable(device, queue, encoder, escape, palette_view, palette_generation, &mut params, resume, results_active, iterate_key.clone()) {
+                return done;
+            }
+        }
+
         // Row-band chunking for the unchunkable-by-iteration templates
         // (direct and field). A band is a complete render of its own
         // rows, so no resume state is needed and the output texture
@@ -9464,6 +9495,11 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
                     let sh = DIRECT_BUDGET_SHIFT.load(Ordering::Relaxed);
                     if sh < 6 {
                         DIRECT_BUDGET_SHIFT.store(sh + 1, Ordering::Relaxed);
+                    }
+                    // A custom formula that slow resumes from now on: a
+                    // thinner band cannot split one pixel's orbit.
+                    if super::custom::resume(&escape.formula).is_some() {
+                        resume::mark_heavy(&escape.formula);
                     }
                 }
             }
@@ -9654,6 +9690,7 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
         }
         let mut n = tex(&self.output_texture) + self.params_buffer.size();
         n += self.perturb_params_buffer.size();
+        n += self.resume.bytes();
         n += self.perturb_params_pool.iter().map(|b| b.size()).sum::<u64>();
         for b in [
             &self.orbit_buffer,
@@ -9691,6 +9728,7 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
         if let Some(p) = &self.clearance {
             p.destroy();
         }
+        self.resume.destroy();
         self.output_texture.destroy();
         self.params_buffer.destroy();
         self.perturb_params_buffer.destroy();
