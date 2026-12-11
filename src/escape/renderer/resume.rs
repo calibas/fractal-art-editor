@@ -27,9 +27,12 @@
 //! most twice the last window's. The first band of a render is one pass
 //! over the model's rows (the weight times the row's pixels, against
 //! [`FIRST_WINDOW_UNITS`]), at most 64k pixels. Each window is measured
-//! from when it was RECORDED (so it errs long), and one is in flight at a
-//! time, so each measurement is its own (completion callbacks run when
-//! wgpu next looks: several in flight share one timestamp). A pixel
+//! by GPU timestamps around its pass ([`Timestamps`]) where the device has
+//! them, else by the wall clock from its recording to its completion
+//! callback less the shortest such span this render (what a window waits
+//! besides its work); one is in flight at a time, so each measurement is
+//! its own (completion callbacks run when wgpu next looks: several in
+//! flight share one timestamp). A pixel
 //! finished in an earlier window returns at once, so the windows cost
 //! only the pixels still running.
 //!
@@ -105,6 +108,56 @@ struct Pending {
     armed: bool,
     /// Microseconds from `t0` to completion; `u32::MAX` until then.
     done: Arc<AtomicU32>,
+    /// It carries GPU timestamps ([`Timestamps`]): measured by those, not
+    /// the wall clock.
+    timed: bool,
+}
+
+/// A window's GPU time, from timestamps written at its pass's start and
+/// end, read back once it is done. The wall clock from recording to the
+/// completion callback is no measure in the app: the callback runs only
+/// when a later frame polls, so every window read a frame or two long --
+/// 16 to 33 ms against the app's 24 ms target -- the rows were priced at
+/// that, bands shrank to one row and windows to one pass, and the
+/// four-body formula took tens of seconds a row (the user, 2026-12-10;
+/// the CLI waits on each window, so its measurements were tight).
+struct Timestamps {
+    query_set: wgpu::QuerySet,
+    resolve: Buffer,
+    staging: Buffer,
+    period_ns: f32,
+}
+
+impl Timestamps {
+    fn new(device: &Device, queue: &Queue) -> Option<Self> {
+        if !device.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+            return None;
+        }
+        // A browser's on an Apple GPU are not to be trusted (WASM.md).
+        if cfg!(target_arch = "wasm32") && crate::gpu::device::apple_gpu() {
+            return None;
+        }
+        let buffer = |label, usage| device.create_buffer(&BufferDescriptor { label: Some(label), size: 16, usage, mapped_at_creation: false });
+        Some(Timestamps {
+            query_set: device.create_query_set(&wgpu::QuerySetDescriptor { label: Some("Escape Resume Timestamps"), ty: wgpu::QueryType::Timestamp, count: 2 }),
+            resolve: buffer("Escape Resume Timestamp Resolve", BufferUsages::QUERY_RESOLVE | BufferUsages::COPY_SRC),
+            staging: buffer("Escape Resume Timestamp Staging", BufferUsages::COPY_DST | BufferUsages::MAP_READ),
+            period_ns: queue.get_timestamp_period(),
+        })
+    }
+
+    /// The mapped pair's span in milliseconds; `None` for a pair that
+    /// makes no sense (an end before its start, nothing written).
+    fn read(&self) -> Option<f32> {
+        let span = {
+            let view = self.staging.slice(..).get_mapped_range();
+            let start = u64::from_le_bytes(view[0..8].try_into().ok()?);
+            let end = u64::from_le_bytes(view[8..16].try_into().ok()?);
+            end.checked_sub(start).filter(|d| *d > 0)
+        };
+        self.staging.unmap();
+        span.map(|d| d as f32 * self.period_ns * 1e-6)
+    }
 }
 
 /// The resumable path's state on the renderer.
@@ -122,6 +175,12 @@ pub(super) struct ResumeState {
     band_y: u32,
     rows: u32,
     pending: Option<Pending>,
+    /// GPU timestamps, where the device has them; tried once.
+    timestamps: Option<Timestamps>,
+    timestamps_tried: bool,
+    /// Without timestamps: the shortest wall-clock window this render, the
+    /// floor of what a window waits besides its work, taken off each.
+    wall_floor_ms: Option<f32>,
     /// Each row's last measurement: its band's milliseconds a row and the
     /// passes they covered (0 passes: not measured since the render
     /// restarted). A row's cost only falls as its pixels finish, so the
@@ -133,6 +192,10 @@ impl ResumeState {
     pub(super) fn destroy(&self) {
         if let Some(b) = &self.buffer {
             b.destroy();
+        }
+        if let Some(ts) = &self.timestamps {
+            ts.resolve.destroy();
+            ts.staging.destroy();
         }
         if let Some(b) = &self.params {
             b.destroy();
@@ -226,6 +289,7 @@ impl EscapeRenderer {
             rs.rows = 0;
             rs.pending = None;
             rs.row_cost.clear();
+            rs.wall_floor_ms = None;
             super::super::diag::update(|d| {
                 d.restarts += 1;
                 d.inflight_frames = 0;
@@ -237,12 +301,23 @@ impl EscapeRenderer {
 
         // The last window: armed once submitted, measured once done. Until
         // then nothing new goes out.
+        if !self.resume.timestamps_tried {
+            self.resume.timestamps_tried = true;
+            self.resume.timestamps = Timestamps::new(device, queue);
+        }
         if let Some(p) = self.resume.pending.as_mut() {
             if !p.armed {
                 let (done, t0) = (p.done.clone(), p.t0);
-                queue.on_submitted_work_done(move || {
-                    done.store(t0.elapsed().as_micros().min(u32::MAX as u128 - 1) as u32, Ordering::Release);
-                });
+                match self.resume.timestamps.as_ref().filter(|_| p.timed) {
+                    // Its timestamps mapped: done when they land.
+                    Some(ts) => ts.staging.slice(..).map_async(wgpu::MapMode::Read, move |r| {
+                        let us = if r.is_ok() { t0.elapsed().as_micros().min(u32::MAX as u128 - 2) as u32 } else { u32::MAX - 1 };
+                        done.store(us, Ordering::Release);
+                    }),
+                    None => queue.on_submitted_work_done(move || {
+                        done.store(t0.elapsed().as_micros().min(u32::MAX as u128 - 2) as u32, Ordering::Release);
+                    }),
+                }
                 p.armed = true;
                 return Some(false);
             }
@@ -250,8 +325,20 @@ impl EscapeRenderer {
             if us == u32::MAX {
                 return Some(false);
             }
-            let ms = us as f32 / 1000.0;
-            log::debug!("escape resume: {} passes x {} rows in {ms:.1} ms", p.passes, p.rows);
+            let wall = us as f32 / 1000.0;
+            let gpu = if p.timed && us != u32::MAX - 1 { self.resume.timestamps.as_ref().and_then(Timestamps::read) } else { None };
+            let ms = match gpu {
+                Some(ms) => ms,
+                None => {
+                    // The wall clock, less what a window waits besides its
+                    // work (the shortest this render, most of which is
+                    // that wait).
+                    let floor = self.resume.wall_floor_ms.map_or(wall, |f| f.min(wall));
+                    self.resume.wall_floor_ms = Some(floor);
+                    (wall - 0.8 * floor).max(wall * 0.2)
+                }
+            };
+            log::debug!("escape resume: {} passes x {} rows in {ms:.1} ms ({}; {wall:.1} ms wall)", p.passes, p.rows, if gpu.is_some() { "timestamps" } else { "wall clock" });
             let (passes, rows, y0) = (p.passes.max(1), p.rows.max(1), p.y0);
             self.resume.pending = None;
             let rs = &mut self.resume;
@@ -322,9 +409,11 @@ impl EscapeRenderer {
                 BindGroupEntry { binding: 1, resource: rp.as_entire_binding() },
             ],
         });
+        let timed = self.resume.timestamps.is_some();
         {
             let pipeline = &self.pipelines[&pipeline_key];
-            let mut pass = encoder.begin_compute_pass(&ComputePassDescriptor { label: Some("Escape Resume Pass"), timestamp_writes: None });
+            let writes = self.resume.timestamps.as_ref().map(|ts| wgpu::ComputePassTimestampWrites { query_set: &ts.query_set, beginning_of_pass_write_index: Some(0), end_of_pass_write_index: Some(1) });
+            let mut pass = encoder.begin_compute_pass(&ComputePassDescriptor { label: Some("Escape Resume Pass"), timestamp_writes: writes });
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, &bind_group, &[]);
             if let Some(l) = self.lens_gpu.as_ref() {
@@ -333,10 +422,14 @@ impl EscapeRenderer {
             pass.set_bind_group(3, &resume_group, &[]);
             pass.dispatch_workgroups(w.div_ceil(8), rows.div_ceil(8), 1);
         }
+        if let Some(ts) = self.resume.timestamps.as_ref() {
+            encoder.resolve_query_set(&ts.query_set, 0..2, &ts.resolve, 0);
+            encoder.copy_buffer_to_buffer(&ts.resolve, 0, &ts.staging, 0, 16);
+        }
         self.run_resolve(device, queue, encoder, escape);
 
         let rs = &mut self.resume;
-        rs.pending = Some(Pending { t0: web_time::Instant::now(), passes: iter_end - iter_start, rows, y0: band_y, armed: false, done: Arc::new(AtomicU32::new(u32::MAX)) });
+        rs.pending = Some(Pending { t0: web_time::Instant::now(), passes: iter_end - iter_start, rows, y0: band_y, armed: false, done: Arc::new(AtomicU32::new(u32::MAX)), timed });
         rs.rows = rows;
         rs.band_y = band_y + rows;
         if rs.band_y >= h {

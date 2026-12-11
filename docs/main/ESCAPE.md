@@ -2566,7 +2566,12 @@ Windows) loses the device, so no path issues an unbounded one.
   app's 24 ms, the CLI's 200 ms), a window as many passes as eight of the
   costliest rows hold, at most twice the last. The first band is one pass
   over the rows the weight allows (`FIRST_WINDOW_UNITS`), at most 64k
-  pixels. One window is in flight at a time. A resumed render is the direct render bit for bit, image and
+  pixels. One window is in flight at a time, measured by GPU timestamps
+  around its pass (the wall clock to its completion callback, less the
+  shortest this render, without them): measured by the wall clock alone,
+  the app's windows read a frame or two long (the callback runs when a
+  later frame polls), collapsed to one row and one pass, and the
+  four-body formula took tens of seconds a row in the viewport. A resumed render is the direct render bit for bit, image and
   records (`a_resumed_render_is_the_direct_render`, interior detection
   off on the direct side). Measured through the CLI on the GTX 1660 SUPER
   (target 200 ms): the point-vortex formula, whose direct render crashed
