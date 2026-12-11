@@ -4687,7 +4687,11 @@ impl EscapeRenderer {
             return false;
         };
         // The desktop lands a readback when the device is polled; a
-        // browser on its own, between frames.
+        // browser on its own, between frames. Never a dead device's: wgpu
+        // aborts on that (`gpu::device::lost_pending`).
+        if crate::gpu::device::lost_pending() {
+            return false;
+        }
         let _ = device.poll(wgpu::PollType::Poll);
         if job.poll().is_none() {
             return false;
@@ -4730,7 +4734,7 @@ impl EscapeRenderer {
     ) {
         self.ensure_coarse(device, queue, escape, flame);
         #[cfg(not(target_arch = "wasm32"))]
-        if self.coarse_pending() {
+        if self.coarse_pending() && !crate::gpu::device::lost_pending() {
             let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
             self.ensure_coarse(device, queue, escape, flame);
         }
@@ -6611,6 +6615,11 @@ impl EscapeRenderer {
     /// path): whether it landed mapped.
     #[cfg(not(target_arch = "wasm32"))]
     fn readback_landed(device: &Device, rx: &std::sync::mpsc::Receiver<bool>) -> bool {
+        // A dead device is not polled (wgpu aborts on that), and nothing
+        // will land: no wait, or `recv` would block for good.
+        if crate::gpu::device::lost_pending() {
+            return false;
+        }
         let polled = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None }).is_ok();
         polled && rx.recv().unwrap_or(false)
     }

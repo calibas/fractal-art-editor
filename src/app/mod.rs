@@ -1362,6 +1362,21 @@ impl App {
                                             app.gpu.size.width,
                                             app.gpu.size.height,
                                         );
+                                        // Everything else that held the dead
+                                        // device's objects. The frame timer's
+                                        // query set was missed once: the first
+                                        // frame after a rebuild began a pass
+                                        // timed with it, and wgpu-core's
+                                        // "QuerySet does not exist" panic
+                                        // aborted the process (crash.log,
+                                        // 2026-12-10). The upscaler's
+                                        // textures and pipeline the same
+                                        // way.
+                                        if app.frame_timer.is_some() {
+                                            app.frame_timer = crate::gpu::timer::FrameTimer::new(&app.gpu.device, &app.gpu.queue);
+                                        }
+                                        app.upscale = Default::default();
+                                        crate::gpu::device::mark_rebuilt();
                                         // Force full GPU state re-sync: the new FlameRenderer
                                         // has default buffers, so we must re-upload everything.
                                         app.config_manager.request_full_resync();
@@ -3920,8 +3935,10 @@ impl App {
         // The Fractal Browser's previews, for the gallery drawn this
         // frame. Desktop: one a frame, blocking -- and the next frame
         // asked for while one was made. WASM: one spawned at a time.
+        // Not on a device this frame's submits found dead: a preview's
+        // readback polls it, and wgpu aborts on that (`lost_pending`).
         #[cfg(not(target_arch = "wasm32"))]
-        if self.egui_layer.generate_fractal_browser_preview(&self.gpu.device, &self.gpu.queue) {
+        if !crate::gpu::device::lost_pending() && self.egui_layer.generate_fractal_browser_preview(&self.gpu.device, &self.gpu.queue) {
             window.request_redraw();
         }
 
@@ -3999,8 +4016,10 @@ impl App {
         // only while the device is polled, and the escape renderer
         // reads its GPU timestamps through one. Poll, never Wait: this
         // must not stall the frame.
+        // Not once the device is known dead (`lost_pending`): wgpu treats
+        // a poll of a lost device as fatal. The next frame rebuilds.
         #[cfg(not(target_arch = "wasm32"))]
-        {
+        if !crate::gpu::device::lost_pending() {
             let _ = self.gpu.device.poll(egui_wgpu::wgpu::PollType::Poll);
         }
 
@@ -4009,7 +4028,11 @@ impl App {
         self.metrics.record_render_time(render_start.elapsed().as_secs_f64() * 1000.0);
         // The GPU's times of the frames a few back (`FrameTimer`): the
         // governor's measure and the frame log's.
-        let timings = self.frame_timer.as_mut().map(|t| t.collect()).unwrap_or_default();
+        let timings = if crate::gpu::device::lost_pending() {
+            Vec::new()
+        } else {
+            self.frame_timer.as_mut().map(|t| t.collect()).unwrap_or_default()
+        };
         log_gpu_timings(&timings);
         {
             // The frame's own CPU time, without its waits for the surface:

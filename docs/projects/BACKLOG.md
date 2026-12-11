@@ -459,23 +459,29 @@ tracker's P9 has the table).
 
 ## App, UI and code health
 
-- **A lost GPU device aborts the desktop app** (found 2026-12-10, next in
-  the user's queue after [resumable-orbits.md](resumable-orbits.md)).
-  The app has a rebuild path: the device-lost callback raises a flag
-  (`gpu::device::take_device_lost`) and the redraw handler rebuilds the
-  GPU context (`needs_surface_recreate`). But wgpu calls made between
-  the loss and that check panic inside wgpu, and the panic aborts the
-  process (0xc0000409, `STATUS_STACK_BUFFER_OVERRUN`). crash.log shows
-  three: `Device::poll` ("Parent device is lost", `wgpu_core.rs:1911`,
-  a fatal error wgpu raises itself), the GPU frame timer's
-  `begin_compute_pass` ("QuerySet does not exist", `FrameTimer::begin`),
-  and the Vulkan swapchain (`native.rs:359`). Every driver reset (a
-  heavy escape formula, the first Buddhabrot variation) ended this way
-  rather than in the rebuild. The fix: no wgpu call once the flag is up
-  -- the frame loop checks it first and skips the frame to the rebuild,
-  and the polls inside a frame (the escape renderer's, the governor's)
-  check it before polling -- then a test that loses the device on
-  purpose (`Device::destroy`) and sees the app rebuild and draw.
+- **A lost GPU device aborts the desktop app** (found 2026-12-10). The app
+  rebuilds the GPU context after a loss (the device-lost callback raises
+  `gpu::device::take_device_lost`; the redraw handler rebuilds), but three
+  crashes in crash.log never got there. **Branch `device-loss-recovery`**
+  fixes two causes: the rebuild missed the GPU frame timer (its query set
+  from the dead device: wgpu-core's "QuerySet does not exist" on the next
+  frame -- the first Buddhabrot crash) and the upscaler, both now remade;
+  and once the callback has fired, nothing in the frame polls the dead
+  device again (`gpu::device::lost_pending`: the frame's closing poll, the
+  frame timer's collect, Catalog previews, the escape renderer's
+  readbacks). **Left, the user's decision:** a poll that is itself the
+  first to meet a driver reset still aborts. wgpu 29 raises "Parent device
+  is lost" from `Device::poll` as a fatal error (its `PollError` has only
+  `Timeout` and `WrongSubmissionIndex`), the callback and the panic from
+  the same call (the point-vortex preview's crash). Two ways out, both
+  outside the code proper: a patched wgpu (`[patch.crates-io]`, one match
+  arm returning an error instead of the fatal handler), or desktop builds
+  with `panic = "unwind"` (dist is `abort`) and the frame's polls wrapped
+  in `catch_unwind`. Neither is tested by a GPU test: a device destroyed on
+  purpose fires its callback inside `poll`, which then returns, unlike a
+  reset (measured), and resets are not induced on purpose. Resumable
+  orbits ([resumable-orbits.md](resumable-orbits.md)) remove the resets
+  heavy escape formulas caused.
 
 - **Shader compile times**: a solid's walk is compiled once in its lit
   walk and its path tracer since the compile-times branch (5-18x faster).
