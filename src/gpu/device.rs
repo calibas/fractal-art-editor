@@ -84,6 +84,34 @@ pub fn device_was_lost() -> bool {
     DEVICE_EVER_LOST.load(std::sync::atomic::Ordering::Acquire)
 }
 
+/// Raised with [`DEVICE_LOST`], lowered only once the GPU context is
+/// rebuilt ([`mark_rebuilt`]): while it is up, the device in hand is dead.
+static LOST_UNTIL_REBUILD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the device in hand is dead and not yet rebuilt: the rest of the
+/// frame skips what would poll it until the redraw handler rebuilds. wgpu
+/// 29 can treat a poll of a lost device as FATAL (`Device::poll` panics
+/// inside wgpu on an error its `PollError` has no case for), and in a
+/// `panic = "abort"` build that is the process -- in crash.log on
+/// 2026-12-10, a driver reset's "Parent device is lost" from a Catalog
+/// preview's readback. Where the callback has already fired (a submit or
+/// an earlier poll met the loss), nothing polls the dead device again. A
+/// poll that is itself the first to meet a driver reset still aborts:
+/// the callback and the fatal error come from the same call, and only a
+/// patched wgpu avoids that (docs/projects/BACKLOG.md). (A device
+/// destroyed on purpose behaves more kindly: its callback fires inside
+/// `poll`, which returns -- measured, so it cannot stand in for a reset in
+/// a test.)
+pub fn lost_pending() -> bool {
+    LOST_UNTIL_REBUILD.load(std::sync::atomic::Ordering::Acquire)
+}
+
+/// The GPU context was rebuilt on a new device: [`lost_pending`] is false
+/// again.
+pub fn mark_rebuilt() {
+    LOST_UNTIL_REBUILD.store(false, std::sync::atomic::Ordering::Release);
+}
+
 /// The web app's notice that the GPU device is gone: HTML over the
 /// canvas, since egui draws through the dead device too, with a Reload
 /// button. Shown once; the frame loop stops drawing when it shows it
@@ -108,6 +136,9 @@ pub fn show_lost_notice() {
 /// own path is the only other writer).
 #[cfg(test)]
 pub(crate) fn signal_device_lost_for_test() {
+    // Not `LOST_UNTIL_REBUILD`: it is process-wide, and raised here it
+    // would stand for every GPU test that runs after (they would skip
+    // their polls as if the device were dead).
     DEVICE_LOST.store(true, std::sync::atomic::Ordering::Release);
 }
 
@@ -321,6 +352,7 @@ impl GpuContext {
             // the field report.
             DEVICE_LOST.store(true, std::sync::atomic::Ordering::Release);
             DEVICE_EVER_LOST.store(true, std::sync::atomic::Ordering::Release);
+            LOST_UNTIL_REBUILD.store(true, std::sync::atomic::Ordering::Release);
             log::error!(
                 "wgpu DEVICE LOST ({reason:?}): {message} -- the GPU context is gone \
                  and subsequent GPU calls will fail. A TDR here means a dispatch \
