@@ -836,6 +836,9 @@ impl App {
     ) -> Result<(), Box<dyn std::error::Error>> {
         let gpu = GpuContext::new(window.clone()).await.expect("GPU init failed");
         let mut egui_layer = EguiLayer::new(&window, &gpu.device, gpu.config.format);
+        // A panel's file dialog opens over the window, as the menu's do.
+        #[cfg(not(target_arch = "wasm32"))]
+        egui_layer.set_parent_window(window.clone());
 
         // Cached downloads. Shared with the headless entry points so
         // there is one order rather than two.

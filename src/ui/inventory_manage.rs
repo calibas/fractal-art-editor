@@ -273,7 +273,7 @@ impl Manage {
                     self.confirm_delete = Some((store, file.to_string(), e.title.clone()));
                 }
                 if ui.button(t!("manage.export")).on_hover_text(t!("manage.export_tip")).clicked() {
-                    self.export(store, file);
+                    self.export(ui.ctx(), store, file);
                 }
             });
         }
@@ -390,11 +390,11 @@ impl Manage {
     }
 
     /// Save a copy of a file outside the app.
-    fn export(&mut self, store: Store, file: &str) {
+    fn export(&mut self, ctx: &egui::Context, store: Store, file: &str) {
         let Some(text) = manage::load(store, file) else { return };
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let picked = rfd::FileDialog::new().set_file_name(file).save_file();
+            let picked = super::file_dialog(ctx).set_file_name(file).save_file();
             if let Some(path) = picked {
                 match std::fs::write(&path, &text) {
                     Ok(()) => self.ok(t!("formula_editor.exported", file = path.display().to_string())),
@@ -459,8 +459,8 @@ impl Manage {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn import(&mut self, _ctx: &egui::Context) -> Option<Act> {
-        let path = rfd::FileDialog::new().add_filter("Rhai, Ultra Fractal, Fractint", crate::storage::formula_store::EXTENSIONS).pick_file()?;
+    fn import(&mut self, ctx: &egui::Context) -> Option<Act> {
+        let path = super::file_dialog(ctx).add_filter("Rhai, Ultra Fractal, Fractint", crate::storage::formula_store::EXTENSIONS).pick_file()?;
         match std::fs::read(&path) {
             Ok(bytes) => {
                 // Old formula files are often Latin-1, not UTF-8.

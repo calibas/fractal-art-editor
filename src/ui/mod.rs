@@ -875,6 +875,23 @@ impl Default for DeepZoom {
     }
 }
 
+/// Where egui's data keeps the app's window, for [`file_dialog`].
+#[cfg(not(target_arch = "wasm32"))]
+const PARENT_WINDOW: &str = "app_parent_window";
+
+/// A file dialog over the app's window, as the main menu's are
+/// (`set_parent`): one opened without a parent can come up behind the
+/// window on Windows and look like the app has hung (the Catalog's Import,
+/// 2026-12-10). For a panel that has egui's context but not the window.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn file_dialog(ctx: &egui_dock::egui::Context) -> rfd::FileDialog {
+    let dialog = rfd::FileDialog::new();
+    match ctx.data(|d| d.get_temp::<std::sync::Arc<Window>>(egui_dock::egui::Id::new(PARENT_WINDOW))) {
+        Some(window) => dialog.set_parent(window.as_ref()),
+        None => dialog,
+    }
+}
+
 pub struct EguiLayer {
     state: EguiWinitState,
     pub ctx: egui_dock::egui::Context,
@@ -1033,6 +1050,13 @@ impl EguiLayer {
 
     /// Reinitialize GPU-dependent resources after surface recreation.
     /// Preserves all UI state (panels, editors, settings, etc).
+    /// Keep the app's window where a panel's file dialog finds it
+    /// ([`file_dialog`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_parent_window(&self, window: std::sync::Arc<Window>) {
+        self.ctx.data_mut(|d| d.insert_temp(egui_dock::egui::Id::new(PARENT_WINDOW), window));
+    }
+
     pub fn reinit_gpu_resources(&mut self, window: &Window, device: &Device, queue: &Queue, format: TextureFormat) {
         let viewport_id = self.ctx.viewport_id();
         self.state = EguiWinitState::new(self.ctx.clone(), viewport_id, window, None, None, None);

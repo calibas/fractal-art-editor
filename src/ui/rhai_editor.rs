@@ -126,6 +126,11 @@ fn entry_ident(src: &CustomSource) -> String {
     }
 }
 
+/// Where the browser's picker leaves a loaded file's text (the Load
+/// button).
+#[cfg(target_arch = "wasm32")]
+const PENDING_LOAD: &str = "rhai_editor_pending_load";
+
 pub struct RhaiEditorPanel {
     /// The store the open file is in.
     store: Store,
@@ -278,6 +283,59 @@ impl RhaiEditorPanel {
             }
             None => self.status = Some(t!("formula_editor.cannot_open", file = file).to_string()),
         }
+    }
+
+    /// What the open file is, as its header shows it: a CPU script by its
+    /// declaration, a Rhai entry by its functions, an Ultra Fractal or
+    /// Fractint file as a formula file.
+    fn open_kind(&self) -> Option<crate::inventory::Kind> {
+        use crate::storage::library::Kind as L;
+        let kind = if self.is_script() {
+            crate::script::library::declared(&self.text).map(|(_, k)| match k {
+                crate::script::ScriptKind::Generator => L::Generator,
+                crate::script::ScriptKind::Modifier => L::Modifier,
+                crate::script::ScriptKind::Library => L::ScriptLibrary,
+            })
+        } else if self.dialect == CustomDialect::Rhai {
+            Some(crate::storage::library::rhai_kind(&self.text))
+        } else {
+            Some(L::UfFormulas)
+        };
+        kind.and_then(crate::inventory::Kind::of_file)
+    }
+
+    /// A file from disk, opened by the Load button: unsaved (Save makes
+    /// it one of the user's, as a shipped example's), its kind worked out
+    /// from its text and said in the status line.
+    fn load_text(&mut self, name: String, text: String) {
+        let script = crate::script::library::declared(&text).is_some();
+        self.adopt(None, name.clone(), text);
+        self.store = if script { Store::Scripts } else { Store::Formulas };
+        let kind = self.open_kind().map_or_else(|| t!("inventory.kind.unreadable").to_string(), |k| t!(k.label_key()).to_string());
+        self.status = Some(t!("rhai_editor.loaded", name = name, kind = kind).to_string());
+    }
+
+    /// The Load button: a Rhai, Ultra Fractal or Fractint file from disk,
+    /// through a dialog over the app's window.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn load_from_disk(&mut self, ctx: &egui::Context) {
+        let Some(path) = super::file_dialog(ctx).add_filter("Rhai, Ultra Fractal, Fractint", formula_store::EXTENSIONS).pick_file() else { return };
+        match std::fs::read(&path) {
+            Ok(bytes) => {
+                // Old formula files are often Latin-1, not UTF-8.
+                let text = String::from_utf8(bytes.clone()).unwrap_or_else(|_| bytes.iter().map(|&b| b as char).collect());
+                let name = path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                self.load_text(name, text);
+            }
+            Err(e) => self.status = Some(t!("rhai_editor.load_failed", error = e.to_string()).to_string()),
+        }
+    }
+
+    /// The browser's picker, whose text lands in egui's data
+    /// ([`PENDING_LOAD`]) and is opened on a later frame.
+    #[cfg(target_arch = "wasm32")]
+    fn load_from_disk(&mut self, ctx: &egui::Context) {
+        crate::app::trigger_browser_file_picker(".rhai,.ufm,.ucl,.frm", ctx.clone(), PENDING_LOAD);
     }
 
     /// Open the formula store's `file` and use its first entry, as its Use
@@ -1211,11 +1269,27 @@ impl RhaiEditorPanel {
         // Escape the camera lens.
         let escape_mode = cm.config().render_mode == crate::scene::transforms::RenderMode::Escape;
 
+        // The browser's picker gives the text alone: a Rhai entry or
+        // script declares itself, anything else is a formula file.
+        #[cfg(target_arch = "wasm32")]
+        if let Some(text) = ui.ctx().data_mut(|d| d.remove_temp::<String>(egui::Id::new(PENDING_LOAD))) {
+            let name = if text.contains("fn ") || text.contains("script(") { "loaded.rhai" } else { "loaded.ufm" };
+            self.load_text(name.to_string(), text);
+        }
+
         // ---- The open file ----
         if self.file.is_none() && self.text.is_empty() {
             ui.weak(t!("rhai_editor.nothing_open"));
-            if ui.button(t!("rhai_editor.open_catalog")).clicked() {
-                super::inventory::request_open(crate::inventory::Family::Scripts, super::inventory::Source::All);
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(t!("rhai_editor.open_catalog")).clicked() {
+                    super::inventory::request_open(crate::inventory::Family::Scripts, super::inventory::Source::All);
+                }
+                if ui.button(t!("rhai_editor.load")).on_hover_text(t!("rhai_editor.load_tip")).clicked() {
+                    self.load_from_disk(ui.ctx());
+                }
+            });
+            if let Some(status) = &self.status {
+                ui.label(status.as_str());
             }
             return run;
         }
@@ -1223,18 +1297,7 @@ impl RhaiEditorPanel {
         ui.horizontal_wrapped(|ui| {
             let dirty = self.text != self.saved || self.file.is_none();
             ui.strong(format!("{}{}", self.name, if dirty { " \u{2022}" } else { "" }));
-            let kind = if script {
-                crate::script::library::declared(&self.text).map(|(_, k)| match k {
-                    crate::script::ScriptKind::Generator => crate::storage::library::Kind::Generator,
-                    crate::script::ScriptKind::Modifier => crate::storage::library::Kind::Modifier,
-                    crate::script::ScriptKind::Library => crate::storage::library::Kind::ScriptLibrary,
-                })
-            } else if self.dialect == CustomDialect::Rhai {
-                Some(crate::storage::library::rhai_kind(&self.text))
-            } else {
-                None
-            };
-            let kind = kind.and_then(crate::inventory::Kind::of_file);
+            let kind = self.open_kind();
             if let Some(k) = kind {
                 ui.weak(t!(k.label_key()));
             }
@@ -1253,6 +1316,9 @@ impl RhaiEditorPanel {
                     let family = kind.map_or(crate::inventory::Family::Scripts, crate::inventory::Kind::family);
                     super::inventory::request_open_select(family, super::inventory_manage::file_key(self.store, &file));
                 }
+            }
+            if ui.button(t!("rhai_editor.load")).on_hover_text(t!("rhai_editor.load_tip")).clicked() {
+                self.load_from_disk(ui.ctx());
             }
         });
         if script {

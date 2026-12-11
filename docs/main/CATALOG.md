@@ -402,8 +402,11 @@ info pane offers, for
 
 and the top of a family that holds Rhai files offers **New** (a kind,
 from `inventory::template`: the language's starting text for a formula
-and a variation, else the kind's first shipped example) and **Import...**
-(a Rhai, UF or Fractint file, into the store its text belongs in).
+and a variation, else the kind's first shipped example) and **Load...**
+(a Rhai, UF or Fractint file, into the store its text belongs in; named
+Import until 2026-12-10). Its file dialog, as every panel's, opens over the
+app's window (`ui::file_dialog`, the window kept in egui's data): one
+without a parent could open behind it.
 
 The operations are `storage::manage`'s, over both stores' rules (a
 formula file keyed by its name and extension, a script by its stem; a
@@ -416,7 +419,7 @@ shipped stem reserved):
   and in the lists).
 - **Delete** forgets its compiled record and drops the link with the
   file; a published copy stays online.
-- **Import** and **New** never overwrite: a taken name gains `-2`, `-3`.
+- **Load** and **New** never overwrite: a taken name gains `-2`, `-3`.
 - Somebody else's file, as adopted, is not the user's to publish
   (`manage::publish_refusal`); an edit or a copy of it is (decision 3,
   below).

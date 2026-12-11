@@ -547,12 +547,18 @@ The one editor of every Rhai kind and of Ultra Fractal and Fractint
 formula files ([catalog.md](../archive/projects/catalog.md), phase 4). It edits
 one open file, of either store (the formulas' `formulas/`, the scripts'
 `scripts/`): its name, kind and an unsaved mark, the source with its
-checks as it is typed, **Save**, **Revert** and **Show in Catalog**;
-**Use** per kind and **Live** for what renders; **Run** for a CPU script.
+checks as it is typed, **Save**, **Revert**, **Show in Catalog** and
+**Load...**; **Use** per kind and **Live** for what renders; **Run** for a
+CPU script. **Load...** (also offered when nothing is open) opens a Rhai,
+UF or Fractint file from disk, unsaved, and says what it is in the status
+line -- a formula, colouring, variation, solid, field, effect, simulation
+model or colouring, track, or a generator, modifier or library script, read
+from its text as the header's kind is (`RhaiEditorPanel::open_kind`).
 Save writes the open file; an unsaved buffer (a built-in's twin, a
-converted entry, a shipped example) becomes a new file of the user's,
-never over one that is there. Choosing, creating, renaming, deleting,
-importing, exporting, the plug-in flag and publishing are the Catalog's
+converted entry, a shipped example, a file loaded from disk) becomes a new
+file of the user's, never over one that is there. Choosing, creating,
+renaming, deleting, loading into the store, exporting, the plug-in flag and
+publishing are the Catalog's
 ([CATALOG.md](CATALOG.md)), whose **Edit** opens a file here; every
 panel's Edit as Rhai (Escape, Transforms, Effects, Simulation, the
 track editor) opens its copy here too. Edit as Rhai is a pencil (✏)
