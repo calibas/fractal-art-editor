@@ -2073,6 +2073,71 @@ mod tests {
         }
     }
 
+    /// **A resumable render restarted mid-way finishes cleanly**: the
+    /// heavy formula's render, a few windows in, is zoomed (a new view, a
+    /// restart) and rendered to the end on a device with timestamp queries
+    /// -- every wgpu error a panic here -- and gives the new view's fresh
+    /// render bit for bit. The restart used to drop the window in flight
+    /// whose timestamp staging buffer was mapped: the next window copied
+    /// into it and mapped it again, and the app aborted on its first zoom
+    /// ("Buffer is already mapped", 2026-12-10).
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_resumable_render_restarted_midway_finishes_cleanly() {
+        const HEAVY: &str = "const PARAMS = #{ bailout: 4.0, inner: #{ value: 60, min: 1, max: 4000 } };\nconst INFO = #{ title: \"Heavy Restart\" };\n\
+                             fn start(pixel, p) { #{ z: complex(0.0, 0.0), c: pixel } }\n\
+                             fn step(s, p) {\n    let w = s.z;\n    for k in 0..p.inner {\n        w = w * complex(0.999, 0.001) + s.c * 0.0001;\n    }\n    \
+                             s.z = s.z * s.z + s.c + (w - s.z) * 0.000001;\n    s\n}\n\
+                             fn escaped(s, p) { s.z.norm_sqr() > p.bailout }\n";
+        let (device, queue) = repro_device();
+        device.on_uncaptured_error(std::sync::Arc::new(|e| panic!("wgpu error during a resumable restart: {e}")));
+        let timed = device.features().contains(wgpu::Features::TIMESTAMP_QUERY);
+        let config = crate::config::FractalConfig::default();
+        let (w, h) = (48u32, 32u32);
+        let renderer = crate::renderer::compute_kernel::FlameRenderer::with_palette_size(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, w, h, &config.flame, config.palette_size);
+        let mut a = crate::config::escape::EscapeConfig::default();
+        a.max_iter = 4000;
+        a.bailout = 4.0;
+        a.coloring = "smooth".into();
+        a.center_re = "-0.6".into();
+        a.center_im = "0".into();
+        a.zoom_log2 = 0.4;
+        let a = with_rhai(a, HEAVY);
+        crate::escape::custom::ensure(&a);
+        let mut b = a.clone();
+        b.zoom_log2 = 1.4;
+        let call = |escape: &mut crate::escape::EscapeRenderer, esc: &crate::config::escape::EscapeConfig| {
+            let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("restart") });
+            let done = escape.render(&device, &queue, &mut enc, esc, renderer.palette_view(), renderer.palette_generation());
+            queue.submit(std::iter::once(enc.finish()));
+            let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+            done
+        };
+        let (fresh, _, _, _) = settle_with(&device, &queue, &renderer, &b, (w, h), |_| {});
+        let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        // A window is recorded on one call, its readback armed on the next
+        // and read on the one after: restarted after an even count of
+        // calls the window in flight is armed (its staging mapped once the
+        // poll lands it), after an odd one only recorded. Both.
+        for before in [6u32, 7] {
+            let mut escape = crate::escape::EscapeRenderer::new(&device, w, h);
+            escape.force_direct = true;
+            for _ in 0..before {
+                assert!(!call(&mut escape, &a), "the first view settled too soon to restart");
+            }
+            assert_eq!(escape.last_path, "resumable");
+            let mut calls = 0;
+            while !call(&mut escape, &b) {
+                calls += 1;
+                assert!(calls < 100_000, "never settled");
+            }
+            let got: Vec<f32> = bytemuck::cast_slice(&crate::escape::terrain::gpu_tests::read_texture(&device, &queue, escape.output_texture_for_test(), 0, w, h, 16)).to_vec();
+            escape.destroy();
+            println!("timestamps: {timed}; restarted after {before} calls, the zoomed view in {calls} more");
+            assert_eq!(bits(&got), bits(&fresh), "restarted after {before} calls: differs from a fresh render");
+        }
+    }
+
     /// **A formula's `aux` words reach the records and the colouring** on
     /// the GPU (engine-work-plan.md, B2). The formula counts its steps in
     /// `aux0`, keeps `Re z`'s bits in `aux1` and `Im z > 0` in `aux2`: the

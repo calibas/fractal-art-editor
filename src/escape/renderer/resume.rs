@@ -111,6 +111,13 @@ struct Pending {
     /// It carries GPU timestamps ([`Timestamps`]): measured by those, not
     /// the wall clock.
     timed: bool,
+    /// The render it belonged to restarted (a zoom, a pan): it is still
+    /// waited for -- its timestamps' staging buffer is mapped once it
+    /// lands, and only reading it unmaps it -- but measures nothing.
+    /// Dropped instead, the next window copied into the still-mapped
+    /// buffer and mapped it again: wgpu's "Buffer is already mapped"
+    /// assertion, an aborted app on the first zoom (the user, 2026-12-10).
+    stale: bool,
 }
 
 /// A window's GPU time, from timestamps written at its pass's start and
@@ -287,7 +294,11 @@ impl EscapeRenderer {
             rs.passes = 0;
             rs.band_y = 0;
             rs.rows = 0;
-            rs.pending = None;
+            // The window in flight is finished with, not forgotten (see
+            // `Pending::stale`).
+            if let Some(p) = rs.pending.as_mut() {
+                p.stale = true;
+            }
             rs.row_cost.clear();
             rs.wall_floor_ms = None;
             super::super::diag::update(|d| {
@@ -326,7 +337,12 @@ impl EscapeRenderer {
                 return Some(false);
             }
             let wall = us as f32 / 1000.0;
+            // Read (so unmapped) whether or not it still counts.
             let gpu = if p.timed && us != u32::MAX - 1 { self.resume.timestamps.as_ref().and_then(Timestamps::read) } else { None };
+            if p.stale {
+                self.resume.pending = None;
+                return Some(false);
+            }
             let ms = match gpu {
                 Some(ms) => ms,
                 None => {
@@ -429,7 +445,7 @@ impl EscapeRenderer {
         self.run_resolve(device, queue, encoder, escape);
 
         let rs = &mut self.resume;
-        rs.pending = Some(Pending { t0: web_time::Instant::now(), passes: iter_end - iter_start, rows, y0: band_y, armed: false, done: Arc::new(AtomicU32::new(u32::MAX)), timed });
+        rs.pending = Some(Pending { t0: web_time::Instant::now(), passes: iter_end - iter_start, rows, y0: band_y, armed: false, done: Arc::new(AtomicU32::new(u32::MAX)), timed, stale: false });
         rs.rows = rows;
         rs.band_y = band_y + rows;
         if rs.band_y >= h {
