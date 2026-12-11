@@ -1,7 +1,8 @@
 # Resumable orbits: expensive escape-time formulas without a lost device
 
-**Status 2026-12-10:** built on branch `resumable-orbits` (unmerged;
-PR.md). The user's constraints: it must handle expensive escape-time
+**Status 2026-12-10:** built and merged to main (`715c32a2`); not yet
+tried in the editor's viewport (the app's 24 ms windows), which is what
+is left before this doc is archived. The user's constraints: it must handle expensive escape-time
 formulas, and it must add no overhead for everything else. What changed
 from the plan while building: the windows are sized row by row (each
 row's last measurement bounds the next; a row not measured is priced at

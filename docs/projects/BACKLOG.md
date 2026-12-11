@@ -462,8 +462,8 @@ tracker's P9 has the table).
 - **A lost GPU device aborts the desktop app** (found 2026-12-10). The app
   rebuilds the GPU context after a loss (the device-lost callback raises
   `gpu::device::take_device_lost`; the redraw handler rebuilds), but three
-  crashes in crash.log never got there. **Branch `device-loss-recovery`**
-  fixes two causes: the rebuild missed the GPU frame timer (its query set
+  crashes in crash.log never got there. **Merged 2026-12-10** (branch
+  `device-loss-recovery`, `9d72d553`), two causes fixed: the rebuild missed the GPU frame timer (its query set
   from the dead device: wgpu-core's "QuerySet does not exist" on the next
   frame -- the first Buddhabrot crash) and the upscaler, both now remade;
   and once the callback has fired, nothing in the frame polls the dead
