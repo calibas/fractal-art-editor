@@ -29,184 +29,147 @@ pub fn sim_cost_identity(cfg: &crate::config::sim::SimConfig) -> u64 {
     h.finish()
 }
 
-/// Submissions done in time before a ceiling learned from a late one is
-/// raised a step, so the pacer tries one step past it.
-const PROBE_FRAMES: u32 = 120;
 
-/// **A browser's Run, paced by "done in time"** (governor-response.md,
-/// step 1). A browser cannot wait on a submission, so its steps' time is
-/// measured from submission to the queue's done callback -- which holds a
-/// fixed part (the page's next turn, the frame's other GPU work) besides
-/// the steps. Divided by the steps, that part made each step dearer the
-/// fewer there were, and the milliseconds-a-step cap ran an expensive
-/// model down to one step a frame (lattice4, Lenia) or saw-toothed a cheap
-/// one (Physarum; reported 2026-12-10). This steers by a signal without
-/// the fixed part: whether the steps a frame submitted were done by the
-/// next frame (`SimRenderer::busy`).
+/// **A browser's Run, paced by its frames** (governor-response.md, step 1,
+/// as built). A browser cannot wait on a submission, so the milliseconds a
+/// step were measured from submission to the queue's done callback, which
+/// holds a fixed part besides the steps; divided by the steps, it made each
+/// step dearer the fewer there were, and the cap ran expensive models down
+/// to one step a frame (lattice4, Lenia; reported 2026-12-10). Steering by
+/// whether the done callback had landed by the next frame did no better:
+/// in the browser it lands frames after the work whatever its size, and
+/// every response cut Physarum from 400 steps a frame at 120 fps to 1-15
+/// (the user, 2026-12-12). So the pacer reads what the flame governor
+/// reads in a browser: the frames themselves. Steps that do not fit slow
+/// the frames down; steps that fit leave them on budget.
 ///
+/// From a frame window's median ratio to the budget (and its catastrophic
+/// reading, if any; `app::FrameWindow` through the setting's `Response`):
 /// - It starts at Steps per Frame.
-/// - Done in time: the next frame's steps grow by an eighth (at least
-///   one), up to Steps per Frame -- and below a ceiling learned from a late
-///   submission, which is raised a step every `PROBE_FRAMES` submissions
-///   (cleared, the climb back past it was a saw-tooth of its own).
-/// - Done late but within `late_frames`: held, and the ceiling learned.
-///   (A done callback can land a frame after the work, so a frame late is
-///   not by itself too much: shrinking for it ran down to one step again.)
-/// - Still in flight `late_frames` frames in a row: a quarter fewer, never
-///   below one, again for every `late_frames` more.
+/// - Catastrophic: divided at once by that much (at most 4).
+/// - A median past `shed_at`: a step down (÷1.15, at least one fewer).
+/// - A median under 1.05: up by `growth` (at least one more), to Steps
+///   per Frame.
+/// - Never below one. A frame the app was busy in is not read (the caller
+///   passes `None`): held.
 ///
-/// While steps are in flight the Run takes none (the driver's backpressure),
-/// so the queue stays a frame deep.
+/// The driver's backpressure is unchanged: while steps are in flight the
+/// Run takes none, so the queue stays a frame deep.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct WebSimPacer {
     /// The steps a frame allowed; 0 before the first frame.
     steps: u32,
-    /// The steps the submission being watched took.
-    submitted: u32,
-    /// Frames it has been in flight.
-    late: u32,
-    /// The fewest steps found late since `calm` was reset.
-    ceiling: Option<u32>,
-    /// Submissions done since the last shrink.
-    calm: u32,
+}
+
+/// What a frame window said this frame, for [`WebSimPacer::frame`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FrameReading {
+    pub median: f64,
+    pub catastrophic: Option<f64>,
 }
 
 impl WebSimPacer {
-    /// One frame of a browser's Run: `busy` if steps submitted earlier are
-    /// still on the GPU. The steps a frame now allowed -- the driver takes
-    /// them unless `busy`, and the pacer assumes it does.
-    pub fn frame(&mut self, busy: bool, steps_per_frame: u32, late_frames: u32) -> u32 {
+    /// One frame of a browser's Run: the steps a frame now allowed.
+    /// `reading` is `None` for a frame not read (the app busy in it).
+    pub fn frame(&mut self, reading: Option<FrameReading>, steps_per_frame: u32, shed_at: f64, growth: f64) -> u32 {
         let spf = steps_per_frame.max(1);
-        let late_frames = late_frames.max(1);
         if self.steps == 0 {
             self.steps = spf;
         }
-        self.steps = self.steps.min(spf);
-        if busy {
-            self.late += 1;
-            if self.late % late_frames == 0 {
-                self.steps = (self.steps * 3 / 4).max(1);
-                self.learn_ceiling();
-                self.calm = 0;
-            }
-            return self.steps;
-        }
-        if self.submitted > 0 {
-            if self.late > 0 {
-                self.learn_ceiling();
-            } else {
-                self.calm += 1;
-                if self.calm >= PROBE_FRAMES {
-                    self.ceiling = self.ceiling.map(|c| c + (c / 8).max(1)).filter(|&c| c <= spf);
-                    self.calm = 0;
-                }
-                let limit = self.ceiling.map_or(spf, |c| c.saturating_sub(1).max(1)).min(spf);
-                let grown = self.steps + (self.steps / 8).max(1);
-                self.steps = self.steps.max(grown.min(limit));
-            }
-        }
-        self.late = 0;
-        self.submitted = self.steps;
+        let s = self.steps.min(spf);
+        self.steps = match reading {
+            None => s,
+            Some(FrameReading { catastrophic: Some(by), .. }) => ((s as f64 / by.clamp(1.0, 4.0)).floor() as u32).max(1),
+            Some(r) if r.median > shed_at => ((s as f64 / 1.15).floor() as u32).min(s.saturating_sub(1)).max(1),
+            Some(r) if r.median < 1.05 => (((s as f64 * growth).ceil() as u32).max(s + 1)).min(spf),
+            Some(_) => s,
+        };
         self.steps
-    }
-
-    fn learn_ceiling(&mut self) {
-        if self.submitted > 0 {
-            self.ceiling = Some(self.ceiling.map_or(self.submitted, |c| c.min(self.submitted)));
-        }
     }
 }
 
 #[cfg(test)]
 mod pacer_tests {
-    use super::WebSimPacer;
+    use super::{FrameReading, WebSimPacer};
 
-    /// A browser in a model: each submission of `s` steps takes `fixed +
-    /// per_step * s` frames, times `jitter(frame)`, before its done
-    /// callback lands. Returns the steps each frame submitted (0 while
-    /// one was in flight) and how many frames each submission was late.
-    fn run(frames: usize, spf: u32, late_frames: u32, fixed: f64, per_step: f64, jitter: &dyn Fn(usize) -> f64) -> (Vec<u32>, Vec<u32>) {
+    /// A browser in a model: a frame lasts the longer of the budget and its
+    /// GPU work, `fixed + per_step * steps` budgets, times `jitter(frame)`;
+    /// read through a median of 5 (Balanced's window, past 1.3 sheds, two
+    /// frames past 4 catastrophic). Returns the steps each frame allowed.
+    fn run(frames: usize, spf: u32, fixed: f64, per_step: f64, jitter: &dyn Fn(usize) -> f64) -> Vec<u32> {
         let mut pacer = WebSimPacer::default();
-        let (mut submitted, mut lateness) = (Vec::new(), Vec::new());
-        let mut in_flight = 0u32; // frames still to wait
-        let mut late = 0u32;
+        let mut window: Vec<f64> = Vec::new();
+        let mut out = Vec::new();
+        let mut steps = pacer.frame(None, spf, 1.3, 1.15);
         for f in 0..frames {
-            let busy = in_flight > 0;
-            let steps = pacer.frame(busy, spf, late_frames);
-            if busy {
-                in_flight -= 1;
-                late += 1;
-                submitted.push(0);
-                continue;
-            }
-            if f > 0 {
-                lateness.push(late);
-            }
-            late = 0;
-            submitted.push(steps);
-            let t = (fixed + per_step * steps as f64) * jitter(f);
-            in_flight = (t.ceil() as u32).saturating_sub(1);
+            let ratio = ((fixed + per_step * steps as f64) * jitter(f)).max(1.0);
+            window.push(ratio);
+            let last: Vec<f64> = window.iter().rev().take(5).copied().collect();
+            let mut sorted = last.clone();
+            sorted.sort_by(f64::total_cmp);
+            let median = sorted[sorted.len() / 2];
+            let run = last.iter().take(2).copied().fold(f64::INFINITY, f64::min);
+            let catastrophic = (last.len() >= 2 && run >= 4.0).then_some(run);
+            steps = pacer.frame(Some(FrameReading { median, catastrophic }), spf, 1.3, 1.15);
+            out.push(steps);
         }
-        (submitted, lateness)
+        out
     }
 
-    fn steady(v: &[u32]) -> Vec<u32> {
-        v[v.len() / 2..].iter().copied().filter(|&s| s > 0).collect()
+    fn tail(v: &[u32]) -> &[u32] {
+        &v[v.len() / 2..]
     }
 
-    /// **Converges where the steps fit**, without falling to one: a model
-    /// whose 40 steps take 3.5 frames settles on submissions late by less
-    /// than `late_frames`, at more than half of the most that are.
+    /// **A model whose steps fit keeps Steps per Frame**: Physarum at 400
+    /// a frame and 120 fps stays at 400.
     #[test]
-    fn it_settles_on_steps_that_fit() {
-        for n in [1, 2, 3] {
-            let (submitted, lateness) = run(3000, 40, n, 0.3, 0.08, &|_| 1.0);
-            let s = steady(&submitted);
-            // Late by n frames or more only on a probe past the ceiling,
-            // once in `PROBE_FRAMES` submissions.
-            let late_tail = &lateness[lateness.len() / 2..];
-            let over = late_tail.iter().filter(|&&l| l >= n).count();
-            assert!(over * 50 < late_tail.len(), "n={n}: {over} late of {}", late_tail.len());
-            // The most steps late by fewer than n frames: 0.3 + 0.08 s <= n.
-            let most = ((n as f64 - 0.3) / 0.08).floor() as u32;
-            let low = *s.iter().min().unwrap();
-            assert!(low * 2 > most, "n={n}: settled at {low}, most that fit {most}");
-        }
+    fn steps_that_fit_are_all_taken() {
+        let steps = run(600, 400, 0.3, 0.001, &|_| 1.0);
+        assert!(steps.iter().all(|&s| s == 400), "{:?}", &steps[..20]);
     }
 
-    /// **Never below one step**, where even one is late: the run still
-    /// moves.
+    /// **An expensive model settles where its frames fit**, near the most
+    /// steps that do -- not at one.
+    #[test]
+    fn it_settles_where_the_frames_fit() {
+        // A frame is 0.4 + 0.02 s budgets: 30 steps fit.
+        let steps = run(2000, 200, 0.4, 0.02, &|_| 1.0);
+        let t = tail(&steps);
+        let (lo, hi) = (*t.iter().min().unwrap(), *t.iter().max().unwrap());
+        // Between 1.05 and 1.3 budgets it holds (the flame governor's band):
+        // 32 to 45 steps here, and the window's lag overshoots by a step.
+        assert!(lo >= 20 && hi <= 50, "settled at {lo}..{hi}, 30 fit");
+    }
+
+    /// **Never below one step**, where even one is over budget.
     #[test]
     fn it_holds_at_one_step_when_nothing_fits() {
-        let (submitted, _) = run(500, 10, 2, 3.0, 0.5, &|_| 1.0);
-        let s = steady(&submitted);
-        assert!(!s.is_empty() && s.iter().all(|&x| x == 1), "{s:?}");
+        let steps = run(500, 50, 2.5, 0.1, &|_| 1.0);
+        assert!(tail(&steps).iter().all(|&s| s == 1), "{:?}", tail(&steps));
     }
 
-    /// **A cheap model runs at Steps per Frame**, every frame.
-    #[test]
-    fn a_cheap_model_takes_every_step() {
-        let (submitted, _) = run(500, 30, 2, 0.2, 0.01, &|_| 1.0);
-        assert!(submitted[1..].iter().all(|&s| s == 30), "{:?}", &submitted[..40]);
-    }
-
-    /// **No saw-tooth** on a constant cost with jitter (Physarum went
-    /// 5 -> 30 -> 5 once a second): after settling, the steps stay within
-    /// a narrow band, and shrink rarely.
+    /// **No saw-tooth** with jitter: after settling the steps stay in a
+    /// band, where Physarum went 5 -> 30 -> 5 once a second.
     #[test]
     fn jitter_does_not_saw_tooth() {
         let jitter = |f: usize| 1.0 + 0.12 * (((f * 7919) % 101) as f64 / 101.0 - 0.5);
-        for n in [1, 2] {
-            let (submitted, _) = run(4000, 60, n, 0.25, 0.03, &jitter);
-            let s = steady(&submitted);
-            let (lo, hi) = (*s.iter().min().unwrap(), *s.iter().max().unwrap());
-            // Quick (n = 1) shrinks a quarter at a probe found late, so its
-            // band holds that dip; the others only hold. (The reported
-            // saw-tooth was six-fold.)
-            let band = if n == 1 { 1.5 } else { 1.25 };
-            assert!(hi as f64 <= lo as f64 * band, "n={n}: band {lo}..{hi}");
-            let drops = s.windows(2).filter(|w| w[1] < w[0]).count();
-            assert!(drops * 20 < s.len(), "n={n}: {drops} drops in {} submissions", s.len());
-        }
+        let steps = run(4000, 400, 0.4, 0.01, &jitter);
+        let t = tail(&steps);
+        let (lo, hi) = (*t.iter().min().unwrap(), *t.iter().max().unwrap());
+        assert!(hi as f64 <= lo as f64 * 1.6, "band {lo}..{hi}");
+    }
+
+    /// **A frame not read holds**, and the setting caps.
+    #[test]
+    fn unread_frames_hold_and_the_setting_caps() {
+        let mut p = WebSimPacer::default();
+        assert_eq!(p.frame(None, 40, 1.3, 1.15), 40);
+        let over = Some(FrameReading { median: 2.0, catastrophic: None });
+        let s = p.frame(over, 40, 1.3, 1.15);
+        assert!(s < 40);
+        assert_eq!(p.frame(None, 40, 1.3, 1.15), s);
+        assert_eq!(p.frame(None, 10, 1.3, 1.15), 10);
+        let cat = Some(FrameReading { median: 5.0, catastrophic: Some(8.0) });
+        assert_eq!(p.frame(cat, 10, 1.3, 1.15), 2);
     }
 }

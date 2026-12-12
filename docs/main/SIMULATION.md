@@ -648,13 +648,16 @@ run is active and the Rendering menu's Quality Governor is not Off, a
 frame runs at most the steps whose measured cost fits the frame's GPU
 share of the Target Frame Rate, and at least one -- so each frame shows a
 new step without waiting on more than it can do. **In a browser** the
-Run is paced instead by whether a frame's steps were done by the next
+Run is paced instead by its frames, as the flame governor is there
 (`sim::governor::WebSimPacer`): a browser cannot wait on a submission,
 and its measured time held a fixed part that made each step dearer the
-fewer there were, which ran expensive models down to one step a frame.
-Done in time, the steps grow by an eighth up to Steps per Frame; still
-on the GPU for the response's frames in a row (Quick 1, Balanced 2,
-Gentle 3), they shrink by a quarter, never below one. The run is the same, only slower;
+fewer there were, which ran expensive models down to one step a frame;
+whether the done callback had landed by the next frame was no better
+signal (it lands frames late whatever the work). Starting at Steps per
+Frame, the steps grow while the frames' median is on budget, come down
+a step while it is past the response's threshold, are divided at once
+on catastrophic frames, never below one; a frame the app was busy in
+(a preview) is not read. The run is the same, only slower;
 the panel says "Playing at N steps a frame (quality governor)" under
 Steps per Frame. Under the timeline the run trails the playhead and
 catches up at rest; a still and an export run every step. A live session

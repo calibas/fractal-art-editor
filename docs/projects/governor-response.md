@@ -171,16 +171,22 @@ section on the governor.
   (`renderer.shader_rebuild_stats`). Previews and bakes are counted in
   one place each (`gpu::activity`, from `render_preview_sized_async` and
   `textures::obtain`), so every gallery is covered.
-- **Simulations in a browser** (`sim::governor::WebSimPacer`): as planned,
-  starting at Steps per Frame. Two findings from its model tests:
-  - **A frame late is held, not shrunk**, below the response's frames:
-    a done callback can land a frame after the work, and shrinking for
-    that ran down to one step again. So under Balanced a model whose
-    steps take a frame and a half steps every other frame at its
-    setting, which is what it did with the governor off.
-  - **A learned ceiling is raised a step at a time**, every 120
-    submissions done in time; cleared outright, the climb back past it
-    was a small saw-tooth of its own.
+- **Simulations in a browser** (`sim::governor::WebSimPacer`): **paced by
+  the frames, not by "done in time"** -- a change from step 1 after the
+  user's first browser test (2026-12-12). Built as planned, the pacer
+  cut Physarum from 400 steps a frame at 120 fps (governor off) to 1-15,
+  and lattice4 likewise, under every response alike: in the browser the
+  done callback lands frames after the work whatever its size, so every
+  submission read as late. The flame governor already steers by the
+  frame interval in a browser, and that is what says whether the GPU
+  keeps up: steps that do not fit slow the frames. So the Run reads its
+  own frame window through the response (`web_window`, the same
+  `FrameWindow` and busy marks as the flame's): from Steps per Frame, up
+  by the response's growth while the median is on budget (under 1.05),
+  a step down (÷1.15) past its threshold, divided at once on
+  catastrophic frames, never below one. The driver's backpressure (no
+  steps while some are in flight) is unchanged. Lenia was slow with the
+  governor off too: its steps are dear, not misjudged.
 - **The timeline's walk keeps the milliseconds measure** (`walk_ms`,
   `steps_in`): it sizes catch-up walks from measurements of large batches,
   where the fixed part is spread thin. To watch in the browser tuning: a
@@ -188,9 +194,10 @@ section on the governor.
 - Tests: the flame tests run Quick (the old governor, so their assertions
   stand) plus new cases (one 5x frame no shed, two shed; busy frames hold
   and never enter the window; Gentle waits longer than Balanced); the
-  pacer's against a browser model (settles where the steps fit, holds at
-  one, a cheap model takes every step, no saw-tooth with jitter); the
-  settings round trip and the old boolean.
+  pacer's against a model of browser frame times (steps that fit are
+  all taken, settles where the frames fit, holds at one, no saw-tooth with
+  jitter, unread frames hold); the settings round trip and the old
+  boolean.
 
 ## 6. Not in this plan
 
