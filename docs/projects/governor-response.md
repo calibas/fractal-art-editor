@@ -1,9 +1,10 @@
 # The governor's response: hiccups, simulations in a browser, a setting
 
 **Status 2026-12-12:** built on branch `governor-response`, for 0.7.0
-([v0.7.0-release.md](v0.7.0-release.md)); the decision is made (§4). Left:
-**tuning the numbers in a browser and the desktop** on the reported scenes
-(§3, step 3). How the build differs from the plan: §5.
+([v0.7.0-release.md](v0.7.0-release.md)); the decision is made (§4).
+**Checked in the browser by the user** after two rounds of changes to the
+simulation pacing (§5): lattice4 and Physarum behave; the starting numbers
+kept. Ready to merge. How the build differs from the plan: §5.
 
 The quality governor holds a target frame rate while the user edits or an
 animation plays ([quality-governor.md](../archive/projects/quality-governor.md)).
