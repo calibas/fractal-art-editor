@@ -621,8 +621,25 @@ accumulators.
 The dispatch is sized to the frame budget (`Batch`, `Knee`,
 `governor_step`, `adjust_iter_scale` in `src/app/mod.rs`). The budget is
 the display's refresh interval with vsync, else `1 / target_fps`; the
-signal is the wall time between iterating frames, median-filtered over
-three.
+signal is the wall time between iterating frames as a ratio to the
+budget, read through the Rendering menu's **Quality Governor** response
+(`SystemSettings::governor`; `app::governor::Response`;
+[governor-response.md](../projects/governor-response.md)):
+
+| Response | Median of | Sheds past | Catastrophic | Grows |
+|---|---|---|---|---|
+| Gentle | 9 frames | 1.5 | 2 frames in a row past 5 (or the median past 3.75) | x1.1 |
+| **Balanced** (default) | 5 | 1.3 | 2 in a row past 4 (or the median past 3) | x1.15 |
+| Quick (the governor before 0.7.0) | 3 | 1.3 | 1 frame past 4 | x1.15 |
+| Off | -- | -- | -- | -- (`Batch::fixed`) |
+
+**A frame the app was busy in is not read** (`FrameWindow::observe`,
+`BusyMarks`): one during which a gallery preview or a texture bake ran or
+began (`gpu::activity`), or the flame's shader was rebuilt. Its interval
+held the app's own work, not the flame's, and the governor holds through
+it -- as it does while a Focused Rendering plan is made. A single slow
+frame used to cut a flame's batch to a quarter whenever a Catalog preview
+rendered.
 
 - **`Batch`** is the full batch: 128 workgroups of
   `iterations_per_thread`. `shape(knee, scale)` maps the governor's
@@ -632,9 +649,9 @@ three.
   trajectory depth.
 - **`Batch::min_scale`** is one workgroup at the floor's length, the
   smallest batch.
-- **`adjust_iter_scale`**: a single frame four or more budgets late
-  sheds proportionally at once; a median above 1.3 sheds by 1.15; a
-  median below 1.05 grows by 1.15.
+- **`adjust_iter_scale`**: catastrophic frames (the table) shed
+  proportionally at once, by at most 4; a median past the response's
+  threshold sheds by 1.15; a median below 1.05 grows by its rate.
 - **`Knee`**: at the floor and still over budget for eight frames, the
   governor probes wider widths (doubling, four frames each) and holds
   the widest that cost at most 1.25 × the narrower — on a GPU that runs
@@ -677,8 +694,8 @@ three.
 - **`Batch::while_planning`**: while a Focused Rendering plan is being
   made, the dispatch is capped to the floor's length and the governor
   stops measuring — the planner shares the render's queue.
-- **`Batch::fixed`**: with the governor off (Rendering menu,
-  `SystemSettings::frame_governor`), every frame dispatches
+- **`Batch::fixed`**: with the governor Off (Rendering menu,
+  `SystemSettings::governor`), every frame dispatches
   `SystemSettings::manual_workgroups` (default 128) at the full length,
   still capped while a plan is made.
 
@@ -689,7 +706,7 @@ workgroups, and the batch's pacing cap). Choosing a render scale from the
 samples a frame plotted (2026-10) was removed on 2026-11-14: with
 effects running, a smaller render freed the time for more samples, which
 asked for the larger render again, and the scale swung about once a
-second. The same switch, the Rendering menu's Quality Governor, governs
+second. The same setting, the Rendering menu's Quality Governor, governs
 escape-time, terrains and simulations (`src/app/governor.rs`;
 [quality-governor.md](../archive/projects/quality-governor.md)).
 

@@ -644,10 +644,17 @@ the output's size never does.
 
 **The quality governor caps Steps per Frame, never the grid**
 (`src/app/governor.rs`, `SimGovernor`; `sim::governor::sim_cap`). While a
-run is active and the Rendering menu's Quality Governor is on, a frame
-runs at most the steps whose measured cost fits the frame's GPU share of
-the Target Frame Rate, and at least one -- so each frame shows a new step
-without waiting on more than it can do. The run is the same, only slower;
+run is active and the Rendering menu's Quality Governor is not Off, a
+frame runs at most the steps whose measured cost fits the frame's GPU
+share of the Target Frame Rate, and at least one -- so each frame shows a
+new step without waiting on more than it can do. **In a browser** the
+Run is paced instead by whether a frame's steps were done by the next
+(`sim::governor::WebSimPacer`): a browser cannot wait on a submission,
+and its measured time held a fixed part that made each step dearer the
+fewer there were, which ran expensive models down to one step a frame.
+Done in time, the steps grow by an eighth up to Steps per Frame; still
+on the GPU for the response's frames in a row (Quick 1, Balanced 2,
+Gentle 3), they shrink by a quarter, never below one. The run is the same, only slower;
 the panel says "Playing at N steps a frame (quality governor)" under
 Steps per Frame. Under the timeline the run trails the playhead and
 catches up at rest; a still and an export run every step. A live session

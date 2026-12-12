@@ -58,6 +58,74 @@ impl Rung {
     }
 }
 
+/// **How the governor responds** (the Rendering menu's Quality Governor,
+/// `GovernorResponse`; docs/projects/governor-response.md, step 3), in
+/// numbers: how many frames the flame's batch governor reads, how far over
+/// budget they must be before it sheds, and how many frames a browser's
+/// simulation steps may stay on the GPU before they shrink. A starting
+/// point, to be tuned on the reported scenes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Response {
+    /// The frames whose median the flame governor reads (at most
+    /// `FrameWindow`'s).
+    pub window: usize,
+    /// A median past this many budgets sheds the batch a step a frame.
+    pub shed_at: f64,
+    /// So many frames in a row, each at least `catastrophic_at` budgets,
+    /// shed at once, by that much (at most 4)...
+    pub catastrophic_at: f64,
+    pub catastrophic_frames: usize,
+    /// ...as does a median past this many budgets.
+    pub catastrophic_median: Option<f64>,
+    /// A median under budget grows the batch by this a frame.
+    pub growth: f64,
+    /// A browser's simulation steps still on the GPU this many frames in a
+    /// row shrink by a quarter (`WebSimPacer`).
+    pub sim_late_frames: u32,
+}
+
+impl Response {
+    pub const GENTLE: Self = Self {
+        window: 9,
+        shed_at: 1.5,
+        catastrophic_at: 5.0,
+        catastrophic_frames: 2,
+        catastrophic_median: Some(3.75),
+        growth: 1.1,
+        sim_late_frames: 3,
+    };
+    pub const BALANCED: Self = Self {
+        window: 5,
+        shed_at: 1.3,
+        catastrophic_at: 4.0,
+        catastrophic_frames: 2,
+        catastrophic_median: Some(3.0),
+        growth: 1.15,
+        sim_late_frames: 2,
+    };
+    /// The governor before 0.7.0: one frame at 4 budgets sheds.
+    pub const QUICK: Self = Self {
+        window: 3,
+        shed_at: 1.3,
+        catastrophic_at: 4.0,
+        catastrophic_frames: 1,
+        catastrophic_median: None,
+        growth: 1.15,
+        sim_late_frames: 1,
+    };
+
+    /// A setting's numbers; none when it is Off.
+    pub fn of(r: crate::storage::settings::GovernorResponse) -> Option<Self> {
+        use crate::storage::settings::GovernorResponse as R;
+        match r {
+            R::Off => None,
+            R::Gentle => Some(Self::GENTLE),
+            R::Balanced => Some(Self::BALANCED),
+            R::Quick => Some(Self::QUICK),
+        }
+    }
+}
+
 /// The share of the frame budget a picture's GPU time may take: the rest
 /// is the UI's, the compositor's and the margin even pacing needs.
 pub(crate) const GPU_SHARE: f64 = 0.7;
@@ -945,8 +1013,11 @@ pub(crate) use crate::sim::governor::sim_cap;
 #[derive(Debug, Default)]
 pub(crate) struct SimGovernor {
     /// The steps the frame's GPU share holds, as the renderer measured
-    /// them, while governed.
+    /// them, while governed -- in a browser, what the pacer allows.
     pub fits: Option<u32>,
+    /// A browser's Run, paced by whether its steps were done in time
+    /// (`WebSimPacer`; governor-response.md, step 1).
+    pub web_pacer: crate::sim::governor::WebSimPacer,
     /// The timeline walk's budget a frame while governed, ms.
     pub walk_ms: Option<f64>,
 }
@@ -1164,12 +1235,29 @@ impl super::App {
         let c = self.config_manager.active_config();
         let steps_per_frame = c.sim.steps_per_frame;
         let timeline = self.timeline_owns_sim();
+        let response = Response::of(self.config_manager.system_settings().governor);
         let on = c.render_mode == crate::scene::transforms::RenderMode::Simulation
             && (self.sim_running || timeline)
-            && self.config_manager.system_settings().frame_governor;
+            && response.is_some();
         let budget = self.governor.capped.unwrap_or(self.governor_budget_ms());
         let allowance = GPU_SHARE * budget;
-        let fits = self.sim_renderer.as_ref().map(|s| s.steps_in(allowance));
+        // A browser's Run is paced by whether its steps were done in time,
+        // not by their measured milliseconds, which hold a fixed part there
+        // (`WebSimPacer`). The desktop's waits block: its measure is the
+        // steps' own. The timeline's walk keeps the measure (`walk_ms`).
+        let web_run = cfg!(target_arch = "wasm32") && self.sim_running && !timeline;
+        let fits = match (self.sim_renderer.as_ref(), response) {
+            (Some(s), Some(r)) if web_run => {
+                Some(self.governor.sim.web_pacer.frame(s.busy(), steps_per_frame, r.sim_late_frames))
+            }
+            (Some(s), _) => {
+                if !web_run {
+                    self.governor.sim.web_pacer = Default::default();
+                }
+                Some(s.steps_in(allowance))
+            }
+            (None, _) => None,
+        };
         let g = &mut self.governor.sim;
         g.fits = fits.filter(|_| on);
         g.walk_ms = on.then_some(allowance);
@@ -1190,7 +1278,7 @@ impl super::App {
         let playing = self.animation_controller.is_playing();
         let editing = self.escape_last_edit.is_some_and(|t| t.elapsed() < super::ESCAPE_INTERACTION_WINDOW);
         let on = (playing || editing)
-            && self.config_manager.system_settings().frame_governor
+            && self.config_manager.system_settings().governor.is_on()
             && self.frame_timer.is_some();
         let refresh = self.governor_budget_ms();
         let g = &mut self.governor;
@@ -1268,7 +1356,7 @@ impl super::App {
         let playing = self.animation_controller.is_playing();
         let editing = !solid && self.escape_last_edit.is_some_and(|t| t.elapsed() < super::ESCAPE_INTERACTION_WINDOW);
         let timed = self.frame_timer.is_some();
-        let on = (playing || (editing && timed)) && self.config_manager.system_settings().frame_governor;
+        let on = (playing || (editing && timed)) && self.config_manager.system_settings().governor.is_on();
         let refresh = self.governor_budget_ms();
         let g = &mut self.governor;
         let budget = g.capped.unwrap_or(refresh);

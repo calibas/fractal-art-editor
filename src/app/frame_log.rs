@@ -132,7 +132,7 @@ impl super::App {
                 "target_fps": s.target_fps,
                 "target_rate": format!("{target_rate:?}"),
                 "render_scale": render_scale,
-                "frame_governor": s.frame_governor,
+                "governor": s.governor,
                 "manual_workgroups": s.manual_workgroups,
                 "iterations_per_thread": s.iterations_per_thread,
                 "burn_in": s.burn_in,

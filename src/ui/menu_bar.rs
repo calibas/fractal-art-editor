@@ -250,18 +250,36 @@ pub fn render_menu_bar(
                 if let super::visibility::Vis::Grey(why) = scaling {
                     ui.weak(t!(why));
                 }
-                // The quality governor, on or off in every mode
-                // (app/governor.rs and the flame's batch governor), and the
-                // frame rate it holds while the picture moves (`TargetRate`).
-                let mut governor = menu_state.frame_governor;
-                if ui
-                    .checkbox(&mut governor, t!("menu.frame_governor"))
-                    .on_hover_text(t!("menu.tooltip_frame_governor"))
-                    .changed()
+                // The quality governor in every mode (app/governor.rs and
+                // the flame's batch governor), how it responds -- Off among
+                // them (governor-response.md) -- and the frame rate it
+                // holds while the picture moves (`TargetRate`).
                 {
-                    menu_actions.rendering.set_frame_governor = Some(governor);
+                    use crate::storage::settings::GovernorResponse as R;
+                    let name = |r: R| match r {
+                        R::Off => t!("menu.governor_off"),
+                        R::Gentle => t!("menu.governor_gentle"),
+                        R::Balanced => t!("menu.governor_balanced"),
+                        R::Quick => t!("menu.governor_quick"),
+                    };
+                    let tip = |r: R| match r {
+                        R::Off => t!("menu.tooltip_governor_off"),
+                        R::Gentle => t!("menu.tooltip_governor_gentle"),
+                        R::Balanced => t!("menu.tooltip_governor_balanced"),
+                        R::Quick => t!("menu.tooltip_governor_quick"),
+                    };
+                    ui.menu_button(format!("{}: {}", t!("menu.frame_governor"), name(menu_state.governor)), |ui| {
+                        rows_do_not_wrap(ui);
+                        for r in R::ALL {
+                            if ui.radio(menu_state.governor == r, name(r)).on_hover_text(tip(r)).clicked() {
+                                menu_actions.rendering.set_governor = Some(r);
+                            }
+                        }
+                    })
+                    .response
+                    .on_hover_text(t!("menu.tooltip_frame_governor"));
                 }
-                ui.add_enabled_ui(menu_state.frame_governor, |ui| {
+                ui.add_enabled_ui(menu_state.governor.is_on(), |ui| {
                     use crate::storage::settings::TargetRate;
                     let label = |r: TargetRate| match r {
                         TargetRate::Display => t!("menu.target_rate_display").to_string(),
@@ -345,7 +363,7 @@ pub fn render_menu_bar(
                     }
 
                     // The dispatch while the governor is off
-                    ui.add_enabled_ui(!menu_state.frame_governor, |ui| {
+                    ui.add_enabled_ui(!menu_state.governor.is_on(), |ui| {
                         ui.menu_button(format!("{}: {}", t!("menu.workgroups"), menu_state.manual_workgroups), |ui| {
                             rows_do_not_wrap(ui);
                             for &w in &[1u32, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024] {

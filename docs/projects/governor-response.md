@@ -1,10 +1,9 @@
 # The governor's response: hiccups, simulations in a browser, a setting
 
-**Status 2026-12-11:** plan, nothing built. For 0.7.0
-([v0.7.0-release.md](v0.7.0-release.md)): first counted not critical (the
-governor can be turned off in the Rendering menu), then important enough to
-make the next release a larger one (the user, 2026-12-11). One decision is
-the user's (§4).
+**Status 2026-12-12:** built on branch `governor-response`, for 0.7.0
+([v0.7.0-release.md](v0.7.0-release.md)); the decision is made (§4). Left:
+**tuning the numbers in a browser and the desktop** on the reported scenes
+(§3, step 3). How the build differs from the plan: §5.
 
 The quality governor holds a target frame rate while the user edits or an
 animation plays ([quality-governor.md](../archive/projects/quality-governor.md)).
@@ -149,7 +148,51 @@ section on the governor.
    Rendering menu in place of the on/off toggle (step 3). Not two sliders,
    which allow combinations that oscillate.
 
-## 5. Not in this plan
+## 5. As built (2026-12-12)
+
+- **The setting** is `SystemSettings::governor: GovernorResponse`, saved
+  as `governor_response` (`balanced` omitted as the default). An old file's
+  `frame_governor: false` reads as Off; Off is also written as
+  `frame_governor: false`, so an older app keeps it off. The scripting and
+  Reset to Defaults path (`ConfigPath::SystemFrameGovernor`) stays a
+  boolean: off is Off, on keeps a chosen response (Off becomes Balanced).
+  The numbers are `app::governor::Response::{GENTLE, BALANCED, QUICK}`.
+- **The menu**: "Quality Governor: Balanced", a submenu of the four, each
+  with a tooltip giving its numbers.
+- **Flames** (`FrameWindow`, `Reading`, `adjust_iter_scale`,
+  `governor_step` in `app/mod.rs`): a window of up to nine frames, read
+  through the response. Catastrophic, outside Quick, is two frames in a row
+  past the threshold (shed by the lesser) or the median past three quarters
+  of it (Balanced 3, Gentle 3.75). The knee's "over budget" is the
+  response's threshold too.
+- **Busy frames** (`BusyMarks`): a frame is not read when, since the last
+  one read, a gallery preview or a texture bake began, one is still
+  running (a browser's), or the flame's shader was rebuilt
+  (`renderer.shader_rebuild_stats`). Previews and bakes are counted in
+  one place each (`gpu::activity`, from `render_preview_sized_async` and
+  `textures::obtain`), so every gallery is covered.
+- **Simulations in a browser** (`sim::governor::WebSimPacer`): as planned,
+  starting at Steps per Frame. Two findings from its model tests:
+  - **A frame late is held, not shrunk**, below the response's frames:
+    a done callback can land a frame after the work, and shrinking for
+    that ran down to one step again. So under Balanced a model whose
+    steps take a frame and a half steps every other frame at its
+    setting, which is what it did with the governor off.
+  - **A learned ceiling is raised a step at a time**, every 120
+    submissions done in time; cleared outright, the climb back past it
+    was a small saw-tooth of its own.
+- **The timeline's walk keeps the milliseconds measure** (`walk_ms`,
+  `steps_in`): it sizes catch-up walks from measurements of large batches,
+  where the fixed part is spread thin. To watch in the browser tuning: a
+  simulation played on the timeline.
+- Tests: the flame tests run Quick (the old governor, so their assertions
+  stand) plus new cases (one 5x frame no shed, two shed; busy frames hold
+  and never enter the window; Gentle waits longer than Balanced); the
+  pacer's against a browser model (settles where the steps fit, holds at
+  one, a cheap model takes every step, no saw-tooth with jitter); the
+  settings round trip and the old boolean.
+
+## 6. Not in this plan
 
 - The GPU frame timer stays off for Apple GPUs in a browser (WASM.md).
 - The tail renderer's needless flame shader compile, and Catalog previews
