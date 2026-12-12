@@ -452,6 +452,7 @@ FractalArtEditor export -i formula.fae -o out.npy --raw --records   # out.npy an
 | `--engine` | `auto` | `auto`, `flamerenderer` (alias `flame`), `highres` (alias `tiled`) |
 | `--dump-shader` | off | write the flame shader to `debug_shader_2d.wgsl` / `debug_shader_3d.wgsl` in the working directory |
 | `--raw` | off | write the picture before the tone map as numbers, a `.npy` file, in place of the PNG (*The raw image*, below) |
+| `--deterministic` | off | render a flame from a fixed seed (sets the config's `deterministic_rng`): two exports of one file are the same picture to the bit, for regression tests. Without it (and with the config's flag off, the default) a flame's samples start from a random seed. Escape-time pictures, simulations and high-res (tiled) exports are reproducible either way |
 | `--records` | off | write an escape-time picture's per-pixel orbit records, a `.npy` file, in place of the PNG; beside `--raw`, as `NAME.records.npy` next to its file, from the same render (*The records*, below) |
 
 **The raw image** (`--raw`; `renderer::raw`). Every engine hands the

@@ -187,7 +187,7 @@ fn report_installed_resources() {
 }
 
 #[cfg(all(not(target_arch = "wasm32"), feature = "web-app"))]
-pub fn export_mode(input: &str, output: &str, width: Option<u32>, height: Option<u32>, category: Option<String>, iterations_per_thread: Option<u32>, dump_shader: bool, transparent: bool, premultiplied: bool, engine: crate::app::export::ExportEngine, supersample: bool, raw: bool, records: bool) {
+pub fn export_mode(input: &str, output: &str, width: Option<u32>, height: Option<u32>, category: Option<String>, iterations_per_thread: Option<u32>, dump_shader: bool, transparent: bool, premultiplied: bool, engine: crate::app::export::ExportEngine, supersample: bool, raw: bool, records: bool, deterministic: bool) {
     env_logger::init();
     if dump_shader {
         shader_builder_v2::enable_shader_dump();
@@ -218,7 +218,7 @@ pub fn export_mode(input: &str, output: &str, width: Option<u32>, height: Option
     }
     if let Err(e) = pollster::block_on(export_async(
         input, output, width, height, category, iterations_per_thread,
-        transparent, premultiplied, engine, supersample, raw, records,
+        transparent, premultiplied, engine, supersample, raw, records, deterministic,
     )) {
         eprintln!("Export failed: {e}");
         std::process::exit(1);
@@ -258,7 +258,7 @@ pub fn export_animation_mode(
 }
 
 #[cfg(all(not(target_arch = "wasm32"), feature = "web-app"))]
-async fn export_async(input: &str, output: &str, width: Option<u32>, height: Option<u32>, category: Option<String>, iterations_per_thread: Option<u32>, transparent: bool, premultiplied: bool, engine: crate::app::export::ExportEngine, supersample: bool, raw: bool, records: bool) -> Result<(), Box<dyn std::error::Error>> {
+async fn export_async(input: &str, output: &str, width: Option<u32>, height: Option<u32>, category: Option<String>, iterations_per_thread: Option<u32>, transparent: bool, premultiplied: bool, engine: crate::app::export::ExportEngine, supersample: bool, raw: bool, records: bool, deterministic: bool) -> Result<(), Box<dyn std::error::Error>> {
     use std::path::Path;
 
     println!("Fractal Flame Batch Export");
@@ -299,6 +299,14 @@ async fn export_async(input: &str, output: &str, width: Option<u32>, height: Opt
     let mut failed: Vec<String> = Vec::new();
     let mut used_names: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
     for (i, config) in flame_files.iter().enumerate() {
+        // A fixed seed (`--deterministic`): the same picture every export.
+        let fixed;
+        let config = if deterministic && !config.deterministic_rng {
+            fixed = crate::config::FractalConfig { deterministic_rng: true, ..config.clone() };
+            &fixed
+        } else {
+            config
+        };
         let flame_name = &config.flame.name;
         println!("[{}/{}] Exporting {}...", i + 1, flame_files.len(), flame_name);
 

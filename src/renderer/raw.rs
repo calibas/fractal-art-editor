@@ -531,6 +531,32 @@ mod tests {
 
     /// A flame's raw image is its accumulator: the hit count in alpha,
     /// non-negative and finite everywhere, some pixels hit.
+    /// **A flame renders the same twice with `deterministic_rng`** (what
+    /// `export --deterministic` sets): the dispatch seed is fixed, the
+    /// histogram is integer atomics, so two renders of one config agree to
+    /// the bit -- the picture and the accumulator.
+    #[test]
+    fn a_deterministic_flame_renders_the_same_twice() {
+        let Some((device, queue)) = device() else {
+            eprintln!("skipped: no GPU");
+            return;
+        };
+        let mut config = crate::resources::presets::load_embedded_presets()
+            .expect("presets")
+            .into_iter()
+            .find(|c| c.render_mode == crate::scene::transforms::RenderMode::TwoD)
+            .expect("a 2D preset");
+        config.deterministic_rng = true;
+        let render = || {
+            let job = crate::renderer::RenderJob::new(&config, 96, 64).with_iterations(2_000_000).with_raw(true);
+            pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).expect("render")
+        };
+        let (a, b) = (render(), render());
+        assert_eq!(a.rgba_data, b.rgba_data, "the pictures differ");
+        let bits = |o: &crate::renderer::RenderOutput| o.raw.as_ref().expect("raw").data.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+        assert_eq!(bits(&a), bits(&b), "the accumulators differ");
+    }
+
     #[test]
     fn a_flame_raw_image_is_its_accumulator() {
         let Some((device, queue)) = device() else {

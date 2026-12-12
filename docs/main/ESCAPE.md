@@ -847,8 +847,14 @@ fn escaped(s, p) {
     the iteration's own plot -- statements of the body alone, the most
     one call emits declared as `INFO.emits` (1-16; a body emitting
     without it is refused). The returned point walks on as ever; a
-    2D-only body's copy in a 3D flame emits at the point's z. The CPU
-    evaluator plots nothing.
+    2D-only body's copy in a 3D flame emits at the point's z. An emitted
+    point keeps only its place and weight: it is plotted with the colour
+    the iteration plots with, the one this call returns blended in as
+    the transform's `direct_color` says (and anything later in the
+    iteration), not the colour when `emit` ran; points that need colours
+    of their own need calls of their own. A hidden call (`hide`) still
+    counts against the render's sample budget (RENDERER.md, step 5), and
+    its emissions are dropped with it. The CPU evaluator plots nothing.
 
   A **3D variation** (B2) has `fn variation3(v, p[, ctx])`, its point a
   vector, ending with a vector or `#{ z: v, color }`; `ctx.accum` is a

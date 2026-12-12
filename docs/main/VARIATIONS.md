@@ -246,6 +246,12 @@ active (`HAS_PLOT_EMIT`):
 The contract:
 - The return value keeps its usual meaning; emissions never enter the
   chaos game.
+- An emission stores a position and a weight, no colour: every point of
+  one iteration -- its own and its emissions -- is plotted with the
+  iteration's colour as it stands at the plot, after the transform's
+  colour blend.
+- Emissions add nothing to the sample count (`max_iterations`): that is
+  the iterations run, see RENDERER.md.
 - Emissions respect the opacity draw and pass through post-symmetry and
   every plot-time effect, but not through a Final chain — put an
   emitter on the Final.

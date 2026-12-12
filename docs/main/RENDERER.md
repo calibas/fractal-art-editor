@@ -117,7 +117,13 @@ In order, it:
 3. Takes the depth-prime flag for solid rendering (see below).
 4. Uploads the whole `GpuParams` uniform.
 5. Counts the samples the dispatch will plot (see below) and adds them
-   to `total_iterations` — or, in overwrite mode, sets it to them.
+   to `total_iterations` — or, in overwrite mode, sets it to them. The
+   count is kept on the CPU (`OrbitFuses::dispatch`: threads x
+   iterations a thread, less each orbit's burn-in), whatever the GPU then
+   does with each sample, so `max_iterations` is the chaos game's
+   iterations past burn-in: a hidden call, an off-screen point and an
+   opacity-skipped plot count; a variation's emitted points
+   (`PlotEmits`) and post-symmetry's copies do not add to it.
 6. If `clear_histogram`, clears the histogram
    (`FlameBuffers::clear_histogram`) — and with it the frame-coverage
    counters and the analytic-blur splat buffer. In overwrite mode the

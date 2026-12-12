@@ -79,9 +79,7 @@ pub fn param_layout(name: &str) -> Option<Arc<crate::params::layout::ParamLayout
 /// two, `name_re` and `name_im`, in the slots the WGSL reads), and its 2D
 /// and 3D WGSL.
 pub fn compile(source: &str) -> Result<VariationDownload, String> {
-    let key = key_of(source).ok_or_else(|| {
-        "a variation names itself: `const INFO = #{ id: \"...\" }` (the Formula Editor gives it one on Use)".to_string()
-    })?;
+    let key = key_of(source).ok_or_else(|| no_key("a variation names itself: `const INFO = #{ id: \"...\" }` (the Formula Editor gives it one on Use)", source))?;
     compile_as(source, &key)
 }
 
@@ -282,6 +280,19 @@ pub fn source_of(name: &str) -> Option<String> {
 
 /// A transformation's source as a flame carries it: under its key, with
 /// the variations it calls (`vary`) beside it.
+/// Why a variation's source has no key ([`key_of`]): its parse error when
+/// it does not parse, else `missing` (that it names itself). `INFO` is
+/// read from the parsed source, so a source that did not parse used to be
+/// reported as naming nothing -- the reserved word `go` used as a name,
+/// in the exploration session's script, read as a missing `INFO.id`
+/// (2026-12-11).
+pub fn no_key(missing: &str, source: &str) -> String {
+    match lang::rhai::parse_error(source) {
+        Some(e) => format!("the variation does not parse: {e}"),
+        None => missing.to_string(),
+    }
+}
+
 pub fn carried(source: &str) -> Option<CustomSource> {
     let key = key_of(source)?;
     let src = CustomSource { dialect: CustomDialect::Rhai, entry: key, source: source.to_string(), variations: Vec::new() };
@@ -499,6 +510,30 @@ mod tests {
             }
             assert!(orbits > 20 && points > 5_000, "filter {filter}: {orbits} orbits, {points} points");
         }
+    }
+
+    /// A variation that does not parse is told why, not that it names
+    /// nothing: `INFO` is read from the parsed source, so the reserved word
+    /// `go` used as a name (the exploration session's script, 2026-12-11)
+    /// read as a missing `INFO.id`. One that parses and has no id is still
+    /// told that.
+    #[test]
+    fn a_variation_that_does_not_parse_is_told_why() {
+        let broken = "const INFO = #{ title: \"Broken\", name: \"broken_go\" };
+fn variation(z, p) {
+    let go = 1.0;
+    z * go
+}
+";
+        let err = compile(broken).err().expect("it does not compile");
+        assert!(err.contains("does not parse") && !err.contains("names itself"), "{err}");
+        assert!(err.contains("3:"), "the line is named: {err}");
+        let nameless = "fn variation(z, p) {
+    z
+}
+";
+        let err = compile(nameless).err().expect("it has no key");
+        assert!(err.contains("names itself"), "{err}");
     }
 
     /// **The classic Buddhabrot renders** (A1's test, the handoff's): the

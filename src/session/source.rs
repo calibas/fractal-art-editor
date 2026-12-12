@@ -139,7 +139,7 @@ fn swap_variation(mut next: FractalConfig, source: &str, minted: Option<&str>) -
     // A variation twin calls itself `rhai_<built-in>`.
     let before = builtin_name(source).map(|n| n.strip_prefix("rhai_").map(str::to_string).unwrap_or(n));
     let (source, given) = own_id(source, custom::needs_id(source), minted);
-    let src = custom::carried(&source).ok_or("a variation names itself: `const INFO = #{ name: \"...\" }`")?;
+    let src = custom::carried(&source).ok_or_else(|| custom::no_key("a variation names itself: `const INFO = #{ name: \"...\" }`", &source))?;
     let key = src.entry.clone();
     let id = crate::scripted::key_id(&key).unwrap_or_default();
     let mut moved = custom::rekey(&mut next, &id, &key);

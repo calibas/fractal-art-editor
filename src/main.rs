@@ -144,6 +144,14 @@ enum Commands {
         /// sample a pixel, as --raw.
         #[arg(long)]
         records: bool,
+
+        /// Render a flame from a fixed seed (the config's `deterministic_rng`),
+        /// so two exports of one file are the same picture to the bit, for
+        /// regression tests. Without it a flame's samples start from a random
+        /// seed. Escape-time pictures and simulations are reproducible either
+        /// way, and so is a high-res (tiled) export.
+        #[arg(long)]
+        deterministic: bool,
     },
 
     /// Export animation to video (pipes directly to ffmpeg, requires ffmpeg in PATH)
@@ -394,11 +402,11 @@ fn main() {
                     list_params,
                 );
             }
-            Some(Commands::Export { input, output, width, height, category, iterations_per_thread, dump_shader, transparent, premultiplied, supersample, strip_metadata, engine, raw, records }) => {
+            Some(Commands::Export { input, output, width, height, category, iterations_per_thread, dump_shader, transparent, premultiplied, supersample, strip_metadata, engine, raw, records, deterministic }) => {
                 // Before any render: the encoder reads this from a global.
                 fae::png_metadata::set_strip_metadata(strip_metadata);
                 // Run in headless export mode
-                fae::export_mode(&input, &output, width, height, category, iterations_per_thread, dump_shader, transparent, premultiplied, engine, supersample, raw, records);
+                fae::export_mode(&input, &output, width, height, category, iterations_per_thread, dump_shader, transparent, premultiplied, engine, supersample, raw, records, deterministic);
             }
             Some(Commands::ExportAnimation { config, animation, output, width, height, fps, iterations_per_thread, video_codec, hw_accel, video_quality, audio, audio_offset, audio_fade_in, audio_fade_out, audio_bitrate, render_scale, upscaler, escape_supersample }) => {
                 use fae::animation::export::{HardwareAccel, VideoCodec};

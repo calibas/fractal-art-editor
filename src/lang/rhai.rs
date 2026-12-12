@@ -745,6 +745,13 @@ fn parse(source: &str) -> Result<(::rhai::AST, Positions), Vec<Diag>> {
     Ok((ast, pos))
 }
 
+/// Why `source` does not parse as Rhai, as `line:col: error: message`;
+/// `None` when it does. What a missing `INFO` key is really about when the
+/// source does not parse: `INFO` is read from the parsed source.
+pub fn parse_error(source: &str) -> Option<String> {
+    parse(source).err().and_then(|d| d.first().map(|d| d.render(source)))
+}
+
 /// Lower a Rhai formula to the parse tree.
 pub fn lower(source: &str) -> Result<Lowered, Vec<Diag>> {
     lower_as(source, EntryKind::Formula)

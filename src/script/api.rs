@@ -710,7 +710,7 @@ fn register_flame(engine: &mut Engine) {
         let key = custom_variation_params(source)?.0;
         let mut cfg = f.cfg.borrow_mut();
         if !cfg.flame.custom_variations.iter().any(|s| s.entry == key) {
-            let carried = crate::variations::custom::carried(source).ok_or_else(|| err("the variation names itself by `INFO.id` or `INFO.name`"))?;
+            let carried = crate::variations::custom::carried(source).ok_or_else(|| err(crate::variations::custom::no_key("the variation names itself by `INFO.id` or `INFO.name`", source)))?;
             cfg.flame.custom_variations.push(carried);
         }
         Ok(key)
@@ -1448,7 +1448,7 @@ fn custom_variation_params(source: &str) -> Result<(String, Vec<String>), Box<Ev
     if let Some(hit) = seen.lock().ok().and_then(|s| s.get(source).cloned()) {
         return Ok(hit);
     }
-    let src = crate::variations::custom::carried(source).ok_or_else(|| err("a variation names itself: `const INFO = #{ id: \"...\" }`, or `name`"))?;
+    let src = crate::variations::custom::carried(source).ok_or_else(|| err(crate::variations::custom::no_key("a variation names itself: `const INFO = #{ id: \"...\" }`, or `name`", source)))?;
     let calls = crate::lang::rhai::carried_variations(&src);
     let dl = crate::lang::rhai::with_variations(&calls, || crate::variations::custom::compile_as(source, &src.entry)).map_err(|e| err(format!("the variation does not compile: {e}")))?;
     let found = (src.entry, dl.parameters.into_iter().map(|p| p.name).collect::<Vec<_>>());
