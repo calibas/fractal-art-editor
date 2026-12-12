@@ -709,6 +709,16 @@ pub struct App {
 
     // Surface recovery: set on surface error, handled at top of next RedrawRequested
     pub(super) needs_surface_recreate: bool,
+    /// The pending rebuild is for a lost DEVICE (not a surface): once it
+    /// succeeds, `loss_policy` decides what is quarantined or held
+    /// (`gpu::recovery`, crash-safe-rendering.md).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) loss_rebuild: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) loss_policy: crate::gpu::recovery::LossPolicy,
+    /// The viewport was held last frame (`gpu::recovery::viewport_held`):
+    /// when it is let go, the picture is drawn again from the start.
+    pub(super) viewport_was_held: bool,
     /// `ConfigManager::load_generation` as of the last frame, so a
     /// newly LOADED fractal can be noticed exactly once. Loads are
     /// the only thing that bumps it (preset, file import, the online
@@ -888,6 +898,9 @@ impl App {
 
         // ConfigManager loads SystemSettings automatically
         let config_manager = ConfigManager::new(initial_config.clone());
+        // A preview the last run was drawing when it went down: never
+        // drawn again on its own (crash-safe-rendering.md).
+        crate::gpu::recovery::adopt_left_over();
         // Open in the language the user last chose (recorded after each
         // frame's UI, below). A locale whose script needs a font this
         // platform cannot load stays in English, as the globe menu does.
@@ -1004,6 +1017,11 @@ impl App {
             effect_chain,
             effect_timeline: Default::default(),
             needs_surface_recreate: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            loss_rebuild: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            loss_policy: Default::default(),
+            viewport_was_held: false,
             // Whatever the config manager starts at, so a boot does
             // not fight the layout the user left the app in.
             last_load_generation: initial_load_generation,
@@ -1299,6 +1317,7 @@ impl App {
                             if crate::gpu::device::take_device_lost() {
                                 log::warn!("Device lost: scheduling a full GPU rebuild");
                                 app.needs_surface_recreate = true;
+                                app.loss_rebuild = true;
                             }
                             #[cfg(not(target_arch = "wasm32"))]
                             if app.needs_surface_recreate {
@@ -1388,6 +1407,15 @@ impl App {
                                         app.escape_dirty = true;
                                         app.needs_surface_recreate = false;
                                         log::info!("GPU reinitialized successfully");
+                                        // A lost device, not a surface: do
+                                        // not walk back into what lost it.
+                                        if std::mem::take(&mut app.loss_rebuild) {
+                                            let outcome = app.loss_policy.on_recovered_loss(web_time::Instant::now());
+                                            log::warn!("GPU recovered from a lost device: {outcome:?}");
+                                            if outcome.hold.is_some() {
+                                                app.animation_controller.pause();
+                                            }
+                                        }
                                     }
                                     Err(e) => {
                                         log::error!("GPU reinitialization failed: {:?}", e);
@@ -1398,8 +1426,36 @@ impl App {
                                 }
                             }
 
-                            app.update();
-                            match app.render(&window) {
+                            // A lost device met by a poll is a panic
+                            // inside wgpu (its `PollError` has no case for
+                            // it); the desktop build unwinds
+                            // (`dist-desktop`), so the frame is abandoned
+                            // here and the GPU rebuilt on the next. Any
+                            // other panic is a bug: resumed, so it crashes
+                            // as it should (crash-safe-rendering.md).
+                            #[cfg(not(target_arch = "wasm32"))]
+                            let frame = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                app.update();
+                                app.render(&window)
+                            })) {
+                                Ok(r) => r,
+                                Err(payload) => {
+                                    if !crate::gpu::recovery::panic_is_lost_device(payload.as_ref()) {
+                                        std::panic::resume_unwind(payload);
+                                    }
+                                    log::error!("The GPU device was lost mid-frame; the frame is abandoned and the GPU rebuilt");
+                                    app.needs_surface_recreate = true;
+                                    app.loss_rebuild = true;
+                                    window.request_redraw();
+                                    Ok(())
+                                }
+                            };
+                            #[cfg(target_arch = "wasm32")]
+                            let frame = {
+                                app.update();
+                                app.render(&window)
+                            };
+                            match frame {
                                 Ok(_) => {},
                                 Err(RenderError::Lost | RenderError::Outdated) => {
                                     log::warn!("Surface lost/outdated, scheduling recovery...");
@@ -1785,9 +1841,11 @@ impl App {
         // the event loop to handle.
         use egui_wgpu::wgpu::CurrentSurfaceTexture;
         let t_acquire = Instant::now();
+        // In a guard: a panic (a lost device met mid-frame) must not drop
+        // it (`gpu::device::Frame`).
         let frame = match self.gpu.surface.get_current_texture() {
-            CurrentSurfaceTexture::Success(f) => f,
-            CurrentSurfaceTexture::Suboptimal(f) => f,
+            CurrentSurfaceTexture::Success(f) => crate::gpu::device::Frame::new(f),
+            CurrentSurfaceTexture::Suboptimal(f) => crate::gpu::device::Frame::new(f),
             CurrentSurfaceTexture::Outdated => return Err(RenderError::Outdated),
             CurrentSurfaceTexture::Lost => return Err(RenderError::Lost),
             CurrentSurfaceTexture::Occluded => return Err(RenderError::Occluded),
@@ -2419,6 +2477,19 @@ impl App {
         // An export in the background freezes the viewport: nothing below
         // renders, and the picture it last drew stays on screen.
         let frozen = self.freeze_viewport();
+        // Held after a lost device (`gpu::recovery`): nothing drawn until
+        // the viewport's banner lets it go -- then from the start.
+        let held = crate::gpu::recovery::viewport_held();
+        if self.viewport_was_held && !held {
+            self.config_manager.request_full_resync();
+            self.escape_dirty = true;
+            self.window.request_redraw();
+        }
+        self.viewport_was_held = held;
+        let frozen = frozen || held;
+        if !frozen {
+            crate::gpu::recovery::simulate_loss_at("viewport");
+        }
 
         // The config's own sources -- a Rhai formula, solid, colouring,
         // variation, model, effect -- registered before anything below asks
@@ -3938,17 +4009,22 @@ impl App {
         // Not on a device this frame's submits found dead: a preview's
         // readback polls it, and wgpu aborts on that (`lost_pending`).
         #[cfg(not(target_arch = "wasm32"))]
-        if !crate::gpu::device::lost_pending() && self.egui_layer.generate_fractal_browser_preview(&self.gpu.device, &self.gpu.queue) {
+        if !crate::gpu::device::lost_pending()
+            && !crate::gpu::recovery::previews_held()
+            && self.egui_layer.generate_fractal_browser_preview(&self.gpu.device, &self.gpu.queue)
+        {
             window.request_redraw();
         }
 
         #[cfg(target_arch = "wasm32")]
-        self.egui_layer.start_fractal_browser_preview(&self.gpu.device, &self.gpu.queue);
+        if !crate::gpu::recovery::previews_held() {
+            self.egui_layer.start_fractal_browser_preview(&self.gpu.device, &self.gpu.queue);
+        }
 
         // Texture previews (the Texture panel): the same pattern -- one
         // blocking generation a frame on desktop, spawned on the web.
         #[cfg(not(target_arch = "wasm32"))]
-        if self.egui_layer.textures_need_previews() {
+        if !crate::gpu::device::lost_pending() && !crate::gpu::recovery::previews_held() && self.egui_layer.textures_need_previews() {
             self.egui_layer.generate_texture_preview(&self.gpu.device, &self.gpu.queue);
             window.request_redraw();
         }

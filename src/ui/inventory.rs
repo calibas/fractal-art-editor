@@ -865,7 +865,7 @@ impl InventoryPanel {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn generate_one_preview<F>(&mut self, ctx: &egui::Context, render_fn: F) -> bool
     where
-        F: Fn(&FractalConfig) -> image::RgbaImage,
+        F: Fn(&FractalConfig) -> Option<image::RgbaImage>,
     {
         super::inventory_preview::with(|p| p.generate_one(ctx, render_fn))
     }
@@ -1123,6 +1123,7 @@ pub(crate) fn entry_summary(ui: &mut egui::Ui, e: &Entry, palettes: Option<&Pale
     }
     if let Some(p) = preview {
         super::inventory_preview::show(ui, p);
+        super::inventory_preview::stopped_note(ui, e);
         ui.add_space(4.0);
     }
     if e.description.is_empty() {

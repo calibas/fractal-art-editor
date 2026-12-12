@@ -1,8 +1,9 @@
 # Crash-safe rendering: survive a lost device, and do not walk back into it
 
-**Status 2026-12-11:** planned for 0.7.0 ([v0.7.0-release.md](v0.7.0-release.md));
-all three decisions made (section 5). Branch, when built:
-`crash-safe-rendering`.
+**Status 2026-12-11:** built on branch `crash-safe-rendering`, for 0.7.0
+([v0.7.0-release.md](v0.7.0-release.md)); all three decisions made
+(section 5). How the build differs from the plan, and what was measured:
+section 7.
 
 ## 1. The problem
 
@@ -106,3 +107,78 @@ question is whether it should cost even that (section 5, decision 1):
    - two injected losses in a row stop automatic rendering.
 6. Docs: UI.md (the banner, the preview tile), RELEASE.md (the profile),
    CLAUDE.md (the build line), BACKLOG (the device-loss item closed).
+
+## 7. As built (2026-12-11)
+
+The code is `gpu::recovery` (the quarantine, the breadcrumb, `LossPolicy`,
+`guarded_preview`, the placeholder), the catch in the redraw handler
+(`app/mod.rs`, around `App::update` + `App::render`), `gpu::device::Frame`,
+the banner (`PanelViewer::gpu_hold_banner`), and the Rendering menu's and
+the Catalog info pane's Try Again.
+
+Where it differs from the plan:
+- **One catch, around the frame.** Catalog and Fractal Browser previews
+  render inside the frame (after the UI), so the frame's catch covers
+  them; `guarded_preview` keeps the breadcrumb up while one renders, and a
+  preview whose device was lost without a panic (the callback fired in a
+  poll that returned) returns nothing and stays in flight for the
+  recovery to quarantine.
+- **The viewport is not breadcrumbed on disk.** The app opens on the first
+  preset, so a viewport that lost the device cannot loop at startup; its
+  hold is in memory only. The breadcrumb is the previews'.
+- **After the rebuild the viewport is blank**, not the last picture: the
+  picture's textures belonged to the lost device. The banner says what
+  happened.
+- **A quarantined preview's key is its config's hash** (FNV-1a over its
+  JSON), so the same picture is quarantined in every gallery. Its tile is
+  a dark square crossed in red (`recovery::placeholder`), shown and never
+  cached; Try Again (the info pane: that entry; the Rendering menu, while
+  any are stopped: all, the names in its tooltip) lets it out, and the
+  galleries drop their placeholder textures (`recovery::releases`).
+- **The test switch is an environment variable**, desktop builds:
+  `FAE_SIMULATE_DEVICE_LOSS=<viewport|preview>[:<count>]` raises the
+  device-lost flags and panics with wgpu's fatal poll's message at that
+  point, the first `count` times. Unit tests cover the policy (a
+  preview's panic leaves it in flight; the recovery quarantines it,
+  persisted, released by Try again; a loss with none in flight holds the
+  viewport; a second within two minutes holds all, never loosened; a
+  breadcrumb left by a run that went down quarantines at the next start)
+  against an in-memory store, never the user's files.
+- **The web app** keeps `abort`: a loss there is the page's reload notice
+  as before. Its Catalog previews write the breadcrumb (localStorage), so
+  a reload after a loss quarantines the preview that caused it; the
+  Fractal Browser's web previews are not guarded.
+
+**Found by the simulated loss:** the frame's surface texture. A panic
+mid-frame drops the acquired `SurfaceTexture` while unwinding, and wgpu
+skips its discard while a thread panics (and on a lost device the discard
+is itself a fatal error). The surface then still counts its swapchain
+image as acquired, and dropping the surface in the rebuild trips
+wgpu-hal's "SwapchainAcquireSemaphore that is still in use" assert -- an
+abort. Leaving the old surface alive instead fails too: the new surface
+cannot configure ("Native window is in use"). `gpu::device::Frame` wraps
+the frame and, when a panic drops it, calls `Texture::destroy` on the
+surface texture, which releases the swapchain image without asking
+whether the device lives (wgpu-core 29's `Texture::destroy`, its
+`Surface` arm). The rebuild's opening poll is skipped on a lost device.
+
+**The unwinding build's cost** (2026-12-11, the same tree as `dist` and
+`dist-desktop`, Windows, GTX 1660 SUPER):
+
+| | `dist` (abort) | `dist-desktop` (unwind) |
+|---|---|---|
+| Binary | 35.4 MB | 48.8 MB (+38%) |
+| Zipped (deflate 9) | 13.7 MB | 16.7 MB (+22%) |
+| Building the crate (fat LTO, deps fresh) | 12m 0s | 13m 2s (+9%) |
+| CLI exports, 800x600, the visual suite's 2d/3d/solid/escape/sim folders (259 configs), median of 3 alternating rounds | 168.6 s | 167.5 s (0.994) |
+
+No speed cost: every folder within run-to-run noise (0.965-1.006). The
+size is the unwind tables and landing pads.
+
+**Seen in the app** (release build, `FAE_SIMULATE_DEVICE_LOSS`): one
+viewport loss rebuilt the GPU and showed the banner, Render Again drew the
+picture; two in a row held everything ("stopped twice", Resume). The
+preview path was not driven in the app (the Catalog has to be opened by
+hand): to check, run with `FAE_SIMULATE_DEVICE_LOSS=preview` and open the
+Catalog -- the first preview drawn becomes a crossed tile, the rest
+render, and Try Again draws it.

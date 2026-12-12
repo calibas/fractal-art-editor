@@ -490,7 +490,9 @@ tracker's P9 has the table).
   orbits ([resumable-orbits.md](resumable-orbits.md)) remove the resets
   heavy escape formulas caused. **Decided 2026-12-11: the unwinding build,
   in 0.7.0**, with quarantine of what lost the device:
-  [crash-safe-rendering.md](crash-safe-rendering.md).
+  [crash-safe-rendering.md](crash-safe-rendering.md). **Built 2026-12-11**
+  on branch `crash-safe-rendering` (a mid-frame loss is caught and the GPU
+  rebuilt; a simulated loss exercises it): closed when that merges.
 
 - **Shader compile times**: a solid's walk is compiled once in its lit
   walk and its path tracer since the compile-times branch (5-18x faster).

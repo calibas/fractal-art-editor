@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Assemble the Windows distributable zip.
 
-    python scripts/make_windows_zip.py                  # from target/dist
+    python scripts/make_windows_zip.py                  # from target/dist-desktop
     python scripts/make_windows_zip.py --profile release
 
 Windows only by default (`--any-platform` overrides, for testing the
@@ -85,8 +85,8 @@ def stale_inputs(exe):
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--profile", default="dist",
-                    help="cargo profile to package (default: dist)")
+    ap.add_argument("--profile", default="dist-desktop",
+                    help="cargo profile to package (default: dist-desktop, the shipped desktop build)")
     ap.add_argument("--out", default="target/windows",
                     help="output directory (default: target/windows)")
     ap.add_argument("--any-platform", action="store_true",

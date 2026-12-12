@@ -88,6 +88,12 @@ pub struct FractalConfigGallery {
     /// draw, in the order they were drawn: made first.
     visible_missing: Vec<usize>,
 
+    /// The hashes showing a quarantined preview's placeholder
+    /// (`gpu::recovery`), dropped -- so made again -- when previews are let
+    /// out of quarantine (`releases_seen` behind `recovery::releases`).
+    placeholders: Vec<String>,
+    releases_seen: u32,
+
     /// WASM: Shared state for receiving async thumbnail results
     #[cfg(target_arch = "wasm32")]
     async_results: AsyncThumbnailResults,
@@ -111,6 +117,8 @@ impl FractalConfigGallery {
             texture_cache: TextureCache::new(),
             shown: false,
             visible_missing: Vec::new(),
+            placeholders: Vec::new(),
+            releases_seen: crate::gpu::recovery::releases(),
             #[cfg(target_arch = "wasm32")]
             async_results: Rc::new(RefCell::new(HashMap::new())),
             #[cfg(target_arch = "wasm32")]
@@ -193,14 +201,24 @@ impl FractalConfigGallery {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn generate_one_preview<F>(&mut self, ctx: &egui::Context, render_fn: F) -> bool
     where
-        F: FnOnce(&FractalConfig) -> image::RgbaImage,
+        F: FnOnce(&FractalConfig) -> Option<image::RgbaImage>,
     {
         let Some(index) = self.next_missing() else {
             return false;
         };
         let hash = self.items[index].hash.clone();
-        let image = render_fn(&self.items[index].config);
-        shared_thumbnail_cache().save(&hash, &image).ok();
+        // `None`: quarantined after a lost device (`gpu::recovery`): the
+        // placeholder shown, never cached.
+        let image = match render_fn(&self.items[index].config) {
+            Some(image) => {
+                shared_thumbnail_cache().save(&hash, &image).ok();
+                image
+            }
+            None => {
+                self.placeholders.push(hash.clone());
+                crate::gpu::recovery::placeholder(crate::renderer::PREVIEW_SIZE)
+            }
+        };
         self.upload_texture(ctx, &hash, image);
         true
     }
@@ -246,6 +264,13 @@ impl FractalConfigGallery {
         self.poll_async_thumbnails(ui.ctx());
 
         self.shown = true;
+        let releases = crate::gpu::recovery::releases();
+        if releases != self.releases_seen {
+            self.releases_seen = releases;
+            for hash in self.placeholders.drain(..) {
+                self.texture_cache.remove(&hash);
+            }
+        }
         self.visible_missing.clear();
 
         // Render toolbar

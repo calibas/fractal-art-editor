@@ -1265,6 +1265,45 @@ impl<'a> PanelViewer<'a> {
         );
     }
 
+    /// After a lost GPU device (`gpu::recovery`): the viewport draws
+    /// nothing until the user chooses -- Render again, or Undo the edit
+    /// that led to it. After a second loss within two minutes, previews
+    /// and a playing animation wait too, and the button is Resume.
+    fn gpu_hold_banner(&mut self, ui: &egui::Ui, rect: egui::Rect) {
+        use crate::gpu::recovery::{self, Hold};
+        let Some(hold) = recovery::hold() else { return };
+        let (text, go) = match hold {
+            Hold::Viewport => (t!("gpu_recovery.viewport_held"), t!("gpu_recovery.render_again")),
+            Hold::All => (t!("gpu_recovery.all_held"), t!("gpu_recovery.resume")),
+        };
+        egui::Area::new(ui.id().with("gpu_hold_banner"))
+            .order(egui::Order::Foreground)
+            .pivot(egui::Align2::CENTER_TOP)
+            .fixed_pos(egui::pos2(rect.center().x, rect.top() + 16.0))
+            .show(ui.ctx(), |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.set_max_width((rect.width() - 32.0).clamp(200.0, 440.0));
+                    ui.label(egui::RichText::new(t!("gpu_recovery.title")).strong());
+                    ui.label(text);
+                    ui.horizontal(|ui| {
+                        if ui.button(go).clicked() {
+                            recovery::resume();
+                            ui.ctx().request_repaint();
+                        }
+                        if ui
+                            .button(t!("gpu_recovery.undo"))
+                            .on_hover_text(t!("gpu_recovery.tooltip_undo"))
+                            .clicked()
+                        {
+                            *self.context.undo_requested = true;
+                            recovery::resume();
+                            ui.ctx().request_repaint();
+                        }
+                    });
+                });
+            });
+    }
+
     /// Render Fractal Viewport (main fractal rendering area)
     fn render_fractal_viewport(&mut self, ui: &mut egui::Ui) {
         // Set panel background to match fractal background color
@@ -1278,6 +1317,7 @@ impl<'a> PanelViewer<'a> {
 
         // Override the panel's background color
         ui.visuals_mut().panel_fill = bg_color32;
+        self.gpu_hold_banner(ui, ui.available_rect_before_wrap());
 
         if let Some(texture_id) = self.context.fractal_texture_id {
             // Letterboxed to the picture's shape (`viewport_letterbox`):

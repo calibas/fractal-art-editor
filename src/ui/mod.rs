@@ -2820,11 +2820,13 @@ impl EguiLayer {
         queue: &egui_wgpu::wgpu::Queue,
     ) -> bool {
         let ctx = self.ctx.clone();
-        let browser = self.fractal_browser_panel.as_mut().is_some_and(|panel| {
-            panel.generate_one_preview(&ctx, |config| crate::renderer::render_preview(device, queue, config))
-        });
+        // Through the quarantine (`gpu::recovery::guarded_preview`): a preview
+        // that was rendering when the device was lost is not tried again on
+        // its own.
+        let render = |config: &crate::config::FractalConfig| crate::gpu::recovery::guarded_preview(config, |c| crate::renderer::render_preview(device, queue, c));
+        let browser = self.fractal_browser_panel.as_mut().is_some_and(|panel| panel.generate_one_preview(&ctx, render));
         // The Catalog's presets, when its gallery is the one shown.
-        let catalog = self.inventory_panel.generate_one_preview(&ctx, |config| crate::renderer::render_preview(device, queue, config));
+        let catalog = self.inventory_panel.generate_one_preview(&ctx, render);
         browser || catalog
     }
 

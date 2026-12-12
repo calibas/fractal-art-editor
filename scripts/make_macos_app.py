@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Assemble the macOS .app bundle.
 
-    python scripts/make_macos_app.py                 # from target/dist
+    python scripts/make_macos_app.py                 # from target/dist-desktop
     python scripts/make_macos_app.py --profile release
     python scripts/make_macos_app.py --zip           # ...and a distributable zip
 
@@ -147,8 +147,8 @@ def main() -> int:
         sys.exit("macOS only (needs plistlib bundle layout + codesign)")
 
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--profile", default="dist",
-                    help="cargo profile to package (default: dist)")
+    ap.add_argument("--profile", default="dist-desktop",
+                    help="cargo profile to package (default: dist-desktop, the shipped desktop build)")
     ap.add_argument("--out", default="target/macos",
                     help="output directory (default: target/macos)")
     ap.add_argument("--zip", action="store_true",
