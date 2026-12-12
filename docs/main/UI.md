@@ -179,7 +179,7 @@ while something runs.
 ### After a lost GPU device
 
 The desktop app survives a lost device (a driver reset) and does not draw
-straight back into it ([crash-safe-rendering.md](../projects/crash-safe-rendering.md),
+straight back into it ([crash-safe-rendering.md](../archive/projects/crash-safe-rendering.md),
 `gpu::recovery`):
 - **The viewport stops and asks.** A banner at the top of the viewport
   (`PanelViewer::gpu_hold_banner`): the GPU stopped while drawing this

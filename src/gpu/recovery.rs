@@ -1,4 +1,4 @@
-//! **Crash-safe rendering** (docs/projects/crash-safe-rendering.md): what
+//! **Crash-safe rendering** (docs/archive/projects/crash-safe-rendering.md): what
 //! the app does after a lost GPU device, so it does not walk back into it.
 //!
 //! - **Previews are quarantined.** Before a preview renders, its config's

@@ -594,7 +594,7 @@ exists in `Cargo.toml` and, until this document, **nothing had ever
 invoked it.** Since 0.7.0 the desktop app ships from `[profile.dist-desktop]`,
 which is `dist` with `panic = "unwind"`: wgpu raises a lost device met in a
 poll as a panic, and unwinding lets the frame catch it and rebuild
-([crash-safe-rendering.md](projects/crash-safe-rendering.md)). The web
+([crash-safe-rendering.md](archive/projects/crash-safe-rendering.md)). The web
 stays `dist` (`abort`; wasm32 does not unwind on stable). Measured on
 Windows, before that split:
 
