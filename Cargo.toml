@@ -314,3 +314,13 @@ lto = "fat"
 codegen-units = 1
 strip = true
 panic = "abort"  # if you don't need unwinding
+
+# The shipped DESKTOP app: `dist` that unwinds (docs/projects/crash-safe-
+# rendering.md). wgpu raises a lost GPU device met inside `Device::poll` as a
+# panic it has no error for; with `abort` that is the process, with `unwind`
+# the frame catches it and rebuilds the device. The web app stays `dist`
+# (`abort`): wasm32 has no unwinding on stable. Any custom profile talks to
+# the deployed API (build.rs), and this name is what PNG metadata records.
+[profile.dist-desktop]
+inherits = "dist"
+panic = "unwind"

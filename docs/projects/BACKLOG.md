@@ -488,7 +488,11 @@ tracker's P9 has the table).
   purpose fires its callback inside `poll`, which then returns, unlike a
   reset (measured), and resets are not induced on purpose. Resumable
   orbits ([resumable-orbits.md](resumable-orbits.md)) remove the resets
-  heavy escape formulas caused.
+  heavy escape formulas caused. **Decided 2026-12-11: the unwinding build,
+  in 0.7.0**, with quarantine of what lost the device:
+  [crash-safe-rendering.md](crash-safe-rendering.md). **Built 2026-12-11**
+  on branch `crash-safe-rendering` (a mid-frame loss is caught and the GPU
+  rebuilt; a simulated loss exercises it): closed when that merges.
 
 - **Shader compile times**: a solid's walk is compiled once in its lit
   walk and its path tracer since the compile-times branch (5-18x faster).
@@ -576,6 +580,19 @@ back to `docs/projects/` when work starts.
   variation's point weight and the 2D view first), more speed, and any
   formula lowered to such a variation (engine-work A1 step 2, later by
   the user's call). Prototype and measure first.
+
+## Later branches (decided)
+
+- **The camera's view for variations** (the exploration session's
+  Buddhabrot zoom; the user, 2026-12-11: later, and not keen on camera
+  state inside variations). The route to plan: parameters bound to the
+  camera -- a variation marks its view parameters, and the editor's pan and
+  zoom edit them while the camera stays put -- so the variation stays a
+  function of its parameters and a file reproduces. Reading the 2D view
+  directly (`zoom`, `pan_x`, `pan_y`, `rotation` are in the uniform) would
+  be small but would make the picture hang on the view, against persistent
+  orbits (they survive a pan by that assumption) and Focused Rendering's
+  plans.
 
 ## Decided: will not do
 

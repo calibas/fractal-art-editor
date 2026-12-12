@@ -183,7 +183,7 @@ impl FractalBrowserPanel {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn generate_one_preview<F>(&mut self, ctx: &egui::Context, render_fn: F) -> bool
     where
-        F: FnOnce(&FractalConfig) -> image::RgbaImage,
+        F: FnOnce(&FractalConfig) -> Option<image::RgbaImage>,
     {
         self.shown_gallery().is_some_and(|g| g.generate_one_preview(ctx, render_fn))
     }

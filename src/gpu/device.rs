@@ -46,6 +46,55 @@ impl Drop for GpuContext {
     }
 }
 
+/// The frame's surface texture, released properly when a panic drops it.
+///
+/// A lost device met mid-frame is a panic the frame loop catches
+/// (crash-safe-rendering.md), and the frame acquired before it is dropped
+/// by the unwind -- where wgpu does not discard it (`SurfaceTexture`'s
+/// Drop skips that while the thread panics, and on a lost device a discard
+/// is a fatal error anyway). The surface would still hold its swapchain
+/// image, and dropping that surface in the rebuild trips wgpu-hal's
+/// "SwapchainAcquireSemaphore that is still in use" assert: an abort (seen
+/// with the simulated loss, 2026-12-11). Leaving the old surface instead
+/// does not work either: the new one cannot configure ("Native window is
+/// in use"). `Texture::destroy` on a surface texture releases its
+/// swapchain image without asking whether the device is alive (wgpu-core
+/// 29's `Texture::destroy`, the `Surface` arm), so the guard does that.
+pub struct Frame {
+    texture: ManuallyDrop<SurfaceTexture>,
+}
+
+impl Frame {
+    pub fn new(texture: SurfaceTexture) -> Self {
+        Self { texture: ManuallyDrop::new(texture) }
+    }
+
+    pub fn present(mut self) {
+        // SAFETY: taken once; `self` is forgotten, so Drop does not see it.
+        let texture = unsafe { ManuallyDrop::take(&mut self.texture) };
+        std::mem::forget(self);
+        texture.present();
+    }
+}
+
+impl std::ops::Deref for Frame {
+    type Target = SurfaceTexture;
+    fn deref(&self) -> &SurfaceTexture {
+        &self.texture
+    }
+}
+
+impl Drop for Frame {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            log::warn!("A panic abandoned the frame: its swapchain image released");
+            self.texture.texture.destroy();
+        }
+        // SAFETY: dropped once, here.
+        unsafe { ManuallyDrop::drop(&mut self.texture) }
+    }
+}
+
 /// Whether the device is an Apple GPU, set when it is made: the GPU frame
 /// timer's marks are not to be trusted there in a browser
 /// ([`apple_gpu`]).
@@ -130,6 +179,17 @@ pub fn show_lost_notice() {
         "<div id=\"gpu-lost\" style=\"position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.7)\">         <div style=\"max-width:28rem;margin:16px;padding:20px 24px;background:#222;color:#eee;border-radius:8px;font:15px/1.4 sans-serif;text-align:center\">         <p style=\"margin:0 0 16px\">{text}</p>         <button onclick=\"location.reload()\" style=\"padding:8px 20px;font-size:15px;border:0;border-radius:6px;background:#4a8;color:#fff;cursor:pointer\">{reload}</button>         </div></div>"
     );
     let _ = container.insert_adjacent_html("beforeend", &html);
+}
+
+/// What the device-lost callback raises, raised by hand: the simulated
+/// loss of `gpu::recovery::simulate_loss_at` (`FAE_SIMULATE_DEVICE_LOSS`),
+/// which then panics as wgpu's fatal poll does.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn raise_lost_for_simulation() {
+    DEVICE_LOST.store(true, std::sync::atomic::Ordering::Release);
+    DEVICE_EVER_LOST.store(true, std::sync::atomic::Ordering::Release);
+    LOST_UNTIL_REBUILD.store(true, std::sync::atomic::Ordering::Release);
+    append_gpu_event("simulated device loss (FAE_SIMULATE_DEVICE_LOSS)");
 }
 
 /// Raise the signal by hand (tests, and the device-lost callback's
@@ -491,9 +551,11 @@ impl GpuContext {
         let old_size = self.size;
         let old_present_mode = self.config.present_mode;
 
-        // Flush any in-flight GPU work before releasing resources.
-        // The device may be lost, so ignore poll errors.
-        let _ = self.device.poll(PollType::Wait { submission_index: None, timeout: None });
+        // Flush any in-flight GPU work before releasing resources. Not
+        // on a lost device: wgpu 29 can treat that poll as fatal.
+        if !lost_pending() {
+            let _ = self.device.poll(PollType::Wait { submission_index: None, timeout: None });
+        }
 
         // SAFETY: Drop old surface to release the window's swap chain.
         // The OS only allows one swap chain per window, so we must release

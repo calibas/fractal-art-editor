@@ -1837,8 +1837,8 @@ def bash():
 # wasm-pack builds, each run from its crate directory, where cargo finds
 # wasm/.cargo/config.toml and its shared target directory.
 BUILDS = [
-    ("desktop (dist)", ["cargo", "build", "--profile", "dist", "--bin", "FractalArtEditor"],
-     "~7-10 min: LTO, one codegen unit, stripped", None),
+    ("desktop (dist-desktop)", ["cargo", "build", "--profile", "dist-desktop", "--bin", "FractalArtEditor"],
+     "~7-10 min: LTO, one codegen unit, stripped, unwinding (crash-safe-rendering.md)", None),
     ("web app", [bash(), "build-wasm.sh"], "wasm-bindgen -> pkg/", None),
     ("gallery: render", ["wasm-pack", "build", "--target", "web", "--release"],
      "in wasm/render", "wasm/render"),

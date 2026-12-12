@@ -152,6 +152,16 @@ INSPECT="a.fae=a.png;b.fae=b.png" INSPECT_SIZE=1280x720 \
 `INSPECT_SIZE` defaults to 1920x1080. Write the outputs under `output/`
 (gitignored).
 
+### A lost GPU device, simulated
+
+Driver resets are never induced on purpose. To run the desktop app's
+recovery ([crash-safe-rendering.md](projects/crash-safe-rendering.md)),
+start it with `FAE_SIMULATE_DEVICE_LOSS=viewport` (or `preview`, or
+`viewport:2` for two losses in a row): the first pass through that point
+raises the device-lost flags and panics as wgpu's fatal poll does. Expect
+the GPU rebuilt and the viewport's banner (or, for `preview`, the first
+Catalog preview drawn left as a crossed tile).
+
 ---
 
 ## 1b. The API integration test — `scripts/api_integration.py`

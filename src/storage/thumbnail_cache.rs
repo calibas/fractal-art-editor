@@ -408,6 +408,11 @@ impl TextureCache {
     pub fn contains(&self, hash: &str) -> bool {
         self.textures.contains_key(hash)
     }
+
+    /// Forget `hash`'s texture, so it is made again.
+    pub fn remove(&mut self, hash: &str) {
+        self.textures.remove(hash);
+    }
 }
 
 impl Default for TextureCache {

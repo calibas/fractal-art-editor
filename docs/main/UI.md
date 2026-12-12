@@ -110,7 +110,7 @@ actions by folding them into the frame's `UiResponse`.
 | File | New, Open, Save As (a curated item it uses is named, not carried: [CONFIG.md](CONFIG.md), *Writing*), Save As for Offline Use (keeps their sources), Export Flame XML, From Preset Library (the Fractal Browser), Random Flame, Random Batch (the Random Generator), Save Online (the account's), Export PNG (the Export panel), Config Import/Export, Settings (the Settings panel), Quit |
 | Edit | Undo, Redo |
 | View | Reset View, Zoom In, Zoom Out — present in every mode (`Control::ViewNavigation`) — then Lighting (the Lighting panel; the compact View submenu has it too) |
-| Rendering | First the viewport's **Render Scale** (100/75/50%), its **Upscaler** (Catmull-Rom, the default, bilinear, nearest, or FSR 1: AMD's edge-adaptive upscale and sharpening, `shaders/upscale_fsr.wgsl`) and **Render at Physical Pixels** (`SystemSettings::render_scale`, `upscaler`, `render_physical_pixels`, saved at once; `app/render_scale.rs`, `renderer::upscale`): the picture renders at that share of the viewport each side and is drawn up to the screen's pixels -- in Simulation too, where it changes only how the grid is shown, the grid being the config's (`Control::RenderScale`). Then the **Quality Governor**, on or off in every mode (`SystemSettings::frame_governor`; off, nothing is governed: the flame's batch, escape-time's antialiasing and render scale; a flame's render scale is never the governor's), and the **Target Frame Rate** it holds (`SystemSettings::target_rate`: the display's refresh, the video export's frame rate, or 24/30/60/120; `app/governor.rs`). Then Pause/Resume, Reset Accumulation, Iterations per Thread (128 to 4096), **Reset Orbits Each Dispatch** (the flame's `reset_orbits`, also in the Settings panel under Iterations per Thread; disabled and on where a variation needs it, its tooltip naming the variation), the Workgroups a frame dispatches while the governor is off, Reset to Defaults. Those configure the chaos game, so outside the flame modes the menu says so and their rows are disabled; it is always there, so nothing after it moves with the mode |
+| Rendering | First the viewport's **Render Scale** (100/75/50%), its **Upscaler** (Catmull-Rom, the default, bilinear, nearest, or FSR 1: AMD's edge-adaptive upscale and sharpening, `shaders/upscale_fsr.wgsl`) and **Render at Physical Pixels** (`SystemSettings::render_scale`, `upscaler`, `render_physical_pixels`, saved at once; `app/render_scale.rs`, `renderer::upscale`): the picture renders at that share of the viewport each side and is drawn up to the screen's pixels -- in Simulation too, where it changes only how the grid is shown, the grid being the config's (`Control::RenderScale`). Then the **Quality Governor**, on or off in every mode (`SystemSettings::frame_governor`; off, nothing is governed: the flame's batch, escape-time's antialiasing and render scale; a flame's render scale is never the governor's), and the **Target Frame Rate** it holds (`SystemSettings::target_rate`: the display's refresh, the video export's frame rate, or 24/30/60/120; `app/governor.rs`). While any preview is quarantined after a lost device, **Try Stopped Previews Again (N)** (its tooltip names them; *After a lost GPU device*, below). Then Pause/Resume, Reset Accumulation, Iterations per Thread (128 to 4096), **Reset Orbits Each Dispatch** (the flame's `reset_orbits`, also in the Settings panel under Iterations per Thread; disabled and on where a variation needs it, its tooltip naming the variation), the Workgroups a frame dispatches while the governor is off, Reset to Defaults. Those configure the chaos game, so outside the flame modes the menu says so and their rows are disabled; it is always there, so nothing after it moves with the mode |
 | Catalog | A row a family -- Fractals, Palettes, Variations, Escape Time, Simulation, Effects, Scripts -- opening the Catalog there (online or on this device is the panel's Source filter); the compact menu's Catalog submenu draws the same rows (`inventory::catalog_menu_rows`). The Catalog is not a Window row |
 | Window | Reset Workspace, Mobile View, the panel rows, Workspace Layout |
 | Help | Help, Keyboard Shortcuts, Report Bug, About |
@@ -175,6 +175,24 @@ Two event-loop rules exist for it:
 
 The compact menu shows the same bar as a strip under its button, only
 while something runs.
+
+### After a lost GPU device
+
+The desktop app survives a lost device (a driver reset) and does not draw
+straight back into it ([crash-safe-rendering.md](../projects/crash-safe-rendering.md),
+`gpu::recovery`):
+- **The viewport stops and asks.** A banner at the top of the viewport
+  (`PanelViewer::gpu_hold_banner`): the GPU stopped while drawing this
+  picture; **Render Again**, or **Undo** (the last edit, then render).
+  Nothing is drawn until one is chosen, and a playing animation pauses.
+- **A second loss within two minutes** stops everything automatic -- the
+  viewport, previews, the animation -- and the banner's button is
+  **Resume**.
+- **A preview that was drawing** (the Catalog's, the Fractal Browser's) is
+  quarantined instead: its tile is a dark square crossed in red, kept
+  across restarts, never drawn on its own. The Catalog's info pane says
+  why under it, with **Try Again**; the Rendering menu's **Try Stopped
+  Previews Again** lets them all out.
 
 ---
 

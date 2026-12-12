@@ -412,10 +412,16 @@ pub struct Previews {
     failed: HashSet<String>,
     /// How many previews were asked for this frame (made or not).
     asked: usize,
+    /// The textures showing a quarantined preview's placeholder
+    /// (`gpu::recovery`), dropped -- so made again -- when previews are let
+    /// out of quarantine (`releases_seen` behind `recovery::releases`).
+    placeholders: HashSet<String>,
+    releases_seen: u32,
     #[cfg(target_arch = "wasm32")]
     in_flight: Option<String>,
+    /// Made on the web: the key, its pictures, whether one is a placeholder.
     #[cfg(target_arch = "wasm32")]
-    landed: std::rc::Rc<std::cell::RefCell<Vec<(String, Vec<image::RgbaImage>)>>>,
+    landed: std::rc::Rc<std::cell::RefCell<Vec<(String, Vec<image::RgbaImage>, bool)>>>,
 }
 
 fn upload(ctx: &egui::Context, key: &str, images: &[image::RgbaImage]) -> Vec<egui::TextureHandle> {
@@ -435,18 +441,43 @@ impl Previews {
     pub fn begin_frame(&mut self, ctx: &egui::Context) {
         self.wanted.clear();
         self.asked = 0;
+        let releases = crate::gpu::recovery::releases();
+        if releases != self.releases_seen {
+            self.releases_seen = releases;
+            for key in self.placeholders.drain() {
+                self.textures.remove(&key);
+            }
+        }
         #[cfg(target_arch = "wasm32")]
         {
             let landed: Vec<_> = self.landed.borrow_mut().drain(..).collect();
-            for (key, images) in landed {
+            for (key, images, placeholder) in landed {
                 if self.in_flight.as_deref() == Some(key.as_str()) {
                     self.in_flight = None;
+                }
+                if placeholder {
+                    self.placeholders.insert(key.clone());
                 }
                 let textures = upload(ctx, &key, &images);
                 self.textures.insert(key, textures);
             }
         }
         let _ = ctx;
+    }
+
+    /// The quarantined configs behind `e`'s preview, when it shows a
+    /// placeholder.
+    fn stopped_keys(&self, e: &Entry) -> Vec<String> {
+        let id = (e.key.clone(), e.version.clone());
+        let Some(Some(p)) = self.built.get(&id) else { return Vec::new() };
+        if !self.placeholders.contains(&p.key) {
+            return Vec::new();
+        }
+        p.configs
+            .iter()
+            .map(crate::gpu::recovery::preview_key)
+            .filter(|k| crate::gpu::recovery::is_quarantined(k))
+            .collect()
     }
 
     /// How many previews were asked for this frame, made or not.
@@ -497,18 +528,26 @@ impl Previews {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn generate_one<F>(&mut self, ctx: &egui::Context, render: F) -> bool
     where
-        F: Fn(&FractalConfig) -> image::RgbaImage,
+        F: Fn(&FractalConfig) -> Option<image::RgbaImage>,
     {
         let Some(p) = self.wanted.first().cloned() else { return false };
         self.wanted.remove(0);
-        let images: Vec<image::RgbaImage> = p.configs.iter().map(&render).collect();
+        // `None`: quarantined after a lost device (`gpu::recovery`): its
+        // placeholder is shown and never cached, so trying it again renders.
+        let made: Vec<Option<image::RgbaImage>> = p.configs.iter().map(&render).collect();
         let mut cache = crate::storage::thumbnail_cache::shared_thumbnail_cache();
-        for (i, img) in images.iter().enumerate() {
-            if let Err(e) = cache.save(&p.image(i), img) {
-                log::info!("catalog preview not cached: {e}");
+        for (i, img) in made.iter().enumerate() {
+            if let Some(img) = img {
+                if let Err(e) = cache.save(&p.image(i), img) {
+                    log::info!("catalog preview not cached: {e}");
+                }
             }
         }
         drop(cache);
+        if made.iter().any(Option::is_none) {
+            self.placeholders.insert(p.key.clone());
+        }
+        let images: Vec<image::RgbaImage> = made.into_iter().map(|m| m.unwrap_or_else(|| crate::gpu::recovery::placeholder(crate::renderer::PREVIEW_SIZE))).collect();
         let t = upload(ctx, &p.key, &images);
         self.textures.insert(p.key, t);
         true
@@ -524,13 +563,40 @@ impl Previews {
         self.in_flight = Some(p.key.clone());
         let (device, queue, ctx, landed) = (device.clone(), queue.clone(), ctx.clone(), self.landed.clone());
         wasm_bindgen_futures::spawn_local(async move {
+            use crate::gpu::recovery;
             let mut images = Vec::new();
+            let mut placeholder = false;
             for c in &p.configs {
+                // Quarantined after a lost device: the placeholder. In
+                // flight while it renders, so a reload after a loss finds it.
+                let key = recovery::preview_key(c);
+                if recovery::is_quarantined(&key) {
+                    images.push(recovery::placeholder(crate::renderer::PREVIEW_SIZE));
+                    placeholder = true;
+                    continue;
+                }
+                recovery::begin_preview(&key, &c.flame.name);
                 images.push(crate::renderer::render_preview_async(&device, &queue, c).await);
+                recovery::end_preview();
             }
-            landed.borrow_mut().push((p.key, images));
+            landed.borrow_mut().push((p.key, images, placeholder));
             ctx.request_repaint();
         });
+    }
+}
+
+/// Under a preview the GPU stopped while drawing (`gpu::recovery`): why
+/// it is a crossed tile, and Try Again (it is drawn once more).
+pub fn stopped_note(ui: &mut egui::Ui, e: &Entry) {
+    let keys = with(|p| p.stopped_keys(e));
+    if keys.is_empty() {
+        return;
+    }
+    ui.weak(t!("gpu_recovery.stopped_preview_tip"));
+    if ui.button(t!("gpu_recovery.try_again")).clicked() {
+        for k in &keys {
+            crate::gpu::recovery::release(k);
+        }
     }
 }
 

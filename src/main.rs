@@ -366,7 +366,17 @@ fn install_crash_breadcrumb() {
                 .append(true)
                 .open(dir.join("crash.log"))
             {
-                let _ = writeln!(f, "[{stamp}] panic: {info}\n{bt}\n");
+                // A lost device met by a poll panics inside wgpu; the
+                // frame loop catches it and rebuilds the GPU
+                // (gpu::recovery), so the log tells it from a crash.
+                if fae::gpu::recovery::panic_is_lost_device(info.payload()) {
+                    let _ = writeln!(
+                        f,
+                        "[{stamp}] panic from a lost GPU device (recovered: the frame loop rebuilds the GPU when it meets one mid-frame): {info}\n"
+                    );
+                } else {
+                    let _ = writeln!(f, "[{stamp}] panic: {info}\n{bt}\n");
+                }
             }
         }
         default_hook(info);

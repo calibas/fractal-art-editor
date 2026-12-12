@@ -23,7 +23,7 @@ Four surfaces, built four different ways, from one repository.
 
 | surface | built by | output | version source |
 |---|---|---|---|
-| Desktop app | `cargo build --profile dist` (the only profile that talks to `fractalsforall.com`: `--release` builds use a local API, ONLINE.md) | `target/dist/FractalArtEditor(.exe)` | `Cargo.toml` |
+| Desktop app | `cargo build --profile dist-desktop` (`dist` that unwinds, so a lost GPU device is survived: crash-safe-rendering.md; a custom profile talks to `fractalsforall.com`, while `--release` builds use a local API, ONLINE.md) | `target/dist-desktop/FractalArtEditor(.exe)` | `Cargo.toml` |
 | Web app | `build-wasm.bat` / `.sh` — `--profile dist` | `pkg/` + `index.html`, `css/`, `js/` | `Cargo.toml` |
 | Gallery modules | `wasm-pack build` in `wasm/render`, `wasm/script` | `wasm/*/pkg/` | each crate's `Cargo.toml` |
 | Python | `python python/build.py --wheel` (the WASI module, then the wheel) | `python/dist/*.whl`, one for every platform | `python/pyproject.toml` |
@@ -415,14 +415,14 @@ one per crate (`--only gallery` builds just those). Individually:
 
 | surface | command | where |
 |---|---|---|
-| desktop | `cargo build --profile dist` | both |
+| desktop | `cargo build --profile dist-desktop` | both |
 | macOS bundle | `python3 scripts/make_macos_app.py --zip` | macOS |
 | Windows zip | `python scripts/make_windows_zip.py` | Windows |
 | web app | `./build-wasm.sh` / `build-wasm.bat` (they build `--profile dist`) | either |
 | gallery modules | `wasm-pack build --target web --release` in `wasm/render`, `wasm/script` | either |
 | python wheel | `python python/build.py --wheel` (needs `rustup target add wasm32-wasip1`) | one pure-Python wheel |
 
-`--profile dist`, never `--release`, for **desktop and web alike** — §4c
+`--profile dist-desktop` (desktop) and `--profile dist` (web), never `--release` — §4c
 says why, and has the measured numbers for each. The gallery modules are
 the exception: their own `[profile.release]` already sets everything
 `dist` would, plus `wasm-opt`. §5 has the detail, including their test
@@ -587,11 +587,16 @@ silently. No auto-update.
 
 ## 4c. Two build details that bite
 
-### Use `--profile dist`, not `--release` — on **both** desktop and web
+### Use `--profile dist` (web) / `dist-desktop` (desktop), not `--release`
 
 `[profile.dist]` (LTO fat, one codegen unit, stripped, `panic = "abort"`)
 exists in `Cargo.toml` and, until this document, **nothing had ever
-invoked it.** Measured on Windows:
+invoked it.** Since 0.7.0 the desktop app ships from `[profile.dist-desktop]`,
+which is `dist` with `panic = "unwind"`: wgpu raises a lost device met in a
+poll as a panic, and unwinding lets the frame catch it and rebuild
+([crash-safe-rendering.md](projects/crash-safe-rendering.md)). The web
+stays `dist` (`abort`; wasm32 does not unwind on stable). Measured on
+Windows, before that split:
 
 ```
 desktop   release  32.9 MB   ~1 min       dist  22.6 MB   7m17s    31% smaller
@@ -692,14 +697,14 @@ for the same reason — it costs money and neither is blocking.
 ### Windows — a portable zip
 
 ```bash
-cargo build --profile dist
+cargo build --profile dist-desktop
 python scripts/make_windows_zip.py          # -> target/windows/
 ```
 
 ```
 FractalArtEditor-0.5.0-windows.zip
   FractalArtEditor-0.5.0/
-    FractalArtEditor.exe      target/dist/
+    FractalArtEditor.exe      target/dist-desktop/
     assets/                   presets, palettes, fonts — loaded from disk
 ```
 
@@ -745,7 +750,7 @@ startup — which trades the gap for a console flash on every GUI launch.
 ### macOS — a `.app` bundle, shipped as a zip
 
 ```bash
-cargo build --profile dist
+cargo build --profile dist-desktop
 python3 scripts/make_macos_app.py --zip      # -> target/macos/
 ```
 
