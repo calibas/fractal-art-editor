@@ -624,7 +624,7 @@ the display's refresh interval with vsync, else `1 / target_fps`; the
 signal is the wall time between iterating frames as a ratio to the
 budget, read through the Rendering menu's **Quality Governor** response
 (`SystemSettings::governor`; `app::governor::Response`;
-[governor-response.md](../projects/governor-response.md)):
+[governor-response.md](../archive/projects/governor-response.md)):
 
 | Response | Median of | Sheds past | Catastrophic | Grows |
 |---|---|---|---|---|

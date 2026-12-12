@@ -69,7 +69,7 @@ pub struct SystemSettings {
 
     /// The quality governor, every mode's, and how it responds (the
     /// Rendering menu's Quality Governor: Off / Gentle / Balanced / Quick;
-    /// docs/projects/governor-response.md): the flame's batch governor
+    /// docs/archive/projects/governor-response.md): the flame's batch governor
     /// (`app::Batch`, `app::Knee`), which sizes each frame's dispatch to
     /// the frame budget, a simulation's steps a frame, and
     /// `app/governor.rs` (escape-time's rungs, a flame's render scale).

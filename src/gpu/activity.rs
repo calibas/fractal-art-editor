@@ -1,7 +1,7 @@
 //! **The app's own heavy GPU work**, counted: a gallery preview, a texture
 //! baked from a simulation. The flame governor reads a frame during which
 //! one ran -- or one is still running, in a browser -- as not the flame's
-//! cost, and holds rather than sheds (docs/projects/governor-response.md,
+//! cost, and holds rather than sheds (docs/archive/projects/governor-response.md,
 //! step 2): it used to cut a flame's batch to a quarter whenever a Catalog
 //! preview rendered.
 

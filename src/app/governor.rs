@@ -59,7 +59,7 @@ impl Rung {
 }
 
 /// **How the governor responds** (the Rendering menu's Quality Governor,
-/// `GovernorResponse`; docs/projects/governor-response.md, step 3), in
+/// `GovernorResponse`; docs/archive/projects/governor-response.md, step 3), in
 /// numbers: how many frames the flame's batch governor -- and a browser's
 /// simulation Run (`WebSimPacer`) -- reads, and how far over budget they
 /// must be before it sheds. A starting point, to be tuned on the reported

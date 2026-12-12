@@ -16,8 +16,7 @@ exact 32-bit parameters, three small items), the exploration session's
 requests with an answer each, the user's decisions and the checks before
 shipping.
 
-**Active elsewhere:** the governor's response
-([governor-response.md](governor-response.md), 0.7.0), exact 32-bit
+**Active elsewhere:** exact 32-bit
 parameters ([exact-u32-parameters.md](exact-u32-parameters.md), 0.7.0), the
 API update plan ([api-updates.md](../archive/projects/api-updates.md); step 4 built on
 branches, [rhai-scripts-online.md](../archive/projects/rhai-scripts-online.md)) and
