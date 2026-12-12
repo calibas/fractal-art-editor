@@ -155,7 +155,7 @@ INSPECT="a.fae=a.png;b.fae=b.png" INSPECT_SIZE=1280x720 \
 ### A lost GPU device, simulated
 
 Driver resets are never induced on purpose. To run the desktop app's
-recovery ([crash-safe-rendering.md](projects/crash-safe-rendering.md)),
+recovery ([crash-safe-rendering.md](archive/projects/crash-safe-rendering.md)),
 start it with `FAE_SIMULATE_DEVICE_LOSS=viewport` (or `preview`, or
 `viewport:2` for two losses in a row): the first pass through that point
 raises the device-lost flags and panics as wgpu's fatal poll does. Expect

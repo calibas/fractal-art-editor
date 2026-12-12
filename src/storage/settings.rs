@@ -67,15 +67,22 @@ pub struct SystemSettings {
     #[serde(default = "default_burn_in")]
     pub burn_in: u32,
 
-    /// The quality governor, every mode's (the Rendering menu's Quality
-    /// Governor): the flame's batch governor (`app::Batch`, `app::Knee`),
-    /// which sizes each frame's dispatch to the frame budget, and
+    /// The quality governor, every mode's, and how it responds (the
+    /// Rendering menu's Quality Governor: Off / Gentle / Balanced / Quick;
+    /// docs/projects/governor-response.md): the flame's batch governor
+    /// (`app::Batch`, `app::Knee`), which sizes each frame's dispatch to
+    /// the frame budget, a simulation's steps a frame, and
     /// `app/governor.rs` (escape-time's rungs, a flame's render scale).
     /// Off, nothing is governed: every frame dispatches `manual_workgroups`
     /// workgroups of `iterations_per_thread`, and escape-time renders at
     /// its full settings.
-    #[serde(default = "default_frame_governor")]
-    pub frame_governor: bool,
+    ///
+    /// Saved as `governor_response`. Until 0.7.0 it was the boolean
+    /// `frame_governor`: a file with only that reads `false` as Off
+    /// (`from_json`), and Off is still written as `frame_governor: false`
+    /// too, so an older app reading the file keeps it off.
+    #[serde(default, rename = "governor_response")]
+    pub governor: GovernorResponse,
 
     /// Workgroups of 64 threads each frame dispatches while the governor
     /// is off (default: 128, the governor's full batch).
@@ -266,8 +273,30 @@ fn default_burn_in() -> u32 {
     20
 }
 
-fn default_frame_governor() -> bool {
-    true
+/// How the quality governor responds (`SystemSettings::governor`): how
+/// many frames it reads, and how much over budget they must be, before it
+/// sheds -- `app::governor::Response` holds each one's numbers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GovernorResponse {
+    /// Nothing governed: every frame at the full settings.
+    Off,
+    /// Sheds only for a long, large overload.
+    Gentle,
+    #[default]
+    Balanced,
+    /// Answers a single very slow frame at once (the governor before 0.7.0).
+    Quick,
+}
+
+impl GovernorResponse {
+    /// The menu's order.
+    pub const ALL: [Self; 4] = [Self::Off, Self::Gentle, Self::Balanced, Self::Quick];
+
+    /// Whether anything is governed.
+    pub fn is_on(self) -> bool {
+        self != Self::Off
+    }
 }
 
 /// The frame rate the quality governor holds (`SystemSettings::target_rate`).
@@ -361,7 +390,7 @@ impl Default for SystemSettings {
             target_fps: default_target_fps(),
             iterations_per_thread: default_iterations_per_thread(),
             burn_in: default_burn_in(),
-            frame_governor: default_frame_governor(),
+            governor: GovernorResponse::default(),
             manual_workgroups: default_manual_workgroups(),
             orbit_cache_mb: default_orbit_cache_mb(),
             language: default_language(),
@@ -435,6 +464,10 @@ impl SystemSettings {
         if let Some(obj) = value.as_object_mut() {
             let defaults = Self::default();
             Self::remove_default_fields(obj, self, &defaults);
+            // An older app reads only the boolean: Off stays off there.
+            if self.governor == GovernorResponse::Off {
+                obj.insert("frame_governor".to_string(), serde_json::Value::Bool(false));
+            }
 
             // Create ordered map with version first
             let mut ordered_obj = serde_json::Map::new();
@@ -469,8 +502,8 @@ impl SystemSettings {
         if current.burn_in == defaults.burn_in {
             obj.remove("burn_in");
         }
-        if current.frame_governor == defaults.frame_governor {
-            obj.remove("frame_governor");
+        if current.governor == defaults.governor {
+            obj.remove("governor_response");
         }
         if current.manual_workgroups == defaults.manual_workgroups {
             obj.remove("manual_workgroups");
@@ -538,8 +571,15 @@ impl SystemSettings {
             )));
         }
 
+        // The governor's setting before 0.7.0, a boolean: off is Off.
+        let legacy_off = value.get("governor_response").is_none()
+            && value.get("frame_governor").and_then(|v| v.as_bool()) == Some(false);
+
         // Deserialize with defaults for missing fields
         let mut settings: Self = serde_json::from_value(value)?;
+        if legacy_off {
+            settings.governor = GovernorResponse::Off;
+        }
 
         // Apply migrations if needed
         if version < CURRENT_SETTINGS_VERSION {
@@ -673,7 +713,7 @@ mod tests {
         assert_eq!(settings.vsync_enabled, true);
         assert_eq!(settings.target_fps, 60.0);
         assert_eq!(settings.iterations_per_thread, crate::config::defaults::DEFAULT_ITERATIONS_PER_THREAD);
-        assert!(settings.frame_governor);
+        assert_eq!(settings.governor, GovernorResponse::Balanced);
         assert_eq!(settings.manual_workgroups, 128);
         assert_eq!(settings.language, "en");
         assert_eq!(settings.show_help_on_startup, true);
@@ -698,7 +738,8 @@ mod tests {
         assert!(!json.contains("\"vsync_enabled\""), "default vsync_enabled should be omitted");
         assert!(!json.contains("\"target_fps\""), "default target_fps should be omitted");
         assert!(!json.contains("\"iterations_per_thread\""), "default iterations_per_thread should be omitted");
-        assert!(!json.contains("\"frame_governor\""), "default frame_governor should be omitted");
+        assert!(!json.contains("\"governor_response\""), "the default governor should be omitted");
+        assert!(!json.contains("\"frame_governor\""), "the old boolean is written only for Off");
         assert!(!json.contains("\"manual_workgroups\""), "default manual_workgroups should be omitted");
         assert!(!json.contains("\"language\""), "default language should be omitted");
         assert!(!json.contains("\"show_help_on_startup\""), "default show_help_on_startup should be omitted");
@@ -780,7 +821,7 @@ mod tests {
         assert_eq!(settings.vsync_enabled, true);
         assert_eq!(settings.target_fps, 60.0);
         assert_eq!(settings.iterations_per_thread, crate::config::defaults::DEFAULT_ITERATIONS_PER_THREAD);
-        assert!(settings.frame_governor);
+        assert_eq!(settings.governor, GovernorResponse::Balanced);
         assert_eq!(settings.manual_workgroups, 128);
         assert_eq!(settings.language, "en");
         assert_eq!(settings.show_help_on_startup, true);
@@ -807,7 +848,7 @@ mod tests {
         assert_eq!(settings.target_fps, 90.0);
         // Other fields should use defaults
         assert_eq!(settings.iterations_per_thread, crate::config::defaults::DEFAULT_ITERATIONS_PER_THREAD);
-        assert!(settings.frame_governor);
+        assert_eq!(settings.governor, GovernorResponse::Balanced);
         assert_eq!(settings.manual_workgroups, 128);
         assert_eq!(settings.language, "en");
     }
@@ -889,5 +930,25 @@ mod tests {
             settings.add_recent_file(format!("file{}.fflame", i).into());
         }
         assert_eq!(settings.recent_files.len(), 10); // Truncated to 10
+    }
+
+    /// The governor's setting: the old boolean reads as Off or Balanced,
+    /// each response round-trips, and Off is also written as the old
+    /// boolean, so an older app keeps it off.
+    #[test]
+    fn the_governor_response_reads_the_old_switch() {
+        let off = SystemSettings::from_json(r#"{"version": 2, "frame_governor": false}"#).unwrap();
+        assert_eq!(off.governor, GovernorResponse::Off);
+        let on = SystemSettings::from_json(r#"{"version": 2, "frame_governor": true}"#).unwrap();
+        assert_eq!(on.governor, GovernorResponse::Balanced);
+        for r in GovernorResponse::ALL {
+            let s = SystemSettings { governor: r, ..Default::default() };
+            let json = s.to_json().unwrap();
+            assert_eq!(SystemSettings::from_json(&json).unwrap().governor, r, "{json}");
+            assert_eq!(json.contains("\"frame_governor\": false"), r == GovernorResponse::Off, "{json}");
+        }
+        // The new key wins over a stale boolean.
+        let gentle = SystemSettings::from_json(r#"{"version": 2, "frame_governor": false, "governor_response": "gentle"}"#).unwrap();
+        assert_eq!(gentle.governor, GovernorResponse::Gentle);
     }
 }

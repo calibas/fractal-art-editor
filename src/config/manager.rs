@@ -1020,7 +1020,16 @@ impl ConfigManager {
                 self.system_settings.burn_in = value;
             }
             ConfigPath::SystemFrameGovernor => {
-                self.system_settings.frame_governor = new_value.try_into()?;
+                // On or off (scripts, Reset to Defaults): on keeps a chosen
+                // response, and turns Off into Balanced.
+                use crate::storage::settings::GovernorResponse;
+                let on: bool = new_value.try_into()?;
+                let g = &mut self.system_settings.governor;
+                *g = match (on, *g) {
+                    (false, _) => GovernorResponse::Off,
+                    (true, GovernorResponse::Off) => GovernorResponse::Balanced,
+                    (true, kept) => kept,
+                };
             }
             ConfigPath::SystemManualWorkgroups => {
                 let value: u32 = new_value.try_into()?;

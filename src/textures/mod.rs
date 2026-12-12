@@ -266,6 +266,8 @@ pub async fn obtain(
     if let Some(image) = cache::load(&key) {
         return Ok(image);
     }
+    // Not the picture's cost, to the flame governor (`gpu::activity`).
+    let _work = crate::gpu::activity::begin();
     let image = generate(device, queue, recipe).await?;
     cache::save(&key, &image);
     Ok(image)

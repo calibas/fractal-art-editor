@@ -78,6 +78,8 @@ pub async fn render_preview_at_async(device: &Device, queue: &Queue, config: &Fr
 /// Open Graph images (docs/archive/projects/og-images.md), at the same sample
 /// density, so a wider picture is no noisier.
 pub async fn render_preview_sized_async(device: &Device, queue: &Queue, config: &FractalConfig, width: u32, height: u32) -> image::RgbaImage {
+    // Not the picture's cost, to the flame governor (`gpu::activity`).
+    let _work = crate::gpu::activity::begin();
     let config = preview_config(config);
     let iterations = THUMBNAIL_ITERATIONS * (width as u64 * height as u64) / (THUMBNAIL_SIZE as u64 * THUMBNAIL_SIZE as u64);
     let job = RenderJob::new(&config, width, height).with_iterations(iterations);

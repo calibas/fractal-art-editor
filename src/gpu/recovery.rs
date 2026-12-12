@@ -1,4 +1,4 @@
-//! **Crash-safe rendering** (docs/projects/crash-safe-rendering.md): what
+//! **Crash-safe rendering** (docs/archive/projects/crash-safe-rendering.md): what
 //! the app does after a lost GPU device, so it does not walk back into it.
 //!
 //! - **Previews are quarantined.** Before a preview renders, its config's
@@ -19,7 +19,6 @@
 //!   stops every automatic GPU job -- previews too -- until the user resumes
 //!   ([`Hold::All`]): no rebuild loop.
 
-use std::path::Path;
 use std::sync::atomic::{AtomicU32, AtomicU8, Ordering};
 use std::sync::{Mutex, OnceLock};
 
@@ -97,13 +96,13 @@ pub fn preview_key(config: &FractalConfig) -> String {
 // test never touches the user's.
 #[cfg(not(test))]
 fn store_read(name: &str) -> Option<String> {
-    crate::storage::backend::read_file(Path::new(name)).ok()
+    crate::storage::backend::read_file(std::path::Path::new(name)).ok()
 }
 #[cfg(not(test))]
 fn store_write(name: &str, text: Option<&str>) {
     let _ = match text {
-        Some(t) => crate::storage::backend::write_file(Path::new(name), t),
-        None => crate::storage::backend::delete_file(Path::new(name)),
+        Some(t) => crate::storage::backend::write_file(std::path::Path::new(name), t),
+        None => crate::storage::backend::delete_file(std::path::Path::new(name)),
     };
 }
 #[cfg(test)]

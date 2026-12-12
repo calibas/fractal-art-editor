@@ -1666,7 +1666,7 @@ impl EguiLayer {
             can_undo,
             can_redo,
             is_paused: *paused,
-            frame_governor: config_manager.system_settings().frame_governor,
+            governor: config_manager.system_settings().governor,
             manual_workgroups: config_manager.system_settings().manual_workgroups,
             reset_orbits: config_manager.active_config().reset_orbits,
             reset_orbits_forced_by: {
@@ -2669,8 +2669,10 @@ impl EguiLayer {
             let _ = config_manager.update_param(crate::config::ConfigPath::ResetOrbits, on.into());
         }
 
-        if let Some(on) = menu_actions.rendering.set_frame_governor {
-            let _ = config_manager.update_system_setting(crate::config::ConfigPath::SystemFrameGovernor, on.into());
+        if let Some(response) = menu_actions.rendering.set_governor {
+            let settings = config_manager.system_settings_mut();
+            settings.governor = response;
+            let _ = settings.save();
         }
 
         if let Some(w) = menu_actions.rendering.set_manual_workgroups {

@@ -43,8 +43,8 @@ pub struct RenderingMenuActions {
     pub set_iterations_per_thread: Option<u32>, // Iterations per thread (64, 128, 256, 512, 1024)
     /// Reset every orbit each dispatch (the config's `reset_orbits`).
     pub set_reset_orbits: Option<bool>,
-    /// Turn the quality governor on or off (every mode's).
-    pub set_frame_governor: Option<bool>,
+    /// The quality governor's response, Off among them (every mode's).
+    pub set_governor: Option<crate::storage::settings::GovernorResponse>,
     /// The workgroups a frame dispatches while the governor is off.
     pub set_manual_workgroups: Option<u32>,
     /// The viewport's render scale, its upscaler, and whether it renders
@@ -102,9 +102,9 @@ pub struct MenuState {
     pub can_undo: bool,
     pub can_redo: bool,
     pub is_paused: bool,
-    /// Whether the quality governor is on (every mode's), and the
-    /// workgroups a flame's frame dispatches when it is not.
-    pub frame_governor: bool,
+    /// The quality governor's response (every mode's; Off is off), and
+    /// the workgroups a flame's frame dispatches when it is off.
+    pub governor: crate::storage::settings::GovernorResponse,
     pub manual_workgroups: u32,
     /// The flame's Reset Orbits Each Dispatch, and the variation that
     /// holds it on, if one does.

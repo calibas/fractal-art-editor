@@ -1,10 +1,10 @@
 # The governor's response: hiccups, simulations in a browser, a setting
 
-**Status 2026-12-11:** plan, nothing built. For 0.7.0
-([v0.7.0-release.md](v0.7.0-release.md)): first counted not critical (the
-governor can be turned off in the Rendering menu), then important enough to
-make the next release a larger one (the user, 2026-12-11). One decision is
-the user's (§4).
+**Status 2026-12-12:** built on branch `governor-response`, for 0.7.0
+([v0.7.0-release.md](v0.7.0-release.md)); the decision is made (§4).
+**Checked in the browser by the user** after two rounds of changes to the
+simulation pacing (§5): lattice4 and Physarum behave; the starting numbers
+kept. Ready to merge. How the build differs from the plan: §5.
 
 The quality governor holds a target frame rate while the user edits or an
 animation plays ([quality-governor.md](../archive/projects/quality-governor.md)).
@@ -149,7 +149,71 @@ section on the governor.
    Rendering menu in place of the on/off toggle (step 3). Not two sliders,
    which allow combinations that oscillate.
 
-## 5. Not in this plan
+## 5. As built (2026-12-12)
+
+- **The setting** is `SystemSettings::governor: GovernorResponse`, saved
+  as `governor_response` (`balanced` omitted as the default). An old file's
+  `frame_governor: false` reads as Off; Off is also written as
+  `frame_governor: false`, so an older app keeps it off. The scripting and
+  Reset to Defaults path (`ConfigPath::SystemFrameGovernor`) stays a
+  boolean: off is Off, on keeps a chosen response (Off becomes Balanced).
+  The numbers are `app::governor::Response::{GENTLE, BALANCED, QUICK}`.
+- **The menu**: "Quality Governor: Balanced", a submenu of the four, each
+  with a tooltip giving its numbers.
+- **Flames** (`FrameWindow`, `Reading`, `adjust_iter_scale`,
+  `governor_step` in `app/mod.rs`): a window of up to nine frames, read
+  through the response. Catastrophic, outside Quick, is two frames in a row
+  past the threshold (shed by the lesser) or the median past three quarters
+  of it (Balanced 3, Gentle 3.75). The knee's "over budget" is the
+  response's threshold too.
+- **Busy frames** (`BusyMarks`): a frame is not read when, since the last
+  one read, a gallery preview or a texture bake began, one is still
+  running (a browser's), or the flame's shader was rebuilt
+  (`renderer.shader_rebuild_stats`). Previews and bakes are counted in
+  one place each (`gpu::activity`, from `render_preview_sized_async` and
+  `textures::obtain`), so every gallery is covered.
+- **Simulations in a browser** (`sim::governor::WebSimPacer`): **paced by
+  the frames, not by "done in time"** -- a change from step 1 after the
+  user's first browser test (2026-12-12). Built as planned, the pacer
+  cut Physarum from 400 steps a frame at 120 fps (governor off) to 1-15,
+  and lattice4 likewise, under every response alike: in the browser the
+  done callback lands frames after the work whatever its size, so every
+  submission read as late. The flame governor already steers by the
+  frame interval in a browser, and that is what says whether the GPU
+  keeps up: steps that do not fit slow the frames. So the Run reads its
+  own frame window through the response (`web_window`, the same
+  `FrameWindow` and busy marks as the flame's): from Steps per Frame, up
+  by the response's growth while the median is on budget (under 1.05),
+  a step down (÷1.15) past its threshold, divided at once on
+  catastrophic frames, never below one. The driver's backpressure (no
+  steps while some are in flight) is unchanged. Lenia was slow with the
+  governor off too: its steps are dear, not misjudged.
+- **Read over a submission's cycle** (`SubmitCycle`), after the second
+  browser test (lattice4, Balanced, 60 fps): the governor cut for a frame
+  or two and then let go, at 5-10 fps. The backpressure makes a
+  submission one slow frame (the GPU's stall on its steps) and a few
+  quick ones while the done callback is awaited; a frame at a time, the
+  median saw the quick ones and the catastrophic rule never two slow in a
+  row. The cycle -- its time over the frames it spanned -- is the frame
+  rate the user sees. And the pacer moves only when the latest cycle
+  agrees with the median: on the median alone it overshot both ways (a
+  two-fold swing in the model with a little jitter). The model tests now
+  hold the backpressure and a done callback one to three frames late.
+- **The timeline's walk keeps the milliseconds measure** (`walk_ms`,
+  `steps_in`): it sizes catch-up walks from measurements of large batches,
+  where the fixed part is spread thin. To watch in the browser tuning: a
+  simulation played on the timeline.
+- Tests: the flame tests run Quick (the old governor, so their assertions
+  stand) plus new cases (one 5x frame no shed, two shed; busy frames hold
+  and never enter the window; Gentle waits longer than Balanced); the
+  pacer's against a model of a browser (a submission's stall, the
+  backpressure, a late done callback): steps that fit are all taken, an
+  expensive model is cut until the frame rate holds (lattice4's case, at
+  least 0.75 of the target where ungoverned it ran at a third), holds at
+  one, no saw-tooth with jitter, a cycle's arithmetic; the settings
+  round trip and the old boolean.
+
+## 6. Not in this plan
 
 - The GPU frame timer stays off for Apple GPUs in a browser (WASM.md).
 - The tail renderer's needless flame shader compile, and Catalog previews

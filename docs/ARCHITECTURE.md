@@ -422,9 +422,10 @@ not depend on how work is sliced ([RENDERER.md](main/RENDERER.md)).
 **The frame governor** sizes each flame dispatch to the frame budget:
 it shortens iterations per thread first (to 64, or three burn-ins),
 then sheds workgroups, down to one workgroup (`Batch`, `Knee`,
-`adjust_iter_scale` in `src/app/mod.rs`). The Rendering menu turns it
-off (`frame_governor`), and the dispatch is then `manual_workgroups` at
-full length. The same switch, the Quality Governor, governs escape-time,
+`adjust_iter_scale` in `src/app/mod.rs`), reading frames through the
+Rendering menu's Quality Governor response (Gentle / Balanced / Quick,
+`app::governor::Response`). Off (`SystemSettings::governor`), the
+dispatch is `manual_workgroups` at full length. The same setting governs escape-time,
 terrains and simulations while they play or are edited
 (`src/app/governor.rs`).
 

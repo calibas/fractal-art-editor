@@ -583,7 +583,10 @@ pub struct App {
     pub(super) last_iter_frame: Option<web_time::Instant>,
     /// The previous two frames' budget ratios, for the governor's
     /// median-of-3 outlier filter. Neutral (1.0) at rest.
-    pub(super) governor_ratio_prev: [f64; 2],
+    /// The flame governor's frames (`FrameWindow`), and the app's own
+    /// heavy work as of the last frame it read (`BusyMarks`).
+    pub(super) governor_window: crate::app::FrameWindow,
+    pub(super) governor_busy: BusyMarks,
     /// Whether shedding width still helps (`Knee`), and the dispatch
     /// geometry it was judged for: a change of geometry starts over.
     pub(super) governor_knee: crate::app::Knee,
@@ -975,7 +978,8 @@ impl App {
             fill_tag: 0,
             fill_last_total: 0,
             last_iter_frame: None,
-            governor_ratio_prev: [1.0, 1.0],
+            governor_window: Default::default(),
+            governor_busy: Default::default(),
             governor_knee: crate::app::Knee::Shedding { over: 0 },
             governor_batch: None,
             display_refresh_mhz: None,
@@ -3455,11 +3459,18 @@ impl App {
                 // The governor can be switched off (Rendering menu): every
                 // frame then dispatches the chosen workgroups, and the
                 // governor neither measures nor adapts.
-                let (governed, manual_workgroups) = {
+                let (response, manual_workgroups) = {
                     let settings = self.config_manager.system_settings();
-                    (settings.frame_governor, settings.manual_workgroups)
+                    (crate::app::governor::Response::of(settings.governor), settings.manual_workgroups)
                 };
-                if let Some(prev) = self.last_iter_frame.filter(|_| !planning && governed) {
+                let governed = response.is_some();
+                // The app's own heavy work since the last frame read (a
+                // preview, a texture bake, a shader compiled): the frame
+                // interval holds it, and it is not the flame's cost.
+                let marks = BusyMarks::now(renderer.shader_rebuild_stats().0);
+                let busy = marks.busy_since(&self.governor_busy);
+                self.governor_busy = marks;
+                if let (Some(prev), Some(response)) = (self.last_iter_frame.filter(|_| !planning), response.as_ref()) {
                     // Re-ask the platform every so often rather than every
                     // frame: the answer only changes when the window moves to
                     // a different display, and `current_monitor` is a syscall.
@@ -3471,32 +3482,31 @@ impl App {
                         self.display_refresh_mhz,
                     );
                     let ratio = prev.elapsed().as_secs_f64() / target;
-                    // Median-of-3 filters the trigger. Frame deltas on a
-                    // real desktop are NOISY — measured here: 5–12 ms
-                    // against an 8.33 ms budget, with 12.7% of idle-scene
-                    // frames poking past the old 1.3 shed threshold — and
-                    // the old rule answered every single outlier with a
-                    // ÷4 slash followed by a ten-frame ×1.15 regrow. That
-                    // asymmetry is the reported 50–500 Miter/s
-                    // fluctuation. The median makes an isolated hitch
-                    // invisible while a REAL overload (2+ consecutive
-                    // slow frames) still moves it in one extra frame.
-                    let median = {
-                        let [a, b] = self.governor_ratio_prev;
-                        let c = ratio;
-                        a.max(b).min(a.min(b).max(c)) // median of {a, b, c}
-                    };
-                    self.governor_ratio_prev = [self.governor_ratio_prev[1], ratio];
+                    // A median filters the trigger (the response's window:
+                    // 3, 5 or 9 frames). Frame deltas on a real desktop are
+                    // NOISY — measured here: 5–12 ms against an 8.33 ms
+                    // budget, with 12.7% of idle-scene frames poking past
+                    // the old 1.3 shed threshold — and the old rule
+                    // answered every single outlier with a ÷4 slash
+                    // followed by a ten-frame ×1.15 regrow. That asymmetry
+                    // is the reported 50–500 Miter/s fluctuation. The
+                    // median makes an isolated hitch invisible while a
+                    // REAL overload still moves it within a few frames.
+                    // A frame the app was busy in is not read at all.
                     let before = self.iter_scale;
-                    if self.batch_fill > 1.0 && (median > 1.3 || ratio >= 4.0) {
-                        // Late with the dispatch lengthened past the batch
-                        // (`fill_step`): give back the length first.
-                        self.batch_fill = (self.batch_fill / ratio.clamp(1.15, 4.0)).max(1.0);
-                    } else {
-                        let (knee, scale) =
-                            crate::app::governor_step(self.governor_knee, self.iter_scale, median, ratio, &batch);
-                        self.governor_knee = knee;
-                        self.iter_scale = scale;
+                    if let Some(reading) = self.governor_window.observe(ratio, busy, response) {
+                        if self.batch_fill > 1.0 && (reading.median > response.shed_at || reading.catastrophic.is_some()) {
+                            // Late with the dispatch lengthened past the
+                            // batch (`fill_step`): give back the length
+                            // first.
+                            let by = reading.catastrophic.unwrap_or(reading.median);
+                            self.batch_fill = (self.batch_fill / by.clamp(1.15, 4.0)).max(1.0);
+                        } else {
+                            let (knee, scale) =
+                                crate::app::governor_step(self.governor_knee, self.iter_scale, &reading, response, &batch);
+                            self.governor_knee = knee;
+                            self.iter_scale = scale;
+                        }
                     }
                     // **The pacing cap** (governor.rs, `BatchCap`): under
                     // vsync, while a flame plays or is edited, the batch may
@@ -3726,7 +3736,7 @@ impl App {
                 // hit the catastrophic clause, and resumed at a quarter
                 // batch for no reason.
                 self.last_iter_frame = None;
-                self.governor_ratio_prev = [1.0, 1.0];
+                self.governor_window.clear();
                 self.governor_knee = crate::app::Knee::Shedding { over: 0 };
             }
             
@@ -4257,16 +4267,121 @@ pub(crate) fn frame_budget(vsync: bool, target_fps: f32, refresh_mhz: Option<u32
 /// frame to come in 10% under a floor it could not go below, so the
 /// increase branch was dead code on every vsync-locked platform and the
 /// governor could only ever shed.
+/// **The app's own heavy work**, as of a frame: the pieces begun and
+/// finished (`gpu::activity`: previews, texture bakes) and the flame's
+/// shader rebuilds. A frame is busy if any began since the last reading,
+/// one is still running (a browser's, which does not block), or a shader
+/// was compiled.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct BusyMarks {
+    started: u64,
+    finished: u64,
+    shader_rebuilds: u64,
+}
+
+impl BusyMarks {
+    pub fn now(shader_rebuilds: u64) -> Self {
+        let (started, finished) = crate::gpu::activity::marks();
+        Self { started, finished, shader_rebuilds }
+    }
+
+    pub fn busy_since(&self, earlier: &Self) -> bool {
+        self.started != earlier.started || self.started != self.finished || self.shader_rebuilds != earlier.shader_rebuilds
+    }
+}
+
+/// The most frames a `Response` reads (Gentle's).
+pub(crate) const WINDOW_MAX: usize = 9;
+
+/// **The frames the flame governor reads**: each frame's interval as a
+/// ratio to the budget, newest last, up to [`WINDOW_MAX`]. Before it has
+/// that many, the missing ones read as on budget (1.0).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct FrameWindow {
+    ratios: [f64; WINDOW_MAX],
+    len: usize,
+}
+
+impl Default for FrameWindow {
+    fn default() -> Self {
+        Self { ratios: [1.0; WINDOW_MAX], len: 0 }
+    }
+}
+
+impl FrameWindow {
+    /// The last `n` ratios, padded with 1.0 to `n`.
+    fn last(&self, n: usize) -> impl Iterator<Item = f64> + '_ {
+        let n = n.clamp(1, WINDOW_MAX);
+        let have = self.len.min(n);
+        std::iter::repeat_n(1.0, n - have).chain(self.ratios[WINDOW_MAX - have..].iter().copied())
+    }
+
+    fn push(&mut self, ratio: f64) {
+        self.ratios.copy_within(1.., 0);
+        self.ratios[WINDOW_MAX - 1] = ratio;
+        self.len = (self.len + 1).min(WINDOW_MAX);
+    }
+
+    /// Forget every frame (the render stopped).
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    /// A frame's ratio, read through `response`: `None` while the app was
+    /// busy with its own heavy work in it (`busy`: a preview, a texture
+    /// bake, a shader compiled) -- not the flame's cost, so not read, and
+    /// the governor HOLDS (governor-response.md, step 2), as it does while
+    /// Focused Rendering makes a plan.
+    pub fn observe(&mut self, ratio: f64, busy: bool, response: &crate::app::governor::Response) -> Option<Reading> {
+        if busy {
+            return None;
+        }
+        self.push(ratio);
+        Some(self.read(response))
+    }
+
+    /// What the frames say, through `response`.
+    pub fn read(&self, response: &crate::app::governor::Response) -> Reading {
+        let mut window: Vec<f64> = self.last(response.window).collect();
+        window.sort_by(f64::total_cmp);
+        let median = window[window.len() / 2];
+        let raw = self.ratios[WINDOW_MAX - 1];
+        // Catastrophic: so many frames in a row each that far over (by the
+        // least of them), or the median that far over.
+        let run = self.last(response.catastrophic_frames).fold(f64::INFINITY, f64::min);
+        let catastrophic = if run >= response.catastrophic_at {
+            Some(run)
+        } else {
+            response.catastrophic_median.filter(|&at| median > at).map(|_| median)
+        };
+        Reading { median, raw, catastrophic }
+    }
+}
+
+/// What a frame window says (`FrameWindow::read`): the median ratio, this
+/// frame's, and -- when the frames are catastrophically over -- by how much.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Reading {
+    pub median: f64,
+    pub raw: f64,
+    pub catastrophic: Option<f64>,
+}
+
 /// One governor rule for interactive rendering AND animation playback,
-/// with three regimes. `median_ratio` is the median of the last three
-/// frames' budget ratios (the caller maintains the window); `raw_ratio`
-/// is this frame's alone.
+/// with three regimes, from a frame window's `reading` through the
+/// setting's `response` (`Response`; Quick's numbers are the ones below,
+/// the governor before 0.7.0).
 ///
-/// * **Catastrophic** (`raw >= 4`): shed proportionally, immediately.
-///   Scheduling jitter never quadruples a frame; only a genuinely
-///   monstrous batch does (the extreme depth × emit × solid flames the
-///   1-workgroup floor exists for). Waiting for a median here means
-///   multi-second freezes.
+/// * **Catastrophic** (Quick: one frame at 4 budgets; Balanced and Gentle:
+///   two in a row, or a median far over): shed proportionally,
+///   immediately. Scheduling jitter never quadruples a frame; only a
+///   genuinely monstrous batch does (the extreme depth × emit × solid
+///   flames the 1-workgroup floor exists for). Waiting for a median here
+///   means multi-second freezes. But one slow frame was also anything
+///   else the machine did -- a Catalog preview, a shader compile, the
+///   browser -- and answering it with a quarter of the batch made a flame
+///   all but stop at every hiccup (reported 2026-12-10): two frames in a
+///   row, then, outside Quick.
 /// * **Sustained overload** (median > 1.3): shed ÷1.15 per frame. The
 ///   median makes an ISOLATED slow frame invisible — measured on an
 ///   idle default scene, 12.7% of frames were outliers past 1.3, and
@@ -4288,14 +4403,14 @@ pub(crate) fn frame_budget(vsync: bool, target_fps: f32, refresh_mhz: Option<u32
 /// and it caps the slow-recovery tail the old playback-only rule had.
 ///
 /// `floor` is the smallest scale: the batch's (`Batch::min_scale`).
-pub(crate) fn adjust_iter_scale(scale: f64, median_ratio: f64, raw_ratio: f64, floor: f64) -> f64 {
+pub(crate) fn adjust_iter_scale(scale: f64, reading: &Reading, response: &crate::app::governor::Response, floor: f64) -> f64 {
     let mut s = scale;
-    if raw_ratio >= 4.0 {
-        s /= raw_ratio.min(4.0);
-    } else if median_ratio > 1.3 {
+    if let Some(by) = reading.catastrophic {
+        s /= by.min(4.0);
+    } else if reading.median > response.shed_at {
         s /= 1.15;
-    } else if median_ratio < 1.05 {
-        s *= 1.15;
+    } else if reading.median < 1.05 {
+        s *= response.growth;
     }
     s.clamp(floor, 1.0)
 }
@@ -4499,14 +4614,15 @@ pub(crate) enum Knee {
     Holding { width: u32, at: f64 },
 }
 
-/// One frame of the governor: the knee's state and the scale, from this
-/// frame's median and raw budget ratios.
-pub(crate) fn governor_step(knee: Knee, scale: f64, median: f64, raw: f64, batch: &Batch) -> (Knee, f64) {
+/// One frame of the governor: the knee's state and the scale, from the
+/// frame window's `reading` through the setting's `response`.
+pub(crate) fn governor_step(knee: Knee, scale: f64, reading: &Reading, response: &crate::app::governor::Response, batch: &Batch) -> (Knee, f64) {
+    let (median, raw) = (reading.median, reading.raw);
     match knee {
         Knee::Shedding { over } => {
-            let s = adjust_iter_scale(scale, median, raw, batch.min_scale());
+            let s = adjust_iter_scale(scale, reading, response, batch.min_scale());
             let floor_width = batch.floor_width();
-            if s <= batch.min_scale() && median > 1.3 && floor_width < batch.max_workgroups {
+            if s <= batch.min_scale() && median > response.shed_at && floor_width < batch.max_workgroups {
                 let over = over + 1;
                 if over >= KNEE_AFTER {
                     let width = (floor_width * 2).min(batch.max_workgroups);
@@ -4555,7 +4671,8 @@ pub(crate) fn governor_step(knee: Knee, scale: f64, median: f64, raw: f64, batch
 
 #[cfg(test)]
 mod governor_tests {
-    use super::{adjust_iter_scale, fill_step, frame_budget, governor_step, Batch, Knee, MAX_FILL};
+    use super::{adjust_iter_scale, fill_step, frame_budget, governor_step, Batch, BusyMarks, FrameWindow, Knee, MAX_FILL};
+    use crate::app::governor::Response;
 
     /// The slew tests' floor: the scale alone, without a batch.
     const MIN_ITER_SCALE: f64 = 1.0 / 256.0;
@@ -4566,17 +4683,14 @@ mod governor_tests {
     /// time.
     fn drive(batch: Batch, frames: usize, frame: &dyn Fn(u32, u32) -> f64) -> Vec<(u32, u32, f64)> {
         const BUDGET: f64 = 1.0 / 60.0;
-        let (mut scale, mut knee, mut prev) = (1.0f64, Knee::Shedding { over: 0 }, [1.0f64, 1.0]);
+        let (mut scale, mut knee, mut window) = (1.0f64, Knee::Shedding { over: 0 }, FrameWindow::default());
         let mut out = Vec::new();
         for _ in 0..frames {
             let (w, ipt) = batch.shape(knee, scale);
             let t = frame(w, ipt);
             out.push((w, ipt, t));
-            let ratio = t / BUDGET;
-            let [a, b] = prev;
-            let median = a.max(b).min(a.min(b).max(ratio));
-            prev = [prev[1], ratio];
-            (knee, scale) = governor_step(knee, scale, median, ratio, &batch);
+            let reading = window.observe(t / BUDGET, false, &Response::QUICK).unwrap();
+            (knee, scale) = governor_step(knee, scale, &reading, &Response::QUICK, &batch);
         }
         out
     }
@@ -4693,16 +4807,13 @@ mod governor_tests {
     #[test]
     fn a_lighter_flame_leaves_the_hold() {
         let batch = Batch { max_workgroups: 128, iterations_per_thread: 1000, burn_in: 20, resets_orbits: false };
-        let (mut scale, mut knee, mut prev) = (1.0f64, Knee::Shedding { over: 0 }, [1.0f64, 1.0]);
+        let (mut scale, mut knee, mut window) = (1.0f64, Knee::Shedding { over: 0 }, FrameWindow::default());
         let mut shapes = Vec::new();
         for i in 0..600 {
             let (w, ipt) = batch.shape(knee, scale);
             let t = if i < 300 { too_slow(w, ipt) } else { 0.004 + w as f64 * 20e-6 };
-            let ratio = t * 60.0;
-            let [a, b] = prev;
-            let median = a.max(b).min(a.min(b).max(ratio));
-            prev = [prev[1], ratio];
-            (knee, scale) = governor_step(knee, scale, median, ratio, &batch);
+            let reading = window.observe(t * 60.0, false, &Response::QUICK).unwrap();
+            (knee, scale) = governor_step(knee, scale, &reading, &Response::QUICK, &batch);
             shapes.push((w, knee));
         }
         assert!(matches!(shapes[299].1, Knee::Holding { width: 128, .. }), "not holding before: {:?}", shapes[299]);
@@ -4734,23 +4845,108 @@ mod governor_tests {
         assert_eq!(short.shape(Knee::Shedding { over: 0 }, short.min_scale()), (1, 32));
     }
 
-    /// Drive the governor the way the app does: a rolling median-of-3
-    /// window over the per-frame ratios.
+    /// Drive the governor the way the app does: a frame window read
+    /// through a response -- Quick's, the governor before 0.7.0, unless
+    /// a test says otherwise.
     struct Gov {
         scale: f64,
-        prev: [f64; 2],
+        window: FrameWindow,
+        response: Response,
     }
     impl Gov {
         fn new() -> Self {
-            Self { scale: 1.0, prev: [1.0, 1.0] }
+            Self::with(Response::QUICK)
+        }
+        fn with(response: Response) -> Self {
+            Self { scale: 1.0, window: FrameWindow::default(), response }
         }
         fn step(&mut self, ratio: f64) -> f64 {
-            let [a, b] = self.prev;
-            let median = a.max(b).min(a.min(b).max(ratio));
-            self.prev = [self.prev[1], ratio];
-            self.scale = adjust_iter_scale(self.scale, median, ratio, MIN_ITER_SCALE);
+            self.frame(ratio, false)
+        }
+        /// A frame, `busy` if the app did its own heavy work in it.
+        fn frame(&mut self, ratio: f64, busy: bool) -> f64 {
+            if let Some(reading) = self.window.observe(ratio, busy, &self.response) {
+                self.scale = adjust_iter_scale(self.scale, &reading, &self.response, MIN_ITER_SCALE);
+            }
             self.scale
         }
+    }
+
+    /// **Balanced and Gentle need two slow frames** before the
+    /// catastrophic shed (governor-response.md, step 2): one 5x frame in a
+    /// run of good ones -- a Catalog preview, a shader compile -- moves
+    /// nothing; two in a row shed at once.
+    #[test]
+    fn one_very_slow_frame_is_a_hiccup_two_are_an_overload() {
+        for response in [Response::BALANCED, Response::GENTLE] {
+            let mut g = Gov::with(response);
+            for i in 0..300 {
+                let ratio = if i % 40 == 39 { 5.0 } else { 0.8 };
+                assert!((g.step(ratio) - 1.0).abs() < 1e-9, "{response:?}: frame {i} shed for a hiccup");
+            }
+            g.step(6.0);
+            let s = g.step(6.0);
+            assert!(s <= 0.25 + 1e-9, "{response:?}: two 6x frames in a row must shed at once, got {s}");
+        }
+        // Quick, as before: one is enough.
+        let mut g = Gov::new();
+        assert!(g.step(5.0) <= 0.25 + 1e-9);
+    }
+
+    /// **A frame the app was busy in is not read**: the governor holds
+    /// through a preview's frames however slow, and they never enter the
+    /// window afterwards.
+    #[test]
+    fn busy_frames_hold_the_batch() {
+        for response in [Response::QUICK, Response::BALANCED, Response::GENTLE] {
+            let mut g = Gov::with(response);
+            for _ in 0..20 {
+                g.step(0.8);
+            }
+            let window = g.window;
+            for _ in 0..30 {
+                assert!((g.frame(10.0, true) - 1.0).abs() < 1e-9, "{response:?}: shed in a busy frame");
+            }
+            assert_eq!(g.window, window, "{response:?}: a busy frame entered the window");
+            assert!((g.step(0.8) - 1.0).abs() < 1e-9);
+        }
+    }
+
+    /// **Busy marks**: work begun since the last reading, work still
+    /// running, or a shader compiled. (Only what holds while other tests
+    /// render previews in parallel: the counters are process-wide.)
+    #[test]
+    fn busy_means_the_apps_own_work() {
+        let before = BusyMarks::now(3);
+        assert!(BusyMarks::now(4).busy_since(&before), "a shader compiled");
+        let work = crate::gpu::activity::begin();
+        assert!(BusyMarks::now(3).busy_since(&before), "running");
+        drop(work);
+        assert!(BusyMarks::now(3).busy_since(&before), "began since");
+        let idle = BusyMarks { started: 7, finished: 7, shader_rebuilds: 3 };
+        assert!(!idle.busy_since(&idle), "nothing new, nothing running");
+        assert!(BusyMarks { finished: 6, ..idle }.busy_since(&idle), "one still running");
+    }
+
+    /// **Gentle reads a longer window and a higher threshold**: a 1.4x
+    /// overload sheds under Balanced, not under Gentle; and it grows back
+    /// more slowly.
+    #[test]
+    fn gentle_waits_longer_than_balanced() {
+        let (mut b, mut g) = (Gov::with(Response::BALANCED), Gov::with(Response::GENTLE));
+        for _ in 0..30 {
+            b.step(1.4);
+            g.step(1.4);
+        }
+        assert!(b.scale < 0.1, "Balanced sheds a sustained 1.4x: {}", b.scale);
+        assert!((g.scale - 1.0).abs() < 1e-9, "Gentle holds a 1.4x: {}", g.scale);
+        // Five slow frames: Balanced's median has moved, Gentle's not.
+        let (mut b, mut g) = (Gov::with(Response::BALANCED), Gov::with(Response::GENTLE));
+        for _ in 0..4 {
+            b.step(2.0);
+            g.step(2.0);
+        }
+        assert!(b.scale < 1.0 && (g.scale - 1.0).abs() < 1e-9, "{} {}", b.scale, g.scale);
     }
 
     /// `target_fps` is documented as vsync-off-only. Honour that: under

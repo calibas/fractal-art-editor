@@ -1,16 +1,18 @@
 # Crash-safe rendering: survive a lost device, and do not walk back into it
 
-**Status 2026-12-11:** built on branch `crash-safe-rendering`, for 0.7.0
-([v0.7.0-release.md](v0.7.0-release.md)); all three decisions made
+> **Archived 2026-12-12** -- finished: merged (PR #193) and checked in the app by the user. Reference: [UI.md](../../main/UI.md) (*After a lost GPU device*), [TESTING-GUIDE.md](../../TESTING-GUIDE.md) (*A lost GPU device, simulated*), [RELEASE.md](../../RELEASE.md) (the `dist-desktop` profile).
+
+**Status 2026-12-12: DONE**, merged (PR #193), for 0.7.0
+([v0.7.0-release.md](../../projects/v0.7.0-release.md)); all three decisions made
 (section 5). How the build differs from the plan, and what was measured:
-section 7.
+section 7. The user checked it in the app, the preview path included.
 
 ## 1. The problem
 
 A heavy script can make the GPU driver reset (a submission past Windows'
 ~2 s watchdog). Since 2026-12-10 the app survives the losses whose
 device-lost callback fires before a poll meets them
-([BACKLOG.md](BACKLOG.md), the device-loss item), and resumable orbits
+([BACKLOG.md](../../projects/BACKLOG.md), the device-loss item), and resumable orbits
 removed the heavy escape-time formulas' resets. Two things remain, the
 user's (2026-12-11):
 
