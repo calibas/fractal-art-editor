@@ -1,7 +1,7 @@
 # Crash-safe rendering: survive a lost device, and do not walk back into it
 
-**Status 2026-12-11:** planned for 0.7.0 ([v0.7.0-release.md](v0.7.0-release.md)).
-Three decisions are the user's (section 5). Branch, when built:
+**Status 2026-12-11:** planned for 0.7.0 ([v0.7.0-release.md](v0.7.0-release.md));
+all three decisions made (section 5). Branch, when built:
 `crash-safe-rendering`.
 
 ## 1. The problem
@@ -81,14 +81,13 @@ question is whether it should cost even that (section 5, decision 1):
 - **(b) On request:** previews of scripts the user loaded (not shipped,
   not adopted from the online library) are drawn only on a click.
 
-## 5. Decisions for the user
+## 5. Decisions (the user, 2026-12-11: every recommendation)
 
-1. Previews of scripts the user loaded: **(a) auto, quarantined**
-   (recommended) or (b) only on a click.
-2. After a recovered loss, the viewport **stops and asks** (recommended),
-   or redraws once more and stops on a second loss.
-3. The loss budget: two losses in **two minutes** stop automatic rendering
-   (recommended), or another count or span.
+1. Previews of scripts the user loaded: **auto, quarantined** (4a).
+2. After a recovered loss, the viewport **stops and asks**: the last
+   picture kept, Render again or Undo.
+3. The loss budget: **two losses in two minutes** stop automatic rendering
+   until the user resumes.
 
 ## 6. Order of work
 
