@@ -2,7 +2,7 @@
 
 > **Archived 2026-12-10:** merged (PR #192). What was left went to
 > [buddhabrot.md](../../experimental/buddhabrot.md) and
-> [exact-u32-parameters.md](../../experimental/exact-u32-parameters.md);
+> [exact-u32-parameters.md](../../projects/exact-u32-parameters.md);
 > E1 is not to be built (the end of section 4).
 
 **Status 2026-12-09:** **phase 1 built** on branch `engine-work`
@@ -517,7 +517,7 @@ user, 2026-12-10).
 later). What was waiting, after:
 
 - **B1 (and B3's exact plane): planned for later**, the user wanting it:
-  [exact-u32-parameters.md](../../experimental/exact-u32-parameters.md)
+  [exact-u32-parameters.md](../../projects/exact-u32-parameters.md)
   (two exact 16-bit halves, no config format change).
 - **E1: likely not worth building** (the other session, 2026-12-10).
   Its own measurement, on its CPU renderer against f64 references
