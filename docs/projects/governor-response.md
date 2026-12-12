@@ -121,11 +121,16 @@ busy (hold).
 
 ### Step 3: a response setting
 
-In the Rendering menu beside the Quality Governor, a device setting
-(`SystemSettings`, saved at once), one control rather than two:
+**The user, 2026-12-11:** one setting, and it REPLACES the Rendering menu's
+Quality Governor on/off toggle: four ways, **Off** / Gentle / Balanced /
+Quick. A device setting (`SystemSettings`, saved at once): today's
+`frame_governor: bool` becomes an enum, read from an old settings file as
+`true` -> Balanced, `false` -> Off (serde, so a saved preference carries
+over); everything that asks "is the governor on" asks "is it not Off".
 
 | Response | Window | Shed at | Catastrophic | Growth |
 |---|---|---|---|---|
+| Off | -- | -- | -- | -- (today's off: every frame at full length) |
 | Gentle | median of 9 frames | 1.5x | 2 frames at 5x | x1.1 a frame |
 | **Balanced** (default) | median of 5 | 1.3x | 2 frames at 4x | x1.15 |
 | Quick | median of 3 | 1.3x | 1 frame at 4x (today's) | x1.15 |
@@ -138,12 +143,11 @@ setting picks `N` (step 1): 3, 2 and 1 frames.
 Docs: UI.md (the menu), CONFIG.md (the setting), and RENDERER.md's
 section on the governor.
 
-## 4. Decision for the user
+## 4. Decision (the user, 2026-12-11)
 
-1. **One 3-way setting** (Gentle / Balanced / Quick; recommended), or two
-   sliders, smoothing (the window) and aggressiveness (the thresholds).
-   Two sliders allow combinations that oscillate, which the presets are
-   chosen to avoid.
+1. **One setting, four ways: Off / Gentle / Balanced / Quick**, in the
+   Rendering menu in place of the on/off toggle (step 3). Not two sliders,
+   which allow combinations that oscillate.
 
 ## 5. Not in this plan
 
