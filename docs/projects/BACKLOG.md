@@ -10,8 +10,15 @@ list them as open.
 When an item becomes a project, give it a plan in `docs/projects/` and
 take it off this list. When one is done or dropped, delete its line.
 
+**The next release, 0.7.0:** [v0.7.0-release.md](v0.7.0-release.md) is
+its one list -- what is on `main`, what goes in (the governor's response,
+exact 32-bit parameters, three small items), the exploration session's
+requests with an answer each, the user's decisions and the checks before
+shipping.
+
 **Active elsewhere:** the governor's response
-([governor-response.md](governor-response.md), next release), the
+([governor-response.md](governor-response.md), 0.7.0), exact 32-bit
+parameters ([exact-u32-parameters.md](exact-u32-parameters.md), 0.7.0), the
 API update plan ([api-updates.md](../archive/projects/api-updates.md); step 4 built on
 branches, [rhai-scripts-online.md](../archive/projects/rhai-scripts-online.md)) and
 the size study ([size-study.md](size-study.md)).
@@ -564,10 +571,6 @@ back to `docs/projects/` when work starts.
 - [wasm-modules.md](../experimental/wasm-modules.md) -- the web app's
   gaps and ways to load parts on demand (decision 15; the size study
   measures it).
-- [exact-u32-parameters.md](../experimental/exact-u32-parameters.md) --
-  exact 32-bit escape parameters as two exact 16-bit halves (no config
-  format change), one hex control; the exact integer plane with them
-  (engine-work B1, B3). The user wants it, later.
 - [buddhabrot.md](../experimental/buddhabrot.md) -- the Buddhabrot
   variation's deep zoom by Metropolis-Hastings sampling of `c` (a
   variation's point weight and the 2D view first), more speed, and any

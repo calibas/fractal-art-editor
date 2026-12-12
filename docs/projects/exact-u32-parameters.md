@@ -1,6 +1,7 @@
 # Exact 32-bit parameters (and the exact integer plane)
 
-**Status 2026-12-10:** planned, not started; the user wants it, later.
+**Status 2026-12-11:** planned for 0.7.0 ([v0.7.0-release.md](v0.7.0-release.md)),
+not started.
 From the engine-work handoff's B1 and B3
 ([engine-work-plan.md](../archive/projects/engine-work-plan.md) §3.4;
 [ENGINE_WORK.md](../archive/projects/ENGINE_WORK.md)). Size: small to medium,

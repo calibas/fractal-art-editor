@@ -1,8 +1,10 @@
 # The governor's response: hiccups, simulations in a browser, a setting
 
-**Status 2026-12-10:** plan, nothing built. For the next release (the
-user: not critical, and it has a workaround: the governor can be turned
-off in the Rendering menu). One decision is the user's (§4).
+**Status 2026-12-11:** plan, nothing built. For 0.7.0
+([v0.7.0-release.md](v0.7.0-release.md)): first counted not critical (the
+governor can be turned off in the Rendering menu), then important enough to
+make the next release a larger one (the user, 2026-12-11). One decision is
+the user's (§4).
 
 The quality governor holds a target frame rate while the user edits or an
 animation plays ([quality-governor.md](../archive/projects/quality-governor.md)).
