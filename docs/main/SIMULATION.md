@@ -653,11 +653,14 @@ Run is paced instead by its frames, as the flame governor is there
 and its measured time held a fixed part that made each step dearer the
 fewer there were, which ran expensive models down to one step a frame;
 whether the done callback had landed by the next frame was no better
-signal (it lands frames late whatever the work). Starting at Steps per
-Frame, the steps grow while the frames' median is on budget, come down
-a step while it is past the response's threshold, are divided at once
-on catastrophic frames, never below one; a frame the app was busy in
-(a preview) is not read. The run is the same, only slower;
+signal (it lands frames late whatever the work). Each submission is
+read over its whole cycle, to the next submission: its time over the
+frames it spanned (`SubmitCycle`), since the backpressure makes one slow
+frame and a few quick ones. Starting at Steps per Frame, the steps grow
+while the cycles' median and the latest are on budget, come down a step
+while both are past the response's threshold, are divided at once on
+catastrophic cycles, never below one; a cycle the app was busy in (a
+preview) is not read. The run is the same, only slower;
 the panel says "Playing at N steps a frame (quality governor)" under
 Steps per Frame. Under the timeline the run trails the playhead and
 catches up at rest; a still and an export run every step. A live session

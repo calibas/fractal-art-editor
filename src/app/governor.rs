@@ -1009,12 +1009,14 @@ pub(crate) struct SimGovernor {
     /// The steps the frame's GPU share holds, as the renderer measured
     /// them, while governed -- in a browser, what the pacer allows.
     pub fits: Option<u32>,
-    /// A browser's Run, paced by its frames (`WebSimPacer`;
-    /// governor-response.md, step 1): the pacer, its frame window, the last
-    /// frame's start and the app's busy marks as of it.
+    /// A browser's Run, paced by its submissions' cycles (`WebSimPacer`,
+    /// `SubmitCycle`; governor-response.md, step 1): the pacer, the cycle,
+    /// the window of cycles, when the run began (the cycle's clock) and
+    /// the app's busy marks as of the last frame.
     pub web_pacer: crate::sim::governor::WebSimPacer,
+    pub web_cycle: crate::sim::governor::SubmitCycle,
     pub web_window: crate::app::FrameWindow,
-    pub web_last: Option<web_time::Instant>,
+    pub web_epoch: Option<web_time::Instant>,
     pub web_busy: crate::app::BusyMarks,
     /// The timeline walk's budget a frame while governed, ms.
     pub walk_ms: Option<f64>,
@@ -1239,32 +1241,37 @@ impl super::App {
             && response.is_some();
         let budget = self.governor.capped.unwrap_or(self.governor_budget_ms());
         let allowance = GPU_SHARE * budget;
-        // A browser's Run is paced by its frames, as the flame governor
+        // A browser's Run is paced by its frame rate, as the flame governor
         // is there, not by the steps' measured milliseconds, which hold a
-        // fixed part in a browser (`WebSimPacer`). The desktop's waits
-        // block: its measure is the steps' own. The timeline's walk keeps
-        // the measure (`walk_ms`).
+        // fixed part in a browser (`WebSimPacer`) -- and over a
+        // submission's whole cycle, not a frame at a time (`SubmitCycle`:
+        // the backpressure makes one slow frame and some quick ones). The
+        // desktop's waits block: its measure is the steps' own. The
+        // timeline's walk keeps the measure (`walk_ms`).
         let web_run = cfg!(target_arch = "wasm32") && self.sim_running && !timeline;
         let fits = match (self.sim_renderer.as_ref(), response) {
-            (Some(_), Some(r)) if web_run => {
-                let now = web_time::Instant::now();
+            (Some(s), Some(r)) if web_run => {
                 let g = &mut self.governor.sim;
+                let epoch = *g.web_epoch.get_or_insert_with(web_time::Instant::now);
+                let now_ms = epoch.elapsed().as_secs_f64() * 1000.0;
                 let marks = crate::app::BusyMarks::now(0);
-                let busy = marks.busy_since(&g.web_busy);
+                let app_busy = marks.busy_since(&g.web_busy);
                 g.web_busy = marks;
+                // The driver takes steps this frame unless some are in flight.
+                let submits = !s.busy();
                 let reading = g
-                    .web_last
-                    .map(|t| now.duration_since(t).as_secs_f64() * 1000.0 / budget.max(1e-3))
-                    .and_then(|ratio| g.web_window.observe(ratio, busy, &r))
-                    .map(|rd| crate::sim::governor::FrameReading { median: rd.median, catastrophic: rd.catastrophic });
-                g.web_last = Some(now);
+                    .web_cycle
+                    .frame(now_ms, budget, submits, app_busy)
+                    .and_then(|ratio| g.web_window.observe(ratio, false, &r))
+                    .map(|rd| crate::sim::governor::FrameReading { median: rd.median, latest: rd.raw, catastrophic: rd.catastrophic });
                 Some(g.web_pacer.frame(reading, steps_per_frame, r.shed_at, r.growth))
             }
             (Some(s), _) => {
                 let g = &mut self.governor.sim;
                 g.web_pacer = Default::default();
+                g.web_cycle = Default::default();
                 g.web_window.clear();
-                g.web_last = None;
+                g.web_epoch = None;
                 Some(s.steps_in(allowance))
             }
             (None, _) => None,

@@ -187,6 +187,17 @@ section on the governor.
   catastrophic frames, never below one. The driver's backpressure (no
   steps while some are in flight) is unchanged. Lenia was slow with the
   governor off too: its steps are dear, not misjudged.
+- **Read over a submission's cycle** (`SubmitCycle`), after the second
+  browser test (lattice4, Balanced, 60 fps): the governor cut for a frame
+  or two and then let go, at 5-10 fps. The backpressure makes a
+  submission one slow frame (the GPU's stall on its steps) and a few
+  quick ones while the done callback is awaited; a frame at a time, the
+  median saw the quick ones and the catastrophic rule never two slow in a
+  row. The cycle -- its time over the frames it spanned -- is the frame
+  rate the user sees. And the pacer moves only when the latest cycle
+  agrees with the median: on the median alone it overshot both ways (a
+  two-fold swing in the model with a little jitter). The model tests now
+  hold the backpressure and a done callback one to three frames late.
 - **The timeline's walk keeps the milliseconds measure** (`walk_ms`,
   `steps_in`): it sizes catch-up walks from measurements of large batches,
   where the fixed part is spread thin. To watch in the browser tuning: a
@@ -194,10 +205,12 @@ section on the governor.
 - Tests: the flame tests run Quick (the old governor, so their assertions
   stand) plus new cases (one 5x frame no shed, two shed; busy frames hold
   and never enter the window; Gentle waits longer than Balanced); the
-  pacer's against a model of browser frame times (steps that fit are
-  all taken, settles where the frames fit, holds at one, no saw-tooth with
-  jitter, unread frames hold); the settings round trip and the old
-  boolean.
+  pacer's against a model of a browser (a submission's stall, the
+  backpressure, a late done callback): steps that fit are all taken, an
+  expensive model is cut until the frame rate holds (lattice4's case, at
+  least 0.75 of the target where ungoverned it ran at a third), holds at
+  one, no saw-tooth with jitter, a cycle's arithmetic; the settings
+  round trip and the old boolean.
 
 ## 6. Not in this plan
 
