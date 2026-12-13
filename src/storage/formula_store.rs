@@ -53,6 +53,10 @@ pub const EXAMPLES: &[(&str, &str)] = &[
     ("whorled-mandelbrot.rhai", include_str!("../../assets/formulas/whorled-mandelbrot.rhai")),
     ("frothy-basin.rhai", include_str!("../../assets/formulas/frothy-basin.rhai")),
     ("field-markus-lyapunov-textbook.rhai", include_str!("../../assets/formulas/field-markus-lyapunov-textbook.rhai")),
+    // Exact 32-bit parameters (docs/projects/exact-u32-parameters.md): a
+    // cipher keyed by four, and the colouring that draws its words.
+    ("xtea-noise.rhai", include_str!("../../assets/formulas/xtea-noise.rhai")),
+    ("xtea-bits-coloring.rhai", include_str!("../../assets/formulas/xtea-bits-coloring.rhai")),
     // Animation tracks (docs/archive/projects/rhai-tracks.md).
     ("track-breathing.rhai", include_str!("../../assets/formulas/track-breathing.rhai")),
     ("track-springy-zoom.rhai", include_str!("../../assets/formulas/track-springy-zoom.rhai")),

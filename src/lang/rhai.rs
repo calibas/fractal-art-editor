@@ -6438,6 +6438,35 @@ fn escaped(s, p) { true }
         refused(&format!("const PARAMS = #{{ k: #{{ value: i32(0.5) }} }};\n{body}"), "whole number");
     }
 
+    /// **The shipped XTEA Noise example draws its cipher** (assets/formulas
+    /// /xtea-noise.rhai and xtea-bits-coloring.rhai): a cell's colour is
+    /// the top 8 bits of XTEA's first word for that cell under the default
+    /// key, as Rust computes it -- for cells either side of the origin, so
+    /// the negative ones wrap as the cipher's words do.
+    #[test]
+    fn the_xtea_example_draws_its_cipher() {
+        let f = rh(include_str!("../../assets/formulas/xtea-noise.rhai"));
+        let src = include_str!("../../assets/formulas/xtea-bits-coloring.rhai");
+        let c = coloring(src).unwrap_or_else(|d| panic!("{}", d.iter().map(|x| x.render(src)).collect::<Vec<_>>().join("\n")));
+        let fslots: Vec<f32> = f.param_defs(super::super::ir::ComplexParams::Split(".")).unwrap().iter().map(|d| d.slot_default()).collect();
+        let cslots: Vec<f32> = c.param_defs(super::super::ir::ComplexParams::Split(".")).unwrap().iter().map(|d| d.slot_default()).collect();
+        let key = [0x243f_6a88, 0x85a3_08d3, 0x1319_8a2e, 0x0370_7344];
+        // Cells of 1/16: a pixel at a cell's centre.
+        for (cx, cy) in [(0i32, 0i32), (5, 9), (-1, 0), (-40, -3), (127, -128)] {
+            let at = |v: i32| (f64::from(v) + 0.5) / 16.0;
+            let env = Env::at(C64::new(at(cx), at(cy)), 4);
+            let index = run(&f, &ParamValues::from_slots(&f, &fslots), Some((&c, &ParamValues::from_slots(&c, &cslots))), &env).index;
+            let (v0, _) = xtea(cx as u32, cy as u32, key);
+            assert_eq!(index, f64::from(v0 >> 24) / 256.0, "cell ({cx}, {cy})");
+        }
+        let w = super::super::wgsl::formula(&f);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            super::super::wgsl::validate_formula(&w).unwrap();
+            super::super::wgsl::validate_coloring(&super::super::wgsl::coloring(&c)).unwrap();
+        }
+    }
+
     /// A formula's `aux` words reach the colouring (engine-work-plan.md,
     /// B2): a u32 exactly, a float as its bits through `float_bits` and
     /// back through `bits_float`, a bool as 1 or 0, and a word the formula
