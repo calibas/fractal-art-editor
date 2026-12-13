@@ -1,0 +1,159 @@
+# A solid's distance from its nearest pass to a trap
+
+**Status 2026-12-13:** plan, nothing built. Five decisions are the
+user's (section 6). Branch, when built: `solid-trap-distance`.
+
+## 1. Where it comes from
+
+A shared Rhai solid, *Inversion Shell* (a Mandelbox-family solid that
+inverts in a sphere, folds a box and adds c), draws its surface from the
+closest its orbit comes to a sphere shell rather than from the last
+iterate:
+
+```
+s.d = min(s.d, abs(length(s.z) - p.shell) / s.dr);   // in fn step
+min(p.factor * s.d, p.max_step) - p.thickness         // fn distance
+```
+
+Its author noted that "the minimum distance encountered during
+iterations is a useful estimator in itself, worth trying for formulas
+where the final estimate gives noisy results", after Mikael Hvidtfeldt
+Christensen's *Distance Estimated 3D Fractals* (blog.hvidtfeldts.net,
+read 2026-12-13):
+
+- **Part VIII (Epilogue), "Geometric Orbit Trapping"**: "During the orbit
+  calculation the minimum distance to various geometric objects is stored
+  (often the center, a sphere shell, or the x,y, and z-planes). But it is
+  also possible to use orbit traps to define the geometry of the
+  fractals." The estimate there, for a KIFS, is
+  `d = min(d, trap(z) * pow(Scale, float(-n)))`, and "using a
+  cylinder-function for trap(z)" gives "interesting geometric
+  variations". It is a new geometry, not the same surface drawn cleaner.
+- **Part V**: every estimate in the series is "only approximations --
+  valid in the limit n -> infinity", so "you will often encounter noise
+  and artifacts"; the cures named are a factor under 1 ("the Fudge Factor
+  in Fragmentarium") and oversampling, and for points far away, "we can
+  restrict the maximum DE step".
+
+The shared script runs in the app today: the language already says it.
+This plan makes it a switch on every solid that has an orbit, built-in or
+the user's, with no script to write.
+
+## 2. What it computes
+
+At each iteration k, after the step: the trap's distance from the
+iterate, divided by the running derivative, the least of them kept:
+
+    nearest = min over k of  trap(z_k) / dr_k
+    distance = min(Factor * nearest, Max Step) - Thickness
+
+`trap(z)` is a shape's unsigned distance from the point, measured where
+the colourings' trap is (`ifs_trap_point`: the iterate through the Orbit
+transformations, when there are any), so the two agree:
+
+| Trap | `trap(z)` | Its numbers |
+|---|---|---|
+| Point | `|z - centre|` | the centre (default the origin) |
+| Sphere shell | `| |z| - R |` | R |
+| Plane | `|z . axis - offset|` | the axis (x, y or z), the offset |
+| Cylinder | `| |z - (z . axis) axis| - R |` | the axis, R |
+
+The blog's list (centre, sphere shell, the three planes) and its cylinder
+example.
+
+**It is not a bound.** Nothing makes `trap / dr` at most the way to the
+surface it draws, so the march carries the shared script's two guards:
+**Factor** (below 1 by default, measured: section 5, step 1) and **Max
+Step** (a cap on any one step: far from the solid the derivative is small
+and the reading large, the overstep the script's notes describe in Julia
+mode). **Thickness** is taken off last, to thicken dust into surface, as
+the script's.
+
+## 3. Which solids
+
+| Solid | Its derivative | Takes it |
+|---|---|---|
+| Mandelbox | `dr` | yes |
+| Mandelbulb | `dr` | yes |
+| Quaternion Julia | `dq` (the quaternion norm's) | yes |
+| KIFS | `Scale^-k` (implicit) | yes: the blog's formula |
+| A Rhai solid | its state's `dr` | yes, where it has one; refused (the control greyed, with the reason) where it has none |
+| Flame, Flame 3D (the walks) | none: the distance comes from a walk over the inverse maps, not an orbit | no (greyed, with the reason) |
+
+Every built-in solid's Rhai twin takes it as its built-in does, so the
+twins stay pixel for pixel equal (`gpu_tests::Solid`).
+
+## 4. How
+
+- **Settings, the config's** (decision 1): one block on `EscapeConfig`,
+  `solid_distance`, for whichever solid renders -- the mode (the solid's
+  own, or its nearest pass to a trap), the trap and its numbers, Factor,
+  Max Step, Thickness -- skip-if-default, so files without it stay as
+  they are. Written through `ConfigPath`s (undo, animation tracks); in
+  the per-picture uniform's free `fdata` slots, as `solid_detail` is
+  (`fdata[45]`). Not in the solid's parameter block: every solid's own
+  parameters start after the template's seven, and the built-in kernels
+  read their slots by number.
+- **The kernels**: each solid's loop gains, after its step, one line
+  read from a shared helper (`ifs_trap_pass(z, dr)`), and its result one
+  more (`ifs_trap_distance(res.distance, nearest)`). Spliced in only when
+  the mode is on, as `march: "inside"` is (`assembler::MARCH_INSIDE`), so
+  every solid's WGSL is byte for byte what it was with the mode off; a
+  change of mode recompiles the solid, as a change of solid does. The
+  Rhai solid template (`lang::wgsl::solid`) the same, on the state's
+  `s_dr`.
+- **The CPU twins** (`escape::ifs` tests' `Solid`) gain the same, so the
+  GPU tests hold the new path pixel for pixel.
+- **Everything that reads the distance follows**: the march, the hit
+  refinement, the normal (finite differences of the distance: where the
+  nearest iteration changes, a crease, which is the look), shadows,
+  occlusion, the path tracer -- all through `ifs_distance_at`.
+- **The panel**: a Distance section in the Escape panel's solid part,
+  drawn by the one parameter renderer over the block's definitions;
+  greyed for the walks and a Rhai solid without `dr`
+  (`ui::visibility`, not a `matches!` in the panel).
+- **The ball**: the march starts at the solid's ball. A bounded trap
+  inside it keeps the shape inside it (an orbit that starts outside an
+  escape-bounded solid's ball only grows, so it never comes back to the
+  trap); a plane or a cylinder reaches past it, and the ball cuts the
+  shape there (section 7).
+
+## 5. Order of work
+
+1. **Measure first**, before choosing defaults: on the Mandelbulb and
+   the KIFS Menger (curved and flat, as lighting work is tested), each
+   trap at a few sizes, how far `trap / dr` overshoots the way to the
+   surface it draws (the true way found by a fine march, as
+   `the_inverted_menger_example_never_oversteps` does). The Factor's
+   default is the least that keeps the gate's samples from overstepping;
+   Max Step's, the reading where the overshoot starts.
+2. The config block, its paths, the uniform slots.
+3. The shared helper; the Mandelbox and Mandelbulb kernels; their CPU
+   twins; the GPU test for the two.
+4. The quaternion Julia and the KIFS; the Rhai template; the twins' test.
+5. The panel section and its visibility; the walks and `dr`-less Rhai
+   solids greyed.
+6. Docs: ESCAPE.md (mode D), UI.md, CONFIG.md; the shared script as an
+   example, if its author agrees (decision 5).
+
+## 6. Decisions for the user
+
+1. **Where the settings live**: the config's, one block for whichever
+   solid renders (recommended), or each solid's own parameters (which
+   shifts every solid's parameter slots, the built-in kernels' and the
+   Rhai template's).
+2. **The traps**: point, sphere shell, plane, cylinder (recommended: the
+   blog's), or more (a box, a torus) now.
+3. **Which iterations**: every one, from the first (recommended; the
+   blog's loop), or only the first Colour Depth, as the colour trap reads.
+4. **The walks** (Flame, Flame 3D): left out (recommended: they have no
+   orbit), or a version for their walk later.
+5. **The shared script** shipped as an example, with its author's name,
+   if they agree; or not.
+
+## 7. Open
+
+- An unbounded trap (a plane, a cylinder) drawn past the ball is cut off
+  by it: acceptable, or a larger ball when one is chosen. Seen in step 1.
+- Whether the mode wants its own colouring (the iteration the nearest
+  pass was at), beside the trap colourings that exist.
