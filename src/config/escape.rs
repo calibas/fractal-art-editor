@@ -450,6 +450,41 @@ impl EscapeConfig {
         vec![(re_k, r * a.cos()), (im_k, r * a.sin())]
     }
 
+    /// The map `of`'s parameters are held in.
+    fn params_of(&self, of: crate::escape::ParamOf) -> &std::collections::BTreeMap<String, f32> {
+        use crate::escape::ParamOf;
+        match of {
+            ParamOf::Formula => &self.formula_params,
+            ParamOf::Coloring => &self.coloring_params,
+            ParamOf::Layer => &self.layer.params,
+            ParamOf::Lens => &self.lens_params,
+        }
+    }
+
+    /// A 32-bit parameter's word (a formula's, a colouring's, the texture
+    /// layer's or the lens's, `of`), composed from its halves exactly --
+    /// an unset half its default -- or `None` where `name` is not one
+    /// (`escape::word_param`). Its bits: an `i32`'s two's complement.
+    pub fn word(&self, of: crate::escape::ParamOf, name: &str) -> Option<u32> {
+        let w = crate::escape::word_param(self, of, name)?;
+        let map = self.params_of(of);
+        Some(w.read(|k| map.get(k).copied()))
+    }
+
+    /// Set a 32-bit parameter `name`'s word: its two halves. Nothing where
+    /// `name` is not one.
+    pub fn set_word(&mut self, of: crate::escape::ParamOf, name: &str, word: u32) {
+        use crate::escape::ParamOf;
+        let Some(w) = crate::escape::word_param(self, of, name) else { return };
+        let map = match of {
+            ParamOf::Formula => &mut self.formula_params,
+            ParamOf::Coloring => &mut self.coloring_params,
+            ParamOf::Layer => &mut self.layer.params,
+            ParamOf::Lens => &mut self.lens_params,
+        };
+        map.extend(w.halves(word));
+    }
+
     /// Whether anything draws with the texture, so it has to be on the
     /// GPU: the overlay, the relief's bump, or a colouring that reads it
     /// (the image trap).

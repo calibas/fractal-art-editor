@@ -1336,6 +1336,7 @@ history:
     sim_coloring: "Change Simulation Colouring"
     sim_table: "Edit Scales as a Table"
     param_table: "Edit Parameters as a Table"
+    param_word: "Edit a 32-bit Parameter"
     sim_layers: "Edit Simulation Layers"
     texture_pick: "Use Texture"
     texture_clear: "Clear Texture"

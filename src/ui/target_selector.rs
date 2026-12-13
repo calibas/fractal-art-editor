@@ -502,6 +502,12 @@ fn get_escape_items(config: &FractalConfig) -> Vec<TargetItem> {
             }
         };
     for p in formula_params {
+        // A 32-bit parameter's halves do not animate: a track would move
+        // each on its own, and the words between keys would be noise
+        // (exact-u32-parameters.md, section 3).
+        if matches!(p.kind, crate::params::ParamKind::Word { .. }) {
+            continue;
+        }
         items.push(TargetItem::new(
             ConfigPath::EscapeFormulaParam { param: p.name.to_string() },
             &format!("{}: {}", formula_label, p.label),
@@ -527,6 +533,9 @@ fn get_escape_items(config: &FractalConfig) -> Vec<TargetItem> {
             (None, None) => crate::escape::get_coloring(&esc.coloring).parameters,
         };
     for p in coloring_params {
+        if matches!(p.kind, crate::params::ParamKind::Word { .. }) {
+            continue;
+        }
         items.push(TargetItem::new(
             ConfigPath::EscapeColoringParam { param: p.name.to_string() },
             &format!("Coloring: {}", p.label),
@@ -550,6 +559,10 @@ fn get_escape_items(config: &FractalConfig) -> Vec<TargetItem> {
     if let Some(layer) = crate::escape::layer_of(esc) {
         items.push(TargetItem::new(ConfigPath::EscapeLayerWeight, "Layer: Weight"));
         for p in layer.parameters {
+            // A 32-bit parameter's halves do not animate (exact-u32-parameters.md).
+            if matches!(p.kind, crate::params::ParamKind::Word { .. }) {
+                continue;
+            }
             items.push(TargetItem::new(
                 ConfigPath::EscapeLayerParam { param: p.name.to_string() },
                 &format!("Layer {}: {}", layer.display_name, p.label),
@@ -594,6 +607,10 @@ fn get_escape_items(config: &FractalConfig) -> Vec<TargetItem> {
         if let Some(info) = registry.get(&esc.lens) {
             items.push(TargetItem::new(ConfigPath::EscapeLensAmount, "Lens: Amount"));
             for p in &info.parameters {
+                // A 32-bit parameter's halves do not animate (exact-u32-parameters.md).
+                if matches!(p.kind, crate::params::ParamKind::Word { .. }) {
+                    continue;
+                }
                 items.push(TargetItem::new(
                     ConfigPath::EscapeLensParam { param: p.name.to_string() },
                     &format!("Lens: {}", p.label),
@@ -615,6 +632,10 @@ fn get_escape_items(config: &FractalConfig) -> Vec<TargetItem> {
             let label = format!("Transformation {} ({name})", i + 1);
             items.push(TargetItem::new(ConfigPath::EscapeTransformAmount { index: i }, &format!("{label}: Amount")));
             for p in info.map(|v| v.parameters.as_slice()).unwrap_or_default() {
+                // A 32-bit parameter's halves do not animate (exact-u32-parameters.md).
+                if matches!(p.kind, crate::params::ParamKind::Word { .. }) {
+                    continue;
+                }
                 items.push(TargetItem::new(
                     ConfigPath::EscapeTransformParam { index: i, param: p.name.to_string() },
                     &format!("{label}: {}", p.label),
@@ -724,6 +745,10 @@ fn get_sim_items(config: &FractalConfig) -> Vec<TargetItem> {
     for l in 0..sim.layer_count() {
         let model = crate::sim::model_or_default(sim.layer_model_name(l));
         for p in model.parameters {
+            // A 32-bit parameter's halves do not animate (exact-u32-parameters.md).
+            if matches!(p.kind, crate::params::ParamKind::Word { .. }) {
+                continue;
+            }
             let path = if layered {
                 ConfigPath::SimLayerParam { layer: l, param: p.name.to_string() }
             } else {
@@ -744,6 +769,10 @@ fn get_sim_items(config: &FractalConfig) -> Vec<TargetItem> {
     if sim.color_layers.is_empty() {
         let coloring = crate::sim::coloring_or_default(&sim.coloring);
         for p in coloring.parameters {
+            // A 32-bit parameter's halves do not animate (exact-u32-parameters.md).
+            if matches!(p.kind, crate::params::ParamKind::Word { .. }) {
+                continue;
+            }
             items.push(TargetItem::new(
                 ConfigPath::SimColoringParam { param: p.name.to_string() },
                 &format!("Coloring: {}", p.label),
@@ -753,6 +782,10 @@ fn get_sim_items(config: &FractalConfig) -> Vec<TargetItem> {
         for (k, layer) in sim.color_layers.iter().enumerate() {
             let coloring = crate::sim::coloring_or_default(&layer.coloring);
             for p in coloring.parameters {
+                // A 32-bit parameter's halves do not animate (exact-u32-parameters.md).
+                if matches!(p.kind, crate::params::ParamKind::Word { .. }) {
+                    continue;
+                }
                 items.push(TargetItem::new(
                     ConfigPath::SimColorLayerParam { index: k, param: p.name.to_string() },
                     &format!("Colour {} {}: {}", k + 1, coloring.display_name, p.label),
@@ -1089,6 +1122,10 @@ fn get_effects_items(config: &FractalConfig) -> Vec<TargetItem> {
         // Parameters
         if let Some(info) = registry.get(&effect.effect_type) {
             for param in &info.parameters {
+                // A 32-bit parameter's halves do not animate (exact-u32-parameters.md).
+                if matches!(param.kind, crate::params::ParamKind::Word { .. }) {
+                    continue;
+                }
                 items.push(TargetItem::new(
                     ConfigPath::DensityEffectParam {
                         index,
@@ -1117,6 +1154,10 @@ fn get_effects_items(config: &FractalConfig) -> Vec<TargetItem> {
         // Parameters
         if let Some(info) = registry.get(&effect.effect_type) {
             for param in &info.parameters {
+                // A 32-bit parameter's halves do not animate (exact-u32-parameters.md).
+                if matches!(param.kind, crate::params::ParamKind::Word { .. }) {
+                    continue;
+                }
                 items.push(TargetItem::new(
                     ConfigPath::ColorEffectParam {
                         index,
@@ -1244,6 +1285,10 @@ fn get_transform_items(index: usize, transform: &crate::scene::transforms::Trans
         // Variation parameters (if any)
         if let Some(info) = registry.get(var_name) {
             for param in &info.parameters {
+                // A 32-bit parameter's halves do not animate (exact-u32-parameters.md).
+                if matches!(param.kind, crate::params::ParamKind::Word { .. }) {
+                    continue;
+                }
                 items.push(TargetItem::new(
                     ConfigPath::TransformVariationParam {
                         index,
@@ -1315,6 +1360,10 @@ fn get_linked_transform_items(index: usize, transform: &crate::scene::transforms
         ));
         if let Some(info) = registry.get(var_name) {
             for param in &info.parameters {
+                // A 32-bit parameter's halves do not animate (exact-u32-parameters.md).
+                if matches!(param.kind, crate::params::ParamKind::Word { .. }) {
+                    continue;
+                }
                 items.push(TargetItem::new(
                     ConfigPath::LinkedTransformVariationParam {
                         index, variation: var_name.clone(), param: param.name.to_string(),
@@ -1384,6 +1433,10 @@ fn get_pool_final_transform_items(index: usize, transform: &crate::scene::transf
         ));
         if let Some(info) = registry.get(var_name) {
             for param in &info.parameters {
+                // A 32-bit parameter's halves do not animate (exact-u32-parameters.md).
+                if matches!(param.kind, crate::params::ParamKind::Word { .. }) {
+                    continue;
+                }
                 items.push(TargetItem::new(
                     ConfigPath::FinalTransformVariationParam {
                         index, variation: var_name.clone(), param: param.name.to_string(),

@@ -290,6 +290,15 @@ fn engine() -> Engine {
         });
     // Deterministic randomness, the same bits on every platform: integer
     // hashing and plain arithmetic, no transcendental functions.
+    // `u32(...)` / `i32(...)` in `PARAMS`: an exact 32-bit integer
+    // parameter (`TrackWord`, read back by `params_of`).
+    engine.register_type_with_name::<TrackWord>("Word");
+    engine.register_fn("u32", |v: rhai::INT| -> Result<TrackWord, Box<EvalAltResult>> {
+        if (0..=i64::from(u32::MAX)).contains(&v) { Ok(TrackWord { value: v, signed: false }) } else { Err(format!("u32({v}): a whole number 0 to 0xffffffff").into()) }
+    });
+    engine.register_fn("i32", |v: rhai::INT| -> Result<TrackWord, Box<EvalAltResult>> {
+        if (i64::from(i32::MIN)..=i64::from(i32::MAX)).contains(&v) { Ok(TrackWord { value: v, signed: true }) } else { Err(format!("i32({v}): a whole number -2147483648 to 2147483647").into()) }
+    });
     engine.register_fn("hash", |n: rhai::INT| unit(mix(n as u64)));
     engine.register_fn("hash", |n: rhai::INT, seed: rhai::INT| unit(mix(n as u64 ^ mix(seed as u64))));
     engine.register_fn("noise", |x: rhai::FLOAT| noise(x, 0));
@@ -405,19 +414,52 @@ pub fn read(config: &FractalConfig, key: &str) -> Option<f64> {
     }
 }
 
+/// A `u32(...)` or `i32(...)` value in a track's `PARAMS`: an exact
+/// 32-bit integer parameter.
+#[derive(Clone, Copy, Debug)]
+struct TrackWord {
+    value: i64,
+    signed: bool,
+}
+
 /// A track's `PARAMS` as parameter definitions, by the formula language's
 /// rules: the map printed back as Rhai and read as a field colouring's,
 /// the smallest kind there is, so ranges, choices, log sliders and angles
 /// mean what they mean everywhere.
+///
+/// A `u32(...)` / `i32(...)` parameter is one integer here, its range the
+/// type's: a track's values are f64 and reach the script as Rhai's 64-bit
+/// ints, exact already, so the two halves a GPU kind holds it in are put
+/// back together into one.
 fn params_of(params: &Map) -> Result<Vec<ParamDef>, String> {
     let literal = literal(&Dynamic::from_map(params.clone())).ok_or("`PARAMS` holds numbers, strings, lists and maps")?;
     let source = format!("const PARAMS = {literal};\nfn shade(sum, grad, n, p) {{ 0.0 }}\n");
     let program = crate::lang::rhai::field_coloring(&source).map_err(|d| d.first().map(|x| format!("`PARAMS`: {}", x.message)).unwrap_or_else(|| "`PARAMS` does not read".to_string()))?;
-    program.param_defs(crate::lang::ir::ComplexParams::Refuse("a track's parameters are real numbers"))
+    let defs = program.param_defs(crate::lang::ir::ComplexParams::Refuse("a track's parameters are real numbers"))?;
+    let mut out = Vec::new();
+    for d in &defs {
+        match d.kind {
+            ParamKind::Word { half: crate::params::Half::Lo, .. } => {}
+            ParamKind::Word { default, half: crate::params::Half::Hi, signed } => {
+                let name = d.name.strip_suffix(".hi").unwrap_or(&d.name).to_string();
+                let (default, min, max) = if signed {
+                    (i64::from(default as i32), i64::from(i32::MIN), i64::from(i32::MAX))
+                } else {
+                    (i64::from(default), 0, i64::from(u32::MAX))
+                };
+                out.push(ParamDef::owned(name, d.label.clone(), d.hint.clone(), ParamKind::Int { default, min, max, free: false }));
+            }
+            _ => out.push(d.clone()),
+        }
+    }
+    Ok(out)
 }
 
 /// A constant as Rhai source.
 fn literal(d: &Dynamic) -> Option<String> {
+    if let Some(w) = d.clone().try_cast::<TrackWord>() {
+        return Some(format!("{}({})", if w.signed { "i32" } else { "u32" }, w.value));
+    }
     if let Ok(f) = d.as_float() {
         return f.is_finite().then(|| format!("{f:?}"));
     }

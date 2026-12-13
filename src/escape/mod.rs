@@ -724,6 +724,21 @@ pub fn param_default(escape: &crate::config::escape::EscapeConfig, of: ParamOf, 
     }
 }
 
+/// `name` as a 32-bit parameter (`params::WordParam`) of the formula's,
+/// the colouring's, the texture layer's or the lens's, if it is one.
+pub fn word_param(escape: &crate::config::escape::EscapeConfig, of: ParamOf, name: &str) -> Option<crate::params::WordParam> {
+    match of {
+        ParamOf::Formula | ParamOf::Coloring => owner_params(escape, of).and_then(|(_, ps)| crate::params::word_param(ps, name)),
+        ParamOf::Layer => layer_of(escape).and_then(|l| crate::params::word_param(l.parameters, name)),
+        ParamOf::Lens => crate::variations::global_registry().get(&escape.lens).and_then(|v| crate::params::word_param(&v.parameters, name)),
+    }
+}
+
+/// Whether `name` is a 32-bit parameter ([`word_param`]).
+pub fn is_word(escape: &crate::config::escape::EscapeConfig, of: ParamOf, name: &str) -> bool {
+    word_param(escape, of, name).is_some()
+}
+
 pub fn layer_of(escape: &crate::config::escape::EscapeConfig) -> Option<&'static ColoringDef> {
     if !escape.layer.is_on() {
         return None;

@@ -935,7 +935,8 @@ pub fn params_rhai(params: &[ParamDef]) -> String {
                 let names: Vec<String> = options.iter().map(text).collect();
                 format!("value: {default}, choices: [{}]", names.join(", "))
             }
-            ParamKind::Text { .. } | ParamKind::Color { .. } => "value: 0.0".to_string(),
+            // No variation has these: a script's, and a script's 32-bit word's.
+            ParamKind::Text { .. } | ParamKind::Color { .. } | ParamKind::Word { .. } => "value: 0.0".to_string(),
         };
         out += &format!("    {}: #{{\n        {head},\n        caption: {},\n", p.name, text(&p.label));
         if !p.hint.is_empty() {

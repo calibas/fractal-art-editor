@@ -1201,7 +1201,7 @@ pub fn solid_from(p: &Program, base: usize, depth_slot: usize) -> Result<String,
     let mut at = base;
     for x in &p.params {
         slots.push(at);
-        at += x.ty().floats();
+        at += x.slots();
     }
     solid(p, &slots, at, depth_slot)
 }
@@ -2518,7 +2518,7 @@ impl<'p> Gen<'p> {
         let mut at = 0;
         for param in &p.params {
             slots.push(at);
-            at += param.ty().floats();
+            at += param.slots();
         }
         let func_slots = (0..p.funcs.len()).map(|i| at + i).collect();
         let mut global_slots = vec![None; p.vars.len()];
@@ -3229,6 +3229,14 @@ impl<'p> Gen<'p> {
             IExprKind::Param(id) => {
                 let k = self.slots[*id];
                 let read = |k: usize| self.slot_read(&format!("{k}u"));
+                // A 32-bit word from its halves' slots, each a whole number
+                // under 2^16, exact on every platform (Metal's fast-math
+                // too): no float holds the word itself.
+                match self.p.params[*id].kind {
+                    super::ir::ParamKind::U32 => return format!("((u32({}) << 16u) | u32({}))", read(k), read(k + 1)),
+                    super::ir::ParamKind::I32 => return format!("bitcast<i32>((u32({}) << 16u) | u32({}))", read(k), read(k + 1)),
+                    _ => {}
+                }
                 match self.p.params[*id].ty() {
                     Ty::Bool => format!("({} != 0.0)", read(k)),
                     Ty::Int => format!("i32(round({}))", read(k)),
@@ -3537,7 +3545,8 @@ impl<'p> Gen<'p> {
         };
         let grid = self.sim || self.sim_model;
         match &e.kind {
-            IExprKind::Param(id) if self.p.params[*id].ty() == Ty::Int => Some(format!("round({read}({}u))", self.slots[*id])),
+            // Not an `i32`: its value is two slots' word, not one slot.
+            IExprKind::Param(id) if self.p.params[*id].ty() == Ty::Int && !self.p.params[*id].kind.is_word() => Some(format!("round({read}({}u))", self.slots[*id])),
             IExprKind::Predef(Predef::Width) if grid => Some("f32(sim_grid().x)".to_string()),
             IExprKind::Predef(Predef::Height) if grid => Some("f32(sim_grid().y)".to_string()),
             IExprKind::Predef(Predef::Width) => Some("f32(effect_params.width)".to_string()),

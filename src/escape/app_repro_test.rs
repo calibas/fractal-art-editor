@@ -2138,6 +2138,80 @@ mod tests {
         }
     }
 
+    /// **A `u32` parameter is exact on the GPU** (exact-u32-parameters.md,
+    /// section 5), and so is the integer plane it makes (section 4): XTEA
+    /// keyed by four `u32` parameters -- one set through the config to
+    /// 0x9abcdef0, past 2^31 -- on a plaintext that holds the pixel's
+    /// column and an `i32` (-123456789, past -2^24: its bits), against the
+    /// cipher in Rust, every pixel bit for bit; the
+    /// key word itself, read back; and `floor(pixel * Scale) + Origin` with
+    /// Origin 2^32 - 256, one input a pixel, reaching 2^32 - 1 exactly.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_u32_parameter_is_exact_on_the_gpu() {
+        use crate::lang::rhai::tests::xtea;
+        const KEYED_PLANE: &str = r#"const PARAMS = #{
+    k0: #{ value: u32(0x00010203) },
+    k1: #{ value: u32(0x04050607) },
+    k2: #{ value: u32(0x08090a0b) },
+    k3: #{ value: u32(0x0c0d0e0f) },
+    origin: #{ value: u32(0xffffff00) },
+    scale: #{ value: 16.0 },
+    tweak: #{ value: i32(-123456789) },
+};
+const INFO = #{ title: "XTEA Plane" };
+fn start(pixel, p) {
+    let column = u32(floor(pixel.re * p.scale + 128.0).to_int());
+    let v0 = u32(0x41424344) ^ column;
+    let v1 = u32(0x45464748) ^ u32(p.tweak);
+    let sum = u32(0);
+    let i = 0;
+    while i < 32 {
+        let a = sum & u32(3);
+        let ka = p.k3;
+        if a == u32(0) { ka = p.k0; }
+        if a == u32(1) { ka = p.k1; }
+        if a == u32(2) { ka = p.k2; }
+        v0 = v0 + ((((v1 << 4) ^ (v1 >> 5)) + v1) ^ (sum + ka));
+        sum = sum + u32(0x9e3779b9);
+        let b = (sum >> 11) & u32(3);
+        let kb = p.k3;
+        if b == u32(0) { kb = p.k0; }
+        if b == u32(1) { kb = p.k1; }
+        if b == u32(2) { kb = p.k2; }
+        v1 = v1 + ((((v0 << 4) ^ (v0 >> 5)) + v0) ^ (sum + kb));
+        i = i + 1;
+    }
+    #{ z: complex(0.0, 0.0), c: pixel, aux0: v0, aux1: v1, aux2: p.k3, aux3: column + p.origin }
+}
+fn step(s, p) { s.z = s.z * s.z + s.c; s }
+fn escaped(s, p) { true }
+"#;
+        // 256 columns across 16 units: column i's centre is i + 0.5 after
+        // `* 16 + 128`, so `floor` gives i.
+        let (w, h) = (256u32, 64u32);
+        let mut esc = crate::config::escape::EscapeConfig::default();
+        esc.max_iter = 4;
+        esc.supersample = 1;
+        esc.center_re = "0".into();
+        esc.center_im = "0".into();
+        esc.zoom_log2 = 0.0;
+        esc.coloring = "escape_count".into();
+        let mut esc = with_rhai(esc, KEYED_PLANE);
+        crate::escape::custom::ensure(&esc);
+        esc.set_word(crate::escape::ParamOf::Formula, "k3", 0x9abc_def0);
+        let records = records_on(&esc, w, h, false, false, true);
+        assert_eq!(records.len(), (w * h) as usize);
+        let key = [0x0001_0203, 0x0405_0607, 0x0809_0a0b, 0x9abc_def0];
+        for (i, r) in records.iter().enumerate() {
+            let column = i as u32 % w;
+            let (v0, v1) = xtea(0x4142_4344 ^ column, 0x4546_4748 ^ (-123_456_789i32 as u32), key);
+            assert_eq!(r.aux, [v0, v1, 0x9abc_def0, 0xffff_ff00 + column], "pixel {i} (column {column})");
+        }
+        let last = records[(w - 1) as usize].aux[3];
+        assert_eq!(last, u32::MAX, "the plane's last input");
+    }
+
     /// **A formula's `aux` words reach the records and the colouring** on
     /// the GPU (engine-work-plan.md, B2). The formula counts its steps in
     /// `aux0`, keeps `Re z`'s bits in `aux1` and `Im z > 0` in `aux2`: the

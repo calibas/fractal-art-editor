@@ -4891,6 +4891,33 @@ bailout:
 }
 
 /// Phase 4, step 8: a Rhai formula by its source alone, its parameters
+/// **A script sets a `u32` parameter whole** (exact-u32-parameters.md):
+/// `escape.param("k3", ...)` with an int (Rhai's are 64-bit, so exact) or
+/// hex text writes its two halves; out of range is refused.
+#[test]
+fn a_script_sets_a_u32_parameter_whole() {
+    let source = crate::lang::rhai::tests::XTEA_KEYED;
+    let out = run(
+        &format!(
+            r#"
+        script("Rhai", "generator");
+        escape.custom_formula(`{source}`);
+        escape.param("k3", 0x9abcdef0);
+        escape.param("k2", "0xffffffff");
+        "#
+        ),
+        3,
+    )
+    .expect("script ran");
+    let esc = out.config.escape;
+    crate::escape::custom::ensure(&esc);
+    assert_eq!(esc.word(crate::escape::ParamOf::Formula, "k3"), Some(0x9abc_def0));
+    assert_eq!(esc.word(crate::escape::ParamOf::Formula, "k2"), Some(0xffff_ffff));
+    assert_eq!(esc.formula_params.get("k3.hi"), Some(&(0x9abc as f32)));
+    let refused = run(&format!("script(\"Rhai\", \"generator\");\nescape.custom_formula(`{source}`);\nescape.param(\"k3\", 0x100000000);\n"), 3);
+    assert!(refused.err().is_some_and(|e| format!("{e:?}").contains("32-bit")), "out of range was not refused");
+}
+
 /// read back with their metadata, a hybrid composed in the script (twins
 /// taking turns, a blend), and a complex parameter set as a point in
 /// polar form.

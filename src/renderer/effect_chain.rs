@@ -79,7 +79,7 @@ fn process_shader_includes(source: String) -> String {
 /// pre-spliced copy would bake the shared library into all twelve
 /// effects that use it, and a downloaded effect would arrive carrying a
 /// second copy of code the client already has.
-fn effect_wgsl(source: &crate::effects::EffectSource) -> String {
+pub(crate) fn effect_wgsl(source: &crate::effects::EffectSource) -> String {
     process_shader_includes(source.wgsl())
 }
 use wgpu::{

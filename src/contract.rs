@@ -552,6 +552,10 @@ mod tests {
                 ParamType::Boolean => ApiParamType::Boolean,
                 ParamType::Angle => ApiParamType::Angle,
                 ParamType::Enum { .. } => ApiParamType::Enum { choices: Vec::new() },
+                ParamType::U32Hi => ApiParamType::U32Hi,
+                ParamType::U32Lo => ApiParamType::U32Lo,
+                ParamType::I32Hi => ApiParamType::I32Hi,
+                ParamType::I32Lo => ApiParamType::I32Lo,
             };
             // Unit variants serialise as their name, `Enum` as a
             // one-key object (externally tagged): either way the wire
@@ -565,7 +569,9 @@ mod tests {
         }
         assert_eq!(
             ParamType::ALL.len(),
-            7,
+            // 11 since 0.7.0's `u32_hi` / `u32_lo` / `i32_hi` / `i32_lo`
+            // (exact-u32-parameters.md).
+            11,
             "a parameter type was added: put it in ParamType::ALL, and tell the \
              API directly (a new vocabulary value does not move the shape; RELEASE.md §3)"
         );

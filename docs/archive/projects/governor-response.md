@@ -1,15 +1,17 @@
 # The governor's response: hiccups, simulations in a browser, a setting
 
-**Status 2026-12-12:** built on branch `governor-response`, for 0.7.0
-([v0.7.0-release.md](v0.7.0-release.md)); the decision is made (§4).
+> **Archived 2026-12-12** -- finished: merged (PR #194) and checked in the browser by the user. Reference: [RENDERER.md](../../main/RENDERER.md) (*The frame-time governor*), [SIMULATION.md](../../main/SIMULATION.md) (the governor's cap; a browser's Run), [UI.md](../../main/UI.md) (the Rendering menu), [CONFIG.md](../../main/CONFIG.md) (`governor_response`).
+
+**Status 2026-12-12: DONE**, merged (PR #194), for 0.7.0
+([v0.7.0-release.md](../../projects/v0.7.0-release.md)); the decision is made (§4).
 **Checked in the browser by the user** after two rounds of changes to the
 simulation pacing (§5): lattice4 and Physarum behave; the starting numbers
 kept. Ready to merge. How the build differs from the plan: §5.
 
 The quality governor holds a target frame rate while the user edits or an
-animation plays ([quality-governor.md](../archive/projects/quality-governor.md)).
+animation plays ([quality-governor.md](quality-governor.md)).
 Three problems were reported on 2026-12-10, on desktop browsers after the
-0.6.0 fixes for the iPhone ([WASM.md](../WASM.md), *A lost device on
+0.6.0 fixes for the iPhone ([WASM.md](../../WASM.md), *A lost device on
 Safari*).
 
 ---
@@ -217,5 +219,5 @@ section on the governor.
 
 - The GPU frame timer stays off for Apple GPUs in a browser (WASM.md).
 - The tail renderer's needless flame shader compile, and Catalog previews
-  from the API: their own items in [BACKLOG.md](BACKLOG.md). Both would
+  from the API: their own items in [BACKLOG.md](../../projects/BACKLOG.md). Both would
   also make previews disturb the governor less.

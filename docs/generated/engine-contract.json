@@ -165,7 +165,11 @@
     "unlimited_integer",
     "boolean",
     "angle",
-    "enum"
+    "enum",
+    "u32_hi",
+    "u32_lo",
+    "i32_hi",
+    "i32_lo"
   ],
   "payload_features": [
     {

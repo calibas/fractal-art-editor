@@ -173,6 +173,8 @@ fn kind_name(k: ParamKind) -> &'static str {
         ParamKind::Float => "float",
         ParamKind::Complex => "complex",
         ParamKind::Enum => "enum",
+        ParamKind::U32 => "u32",
+        ParamKind::I32 => "i32",
     }
 }
 

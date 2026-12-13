@@ -17,6 +17,16 @@ use crate::scene::transforms::{Flame, Transform};
 /// names (the main flame or a subflame): the value's clamps and side
 /// effects, as an edit in the app applies them -- no history, no preview.
 pub fn apply(config: &mut FractalConfig, target: EditingTarget, path: &ConfigPath, value: ConfigValue) -> Result<(), ConfigError> {
+        // A 32-bit parameter by its bare name: its two halves
+        // (`config::word`).
+        if let Some(w) = super::word::at(config, path) {
+            let word = super::word::value_of(&value, w.signed).ok_or(ConfigError::TypeMismatch)?;
+            for (key, half) in w.halves(word) {
+                let half_path = path.with_param(&key).ok_or(ConfigError::TypeMismatch)?;
+                apply(config, target, &half_path, ConfigValue::Float(half))?;
+            }
+            return Ok(());
+        }
         match path {
             // View
             ConfigPath::Zoom => {

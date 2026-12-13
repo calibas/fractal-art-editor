@@ -57,6 +57,18 @@ pub enum ParamType {
         /// Display labels for each choice
         choices: &'static [&'static str],
     },
+    /// The high 16 bits of a 32-bit integer parameter, a whole number
+    /// 0..65535 (`params::ParamKind::Word`; an escape formula's or
+    /// colouring's `u32(...)` parameter, published in the catalog). Its
+    /// `name.lo` partner is [`ParamType::U32Lo`]; a client draws the two
+    /// as one value, `(hi << 16) | lo`.
+    U32Hi,
+    /// The low 16 bits of a 32-bit integer parameter.
+    U32Lo,
+    /// The high and low 16 bits of a SIGNED 32-bit parameter (a script's
+    /// `i32(...)`): stored as a `u32`'s halves, read through the sign.
+    I32Hi,
+    I32Lo,
 }
 
 impl ParamType {
@@ -72,6 +84,10 @@ impl ParamType {
         ParamType::Boolean,
         ParamType::Angle,
         ParamType::Enum { choices: &[] },
+        ParamType::U32Hi,
+        ParamType::U32Lo,
+        ParamType::I32Hi,
+        ParamType::I32Lo,
     ];
 
     /// The wire spelling — `ApiParamType`'s serde name for the variant.
@@ -84,6 +100,10 @@ impl ParamType {
             ParamType::Boolean => "boolean",
             ParamType::Angle => "angle",
             ParamType::Enum { .. } => "enum",
+            ParamType::U32Hi => "u32_hi",
+            ParamType::U32Lo => "u32_lo",
+            ParamType::I32Hi => "i32_hi",
+            ParamType::I32Lo => "i32_lo",
         }
     }
 }

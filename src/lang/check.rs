@@ -570,16 +570,24 @@ impl Checker {
                 Some(SettingValue::Strings(v)) => v.clone(),
                 _ => Vec::new(),
             };
+            // `i32(...)` (the Rhai front end's mark): a signed word.
+            let signed_word = block.get("i32").is_some();
             let kind = match (block.ty, &default, choices.is_empty()) {
+                (_, _, false) if signed_word => {
+                    self.error(block.span, "`choices` names an int's values, not an i32's");
+                    continue;
+                }
+                (Some(TypeName::Int), ..) if signed_word => ParamKind::I32,
                 (Some(TypeName::Color), ..) => {
                     self.error(block.span, "colour parameters are not supported yet");
                     continue;
                 }
-                // A parameter is a slider's number: an int, not its bits.
-                (Some(TypeName::UInt), ..) => {
-                    self.error(block.span, "a u32 parameter: make it an int and `u32(p.name)` it");
+                // A 32-bit word, exact: two slots (`ParamKind::U32`).
+                (Some(TypeName::UInt), _, false) => {
+                    self.error(block.span, "`choices` names an int's values, not a u32's");
                     continue;
                 }
+                (Some(TypeName::UInt), ..) => ParamKind::U32,
                 (_, _, false) => ParamKind::Enum,
                 (Some(TypeName::Bool), ..) => ParamKind::Bool,
                 (Some(TypeName::Int), ..) => ParamKind::Int,
@@ -606,6 +614,12 @@ impl Checker {
             });
             if kind != ParamKind::Complex && default.1 != 0.0 {
                 self.error(block.span, format!("`{}` is not complex, but its default is", block.name));
+            }
+            if kind == ParamKind::U32 && !(default.0 >= 0.0 && default.0 <= f64::from(u32::MAX) && default.0.fract() == 0.0) {
+                self.error(block.span, format!("`{}` is a u32: its value is a whole number 0 to 0xffffffff", block.name));
+            }
+            if kind == ParamKind::I32 && !(default.0 >= f64::from(i32::MIN) && default.0 <= f64::from(i32::MAX) && default.0.fract() == 0.0) {
+                self.error(block.span, format!("`{}` is an i32: its value is a whole number -2147483648 to 2147483647", block.name));
             }
             let num = |c: &mut Self, key: &str| {
                 block.get(key).and_then(|s| match &s.value {

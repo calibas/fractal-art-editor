@@ -17,6 +17,7 @@ pub mod delta;
 pub mod escape;
 pub mod sim;
 pub mod unread;
+pub mod word;
 #[cfg(test)]
 pub mod save_dump;
 pub mod fractal_config;

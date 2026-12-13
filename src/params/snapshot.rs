@@ -92,6 +92,15 @@ fn def_row(kind: &str, owner: &str, d: &crate::params::ParamDef) -> Value {
         K::Choice { default, options } => ("choice", *default as f64, (0.0, options.len().saturating_sub(1) as f64), options.iter().map(str::to_string).collect()),
         K::Text { default, max_len } => ("text", 0.0, (0.0, *max_len as f64), vec![default.to_string()]),
         K::Color { default } => ("color", 0.0, (0.0, 0.0), default.iter().map(|c| c.to_string()).collect()),
+        K::Word { default, half, signed } => {
+            let ty = match (signed, half) {
+                (false, crate::params::Half::Hi) => "u32_hi",
+                (false, crate::params::Half::Lo) => "u32_lo",
+                (true, crate::params::Half::Hi) => "i32_hi",
+                (true, crate::params::Half::Lo) => "i32_lo",
+            };
+            (ty, f64::from(half.of(*default)), (0.0, 65535.0), Vec::new())
+        }
     };
     let log = matches!(d.kind, K::Float { log: true, .. });
     row(kind, owner, &d.name, &d.label, &d.hint, control, default, range, choices, d.slow, log)

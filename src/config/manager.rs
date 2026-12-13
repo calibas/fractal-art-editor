@@ -1779,6 +1779,15 @@ impl ConfigManager {
         // (transforms, render_mode, xaos, etc.) we read from this;
         // for FractalConfig-level paths (zoom, exposure, ...) we
         // continue reading from `config` directly.
+        // A 32-bit parameter by its bare name: composed from its halves
+        // (`config::word`).
+        if let Some(w) = crate::config::word::at(config, path) {
+            let half = |k: &str| {
+                let p = path.with_param(k)?;
+                Self::get_value_from_config(config, &p, target).ok().and_then(|v| f32::try_from(v).ok())
+            };
+            return Ok(crate::config::word::config_value(w.read(half), w.signed));
+        }
         let flame = Self::target_flame_in(config, target).ok_or(ConfigError::InvalidIndex)?;
         match path {
             // View
