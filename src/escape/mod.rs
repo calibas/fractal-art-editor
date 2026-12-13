@@ -724,6 +724,19 @@ pub fn param_default(escape: &crate::config::escape::EscapeConfig, of: ParamOf, 
     }
 }
 
+/// Whether `name` is a 32-bit parameter of the formula's or the
+/// colouring's (`ParamKind::Word`): it declares `name.hi`. Its value is
+/// then read and written whole under `name` (`EscapeConfig::word`,
+/// `config::apply`, the script's `escape.param`).
+pub fn is_word(escape: &crate::config::escape::EscapeConfig, of: ParamOf, name: &str) -> bool {
+    let hi = format!("{name}.hi");
+    let word = |ps: &[crate::params::ParamDef]| ps.iter().any(|p| p.name == hi && matches!(p.kind, crate::params::ParamKind::Word { .. }));
+    match of {
+        ParamOf::Formula | ParamOf::Coloring => owner_params(escape, of).is_some_and(|(_, ps)| word(ps)),
+        ParamOf::Layer | ParamOf::Lens => false,
+    }
+}
+
 pub fn layer_of(escape: &crate::config::escape::EscapeConfig) -> Option<&'static ColoringDef> {
     if !escape.layer.is_on() {
         return None;

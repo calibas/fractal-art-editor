@@ -162,7 +162,8 @@ impl ParamValues {
     }
 
     /// The values a parameter block holds, as the GPU reads them: one
-    /// slot each, two for a complex, then one per user function.
+    /// slot each, two for a complex or a `U32` (its word, composed from
+    /// its halves exactly), then one per user function.
     pub fn from_slots(p: &Program, slots: &[f32]) -> Self {
         let mut at = 0;
         let mut next = || {
@@ -173,7 +174,11 @@ impl ParamValues {
         let values = p
             .params
             .iter()
-            .map(|x| if x.ty() == Ty::Complex { (next(), next()) } else { (next(), 0.0) })
+            .map(|x| match x.kind {
+                super::ir::ParamKind::Complex => (next(), next()),
+                super::ir::ParamKind::U32 => (f64::from(crate::params::word_of(next(), next())), 0.0),
+                _ => (next(), 0.0),
+            })
             .collect();
         let funcs = p.funcs.iter().map(|_| next().round().max(0.0) as usize).collect();
         ParamValues { values, funcs }

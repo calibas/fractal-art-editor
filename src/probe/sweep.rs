@@ -62,6 +62,8 @@ pub fn sweep_values(p: &ParamDef) -> (Vec<f32>, usize) {
 
         ParamKind::Float { min, max, .. } => with_zero_between(*min as f32, *max as f32),
 
+        ParamKind::Word { .. } => vec![0.0, 32768.0, 65535.0],
+
         // A script's alone: no variation's.
         ParamKind::Text { .. } | ParamKind::Color { .. } => Vec::new(),
     };

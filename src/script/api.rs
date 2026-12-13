@@ -42,6 +42,19 @@ fn param_value(d: &Dynamic, what: &str) -> Result<f64, Box<EvalAltResult>> {
     }
 }
 
+/// A 32-bit parameter's value from a script: an int 0..0xffffffff, or
+/// text (`"0x9abcdef0"`, decimal).
+fn word_arg(d: &Dynamic, what: &str) -> Result<u32, Box<EvalAltResult>> {
+    let word = if let Ok(i) = d.as_int() {
+        u32::try_from(i).ok()
+    } else if let Some(s) = d.clone().try_cast::<rhai::ImmutableString>() {
+        crate::params::parse_word(&s)
+    } else {
+        None
+    };
+    word.ok_or_else(|| err(format!("`{what}` is a 32-bit parameter: give a whole number 0 to 0xffffffff, or \"0x...\"")))
+}
+
 fn num(d: &Dynamic, what: &str) -> Result<f64, Box<EvalAltResult>> {
     if let Ok(f) = d.as_float() {
         // A NaN or an infinity saves as `null`, and the file no longer
@@ -2340,6 +2353,15 @@ fn register_escape(engine: &mut Engine) {
     engine.register_fn(
         "param",
         |e: &mut EscapeHandle, name: &str, value: Dynamic| -> Result<(), Box<EvalAltResult>> {
+            // A 32-bit parameter, whole: an int (exact: Rhai's are 64-bit)
+            // or `"0x9abcdef0"`.
+            if crate::escape::is_word(&e.cfg.borrow().escape, crate::escape::ParamOf::Formula, name) {
+                let word = word_arg(&value, name)?;
+                let mut cfg = e.cfg.borrow_mut();
+                enter(&mut cfg);
+                cfg.escape.set_word(crate::escape::ParamOf::Formula, name, word);
+                return Ok(());
+            }
             let value = param_value(&value, name)?;
             let mut cfg = e.cfg.borrow_mut();
             // The formula's, the field's or the solid's.
@@ -2367,6 +2389,13 @@ fn register_escape(engine: &mut Engine) {
     engine.register_fn(
         "coloring_param",
         |e: &mut EscapeHandle, name: &str, value: Dynamic| -> Result<(), Box<EvalAltResult>> {
+            if crate::escape::is_word(&e.cfg.borrow().escape, crate::escape::ParamOf::Coloring, name) {
+                let word = word_arg(&value, name)?;
+                let mut cfg = e.cfg.borrow_mut();
+                enter(&mut cfg);
+                cfg.escape.set_word(crate::escape::ParamOf::Coloring, name, word);
+                return Ok(());
+            }
             let value = param_value(&value, name)?;
             let mut cfg = e.cfg.borrow_mut();
             // The colouring that renders: the formula's family's.

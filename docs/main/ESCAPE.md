@@ -583,7 +583,16 @@ fn escaped(s, p) {
   and 0, as WGSL's), comparisons unsigned, `to_float` 0..2^32-1; an
   int joins to it by its bits (`h ^ 0x9e3779b9`), and it is an int
   again only by `to_int`, an error otherwise, so a slip cannot make it
-  signed. A parameter is never one (`u32(p.n)` it); its functions are a
+  signed. **A parameter declared with a `u32` value is one, exactly**
+  (`key: #{ value: u32(0x9abcdef0) }`; since 0.7.0,
+  [exact-u32-parameters.md](../projects/exact-u32-parameters.md)): a
+  float slot holds an integer exactly only to 2^24, so it is two, `key.hi`
+  and `key.lo`, its 16-bit halves, and the script reads `p.key` as the
+  `u32` they make (`(hi << 16) | lo` on the GPU). The panel draws it as
+  one hex field (decimal accepted); `escape.param("key", 0x9abcdef0)` or
+  `"0x9abcdef0"` sets it; it does not animate. An escape formula's and
+  colouring's for now: a variation, an effect or a simulation refuses
+  one. Its functions are a
   float's, but `pcg`, `rand(k)`, `tap` and `disc` take its bits. The
   interpreter and deep zoom's reference keep it exactly, as an int.
   **Functions of 32 bits** (engine-work-plan.md, C4), on an int or a

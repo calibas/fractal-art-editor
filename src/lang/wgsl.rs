@@ -1201,7 +1201,7 @@ pub fn solid_from(p: &Program, base: usize, depth_slot: usize) -> Result<String,
     let mut at = base;
     for x in &p.params {
         slots.push(at);
-        at += x.ty().floats();
+        at += x.slots();
     }
     solid(p, &slots, at, depth_slot)
 }
@@ -2518,7 +2518,7 @@ impl<'p> Gen<'p> {
         let mut at = 0;
         for param in &p.params {
             slots.push(at);
-            at += param.ty().floats();
+            at += param.slots();
         }
         let func_slots = (0..p.funcs.len()).map(|i| at + i).collect();
         let mut global_slots = vec![None; p.vars.len()];
@@ -3229,6 +3229,12 @@ impl<'p> Gen<'p> {
             IExprKind::Param(id) => {
                 let k = self.slots[*id];
                 let read = |k: usize| self.slot_read(&format!("{k}u"));
+                // A 32-bit word from its halves' slots, each a whole number
+                // under 2^16, exact on every platform (Metal's fast-math
+                // too): no float holds the word itself.
+                if self.p.params[*id].kind == super::ir::ParamKind::U32 {
+                    return format!("((u32({}) << 16u) | u32({}))", read(k), read(k + 1));
+                }
                 match self.p.params[*id].ty() {
                     Ty::Bool => format!("({} != 0.0)", read(k)),
                     Ty::Int => format!("i32(round({}))", read(k)),

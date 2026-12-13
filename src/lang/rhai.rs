@@ -3327,9 +3327,16 @@ impl<'s> Lowerer<'s> {
                 return self.vec_param(name, fc, settings, span, out);
             }
         }
-        let lit = self.literal(value)?;
+        // `u32(0x9abcdef0)`: a 32-bit word, exact (two slots).
+        let word = match value {
+            Expr::FnCall(fc, _) if fc.name == "u32" && fc.args.len() == 1 => Some(&fc.args[0]),
+            _ => None,
+        };
+        let lit = self.literal(word.unwrap_or(value))?;
         let ty = match &lit.kind {
+            ExprKind::Int(_) if word.is_some() => TypeName::UInt,
             ExprKind::Int(_) => TypeName::Int,
+            _ if word.is_some() => return self.err(p, "`u32(...)` takes a whole number: `u32(0x9abcdef0)`"),
             ExprKind::Float(_) => TypeName::Float,
             ExprKind::Bool(_) => TypeName::Bool,
             _ => TypeName::Complex,
@@ -5016,7 +5023,7 @@ impl<'s> Lowerer<'s> {
                 let kind = match x.kind {
                     super::ir::ParamKind::Complex => ExprKind::Complex(Box::new(mk(ExprKind::Float(re), span)), Box::new(mk(ExprKind::Float(im), span))),
                     super::ir::ParamKind::Float => ExprKind::Float(re),
-                    super::ir::ParamKind::Int | super::ir::ParamKind::Enum => ExprKind::Int(re as i64),
+                    super::ir::ParamKind::Int | super::ir::ParamKind::Enum | super::ir::ParamKind::U32 => ExprKind::Int(re as i64),
                     super::ir::ParamKind::Bool => ExprKind::Bool(re != 0.0),
                 };
                 mk(kind, span)
@@ -6300,6 +6307,113 @@ fn escaped(s, p) { s.z.norm_sqr() > 1e6 }
         refused(&format!("const INFO = #{{ tangent: [\"w\"] }};\nfn start(pixel, p) {{ #{{ z: pixel, c: pixel }} }}\n{step}"), "has not got");
         refused(&format!("const INFO = #{{ tangent: [\"a\", \"b\", \"d\"] }};\nfn start(pixel, p) {{ #{{ z: pixel, c: pixel, a: 0.0, b: 0.0, d: 0.0 }} }}\n{step}"), "one or two");
         refused("fn finish(s, z, p, ctx) { ctx.lyapunov }", "aux");
+    }
+
+    /// XTEA (Needham and Wheeler), 32 cycles, from its definition: the
+    /// reference the `u32` parameter tests are held to.
+    pub(crate) fn xtea(mut v0: u32, mut v1: u32, k: [u32; 4]) -> (u32, u32) {
+        let mut sum = 0u32;
+        for _ in 0..32 {
+            v0 = v0.wrapping_add((((v1 << 4) ^ (v1 >> 5)).wrapping_add(v1)) ^ sum.wrapping_add(k[(sum & 3) as usize]));
+            sum = sum.wrapping_add(0x9e37_79b9);
+            v1 = v1.wrapping_add((((v0 << 4) ^ (v0 >> 5)).wrapping_add(v0)) ^ sum.wrapping_add(k[((sum >> 11) & 3) as usize]));
+        }
+        (v0, v1)
+    }
+
+    /// XTEA with its key as four `u32` parameters: the formula's `aux`
+    /// words hold the cipher's output and the last key word.
+    pub(crate) const XTEA_KEYED: &str = r#"const PARAMS = #{
+    k0: #{ value: u32(0x00010203), caption: "Key 0" },
+    k1: #{ value: u32(0x04050607), caption: "Key 1" },
+    k2: #{ value: u32(0x08090a0b), caption: "Key 2" },
+    k3: #{ value: u32(0x0c0d0e0f), caption: "Key 3" },
+};
+const INFO = #{ title: "XTEA Keyed" };
+fn start(pixel, p) {
+    let v0 = u32(0x41424344);
+    let v1 = u32(0x45464748);
+    let sum = u32(0);
+    let i = 0;
+    while i < 32 {
+        let a = sum & u32(3);
+        let ka = p.k3;
+        if a == u32(0) { ka = p.k0; }
+        if a == u32(1) { ka = p.k1; }
+        if a == u32(2) { ka = p.k2; }
+        v0 = v0 + ((((v1 << 4) ^ (v1 >> 5)) + v1) ^ (sum + ka));
+        sum = sum + u32(0x9e3779b9);
+        let b = (sum >> 11) & u32(3);
+        let kb = p.k3;
+        if b == u32(0) { kb = p.k0; }
+        if b == u32(1) { kb = p.k1; }
+        if b == u32(2) { kb = p.k2; }
+        v1 = v1 + ((((v0 << 4) ^ (v0 >> 5)) + v0) ^ (sum + kb));
+        i = i + 1;
+    }
+    #{ z: complex(0.0, 0.0), c: pixel, aux0: v0, aux1: v1, aux2: p.k3 }
+}
+fn step(s, p) { s.z = s.z * s.z + s.c; s }
+fn escaped(s, p) { true }
+"#;
+
+    /// **A `u32` parameter is exact** (exact-u32-parameters.md): declared
+    /// `u32(...)`, it is two 16-bit halves (`k.hi`, `k.lo`, each an
+    /// integer an f32 holds exactly), read back as the word -- in the
+    /// interpreter, from the slots the GPU reads, bit for bit, past 2^24
+    /// and past 2^31. XTEA keyed by four of them gives the published
+    /// vector (key 000102...0f, plaintext 4142434445464748, ciphertext
+    /// 497df3d072612cb5), and a key word set through its halves the
+    /// reference's output; the shader composes the word from its halves.
+    #[test]
+    fn a_u32_parameter_is_exact() {
+        use crate::params::{Half, ParamKind as K};
+        assert_eq!(xtea(0x4142_4344, 0x4546_4748, [0x0001_0203, 0x0405_0607, 0x0809_0a0b, 0x0c0d_0e0f]), (0x497d_f3d0, 0x7261_2cb5), "the reference against the published vector");
+        let f = rh(XTEA_KEYED);
+        // Its definitions: two halves a key word, in slot order.
+        let defs = f.param_defs(super::super::ir::ComplexParams::Split(".")).unwrap();
+        let names: Vec<&str> = defs.iter().map(|d| &*d.name).collect();
+        assert_eq!(names, ["k0.hi", "k0.lo", "k1.hi", "k1.lo", "k2.hi", "k2.lo", "k3.hi", "k3.lo"]);
+        assert!(matches!(defs[6].kind, K::Word { default: 0x0c0d_0e0f, half: Half::Hi }));
+        assert_eq!((defs[6].slot_default(), defs[7].slot_default()), (0x0c0d as f32, 0x0e0f as f32));
+        assert_eq!(f.param_slots(), 8);
+
+        let col = |body: &str| {
+            let src = format!("fn finish(s, z, p, ctx) {{ {body} }}");
+            coloring(&src).unwrap_or_else(|d| panic!("{}", d.iter().map(|x| x.render(&src)).collect::<Vec<_>>().join("\n")))
+        };
+        let (c0, c1, c2) = (col("ctx.aux0.to_float()"), col("ctx.aux1.to_float()"), col("ctx.aux2.to_float()"));
+        let env = Env::at(C64::new(0.1, 0.2), 10);
+        let words = |slots: &[f32]| {
+            let values = ParamValues::from_slots(&f, slots);
+            let word = |c: &Program| run(&f, &values, Some((c, &ParamValues::defaults(c))), &env).index as u32;
+            (word(&c0), word(&c1), word(&c2))
+        };
+        // The defaults, from the slots the definitions give.
+        let mut slots: Vec<f32> = defs.iter().map(|d| d.slot_default()).collect();
+        assert_eq!(words(&slots), (0x497d_f3d0, 0x7261_2cb5, 0x0c0d_0e0f));
+        // A key word past 2^31, set through its halves.
+        let (hi, lo) = crate::params::word_halves(0x9abc_def0);
+        (slots[6], slots[7]) = (hi, lo);
+        let (v0, v1) = xtea(0x4142_4344, 0x4546_4748, [0x0001_0203, 0x0405_0607, 0x0809_0a0b, 0x9abc_def0]);
+        assert_eq!(words(&slots), (v0, v1, 0x9abc_def0));
+        assert_eq!(ParamValues::from_slots(&f, &slots).values[3], (f64::from(0x9abc_def0u32), 0.0));
+
+        // The shader reads the word from its two halves.
+        let w = super::super::wgsl::formula(&f);
+        assert!(w.contains("<< 16u) | u32("), "{w}");
+        #[cfg(not(target_arch = "wasm32"))]
+        super::super::wgsl::validate_formula(&w).unwrap();
+
+        // Refused: a value that is not a 32-bit whole number, and choices.
+        let refused = |src: &str, what: &str| {
+            let d = program(src).err().unwrap_or_else(|| panic!("{src}: compiled"));
+            assert!(d.iter().any(|x| x.message.contains(what)), "{src}: {:?}", d.iter().map(|x| &x.message).collect::<Vec<_>>());
+        };
+        let body = "fn start(pixel, p) { #{ z: pixel, c: pixel } }\nfn step(s, p) { s.z = s.z * s.z + s.c; s }\nfn escaped(s, p) { s.z.norm_sqr() > 4.0 }\n";
+        refused(&format!("const PARAMS = #{{ k: #{{ value: u32(1.5) }} }};\n{body}"), "whole number");
+        refused(&format!("const PARAMS = #{{ k: #{{ value: u32(0x100000000) }} }};\n{body}"), "0xffffffff");
+        refused(&format!("const PARAMS = #{{ k: #{{ value: u32(1), choices: [\"a\", \"b\"] }} }};\n{body}"), "choices");
     }
 
     /// A formula's `aux` words reach the colouring (engine-work-plan.md,

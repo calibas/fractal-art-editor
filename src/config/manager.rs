@@ -2211,6 +2211,13 @@ impl ConfigManager {
                 crate::config::escape::biomorph_to_str(config.escape.biomorph).to_string(),
             )),
             ConfigPath::EscapeColoring => Ok(ConfigValue::String(config.escape.coloring.clone())),
+            // A 32-bit parameter reads whole, from its halves.
+            ConfigPath::EscapeFormulaParam { param } if crate::escape::is_word(&config.escape, crate::escape::ParamOf::Formula, param) => {
+                Ok(ConfigValue::UInt(config.escape.word(crate::escape::ParamOf::Formula, param).unwrap_or(0)))
+            }
+            ConfigPath::EscapeColoringParam { param } if crate::escape::is_word(&config.escape, crate::escape::ParamOf::Coloring, param) => {
+                Ok(ConfigValue::UInt(config.escape.word(crate::escape::ParamOf::Coloring, param).unwrap_or(0)))
+            }
             // An absent parameter reads as its declared default, 0.0 only
             // when nothing declares one.
             ConfigPath::EscapeFormulaParam { param } => Ok(config

@@ -1233,6 +1233,15 @@ pub fn apply(config: &mut FractalConfig, target: EditingTarget, path: &ConfigPat
             ConfigPath::EscapeColoring => {
                 config.escape.coloring = value.try_into()?;
             }
+            // A 32-bit parameter, whole: its two halves.
+            ConfigPath::EscapeFormulaParam { param } if crate::escape::is_word(&config.escape, crate::escape::ParamOf::Formula, param) => {
+                let word = crate::config::delta::word_value(&value).ok_or(ConfigError::TypeMismatch)?;
+                config.escape.set_word(crate::escape::ParamOf::Formula, param, word);
+            }
+            ConfigPath::EscapeColoringParam { param } if crate::escape::is_word(&config.escape, crate::escape::ParamOf::Coloring, param) => {
+                let word = crate::config::delta::word_value(&value).ok_or(ConfigError::TypeMismatch)?;
+                config.escape.set_word(crate::escape::ParamOf::Coloring, param, word);
+            }
             ConfigPath::EscapeFormulaParam { param } => {
                 let v: f32 = value.try_into()?;
                 // `name.r` / `name.angle` write a complex parameter's parts.

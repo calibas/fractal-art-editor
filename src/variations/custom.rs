@@ -187,6 +187,12 @@ pub fn compile_as(source: &str, key: &str) -> Result<VariationDownload, String> 
 /// `name_re` and `name_im`), those `INFO.slow` names slow: committed when
 /// a drag ends, as a built-in's `slow`.
 pub fn param_defs(p: &lang::ir::Program, source: &str) -> Result<Vec<crate::params::ParamDef>, String> {
+    // A 32-bit word's two halves are an escape formula's and colouring's
+    // for now (exact-u32-parameters.md, section 3: the transform's
+    // parameter map and its controls are not there yet).
+    if let Some(w) = p.params.iter().find(|x| x.kind == lang::ir::ParamKind::U32) {
+        return Err(format!("`{}`: a variation's parameters are numbers; a `u32(...)` parameter is an escape formula's or colouring's", w.name));
+    }
     let mut defs = p.param_defs(lang::ir::ComplexParams::Split("_"))?;
     for s in lang::rhai::info_strings(source, "slow") {
         let d = defs.iter_mut().find(|d| d.name == s).ok_or_else(|| format!("`INFO.slow` names `{s}`, which is not in `PARAMS`"))?;

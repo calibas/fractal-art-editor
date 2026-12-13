@@ -514,7 +514,11 @@ impl SolidSlots {
             .params
             .iter()
             .zip(&self.params)
-            .map(|(x, &k)| if x.ty() == ir::Ty::Complex { (at(k), at(k + 1)) } else { (at(k), 0.0) })
+            .map(|(x, &k)| match x.kind {
+                ir::ParamKind::Complex => (at(k), at(k + 1)),
+                ir::ParamKind::U32 => (f64::from(crate::params::word_of(at(k), at(k + 1))), 0.0),
+                _ => (at(k), 0.0),
+            })
             .collect();
         let funcs = (0..p.funcs.len()).map(|i| at(self.funcs + i).round().max(0.0) as usize).collect();
         lang::interp::ParamValues { values, funcs }
@@ -566,7 +570,7 @@ pub(crate) fn solid_layout(p: &ir::Program, source: &str) -> Result<SolidLayout,
     let mut places = Vec::new();
     let mut own_floats = 0usize;
     for x in &p.params {
-        let n = x.ty().floats();
+        let n = x.slots();
         let mine = &defs[at..at + n];
         at += n;
         let name = x.name.as_str();
@@ -1936,6 +1940,61 @@ mod tests {
     }
 
     /// Center on minibrot for custom formulas (phase 4, step 9c): the
+    /// **A `u32` parameter is whole in the config**
+    /// (exact-u32-parameters.md): its name reads and sets the word through
+    /// the manager -- a u32, or text -- undoably; the file holds its two
+    /// halves, small whole numbers, and loads back exactly, at 0xffffffff
+    /// and at 0x00010000.
+    #[test]
+    fn a_u32_parameter_is_whole_in_the_config() {
+        use crate::config::{ConfigManager, ConfigPath, ConfigValue, FractalConfig};
+        use crate::escape::ParamOf;
+        let src = CustomSource {
+            dialect: crate::config::escape::CustomDialect::Rhai,
+            entry: "XTEA Keyed".into(),
+            source: crate::lang::rhai::tests::XTEA_KEYED.into(),
+            variations: Vec::new(),
+        };
+        // An escape picture: a save holds only what the picture uses.
+        let mut config = FractalConfig { render_mode: crate::scene::transforms::RenderMode::Escape, ..FractalConfig::default() };
+        config.escape.formula = name_of(EntryKind::Formula, &src);
+        config.escape.custom_formula = Some(src);
+        ensure(&config.escape);
+        assert!(crate::escape::is_word(&config.escape, ParamOf::Formula, "k3"));
+        assert!(!crate::escape::is_word(&config.escape, ParamOf::Formula, "k3.hi"), "a half is not a word");
+        assert_eq!(config.escape.word(ParamOf::Formula, "k3"), Some(0x0c0d_0e0f), "the default");
+
+        let path = ConfigPath::EscapeFormulaParam { param: "k3".into() };
+        let mut mgr = ConfigManager::new(config);
+        let get = |mgr: &ConfigManager| mgr.get_value(&ConfigPath::EscapeFormulaParam { param: "k3".into() }).unwrap();
+        assert_eq!(get(&mgr), ConfigValue::UInt(0x0c0d_0e0f));
+        mgr.update_param(path.clone(), ConfigValue::UInt(0xffff_ffff)).unwrap();
+        assert_eq!(get(&mgr), ConfigValue::UInt(0xffff_ffff));
+        let halves = |mgr: &ConfigManager| {
+            let p = &mgr.active_config().escape.formula_params;
+            (p.get("k3.hi").copied(), p.get("k3.lo").copied())
+        };
+        assert_eq!(halves(&mgr), (Some(65535.0), Some(65535.0)));
+        let reload = |mgr: &ConfigManager| {
+            let json = mgr.active_config().to_json().unwrap();
+            let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+            let back = FractalConfig::from_json(&json).unwrap();
+            ensure(&back.escape);
+            (v["escape"]["formula_params"]["k3.hi"].clone(), v["escape"]["formula_params"]["k3.lo"].clone(), back.escape.word(ParamOf::Formula, "k3"))
+        };
+        assert_eq!(reload(&mgr), (serde_json::json!(65535.0), serde_json::json!(65535.0), Some(0xffff_ffff)));
+        mgr.update_param(path.clone(), ConfigValue::String("0x00010000".into())).unwrap();
+        assert_eq!(halves(&mgr), (Some(1.0), Some(0.0)));
+        assert_eq!(reload(&mgr), (serde_json::json!(1.0), serde_json::json!(0.0), Some(0x0001_0000)));
+        // Not a 32-bit number: refused, nothing changed.
+        assert!(mgr.update_param(path.clone(), ConfigValue::String("0x1_0000_0000".into())).is_err());
+        assert!(mgr.update_param(path, ConfigValue::Int(-1)).is_err());
+        assert_eq!(get(&mgr), ConfigValue::UInt(0x0001_0000));
+        // The two edits of one parameter in quick succession are one step.
+        mgr.undo().unwrap();
+        assert_eq!(get(&mgr), ConfigValue::UInt(0x0c0d_0e0f), "undone");
+    }
+
     /// Mandelbrot's twin and the cubic Multibrot's find the nuclei the
     /// built-ins' Newton finds at their periods, to the digits the view
     /// needs; the panel offers it where there is a search, not on a fold

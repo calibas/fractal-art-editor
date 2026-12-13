@@ -502,6 +502,12 @@ fn get_escape_items(config: &FractalConfig) -> Vec<TargetItem> {
             }
         };
     for p in formula_params {
+        // A 32-bit parameter's halves do not animate: a track would move
+        // each on its own, and the words between keys would be noise
+        // (exact-u32-parameters.md, section 3).
+        if matches!(p.kind, crate::params::ParamKind::Word { .. }) {
+            continue;
+        }
         items.push(TargetItem::new(
             ConfigPath::EscapeFormulaParam { param: p.name.to_string() },
             &format!("{}: {}", formula_label, p.label),
@@ -527,6 +533,9 @@ fn get_escape_items(config: &FractalConfig) -> Vec<TargetItem> {
             (None, None) => crate::escape::get_coloring(&esc.coloring).parameters,
         };
     for p in coloring_params {
+        if matches!(p.kind, crate::params::ParamKind::Word { .. }) {
+            continue;
+        }
         items.push(TargetItem::new(
             ConfigPath::EscapeColoringParam { param: p.name.to_string() },
             &format!("Coloring: {}", p.label),

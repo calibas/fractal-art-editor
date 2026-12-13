@@ -967,6 +967,10 @@ pub enum ApiParamType {
     Boolean,
     Angle,
     Enum { choices: Vec<String> },
+    /// A 32-bit integer parameter's high and low 16 bits (`u32_hi`,
+    /// `u32_lo`; `params::ParamKind::Word`).
+    U32Hi,
+    U32Lo,
     Unknown(serde_json::Value),
 }
 
@@ -981,6 +985,8 @@ enum KnownParamType {
     Boolean,
     Angle,
     Enum { choices: Vec<String> },
+    U32Hi,
+    U32Lo,
 }
 
 impl Serialize for ApiParamType {
@@ -993,6 +999,8 @@ impl Serialize for ApiParamType {
             Self::Boolean => KnownParamType::Boolean,
             Self::Angle => KnownParamType::Angle,
             Self::Enum { choices } => KnownParamType::Enum { choices: choices.clone() },
+            Self::U32Hi => KnownParamType::U32Hi,
+            Self::U32Lo => KnownParamType::U32Lo,
             Self::Unknown(v) => return v.serialize(s),
         };
         known.serialize(s)
@@ -1010,6 +1018,8 @@ impl<'de> Deserialize<'de> for ApiParamType {
             Ok(KnownParamType::Boolean) => Self::Boolean,
             Ok(KnownParamType::Angle) => Self::Angle,
             Ok(KnownParamType::Enum { choices }) => Self::Enum { choices },
+            Ok(KnownParamType::U32Hi) => Self::U32Hi,
+            Ok(KnownParamType::U32Lo) => Self::U32Lo,
             Err(_) => Self::Unknown(value),
         })
     }

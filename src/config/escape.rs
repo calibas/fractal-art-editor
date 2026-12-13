@@ -450,6 +450,36 @@ impl EscapeConfig {
         vec![(re_k, r * a.cos()), (im_k, r * a.sin())]
     }
 
+    /// A 32-bit parameter's word (a formula's or a colouring's, `of`),
+    /// composed from `name.hi` and `name.lo` exactly -- each an unset
+    /// half its default -- or `None` where `name` is not one
+    /// (`escape::is_word`).
+    pub fn word(&self, of: crate::escape::ParamOf, name: &str) -> Option<u32> {
+        if !crate::escape::is_word(self, of, name) {
+            return None;
+        }
+        let map = match of {
+            crate::escape::ParamOf::Coloring => &self.coloring_params,
+            _ => &self.formula_params,
+        };
+        let half = |h: &str| {
+            let key = format!("{name}.{h}");
+            map.get(&key).copied().or_else(|| crate::escape::param_default(self, of, &key)).unwrap_or(0.0)
+        };
+        Some(crate::params::word_of(f64::from(half("hi")), f64::from(half("lo"))))
+    }
+
+    /// Set a 32-bit parameter `name`'s word: its two halves.
+    pub fn set_word(&mut self, of: crate::escape::ParamOf, name: &str, word: u32) {
+        let map = match of {
+            crate::escape::ParamOf::Coloring => &mut self.coloring_params,
+            _ => &mut self.formula_params,
+        };
+        let (hi, lo) = crate::params::word_halves(word);
+        map.insert(format!("{name}.hi"), hi);
+        map.insert(format!("{name}.lo"), lo);
+    }
+
     /// Whether anything draws with the texture, so it has to be on the
     /// GPU: the overlay, the relief's bump, or a colouring that reads it
     /// (the image trap).

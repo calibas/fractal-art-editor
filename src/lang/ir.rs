@@ -347,6 +347,10 @@ pub enum ParamKind {
     Complex,
     /// An int chosen from named items.
     Enum,
+    /// A 32-bit integer, exact (a Rhai `u32(...)` value;
+    /// docs/projects/exact-u32-parameters.md): two slots, its high and low
+    /// 16 bits, each a whole number an f32 holds exactly. Read as a `u32`.
+    U32,
 }
 
 #[derive(Clone, Debug)]
@@ -355,7 +359,8 @@ pub struct Param {
     pub name: String,
     pub caption: String,
     pub kind: ParamKind,
-    /// The default; a complex default's imaginary part in `.1`.
+    /// The default; a complex default's imaginary part in `.1`; a `U32`'s
+    /// word, exact in the f64.
     pub default: (f64, f64),
     pub min: Option<f64>,
     pub max: Option<f64>,
@@ -387,6 +392,16 @@ impl Param {
             ParamKind::Int | ParamKind::Enum => Ty::Int,
             ParamKind::Float => Ty::Float,
             ParamKind::Complex => Ty::Complex,
+            ParamKind::U32 => Ty::UInt,
+        }
+    }
+
+    /// The slots it takes in a parameter block: two for a complex (its
+    /// parts) and a `U32` (its halves), one otherwise.
+    pub fn slots(&self) -> usize {
+        match self.kind {
+            ParamKind::Complex | ParamKind::U32 => 2,
+            _ => 1,
         }
     }
 }
@@ -815,6 +830,18 @@ impl Program {
                         }
                     }
                 },
+                // Two halves, as a complex number's two parts, drawn as one
+                // field (`ui::params`).
+                ParamKind::U32 => match complex {
+                    ComplexParams::Refuse(what) => return Err(format!("`{}`: {what}, not 32-bit words", p.name)),
+                    ComplexParams::Split(sep) => {
+                        let word = p.default.0 as u32;
+                        for half in [crate::params::Half::Hi, crate::params::Half::Lo] {
+                            let kind = K::Word { default: word, half };
+                            out.push(ParamDef::owned(format!("{}{sep}{}", p.name, half.suffix()), caption.clone(), p.hint.clone(), kind));
+                        }
+                    }
+                },
                 ParamKind::Float | ParamKind::Int => out.push(ParamDef::owned(p.name.clone(), caption, p.hint.clone(), number_kind(p, p.default.0))),
                 ParamKind::Bool => out.push(ParamDef::owned(p.name.clone(), caption, p.hint.clone(), K::Bool { default: p.default.0 != 0.0 })),
                 ParamKind::Enum => {
@@ -986,9 +1013,9 @@ impl Program {
     }
 
     /// Slots the parameters take in a 16-float block: one each, two for
-    /// a complex; one per user function.
+    /// a complex or a `U32`; one per user function.
     pub fn param_slots(&self) -> usize {
-        self.params.iter().map(|p| p.ty().floats()).sum::<usize>() + self.funcs.len()
+        self.params.iter().map(Param::slots).sum::<usize>() + self.funcs.len()
     }
 }
 

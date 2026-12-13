@@ -575,11 +575,12 @@ impl Checker {
                     self.error(block.span, "colour parameters are not supported yet");
                     continue;
                 }
-                // A parameter is a slider's number: an int, not its bits.
-                (Some(TypeName::UInt), ..) => {
-                    self.error(block.span, "a u32 parameter: make it an int and `u32(p.name)` it");
+                // A 32-bit word, exact: two slots (`ParamKind::U32`).
+                (Some(TypeName::UInt), _, false) => {
+                    self.error(block.span, "`choices` names an int's values, not a u32's");
                     continue;
                 }
+                (Some(TypeName::UInt), ..) => ParamKind::U32,
                 (_, _, false) => ParamKind::Enum,
                 (Some(TypeName::Bool), ..) => ParamKind::Bool,
                 (Some(TypeName::Int), ..) => ParamKind::Int,
@@ -606,6 +607,9 @@ impl Checker {
             });
             if kind != ParamKind::Complex && default.1 != 0.0 {
                 self.error(block.span, format!("`{}` is not complex, but its default is", block.name));
+            }
+            if kind == ParamKind::U32 && !(default.0 >= 0.0 && default.0 <= f64::from(u32::MAX) && default.0.fract() == 0.0) {
+                self.error(block.span, format!("`{}` is a u32: its value is a whole number 0 to 0xffffffff", block.name));
             }
             let num = |c: &mut Self, key: &str| {
                 block.get(key).and_then(|s| match &s.value {

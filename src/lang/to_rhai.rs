@@ -491,6 +491,7 @@ impl<'p> Printer<'p> {
             ParamKind::Int | ParamKind::Enum => format!("{}", x.default.0.round() as i64),
             ParamKind::Float => float(x.default.0)?,
             ParamKind::Complex => format!("complex({}, {})", float(x.default.0)?, float(x.default.1)?),
+            ParamKind::U32 => format!("u32(0x{:08x})", x.default.0 as u32),
         };
         let mut parts = vec![format!("value: {value}")];
         if let Some(m) = x.min {

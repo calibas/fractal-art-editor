@@ -110,6 +110,9 @@ pub fn generate_mode(
                     options.iter().collect::<Vec<_>>().join(", "),
                     options.get(*default).unwrap_or("")
                 ),
+                ParamKind::Word { default, half } => {
+                    println!("  {key}: {} 16 bits of a 32-bit value = {}  (the value 0x{default:08x})", if *half == crate::params::Half::Hi { "high" } else { "low" }, half.of(*default))
+                }
             }
         }
         return;

@@ -229,6 +229,11 @@ pub fn control(ui: &mut Ui, def: &ParamDef, value: &mut Value, salt: &str) -> Ed
             });
             Edit { changed, released: false }
         }
+        // A half alone (its partner is not in the list): its number.
+        (ParamKind::Word { .. }, Value::Int(v)) => {
+            let add = |ui: &mut Ui, v: &mut i64| tip(ui.add(super::VkbSlider::new(v, 0..=65535).text(label)));
+            number(ui, def, v, (0.0, 65535.0), salt, add)
+        }
         _ => unreachable!("the value is of its kind"),
     }
 }
@@ -349,6 +354,26 @@ pub fn list_with<S: ParamStore>(ui: &mut Ui, store: &mut S, l: &List, mut after:
         if (l.hide)(def) || l.layout.is_some_and(|layout| !layout.lists(&def.name, &|n| l.slot(&*store, n))) {
             continue;
         }
+        // A 32-bit parameter's halves: one hex field, drawn at the high
+        // half; the low half with it.
+        if let ParamKind::Word { half, .. } = def.kind {
+            let partner = |h: crate::params::Half| {
+                let base = def.name.strip_suffix(half.suffix())?;
+                let name = format!("{base}{}", h.suffix());
+                l.defs.iter().find(|d| d.name == name && matches!(d.kind, ParamKind::Word { half: x, .. } if x == h))
+            };
+            match half {
+                crate::params::Half::Lo if partner(crate::params::Half::Hi).is_some() => continue,
+                crate::params::Half::Hi => {
+                    if let Some(lo) = partner(crate::params::Half::Lo) {
+                        word_row(ui, store, l, def, lo);
+                        after(ui, store, def);
+                        continue;
+                    }
+                }
+                crate::params::Half::Lo => {}
+            }
+        }
         let Some(stored) = store.get(def) else { return };
         let mut value = stored.clone();
         let edit = control(ui, def, &mut value, l.salt);
@@ -362,6 +387,45 @@ pub fn list_with<S: ParamStore>(ui: &mut Ui, store: &mut S, l: &List, mut after:
     }
     for g in l.layout.iter().flat_map(|layout| layout.grids.iter()).filter(|g| g.drawn) {
         grid(ui, store, l, g);
+    }
+}
+
+/// **A 32-bit parameter's field** (`ParamKind::Word`): its two halves as
+/// one value, in hex (`0x9abcdef0`; decimal accepted), its decimal beside
+/// it. Committed when the field is left or Enter pressed, both halves in
+/// one undo step; an entry that is not a 32-bit number is dropped.
+fn word_row<S: ParamStore>(ui: &mut Ui, store: &mut S, l: &List, hi: &ParamDef, lo: &ParamDef) {
+    let (Some(h), Some(w)) = (store.get(hi), store.get(lo)) else { return };
+    let word = crate::params::word_of(f64::from(hi.kind.to_slot(&h)), f64::from(lo.kind.to_slot(&w)));
+    // The text being typed lives in egui's memory while the field has
+    // focus; otherwise the field shows the value.
+    let id = ui.id().with((l.salt, &*hi.name, "word"));
+    let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| format!("0x{word:08x}"));
+    let mut committed = None;
+    ui.horizontal(|ui| {
+        ui.label(&*hi.label);
+        let valid = crate::params::parse_word(&text).is_some();
+        let mut field = egui::TextEdit::singleline(&mut text).id_salt(id).font(egui::TextStyle::Monospace).desired_width(96.0).char_limit(16);
+        if !valid {
+            field = field.text_color(ui.visuals().warn_fg_color);
+        }
+        let r = ui.add(field);
+        crate::ui::vkb_sync(ui, &r, &mut text);
+        let r = match hi.hint() {
+            Some(t) => r.on_hover_text(t),
+            None => r,
+        };
+        if r.lost_focus() {
+            committed = crate::params::parse_word(&text);
+            ui.data_mut(|d| d.remove::<String>(id));
+        } else if r.has_focus() {
+            ui.data_mut(|d| d.insert_temp(id, text.clone()));
+        }
+        ui.weak(word.to_string());
+    });
+    if let Some(v) = committed.filter(|&v| v != word) {
+        let (a, b) = crate::params::word_halves(v);
+        store.set_many(vec![(hi, Value::Int(a as i64)), (lo, Value::Int(b as i64))], "history.action.param_word");
     }
 }
 

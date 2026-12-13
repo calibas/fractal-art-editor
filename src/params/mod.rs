@@ -102,6 +102,61 @@ pub enum ParamKind {
     Text { default: Cow<'static, str>, max_len: usize },
     /// A script's alone, as text.
     Color { default: [f32; 3] },
+    /// Half of a 32-bit integer parameter (a script's `u32(...)` value;
+    /// docs/projects/exact-u32-parameters.md): an f32 slot holds an integer
+    /// exactly only to 2^24, so the word is two parameters, `name.hi` and
+    /// `name.lo`, each 16 bits in a slot of its own -- as a complex number
+    /// is `name.re` and `name.im`. `default` is the whole word's. The
+    /// control draws the two as one hex field; a value is the half's, an
+    /// integer 0..65535.
+    Word { default: u32, half: Half },
+}
+
+/// Which half of a 32-bit parameter ([`ParamKind::Word`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Half {
+    Hi,
+    Lo,
+}
+
+impl Half {
+    /// This half of `word`.
+    pub fn of(self, word: u32) -> u32 {
+        match self {
+            Half::Hi => word >> 16,
+            Half::Lo => word & 0xffff,
+        }
+    }
+
+    /// The suffix its parameter's name ends with: `hi`, `lo`.
+    pub fn suffix(self) -> &'static str {
+        match self {
+            Half::Hi => "hi",
+            Half::Lo => "lo",
+        }
+    }
+}
+
+/// A 32-bit parameter's word from its halves' slots (exact: each is a
+/// whole number under 2^16; a value out of range is clamped into it).
+pub fn word_of(hi: f64, lo: f64) -> u32 {
+    let half = |v: f64| if v.is_finite() { v.round().clamp(0.0, 65535.0) as u32 } else { 0 };
+    (half(hi) << 16) | half(lo)
+}
+
+/// A 32-bit parameter's halves, as their slots hold them.
+pub fn word_halves(word: u32) -> (f32, f32) {
+    (Half::Hi.of(word) as f32, Half::Lo.of(word) as f32)
+}
+
+/// A 32-bit value as a user gives one: a whole number (`2596069104`), or
+/// hex (`0x9abcdef0`, any case, `_` between digits allowed).
+pub fn parse_word(text: &str) -> Option<u32> {
+    let t = text.trim().replace('_', "");
+    match t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
+        Some(hex) => u32::from_str_radix(hex, 16).ok(),
+        None => t.parse::<u32>().ok(),
+    }
 }
 
 /// A choice's entries: a built-in's static list, or a script's own.
@@ -164,6 +219,7 @@ impl ParamKind {
             ParamKind::Choice { default, .. } => Value::Choice(*default),
             ParamKind::Text { default, .. } => Value::Text(default.to_string()),
             ParamKind::Color { default } => Value::Color(*default),
+            ParamKind::Word { default, half } => Value::Int(i64::from(half.of(*default))),
         }
     }
 
@@ -178,6 +234,7 @@ impl ParamKind {
                 | (ParamKind::Choice { .. }, Value::Choice(_))
                 | (ParamKind::Text { .. }, Value::Text(_))
                 | (ParamKind::Color { .. }, Value::Color(_))
+                | (ParamKind::Word { .. }, Value::Int(_))
         )
     }
 
@@ -194,6 +251,7 @@ impl ParamKind {
             ParamKind::Float { min, max, .. } => Some((*min, *max)),
             ParamKind::Int { min, max, .. } => Some((*min as f64, *max as f64)),
             ParamKind::Choice { options, .. } => Some((0.0, options.len().saturating_sub(1) as f64)),
+            ParamKind::Word { .. } => Some((0.0, 65535.0)),
             ParamKind::Bool { .. } | ParamKind::Text { .. } | ParamKind::Color { .. } => None,
         }
     }
@@ -228,6 +286,8 @@ impl ParamKind {
                 Value::Choice(if v.is_finite() { (v.round().max(0.0) as usize).min(last) } else { 0 })
             }
             ParamKind::Text { .. } | ParamKind::Color { .. } => self.default_value(),
+            // A half: its whole number, clamped to 16 bits.
+            ParamKind::Word { .. } => Value::Int(i64::from(word_of(0.0, f64::from(v)))),
         }
     }
 
@@ -329,6 +389,8 @@ pub fn wire_type(k: &ParamKind) -> serde_json::Value {
         ParamKind::Choice { options, .. } => serde_json::json!({ "enum": { "choices": options.iter().collect::<Vec<_>>() } }),
         ParamKind::Text { .. } => "text".into(),
         ParamKind::Color { .. } => "color".into(),
+        ParamKind::Word { half: Half::Hi, .. } => "u32_hi".into(),
+        ParamKind::Word { half: Half::Lo, .. } => "u32_lo".into(),
     }
 }
 
@@ -391,6 +453,9 @@ pub fn from_api(p: &crate::api::types::ApiVariationParameter, float: (f32, f32))
         T::UnlimitedInteger => int((-100.0, 100.0), true),
         T::Boolean => ParamKind::Bool { default: p.default_value > 0.5 },
         T::Enum { choices } => ParamKind::Choice { default: p.default_value.round().max(0.0) as usize, options: Options::Owned(choices.clone()) },
+        // A half's default is the half: the word's other half reads 0.
+        T::U32Hi => ParamKind::Word { default: word_of(f64::from(p.default_value), 0.0), half: Half::Hi },
+        T::U32Lo => ParamKind::Word { default: word_of(0.0, f64::from(p.default_value)), half: Half::Lo },
         // A type newer than this build: the float it is stored as.
         T::Unknown(_) => number((-10.0, 10.0), true, false),
     };
@@ -413,6 +478,9 @@ pub fn script_json(d: &ParamDef) -> serde_json::Value {
         ParamKind::Choice { default, options } => json!({ "type": "choice", "key": key, "label": label, "options": options.iter().collect::<Vec<_>>(), "default": default }),
         ParamKind::Text { default, max_len } => json!({ "type": "text", "key": key, "label": label, "default": default, "max_len": max_len }),
         ParamKind::Color { default } => json!({ "type": "color", "key": key, "label": label, "default": default }),
+        ParamKind::Word { default, half } => {
+            json!({ "type": format!("u32_{}", half.suffix()), "key": key, "label": label, "default": half.of(*default), "min": 0, "max": 65535, "word": default })
+        }
     }
 }
 
@@ -467,6 +535,13 @@ pub fn parse(def: &ParamDef, given: Given) -> Result<Value, String> {
             Given::Json(v) => v.as_bool().ok_or_else(|| wrong("true/false"))?,
         }),
         ParamKind::Text { .. } => Value::Text(text.ok_or_else(|| wrong("a string"))?.to_string()),
+        ParamKind::Word { .. } => {
+            let v = match given {
+                Given::Text(t) => parse_word(t),
+                Given::Json(v) => v.as_u64().and_then(|v| u32::try_from(v).ok()),
+            };
+            Value::Int(i64::from(v.filter(|&v| v <= 0xffff).ok_or_else(|| wrong("a whole number 0..65535 (half of a 32-bit value)"))?))
+        }
         ParamKind::Choice { options, .. } => {
             let by_name = text.and_then(|t| options.iter().position(|o| o.eq_ignore_ascii_case(t)));
             let by_index = match given {
@@ -533,6 +608,7 @@ pub fn coerce(def: &ParamDef, value: Value) -> Result<Value, String> {
         // Whole numbers are numbers.
         (ParamKind::Float { .. }, Value::Int(i)) => Value::Float(i as f64),
         (ParamKind::Int { .. }, Value::Float(f)) => Value::Int(f.round() as i64),
+        (ParamKind::Word { .. }, Value::Float(f)) => Value::Int(f.round().clamp(0.0, 65535.0) as i64),
         (ParamKind::Color { .. }, Value::Text(text)) => Value::Color(crate::script::color::ScriptColor::from_hex(&text)?.to_rgb()),
         (ParamKind::Text { .. }, other) => Value::Text(match other {
             Value::Float(f) => f.to_string(),
@@ -700,6 +776,8 @@ mod tests {
             ParamDef::new("e", "", "", Spec::int(1, 1, 10).free()),
             ParamDef::new("f", "", "", Spec::bool(false)),
             ParamDef::new("g", "", "", Spec::choice(0, &["x", "y"])),
+            ParamDef::owned("h.hi", "", "", ParamKind::Word { default: 0x9abc_def0, half: Half::Hi }),
+            ParamDef::owned("h.lo", "", "", ParamKind::Word { default: 0x9abc_def0, half: Half::Lo }),
         ];
         let mut spelled = Vec::new();
         for def in &kinds {
