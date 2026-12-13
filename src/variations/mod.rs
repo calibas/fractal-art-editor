@@ -65,6 +65,10 @@ pub enum ParamType {
     U32Hi,
     /// The low 16 bits of a 32-bit integer parameter.
     U32Lo,
+    /// The high and low 16 bits of a SIGNED 32-bit parameter (a script's
+    /// `i32(...)`): stored as a `u32`'s halves, read through the sign.
+    I32Hi,
+    I32Lo,
 }
 
 impl ParamType {
@@ -82,6 +86,8 @@ impl ParamType {
         ParamType::Enum { choices: &[] },
         ParamType::U32Hi,
         ParamType::U32Lo,
+        ParamType::I32Hi,
+        ParamType::I32Lo,
     ];
 
     /// The wire spelling — `ApiParamType`'s serde name for the variant.
@@ -96,6 +102,8 @@ impl ParamType {
             ParamType::Enum { .. } => "enum",
             ParamType::U32Hi => "u32_hi",
             ParamType::U32Lo => "u32_lo",
+            ParamType::I32Hi => "i32_hi",
+            ParamType::I32Lo => "i32_lo",
         }
     }
 }

@@ -971,6 +971,9 @@ pub enum ApiParamType {
     /// `u32_lo`; `params::ParamKind::Word`).
     U32Hi,
     U32Lo,
+    /// A signed 32-bit parameter's halves (`i32_hi`, `i32_lo`).
+    I32Hi,
+    I32Lo,
     Unknown(serde_json::Value),
 }
 
@@ -987,6 +990,8 @@ enum KnownParamType {
     Enum { choices: Vec<String> },
     U32Hi,
     U32Lo,
+    I32Hi,
+    I32Lo,
 }
 
 impl Serialize for ApiParamType {
@@ -1001,6 +1006,8 @@ impl Serialize for ApiParamType {
             Self::Enum { choices } => KnownParamType::Enum { choices: choices.clone() },
             Self::U32Hi => KnownParamType::U32Hi,
             Self::U32Lo => KnownParamType::U32Lo,
+            Self::I32Hi => KnownParamType::I32Hi,
+            Self::I32Lo => KnownParamType::I32Lo,
             Self::Unknown(v) => return v.serialize(s),
         };
         known.serialize(s)
@@ -1020,6 +1027,8 @@ impl<'de> Deserialize<'de> for ApiParamType {
             Ok(KnownParamType::Enum { choices }) => Self::Enum { choices },
             Ok(KnownParamType::U32Hi) => Self::U32Hi,
             Ok(KnownParamType::U32Lo) => Self::U32Lo,
+            Ok(KnownParamType::I32Hi) => Self::I32Hi,
+            Ok(KnownParamType::I32Lo) => Self::I32Lo,
             Err(_) => Self::Unknown(value),
         })
     }

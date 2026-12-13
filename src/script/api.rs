@@ -42,17 +42,29 @@ fn param_value(d: &Dynamic, what: &str) -> Result<f64, Box<EvalAltResult>> {
     }
 }
 
-/// A 32-bit parameter's value from a script: an int 0..0xffffffff, or
-/// text (`"0x9abcdef0"`, decimal).
-fn word_arg(d: &Dynamic, what: &str) -> Result<u32, Box<EvalAltResult>> {
+/// A 32-bit parameter's value from a script: an int (Rhai's are 64-bit,
+/// so exact) -- a `u32`'s 0..0xffffffff, an `i32`'s -2^31..2^31-1 -- or
+/// text (hex, or decimal). Its bits.
+fn word_arg(d: &Dynamic, what: &str, signed: bool) -> Result<u32, Box<EvalAltResult>> {
     let word = if let Ok(i) = d.as_int() {
-        u32::try_from(i).ok()
+        if signed { i32::try_from(i).ok().map(|v| v as u32) } else { u32::try_from(i).ok() }
     } else if let Some(s) = d.clone().try_cast::<rhai::ImmutableString>() {
-        crate::params::parse_word(&s)
+        crate::params::parse_word_as(&s, signed)
     } else {
         None
     };
-    word.ok_or_else(|| err(format!("`{what}` is a 32-bit parameter: give a whole number 0 to 0xffffffff, or \"0x...\"")))
+    word.ok_or_else(|| {
+        let range = if signed { "a whole number -2147483648 to 2147483647" } else { "a whole number 0 to 0xffffffff" };
+        err(format!("`{what}` is a 32-bit parameter: give {range}, or \"0x...\""))
+    })
+}
+
+/// A script's value for a 32-bit parameter by its bare name
+/// (`params::WordParam`): its two halves' writes, or `None` where `name`
+/// is not one in `defs`.
+fn word_writes(defs: &[crate::params::ParamDef], name: &str, value: &Dynamic) -> Result<Option<[(String, f32); 2]>, Box<EvalAltResult>> {
+    let Some(w) = crate::params::word_param(defs, name) else { return Ok(None) };
+    Ok(Some(w.halves(word_arg(value, name, w.signed)?)))
 }
 
 fn num(d: &Dynamic, what: &str) -> Result<f64, Box<EvalAltResult>> {
@@ -885,6 +897,20 @@ fn register_flame(engine: &mut Engine) {
     engine.register_fn(
         "set_effect_param",
         |f: &mut FlameHandle, name: &str, param: &str, value: Dynamic| -> Result<(), Box<EvalAltResult>> {
+            // A 32-bit parameter of the effect's, whole (`word_writes`).
+            let defs = crate::effects::global_effect_registry().get(name).map(|e| e.parameters.clone()).unwrap_or_default();
+            if let Some(halves) = word_writes(&defs, param, &value)? {
+                let mut cfg = f.cfg.borrow_mut();
+                let instance = match cfg.color_effects.iter().rposition(|e| e.effect_type == name) {
+                    Some(i) => cfg.color_effects.get_mut(i),
+                    None => cfg.density_effects.iter_mut().rev().find(|e| e.effect_type == name),
+                };
+                let e = instance.ok_or_else(|| err(format!("no `{name}` effect in the chain: add it first")))?;
+                for (k, v) in halves {
+                    e.set_param(&k, v);
+                }
+                return Ok(());
+            }
             let value = num(&value, "effect parameter")?;
             let mut cfg = f.cfg.borrow_mut();
             // Most-recently added instance of that effect, color chain
@@ -996,10 +1022,18 @@ fn register_transform(engine: &mut Engine) {
     engine.register_fn(
         "set_variation_param",
         |t: &mut TransformHandle, key: &str, value: Dynamic| -> Result<(), Box<EvalAltResult>> {
-            let value = num(&value, "parameter value")?;
             let (var, param) = key
                 .split_once('.')
                 .ok_or_else(|| err(format!("param key `{key}` must look like \"variation.param\"")))?;
+            // A 32-bit parameter, whole (`word_writes`): its halves.
+            if let Some(halves) = word_writes(&variation_defs(&t.cfg.borrow(), var)?, param, &value)? {
+                return t.with(|x| {
+                    for (k, v) in halves {
+                        x.variation_params.insert(format!("{var}.{k}"), v);
+                    }
+                });
+            }
+            let value = num(&value, "parameter value")?;
             validate_variation_param(&t.cfg.borrow(), var, param)?;
             t.with(|x| {
                 x.variation_params.insert(key.to_string(), value as f32);
@@ -1010,6 +1044,13 @@ fn register_transform(engine: &mut Engine) {
     engine.register_fn(
         "set_variation_param",
         |t: &mut TransformHandle, var: &str, param: &str, value: Dynamic| -> Result<(), Box<EvalAltResult>> {
+            if let Some(halves) = word_writes(&variation_defs(&t.cfg.borrow(), var)?, param, &value)? {
+                return t.with(|x| {
+                    for (k, v) in halves {
+                        x.variation_params.insert(format!("{var}.{k}"), v);
+                    }
+                });
+            }
             let value = num(&value, "parameter value")?;
             validate_variation_param(&t.cfg.borrow(), var, param)?;
             t.with(|x| {
@@ -1454,9 +1495,9 @@ fn carried_source(cfg: &FractalConfig, key: &str) -> Option<String> {
 /// them (a complex one as `name_re` and `name_im`): compiled against the
 /// variations it calls, and remembered by source, so a script setting
 /// many parameters compiles it once. No registry is written.
-fn custom_variation_params(source: &str) -> Result<(String, Vec<String>), Box<EvalAltResult>> {
+fn custom_variation_params(source: &str) -> Result<(String, Vec<crate::params::ParamDef>), Box<EvalAltResult>> {
     use std::sync::{Mutex, OnceLock};
-    static SEEN: OnceLock<Mutex<std::collections::HashMap<String, (String, Vec<String>)>>> = OnceLock::new();
+    static SEEN: OnceLock<Mutex<std::collections::HashMap<String, (String, Vec<crate::params::ParamDef>)>>> = OnceLock::new();
     let seen = SEEN.get_or_init(Default::default);
     if let Some(hit) = seen.lock().ok().and_then(|s| s.get(source).cloned()) {
         return Ok(hit);
@@ -1464,24 +1505,30 @@ fn custom_variation_params(source: &str) -> Result<(String, Vec<String>), Box<Ev
     let src = crate::variations::custom::carried(source).ok_or_else(|| err(crate::variations::custom::no_key("a variation names itself: `const INFO = #{ id: \"...\" }`, or `name`", source)))?;
     let calls = crate::lang::rhai::carried_variations(&src);
     let dl = crate::lang::rhai::with_variations(&calls, || crate::variations::custom::compile_as(source, &src.entry)).map_err(|e| err(format!("the variation does not compile: {e}")))?;
-    let found = (src.entry, dl.parameters.into_iter().map(|p| p.name).collect::<Vec<_>>());
+    let found = (src.entry, dl.parameters.iter().map(|p| crate::params::from_api(p, (-10.0, 10.0))).collect::<Vec<_>>());
     if let Ok(mut s) = seen.lock() {
         s.insert(source.to_string(), found.clone());
     }
     Ok(found)
 }
 
-fn validate_variation_param(cfg: &FractalConfig, var: &str, param: &str) -> Result<(), Box<EvalAltResult>> {
+/// A variation's parameter definitions: the registry's, or a variation
+/// the flame carries, compiled.
+fn variation_defs(cfg: &FractalConfig, var: &str) -> Result<Vec<crate::params::ParamDef>, Box<EvalAltResult>> {
     // The registry's guard released before a carried source compiles,
     // which reads the registry again.
-    let built_in: Option<Vec<String>> = crate::variations::global_registry().get(var).map(|info| info.parameters.iter().map(|p| p.name.to_string()).collect());
-    let known: Vec<String> = match built_in {
-        Some(names) => names,
+    let built_in: Option<Vec<crate::params::ParamDef>> = crate::variations::global_registry().get(var).map(|info| info.parameters.clone());
+    match built_in {
+        Some(defs) => Ok(defs),
         None => match carried_source(cfg, var) {
-            Some(source) => custom_variation_params(&source)?.1,
-            None => return Err(err(format!("unknown variation `{var}`"))),
+            Some(source) => Ok(custom_variation_params(&source)?.1),
+            None => Err(err(format!("unknown variation `{var}`"))),
         },
-    };
+    }
+}
+
+fn validate_variation_param(cfg: &FractalConfig, var: &str, param: &str) -> Result<(), Box<EvalAltResult>> {
+    let known: Vec<String> = variation_defs(cfg, var)?.iter().map(|p| p.name.to_string()).collect();
     if !known.iter().any(|p| p == param) {
         return Err(err(format!(
             "variation `{var}` has no parameter `{param}` (has: {})",
@@ -1607,15 +1654,28 @@ fn register_sim(engine: &mut Engine) {
     // Dynamic, through `num`: `sim.param("feed", 1)` was "function not
     // found" for want of a `1.0`.
     engine.register_fn("param", |e: &mut SimHandle, name: &str, v: Dynamic| -> Result<(), Box<EvalAltResult>> {
-        let v = param_value(&v, name)?;
         let mut cfg = e.cfg.borrow_mut();
+        // A 32-bit parameter of the model's, whole (`word_writes`).
+        let model = crate::sim::model_or_default(&model_name(&cfg));
+        if let Some(halves) = word_writes(model.parameters, name, &v)? {
+            enter(&mut cfg);
+            model_params(&mut cfg).extend(halves);
+            return Ok(());
+        }
+        let v = param_value(&v, name)?;
         enter(&mut cfg);
         model_params(&mut cfg).insert(name.to_string(), v as f32);
         Ok(())
     });
     engine.register_fn("coloring_param", |e: &mut SimHandle, name: &str, v: Dynamic| -> Result<(), Box<EvalAltResult>> {
-        let v = param_value(&v, name)?;
         let mut cfg = e.cfg.borrow_mut();
+        let coloring = cfg.sim.color_layers.first().map_or(cfg.sim.coloring.clone(), |l| l.coloring.clone());
+        if let Some(halves) = word_writes(crate::sim::coloring_or_default(&coloring).parameters, name, &v)? {
+            enter(&mut cfg);
+            coloring_params(&mut cfg).extend(halves);
+            return Ok(());
+        }
+        let v = param_value(&v, name)?;
         enter(&mut cfg);
         coloring_params(&mut cfg).insert(name.to_string(), v as f32);
         Ok(())
@@ -2353,13 +2413,12 @@ fn register_escape(engine: &mut Engine) {
     engine.register_fn(
         "param",
         |e: &mut EscapeHandle, name: &str, value: Dynamic| -> Result<(), Box<EvalAltResult>> {
-            // A 32-bit parameter, whole: an int (exact: Rhai's are 64-bit)
-            // or `"0x9abcdef0"`.
-            if crate::escape::is_word(&e.cfg.borrow().escape, crate::escape::ParamOf::Formula, name) {
-                let word = word_arg(&value, name)?;
+            // A 32-bit parameter, whole (`word_writes`).
+            let defs = crate::escape::owner_params(&e.cfg.borrow().escape, crate::escape::ParamOf::Formula).map(|(_, ps)| ps.to_vec()).unwrap_or_default();
+            if let Some(halves) = word_writes(&defs, name, &value)? {
                 let mut cfg = e.cfg.borrow_mut();
                 enter(&mut cfg);
-                cfg.escape.set_word(crate::escape::ParamOf::Formula, name, word);
+                cfg.escape.formula_params.extend(halves);
                 return Ok(());
             }
             let value = param_value(&value, name)?;
@@ -2389,11 +2448,11 @@ fn register_escape(engine: &mut Engine) {
     engine.register_fn(
         "coloring_param",
         |e: &mut EscapeHandle, name: &str, value: Dynamic| -> Result<(), Box<EvalAltResult>> {
-            if crate::escape::is_word(&e.cfg.borrow().escape, crate::escape::ParamOf::Coloring, name) {
-                let word = word_arg(&value, name)?;
+            let defs = crate::escape::owner_params(&e.cfg.borrow().escape, crate::escape::ParamOf::Coloring).map(|(_, ps)| ps.to_vec()).unwrap_or_default();
+            if let Some(halves) = word_writes(&defs, name, &value)? {
                 let mut cfg = e.cfg.borrow_mut();
                 enter(&mut cfg);
-                cfg.escape.set_word(crate::escape::ParamOf::Coloring, name, word);
+                cfg.escape.coloring_params.extend(halves);
                 return Ok(());
             }
             let value = param_value(&value, name)?;
@@ -2449,10 +2508,15 @@ fn register_escape(engine: &mut Engine) {
     engine.register_fn(
         "layer_param",
         |e: &mut EscapeHandle, name: &str, value: Dynamic| -> Result<(), Box<EvalAltResult>> {
-            let value = param_value(&value, name)?;
             let mut cfg = e.cfg.borrow_mut();
             let def = crate::escape::find_coloring(&cfg.escape.layer.coloring)
                 .ok_or_else(|| err("no texture layer - call escape.layer(...) first"))?;
+            if let Some(halves) = word_writes(def.parameters, name, &value)? {
+                enter(&mut cfg);
+                cfg.escape.layer.params.extend(halves);
+                return Ok(());
+            }
+            let value = param_value(&value, name)?;
             if !def.parameters.iter().any(|p| p.name == name) {
                 let known: Vec<&str> = def.parameters.iter().map(|p| &*p.name).collect();
                 return Err(err(format!(

@@ -177,6 +177,7 @@ impl ParamValues {
             .map(|x| match x.kind {
                 super::ir::ParamKind::Complex => (next(), next()),
                 super::ir::ParamKind::U32 => (f64::from(crate::params::word_of(next(), next())), 0.0),
+                super::ir::ParamKind::I32 => (f64::from(crate::params::word_of(next(), next()) as i32), 0.0),
                 _ => (next(), 0.0),
             })
             .collect();

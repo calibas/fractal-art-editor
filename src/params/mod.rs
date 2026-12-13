@@ -102,14 +102,16 @@ pub enum ParamKind {
     Text { default: Cow<'static, str>, max_len: usize },
     /// A script's alone, as text.
     Color { default: [f32; 3] },
-    /// Half of a 32-bit integer parameter (a script's `u32(...)` value;
-    /// docs/projects/exact-u32-parameters.md): an f32 slot holds an integer
-    /// exactly only to 2^24, so the word is two parameters, `name.hi` and
-    /// `name.lo`, each 16 bits in a slot of its own -- as a complex number
-    /// is `name.re` and `name.im`. `default` is the whole word's. The
-    /// control draws the two as one hex field; a value is the half's, an
-    /// integer 0..65535.
-    Word { default: u32, half: Half },
+    /// Half of a 32-bit integer parameter (a script's `u32(...)` or
+    /// `i32(...)` value; docs/projects/exact-u32-parameters.md): an f32
+    /// slot holds an integer exactly only to 2^24, so the word is two
+    /// parameters, `name.hi` and `name.lo` (`name_hi`, `name_lo` in a
+    /// variation, whose keys hold a dot already), each 16 bits in a slot
+    /// of its own -- as a complex number is two parts. `default` is the
+    /// whole word's bits; `signed` an `i32`'s, read through its sign. The
+    /// control draws the two as one field (hex for a `u32`, a signed
+    /// decimal for an `i32`); a value is the half's, an integer 0..65535.
+    Word { default: u32, half: Half, signed: bool },
 }
 
 /// Which half of a 32-bit parameter ([`ParamKind::Word`]).
@@ -150,13 +152,76 @@ pub fn word_halves(word: u32) -> (f32, f32) {
 }
 
 /// A 32-bit value as a user gives one: a whole number (`2596069104`), or
-/// hex (`0x9abcdef0`, any case, `_` between digits allowed).
+/// hex (`0x9abcdef0`, any case, `_` between digits allowed) -- its bits.
 pub fn parse_word(text: &str) -> Option<u32> {
+    parse_word_as(text, false)
+}
+
+/// [`parse_word`] for a `u32` or, `signed`, an `i32`: hex is the bits
+/// either way; a decimal is the number, an `i32`'s -2^31..2^31-1 (as its
+/// bits), a `u32`'s 0..2^32-1.
+pub fn parse_word_as(text: &str, signed: bool) -> Option<u32> {
     let t = text.trim().replace('_', "");
-    match t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
-        Some(hex) => u32::from_str_radix(hex, 16).ok(),
-        None => t.parse::<u32>().ok(),
+    if let Some(hex) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
+        return u32::from_str_radix(hex, 16).ok();
     }
+    if signed {
+        t.parse::<i32>().ok().map(|v| v as u32)
+    } else {
+        t.parse::<u32>().ok()
+    }
+}
+
+/// A 32-bit value as the control shows it: a `u32` in hex, an `i32` as a
+/// signed decimal.
+pub fn show_word(word: u32, signed: bool) -> String {
+    if signed {
+        (word as i32).to_string()
+    } else {
+        format!("0x{word:08x}")
+    }
+}
+
+/// **A 32-bit parameter by its bare name** in a definition list: its two
+/// halves' keys (`name.hi` / `name.lo`, or a variation's `name_hi` /
+/// `name_lo`), its default and whether it is signed. Every parameter path
+/// reads and writes it whole through this (`config::word`, the script
+/// calls), whatever map holds its halves.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WordParam {
+    pub hi: String,
+    pub lo: String,
+    pub default: u32,
+    pub signed: bool,
+}
+
+impl WordParam {
+    /// The word, its halves read through `get` (an unset half its
+    /// default's).
+    pub fn read(&self, get: impl Fn(&str) -> Option<f32>) -> u32 {
+        let half = |k: &str, h: Half| get(k).map_or(f64::from(h.of(self.default)), f64::from);
+        word_of(half(&self.hi, Half::Hi), half(&self.lo, Half::Lo))
+    }
+
+    /// The writes that set it to `word`: each half's key and slot.
+    pub fn halves(&self, word: u32) -> [(String, f32); 2] {
+        let (hi, lo) = word_halves(word);
+        [(self.hi.clone(), hi), (self.lo.clone(), lo)]
+    }
+}
+
+/// `name` in `defs` as a 32-bit parameter, if it is one: it has a high
+/// half `name.hi` (or `name_hi`) and a low half beside it.
+pub fn word_param(defs: &[ParamDef], name: &str) -> Option<WordParam> {
+    for sep in [".", "_"] {
+        let (hi, lo) = (format!("{name}{sep}hi"), format!("{name}{sep}lo"));
+        let Some(h) = defs.iter().find(|d| d.name == hi) else { continue };
+        let ParamKind::Word { default, half: Half::Hi, signed } = h.kind else { continue };
+        if defs.iter().any(|d| d.name == lo && matches!(d.kind, ParamKind::Word { half: Half::Lo, .. })) {
+            return Some(WordParam { hi, lo, default, signed });
+        }
+    }
+    None
 }
 
 /// A choice's entries: a built-in's static list, or a script's own.
@@ -219,7 +284,7 @@ impl ParamKind {
             ParamKind::Choice { default, .. } => Value::Choice(*default),
             ParamKind::Text { default, .. } => Value::Text(default.to_string()),
             ParamKind::Color { default } => Value::Color(*default),
-            ParamKind::Word { default, half } => Value::Int(i64::from(half.of(*default))),
+            ParamKind::Word { default, half, .. } => Value::Int(i64::from(half.of(*default))),
         }
     }
 
@@ -389,8 +454,10 @@ pub fn wire_type(k: &ParamKind) -> serde_json::Value {
         ParamKind::Choice { options, .. } => serde_json::json!({ "enum": { "choices": options.iter().collect::<Vec<_>>() } }),
         ParamKind::Text { .. } => "text".into(),
         ParamKind::Color { .. } => "color".into(),
-        ParamKind::Word { half: Half::Hi, .. } => "u32_hi".into(),
-        ParamKind::Word { half: Half::Lo, .. } => "u32_lo".into(),
+        ParamKind::Word { half: Half::Hi, signed: false, .. } => "u32_hi".into(),
+        ParamKind::Word { half: Half::Lo, signed: false, .. } => "u32_lo".into(),
+        ParamKind::Word { half: Half::Hi, signed: true, .. } => "i32_hi".into(),
+        ParamKind::Word { half: Half::Lo, signed: true, .. } => "i32_lo".into(),
     }
 }
 
@@ -454,8 +521,10 @@ pub fn from_api(p: &crate::api::types::ApiVariationParameter, float: (f32, f32))
         T::Boolean => ParamKind::Bool { default: p.default_value > 0.5 },
         T::Enum { choices } => ParamKind::Choice { default: p.default_value.round().max(0.0) as usize, options: Options::Owned(choices.clone()) },
         // A half's default is the half: the word's other half reads 0.
-        T::U32Hi => ParamKind::Word { default: word_of(f64::from(p.default_value), 0.0), half: Half::Hi },
-        T::U32Lo => ParamKind::Word { default: word_of(0.0, f64::from(p.default_value)), half: Half::Lo },
+        T::U32Hi => ParamKind::Word { default: word_of(f64::from(p.default_value), 0.0), half: Half::Hi, signed: false },
+        T::U32Lo => ParamKind::Word { default: word_of(0.0, f64::from(p.default_value)), half: Half::Lo, signed: false },
+        T::I32Hi => ParamKind::Word { default: word_of(f64::from(p.default_value), 0.0), half: Half::Hi, signed: true },
+        T::I32Lo => ParamKind::Word { default: word_of(0.0, f64::from(p.default_value)), half: Half::Lo, signed: true },
         // A type newer than this build: the float it is stored as.
         T::Unknown(_) => number((-10.0, 10.0), true, false),
     };
@@ -478,8 +547,9 @@ pub fn script_json(d: &ParamDef) -> serde_json::Value {
         ParamKind::Choice { default, options } => json!({ "type": "choice", "key": key, "label": label, "options": options.iter().collect::<Vec<_>>(), "default": default }),
         ParamKind::Text { default, max_len } => json!({ "type": "text", "key": key, "label": label, "default": default, "max_len": max_len }),
         ParamKind::Color { default } => json!({ "type": "color", "key": key, "label": label, "default": default }),
-        ParamKind::Word { default, half } => {
-            json!({ "type": format!("u32_{}", half.suffix()), "key": key, "label": label, "default": half.of(*default), "min": 0, "max": 65535, "word": default })
+        ParamKind::Word { default, half, signed } => {
+            let (ty, word) = if *signed { ("i32", json!(*default as i32)) } else { ("u32", json!(default)) };
+            json!({ "type": format!("{ty}_{}", half.suffix()), "key": key, "label": label, "default": half.of(*default), "min": 0, "max": 65535, "word": word })
         }
     }
 }
@@ -776,8 +846,10 @@ mod tests {
             ParamDef::new("e", "", "", Spec::int(1, 1, 10).free()),
             ParamDef::new("f", "", "", Spec::bool(false)),
             ParamDef::new("g", "", "", Spec::choice(0, &["x", "y"])),
-            ParamDef::owned("h.hi", "", "", ParamKind::Word { default: 0x9abc_def0, half: Half::Hi }),
-            ParamDef::owned("h.lo", "", "", ParamKind::Word { default: 0x9abc_def0, half: Half::Lo }),
+            ParamDef::owned("h.hi", "", "", ParamKind::Word { default: 0x9abc_def0, half: Half::Hi, signed: false }),
+            ParamDef::owned("h.lo", "", "", ParamKind::Word { default: 0x9abc_def0, half: Half::Lo, signed: false }),
+            ParamDef::owned("i.hi", "", "", ParamKind::Word { default: 0x9abc_def0, half: Half::Hi, signed: true }),
+            ParamDef::owned("i.lo", "", "", ParamKind::Word { default: 0x9abc_def0, half: Half::Lo, signed: true }),
         ];
         let mut spelled = Vec::new();
         for def in &kinds {

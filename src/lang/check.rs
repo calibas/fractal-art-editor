@@ -570,7 +570,14 @@ impl Checker {
                 Some(SettingValue::Strings(v)) => v.clone(),
                 _ => Vec::new(),
             };
+            // `i32(...)` (the Rhai front end's mark): a signed word.
+            let signed_word = block.get("i32").is_some();
             let kind = match (block.ty, &default, choices.is_empty()) {
+                (_, _, false) if signed_word => {
+                    self.error(block.span, "`choices` names an int's values, not an i32's");
+                    continue;
+                }
+                (Some(TypeName::Int), ..) if signed_word => ParamKind::I32,
                 (Some(TypeName::Color), ..) => {
                     self.error(block.span, "colour parameters are not supported yet");
                     continue;
@@ -610,6 +617,9 @@ impl Checker {
             }
             if kind == ParamKind::U32 && !(default.0 >= 0.0 && default.0 <= f64::from(u32::MAX) && default.0.fract() == 0.0) {
                 self.error(block.span, format!("`{}` is a u32: its value is a whole number 0 to 0xffffffff", block.name));
+            }
+            if kind == ParamKind::I32 && !(default.0 >= f64::from(i32::MIN) && default.0 <= f64::from(i32::MAX) && default.0.fract() == 0.0) {
+                self.error(block.span, format!("`{}` is an i32: its value is a whole number -2147483648 to 2147483647", block.name));
             }
             let num = |c: &mut Self, key: &str| {
                 block.get(key).and_then(|s| match &s.value {

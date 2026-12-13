@@ -3327,16 +3327,20 @@ impl<'s> Lowerer<'s> {
                 return self.vec_param(name, fc, settings, span, out);
             }
         }
-        // `u32(0x9abcdef0)`: a 32-bit word, exact (two slots).
+        // `u32(0x9abcdef0)`, `i32(-5000000000 / 2)`: a 32-bit word, exact
+        // (two slots); an `i32` marked for the checker.
         let word = match value {
-            Expr::FnCall(fc, _) if fc.name == "u32" && fc.args.len() == 1 => Some(&fc.args[0]),
+            Expr::FnCall(fc, _) if matches!(fc.name.as_str(), "u32" | "i32") && fc.args.len() == 1 => Some((fc.name.as_str(), &fc.args[0])),
             _ => None,
         };
-        let lit = self.literal(word.unwrap_or(value))?;
+        let lit = self.literal(word.map_or(value, |w| w.1))?;
+        if let Some(("i32", _)) = word {
+            settings.push(Setting { name: "i32".into(), value: SettingValue::Expr(mk(ExprKind::Bool(true), span)), span });
+        }
         let ty = match &lit.kind {
-            ExprKind::Int(_) if word.is_some() => TypeName::UInt,
+            ExprKind::Int(_) if word.is_some_and(|w| w.0 == "u32") => TypeName::UInt,
             ExprKind::Int(_) => TypeName::Int,
-            _ if word.is_some() => return self.err(p, "`u32(...)` takes a whole number: `u32(0x9abcdef0)`"),
+            _ if word.is_some() => return self.err(p, "`u32(...)` and `i32(...)` take a whole number: `u32(0x9abcdef0)`, `i32(-123456789)`"),
             ExprKind::Float(_) => TypeName::Float,
             ExprKind::Bool(_) => TypeName::Bool,
             _ => TypeName::Complex,
@@ -5023,7 +5027,7 @@ impl<'s> Lowerer<'s> {
                 let kind = match x.kind {
                     super::ir::ParamKind::Complex => ExprKind::Complex(Box::new(mk(ExprKind::Float(re), span)), Box::new(mk(ExprKind::Float(im), span))),
                     super::ir::ParamKind::Float => ExprKind::Float(re),
-                    super::ir::ParamKind::Int | super::ir::ParamKind::Enum | super::ir::ParamKind::U32 => ExprKind::Int(re as i64),
+                    super::ir::ParamKind::Int | super::ir::ParamKind::Enum | super::ir::ParamKind::U32 | super::ir::ParamKind::I32 => ExprKind::Int(re as i64),
                     super::ir::ParamKind::Bool => ExprKind::Bool(re != 0.0),
                 };
                 mk(kind, span)
@@ -6374,7 +6378,7 @@ fn escaped(s, p) { true }
         let defs = f.param_defs(super::super::ir::ComplexParams::Split(".")).unwrap();
         let names: Vec<&str> = defs.iter().map(|d| &*d.name).collect();
         assert_eq!(names, ["k0.hi", "k0.lo", "k1.hi", "k1.lo", "k2.hi", "k2.lo", "k3.hi", "k3.lo"]);
-        assert!(matches!(defs[6].kind, K::Word { default: 0x0c0d_0e0f, half: Half::Hi }));
+        assert!(matches!(defs[6].kind, K::Word { default: 0x0c0d_0e0f, half: Half::Hi, signed: false }));
         assert_eq!((defs[6].slot_default(), defs[7].slot_default()), (0x0c0d as f32, 0x0e0f as f32));
         assert_eq!(f.param_slots(), 8);
 
@@ -6405,6 +6409,22 @@ fn escaped(s, p) { true }
         #[cfg(not(target_arch = "wasm32"))]
         super::super::wgsl::validate_formula(&w).unwrap();
 
+        // An `i32`, a colouring's own, past -2^24 and at -2^31: the halves
+        // of its bits, read back through the sign.
+        for v in [-123_456_789i32, i32::MIN, -1, 16_777_217] {
+            let src = format!("const PARAMS = #{{ k: #{{ value: i32({v}) }} }};\nfn finish(s, z, p, ctx) {{ p.k.to_float() }}");
+            let ci = coloring(&src).unwrap_or_else(|d| panic!("{}", d.iter().map(|x| x.render(&src)).collect::<Vec<_>>().join("\n")));
+            let cdefs = ci.param_defs(super::super::ir::ComplexParams::Split(".")).unwrap();
+            assert!(matches!(cdefs[0].kind, K::Word { half: Half::Hi, signed: true, .. }) && cdefs[1].name == "k.lo");
+            let cslots: Vec<f32> = cdefs.iter().map(|d| d.slot_default()).collect();
+            let index = run(&f, &ParamValues::defaults(&f), Some((&ci, &ParamValues::from_slots(&ci, &cslots))), &env).index;
+            assert_eq!(index, f64::from(v), "i32({v})");
+            let cw = super::super::wgsl::coloring(&ci);
+            assert!(cw.wgsl.contains("bitcast<i32>((u32("), "{}", cw.wgsl);
+            #[cfg(not(target_arch = "wasm32"))]
+            super::super::wgsl::validate_coloring(&cw).unwrap();
+        }
+
         // Refused: a value that is not a 32-bit whole number, and choices.
         let refused = |src: &str, what: &str| {
             let d = program(src).err().unwrap_or_else(|| panic!("{src}: compiled"));
@@ -6414,6 +6434,8 @@ fn escaped(s, p) { true }
         refused(&format!("const PARAMS = #{{ k: #{{ value: u32(1.5) }} }};\n{body}"), "whole number");
         refused(&format!("const PARAMS = #{{ k: #{{ value: u32(0x100000000) }} }};\n{body}"), "0xffffffff");
         refused(&format!("const PARAMS = #{{ k: #{{ value: u32(1), choices: [\"a\", \"b\"] }} }};\n{body}"), "choices");
+        refused(&format!("const PARAMS = #{{ k: #{{ value: i32(2147483648) }} }};\n{body}"), "i32");
+        refused(&format!("const PARAMS = #{{ k: #{{ value: i32(0.5) }} }};\n{body}"), "whole number");
     }
 
     /// A formula's `aux` words reach the colouring (engine-work-plan.md,

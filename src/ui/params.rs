@@ -391,20 +391,23 @@ pub fn list_with<S: ParamStore>(ui: &mut Ui, store: &mut S, l: &List, mut after:
 }
 
 /// **A 32-bit parameter's field** (`ParamKind::Word`): its two halves as
-/// one value, in hex (`0x9abcdef0`; decimal accepted), its decimal beside
-/// it. Committed when the field is left or Enter pressed, both halves in
-/// one undo step; an entry that is not a 32-bit number is dropped.
+/// one value -- a `u32` in hex (`0x9abcdef0`; decimal accepted) with its
+/// decimal beside it, an `i32` as a signed decimal (hex accepted, as its
+/// bits) with its hex beside it. Committed when the field is left or
+/// Enter pressed, both halves in one undo step; an entry that is not a
+/// 32-bit number of its type is dropped.
 fn word_row<S: ParamStore>(ui: &mut Ui, store: &mut S, l: &List, hi: &ParamDef, lo: &ParamDef) {
     let (Some(h), Some(w)) = (store.get(hi), store.get(lo)) else { return };
     let word = crate::params::word_of(f64::from(hi.kind.to_slot(&h)), f64::from(lo.kind.to_slot(&w)));
+    let signed = matches!(hi.kind, ParamKind::Word { signed: true, .. });
     // The text being typed lives in egui's memory while the field has
     // focus; otherwise the field shows the value.
     let id = ui.id().with((l.salt, &*hi.name, "word"));
-    let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| format!("0x{word:08x}"));
+    let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| crate::params::show_word(word, signed));
     let mut committed = None;
     ui.horizontal(|ui| {
         ui.label(&*hi.label);
-        let valid = crate::params::parse_word(&text).is_some();
+        let valid = crate::params::parse_word_as(&text, signed).is_some();
         let mut field = egui::TextEdit::singleline(&mut text).id_salt(id).font(egui::TextStyle::Monospace).desired_width(96.0).char_limit(16);
         if !valid {
             field = field.text_color(ui.visuals().warn_fg_color);
@@ -416,12 +419,12 @@ fn word_row<S: ParamStore>(ui: &mut Ui, store: &mut S, l: &List, hi: &ParamDef, 
             None => r,
         };
         if r.lost_focus() {
-            committed = crate::params::parse_word(&text);
+            committed = crate::params::parse_word_as(&text, signed);
             ui.data_mut(|d| d.remove::<String>(id));
         } else if r.has_focus() {
             ui.data_mut(|d| d.insert_temp(id, text.clone()));
         }
-        ui.weak(word.to_string());
+        ui.weak(if signed { format!("0x{word:08x}") } else { word.to_string() });
     });
     if let Some(v) = committed.filter(|&v| v != word) {
         let (a, b) = crate::params::word_halves(v);

@@ -724,17 +724,19 @@ pub fn param_default(escape: &crate::config::escape::EscapeConfig, of: ParamOf, 
     }
 }
 
-/// Whether `name` is a 32-bit parameter of the formula's or the
-/// colouring's (`ParamKind::Word`): it declares `name.hi`. Its value is
-/// then read and written whole under `name` (`EscapeConfig::word`,
-/// `config::apply`, the script's `escape.param`).
-pub fn is_word(escape: &crate::config::escape::EscapeConfig, of: ParamOf, name: &str) -> bool {
-    let hi = format!("{name}.hi");
-    let word = |ps: &[crate::params::ParamDef]| ps.iter().any(|p| p.name == hi && matches!(p.kind, crate::params::ParamKind::Word { .. }));
+/// `name` as a 32-bit parameter (`params::WordParam`) of the formula's,
+/// the colouring's, the texture layer's or the lens's, if it is one.
+pub fn word_param(escape: &crate::config::escape::EscapeConfig, of: ParamOf, name: &str) -> Option<crate::params::WordParam> {
     match of {
-        ParamOf::Formula | ParamOf::Coloring => owner_params(escape, of).is_some_and(|(_, ps)| word(ps)),
-        ParamOf::Layer | ParamOf::Lens => false,
+        ParamOf::Formula | ParamOf::Coloring => owner_params(escape, of).and_then(|(_, ps)| crate::params::word_param(ps, name)),
+        ParamOf::Layer => layer_of(escape).and_then(|l| crate::params::word_param(l.parameters, name)),
+        ParamOf::Lens => crate::variations::global_registry().get(&escape.lens).and_then(|v| crate::params::word_param(&v.parameters, name)),
     }
+}
+
+/// Whether `name` is a 32-bit parameter ([`word_param`]).
+pub fn is_word(escape: &crate::config::escape::EscapeConfig, of: ParamOf, name: &str) -> bool {
+    word_param(escape, of, name).is_some()
 }
 
 pub fn layer_of(escape: &crate::config::escape::EscapeConfig) -> Option<&'static ColoringDef> {

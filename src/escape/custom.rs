@@ -517,6 +517,7 @@ impl SolidSlots {
             .map(|(x, &k)| match x.kind {
                 ir::ParamKind::Complex => (at(k), at(k + 1)),
                 ir::ParamKind::U32 => (f64::from(crate::params::word_of(at(k), at(k + 1))), 0.0),
+                ir::ParamKind::I32 => (f64::from(crate::params::word_of(at(k), at(k + 1)) as i32), 0.0),
                 _ => (at(k), 0.0),
             })
             .collect();

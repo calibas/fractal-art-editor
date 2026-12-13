@@ -2142,7 +2142,8 @@ mod tests {
     /// section 5), and so is the integer plane it makes (section 4): XTEA
     /// keyed by four `u32` parameters -- one set through the config to
     /// 0x9abcdef0, past 2^31 -- on a plaintext that holds the pixel's
-    /// column, against the cipher in Rust, every pixel bit for bit; the
+    /// column and an `i32` (-123456789, past -2^24: its bits), against the
+    /// cipher in Rust, every pixel bit for bit; the
     /// key word itself, read back; and `floor(pixel * Scale) + Origin` with
     /// Origin 2^32 - 256, one input a pixel, reaching 2^32 - 1 exactly.
     #[test]
@@ -2156,12 +2157,13 @@ mod tests {
     k3: #{ value: u32(0x0c0d0e0f) },
     origin: #{ value: u32(0xffffff00) },
     scale: #{ value: 16.0 },
+    tweak: #{ value: i32(-123456789) },
 };
 const INFO = #{ title: "XTEA Plane" };
 fn start(pixel, p) {
     let column = u32(floor(pixel.re * p.scale + 128.0).to_int());
     let v0 = u32(0x41424344) ^ column;
-    let v1 = u32(0x45464748);
+    let v1 = u32(0x45464748) ^ u32(p.tweak);
     let sum = u32(0);
     let i = 0;
     while i < 32 {
@@ -2203,7 +2205,7 @@ fn escaped(s, p) { true }
         let key = [0x0001_0203, 0x0405_0607, 0x0809_0a0b, 0x9abc_def0];
         for (i, r) in records.iter().enumerate() {
             let column = i as u32 % w;
-            let (v0, v1) = xtea(0x4142_4344 ^ column, 0x4546_4748, key);
+            let (v0, v1) = xtea(0x4142_4344 ^ column, 0x4546_4748 ^ (-123_456_789i32 as u32), key);
             assert_eq!(r.aux, [v0, v1, 0x9abc_def0, 0xffff_ff00 + column], "pixel {i} (column {column})");
         }
         let last = records[(w - 1) as usize].aux[3];

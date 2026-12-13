@@ -2309,20 +2309,6 @@ impl ConfigPath {
     }
 }
 
-/// A 32-bit parameter's word, as a value gives one: a u32, or an int,
-/// a whole float or text (`0x9abcdef0` or decimal) in range. `None` for
-/// anything else.
-pub fn word_value(v: &ConfigValue) -> Option<u32> {
-    match v {
-        ConfigValue::UInt(u) => Some(*u),
-        ConfigValue::UInt64(u) => u32::try_from(*u).ok(),
-        ConfigValue::Int(i) => u32::try_from(*i).ok(),
-        ConfigValue::Float(f) if f.fract() == 0.0 && *f >= 0.0 && *f <= u32::MAX as f32 => Some(*f as u32),
-        ConfigValue::String(s) => crate::params::parse_word(s),
-        _ => None,
-    }
-}
-
 /// A value that can be stored in FractalConfig
 #[derive(Debug, Clone, PartialEq)]
 pub enum ConfigValue {

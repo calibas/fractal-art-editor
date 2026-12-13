@@ -98,7 +98,7 @@ neutral, `0.0` forbids the transition.
 | call | returns | what it does |
 |---|---|---|
 | `flame.add_effect(name)` | — | Appends a post-effect instance; routed to the colour or density chain by its registered category. |
-| `flame.set_effect_param(name, param, value)` | — | Sets a parameter on the **most recently added** instance of that effect; error if none was added. |
+| `flame.set_effect_param(name, param, value)` | — | Sets a parameter on the **most recently added** instance of that effect (a `u32` / `i32` parameter whole, by its name); error if none was added. |
 
 ### Palette
 
@@ -165,7 +165,7 @@ JSON shows. Unknown names error with the valid options listed.
 | `t.variation_weight(name)` | float | Its weight (0.0 if absent). |
 | `t.variation_param("var.param")` | float | A parameter's value, falling back to the variation's declared default. |
 | `t.set_variation_param("var.param", value)` | — | Set by dotted key… |
-| `t.set_variation_param(var, param, value)` | — | …or by two names. |
+| `t.set_variation_param(var, param, value)` | — | …or by two names. A Rhai variation's `u32` / `i32` parameter takes its whole value by its name (its halves are `name_hi` / `name_lo`). |
 
 ### Attachments (finals and linkeds only)
 
@@ -296,7 +296,7 @@ iteration count is its `levels` parameter (`escape.param("levels",
 | `escape.palette_curve(name)` | — | A curve on the position within one palette cycle, which changes which colours a cycle dwells on but not how many cycles there are: `"linear"`, `"square_root"`, `"square"`, `"log"`, `"exp"`, `"s_curve"` or `"inverse_s"`. |
 | `escape.stepped_palette(on)` | — | Draws each palette stop as a flat band, from its position to the next stop's, instead of blending. A stop at 1.0 shows only at the very top. |
 | `escape.layer(name, blend, weight)` | — | A **texture layer**: a second coloring blended into the first before the palette lookup -- stripes or a trap over a smooth gradient. `blend` is `"screen"`, `"multiply"`, `"add"`, `"overlay"` or `"mix"`; `weight` runs 0..1 (techmatt's composites use screen at 0.85). Only one of the two colorings may be an orbit average -- they share one accumulator -- and a pair that breaks that is drawn as the base coloring alone. A new layer coloring starts with the parameters a fresh pick in the panel takes. |
-| `escape.layer_param(name, value)` | — | A parameter of the layer's coloring, checked like `coloring_param`. |
+| `escape.layer_param(name, value)` | — | A parameter of the layer's coloring, checked like `coloring_param`. A `u32` / `i32` parameter takes its whole value by its name. |
 | `escape.no_layer()` | — | Removes the texture layer. |
 | `escape.center(re, im)` | — | The view centre, as **decimal STRINGS** — plain decimals (digits, a sign, a point; no exponent, which deep zoom's fixed point cannot read), each under 128 in size (the fixed point's integer bits). A whole number needs no point (`"100"`). See the note below — this is the one place a float would quietly cost you the deep zoom. |
 | `escape.center_re` / `escape.center_im` | string | Read the centre back, still as text. |
@@ -307,7 +307,7 @@ iteration count is its `levels` parameter (`escape.param("levels",
 | `escape.rotation` | float | Read/write the view rotation, in radians. |
 | `escape.julia(re, im)` | — | Switch to the Julia plane at that constant. |
 | `escape.no_julia()` | — | Back to the parameter plane. |
-| `escape.param(name, value)` | — | A formula parameter (a field's or a distance set's too), checked against the registry: an unknown name throws and lists the ones the formula has. A bool parameter takes `true` or `false` (stored as 1 or 0, as the panel stores it), and so do `escape.coloring_param`, `escape.layer_param`, `sim.param` and `sim.coloring_param`. A `u32` parameter (declared `u32(...)`) takes its whole value by its name, exactly: an int 0 to 0xffffffff, or text (`"0x9abcdef0"`); so does `escape.coloring_param`. |
+| `escape.param(name, value)` | — | A formula parameter (a field's or a distance set's too), checked against the registry: an unknown name throws and lists the ones the formula has. A bool parameter takes `true` or `false` (stored as 1 or 0, as the panel stores it), and so do `escape.coloring_param`, `escape.layer_param`, `sim.param` and `sim.coloring_param`. A `u32` parameter (declared `u32(...)`) takes its whole value by its name, exactly: an int 0 to 0xffffffff, or text (`"0x9abcdef0"`); an `i32` (`i32(...)`) an int -2147483648 to 2147483647 or text; so does `escape.coloring_param`. |
 | `escape.coloring_param(name, value)` | — | The same for the coloring. |
 | `escape.params()` | array | The current formula's parameter names. |
 | `escape.coloring_params()` | array | The current coloring's parameter names. |
@@ -340,7 +340,7 @@ of the mode rather than quirks:
 | `sim.models()` | array | Every model name, so a script can iterate the registry instead of copying a list out of these docs. |
 | `sim.coloring(name)` | — | Picks the colouring; likewise clears the colouring parameters. |
 | `sim.colorings()` | array | Every colouring name. |
-| `sim.param(name, value)` | — | A model parameter. On a layered simulation, the first layer's (as are `sim.model` and `sim.preset`). |
+| `sim.param(name, value)` | — | A model parameter. On a layered simulation, the first layer's (as are `sim.model` and `sim.preset`). A `u32` / `i32` parameter (`u32(...)`, `i32(...)`) takes its whole value by its name -- an int, or text -- as does `sim.coloring_param`. |
 | `sim.coloring_param(name, value)` | — | A colouring parameter. Under a colour stack, the first colour layer's (as is `sim.coloring`). |
 | `sim.preset(name)` | — | Applies a named preset of the current model as a whole recipe, as the panel does: `dt` reset to the model's default, the parameters, **the measured step count** (the numbers without the steps show the pattern half-formed), the init and the colouring with its parameters when the preset names them, and the matte and warp (cleared when the preset has none). Throws if the current model has no such preset. |
 | `sim.grid(w, h)` | — | The grid's cell count, 16–8192 per side (512×512 by default). Reproducible at any output size: the resolve pass scales the coloured grid to the export, letterboxed to the grid's aspect. |

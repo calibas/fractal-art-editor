@@ -1,8 +1,10 @@
 # Exact 32-bit parameters (and the exact integer plane)
 
 **Status 2026-12-12:** built on branch `exact-u32-parameters`, for 0.7.0
-([v0.7.0-release.md](v0.7.0-release.md)); how it was built and what is
-left: section 6.
+([v0.7.0-release.md](v0.7.0-release.md)): `u32` and `i32`, for every
+script kind (the user, 2026-12-12: "If we're fully supporting Rhai
+scripts, wouldn't it make sense to support i32 and u32 for all script
+types?"); how it was built: section 6.
 From the engine-work handoff's B1 and B3
 ([engine-work-plan.md](../archive/projects/engine-work-plan.md) §3.4;
 [ENGINE_WORK.md](../archive/projects/ENGINE_WORK.md)). Size: small to medium,
@@ -92,8 +94,10 @@ it.
 
 ## 6. As built (2026-12-12)
 
-**The route as planned**, one parameter two exact halves, with these
-choices made in the building:
+**The route as planned**, one parameter two exact halves, built first for
+escape formulas and colourings and then, at the user's word, for `i32`
+and every kind (the second half of this section). The choices made in
+the building:
 
 - **One definition a half.** The parameter system holds one definition
   per f32 slot, in slot order (slot packing, snapshots, the wire format,
@@ -109,12 +113,12 @@ choices made in the building:
   `((u32(hi) << 16u) | u32(lo))`; the interpreter composes the word from
   the same slots (`ParamValues::from_slots`, the solids' `values`), so the
   two agree to the bit. Rhai to Rhai writes it back as `u32(0x...)`.
-- **The config**: the bare name stands for the word where the formula
-  or colouring declares `name.hi` (`escape::is_word`): `update_param` /
-  `update_batch` with a whole number (a `ConfigValue::UInt`, an int, a
-  whole float or hex text: `config::delta::word_value`) writes both
-  halves; `get_value` reads a `UInt`. `EscapeConfig::word` / `set_word`.
-  Undo as any edit. The file holds the halves, small whole numbers.
+- **The config**: the bare name stands for the word (generalised below to
+  every path, `config::word`): `update_param` / `update_batch` with a
+  whole number (a `ConfigValue::UInt`, an int, a whole float or text:
+  `config::word::value_of`) writes both halves; `get_value` reads a
+  `UInt`. `EscapeConfig::word` / `set_word`. Undo as any edit. The file
+  holds the halves, small whole numbers.
 - **Scripts**: `escape.param("key", 0x9abcdef0)` (and `"0x9abcdef0"`)
   and `escape.coloring_param` set the word whole.
 - **The control**: `ui::params` draws the pair as one hex field at the
@@ -123,27 +127,64 @@ choices made in the building:
   alone (its partner hidden) is a 0..65535 slider.
 - **Animation**: the halves are not offered as targets (section 3's
   question: they do not animate).
-- **Scope**: escape formulas and colourings. A Rhai variation refuses one
-  with a message (the transform's parameter map and controls are not
-  there yet); effects, simulations and tracks refuse it as they refuse a
-  complex parameter.
-- **The API**: two new parameter types, `u32_hi` and `u32_lo`
-  (`variations::ParamType`, `api::types::ApiParamType`), in the
-  contract's `param_types` (regenerated; the shape fingerprint does not
-  move, so the API is told directly -- RELEASE.md §3). The API stores a
+- **The API**: new parameter types, `u32_hi` and `u32_lo` (and
+  `i32_hi` / `i32_lo`, below) (`variations::ParamType`,
+  `api::types::ApiParamType`), in the contract's `param_types`
+  (regenerated; the shape fingerprint does not move, so the API is told
+  directly -- RELEASE.md §3). The API stores a
   type as free JSON and names the contract as the list; nothing there
   validates it. A client that draws parameter controls from the catalog
   or the script corpus (the site) sees the two types: draw them as one
   value, `(hi << 16) | lo`, or as two integers 0..65535.
-- **i32** (section 2's last line) is not built: no script has asked for
-  a signed word past 2^24.
+
+**Then `i32`, and every kind** (the same day):
+
+- **`i32(...)`**: the same halves, `ParamKind::Word { signed: true }`
+  (`ir::ParamKind::I32`, read as an int); the WGSL reads
+  `bitcast<i32>((u32(hi) << 16u) | u32(lo))`, the interpreter the same
+  bits through the sign. Its control is a signed decimal (hex accepted,
+  as its bits), its hex beside it. Two more parameter types, `i32_hi`
+  and `i32_lo`.
+- **One rule for every parameter path** (`config::word`): before
+  `config::apply` and `get_value` match a path, a parameter path whose
+  bare name is a word of its owner's -- the formula's, a colouring's, the
+  texture layer's, the lens's or an escape transformation's variation, a
+  flame transform's variation (normal, linked, final), an effect's, a
+  simulation's model or colouring, flat or layered -- is turned into its
+  two halves' edits (`ConfigPath::with_param`), and a read composes them
+  (`params::WordParam`). An `i32` reads back as a `ConfigValue::Int`.
+- **Every script call** (`escape.param`, `coloring_param`, `layer_param`,
+  `sim.param`, `sim.coloring_param`, `t.set_variation_param` in both
+  forms, `flame.set_effect_param`) sets a word whole by its name, through
+  one helper over the owner's definitions.
+- **The kinds**: the language splits a word for every kind (a kind that
+  refuses a complex parameter holds the halves as `name.hi` / `name.lo`;
+  a variation as `name_hi` / `name_lo`), so effects, simulations and
+  variations take one; the refusal in variations is gone. The effect and
+  simulation code generator's int-as-float shortcut skips a word (it read
+  one slot).
+- **Tracks**: a track's values are f64 on the CPU, exact already, so its
+  `u32(...)` / `i32(...)` (registered in the track's Rhai engine, printed
+  back as itself for the definitions) is one integer parameter over the
+  type's range, not two halves.
+- **Animation**: no target list offers a half (every loop in the target
+  selector skips them).
 
 Tests: `a_u32_parameter_is_exact` (the definitions, the interpreter
 from the slots against XTEA's published vector and a key word past 2^31,
-the shader's composition, the refusals), `a_u32_parameter_is_whole_in_the_config`
+an `i32` colouring parameter at -123456789, -2^31, -1 and 2^24 + 1, the
+shaders' composition, the refusals), `a_u32_parameter_is_whole_in_the_config`
 (the manager, hex text, the file at 0xffffffff and 0x00010000, undo,
-refusals), `a_script_sets_a_u32_parameter_whole`, and on the GPU
+refusals), `a_script_sets_a_u32_parameter_whole`,
+`every_kind_takes_a_32_bit_parameter` (a simulation's colouring and
+model, an effect and a variation each with a `u32` and an `i32`; the
+variation's wire types; the effect's and the variation's shaders compose
+both and validate), `a_simulations_words_set_whole_through_the_config`
+(an `i32` model parameter to -2^31 and back by text, a `u32` colouring
+parameter, undo), `a_tracks_words_are_exact_integers`, and on the GPU
 `a_u32_parameter_is_exact_on_the_gpu` (XTEA keyed by four `u32`
-parameters on a plaintext holding the pixel's column, every pixel bit
-for bit against Rust; the integer plane `floor(pixel * 16 + 128) +
-Origin` from 2^32 - 256 to 2^32 - 1 exactly).
+parameters on a plaintext holding the pixel's column and an `i32`, every
+pixel bit for bit against Rust; the integer plane `floor(pixel * 16 +
+128) + Origin` from 2^32 - 256 to 2^32 - 1 exactly). Seen in the app:
+the Escape panel's `u32` fields in hex and its `i32` field as a signed
+decimal, the values as set by a script.

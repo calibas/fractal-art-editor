@@ -1779,6 +1779,15 @@ impl ConfigManager {
         // (transforms, render_mode, xaos, etc.) we read from this;
         // for FractalConfig-level paths (zoom, exposure, ...) we
         // continue reading from `config` directly.
+        // A 32-bit parameter by its bare name: composed from its halves
+        // (`config::word`).
+        if let Some(w) = crate::config::word::at(config, path) {
+            let half = |k: &str| {
+                let p = path.with_param(k)?;
+                Self::get_value_from_config(config, &p, target).ok().and_then(|v| f32::try_from(v).ok())
+            };
+            return Ok(crate::config::word::config_value(w.read(half), w.signed));
+        }
         let flame = Self::target_flame_in(config, target).ok_or(ConfigError::InvalidIndex)?;
         match path {
             // View
@@ -2211,13 +2220,6 @@ impl ConfigManager {
                 crate::config::escape::biomorph_to_str(config.escape.biomorph).to_string(),
             )),
             ConfigPath::EscapeColoring => Ok(ConfigValue::String(config.escape.coloring.clone())),
-            // A 32-bit parameter reads whole, from its halves.
-            ConfigPath::EscapeFormulaParam { param } if crate::escape::is_word(&config.escape, crate::escape::ParamOf::Formula, param) => {
-                Ok(ConfigValue::UInt(config.escape.word(crate::escape::ParamOf::Formula, param).unwrap_or(0)))
-            }
-            ConfigPath::EscapeColoringParam { param } if crate::escape::is_word(&config.escape, crate::escape::ParamOf::Coloring, param) => {
-                Ok(ConfigValue::UInt(config.escape.word(crate::escape::ParamOf::Coloring, param).unwrap_or(0)))
-            }
             // An absent parameter reads as its declared default, 0.0 only
             // when nothing declares one.
             ConfigPath::EscapeFormulaParam { param } => Ok(config
