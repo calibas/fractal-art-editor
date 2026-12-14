@@ -1,6 +1,7 @@
-//! **The ladder: a view's samples by conditioning the word**
-//! (docs/projects/general-deep-zoom.md, section 4). Experiments only:
-//! everything here is test code, and nothing in the app calls it.
+//! **The ladder: a view's words found by sampling**
+//! (docs/projects/general-deep-zoom.md). The third planner of Focused
+//! Rendering, for flames the proving planners refuse, and the experiments
+//! that measured it (the tests below).
 //!
 //! A sample of a flame's measure is `x = f_w(s)`: a word `w` of `L`
 //! symbols drawn by the weights, applied to a point `s` of the measure.
@@ -9,24 +10,31 @@
 //! population of samples is held to in turn: keep those in the next
 //! disc, refill by copying, and move each copy by redrawing its OLDEST
 //! symbols and its start from the prior, taking the move only if the new
-//! point is still in the disc. With the levels fixed in advance, the
-//! survivors weighted by the product of the shares kept are an unbiased
-//! estimate of the measure in the view (sequential Monte Carlo for a
-//! static rare event: Cerou, Del Moral, Furon & Guyader 2012; the move
-//! is Gobet & Liu's partial shaking with rejection, 2015).
+//! point is still in the disc (sequential Monte Carlo for a static rare
+//! event: Cerou, Del Moral, Furon & Guyader 2012; the move is Gobet &
+//! Liu's partial shaking with rejection, 2015).
+//!
+//! The samples it leaves at the view each end with a word that reaches
+//! it. Those words, cut to one length, are a plan: each one's probability
+//! is the product of its symbols' chances, exactly, so the replay arm
+//! draws them as it draws any plan's. What such a plan has no proof of is
+//! that it holds EVERY word that reaches the view; how much of the view's
+//! light it is estimated to miss is measured by holding each run out, and
+//! said (`Cylinders::unfound`).
 //!
 //! It asks one thing of a flame, that the planner's kernel builds for it
 //! (`PlanGpu::endpoints`: any word applied to any points by the render's
-//! own maps). No inverse, no bound, no contraction.
-#![cfg(test)]
+//! own maps). No inverse, no bound, no contraction proved.
 
-use crate::scene::cylinder::{Cylinders, View};
-use crate::scene::plan_gpu::{EvalJob, PlanGpu};
-use crate::scene::transforms::{Flame, Transform};
-use crate::variations::global_registry;
+use crate::scene::backward::PlanOptions;
+use crate::scene::cylinder::{Cylinder, Cylinders, NoCylinders, View};
+use crate::scene::plan_gpu::{EvalJob, GpuPlanner, PlanGpu};
+use crate::scene::transforms::Flame;
+use crate::variations::VariationRegistry;
+use std::collections::HashMap;
 
 /// A small deterministic stream.
-struct Lcg(u64);
+pub(crate) struct Lcg(pub u64);
 impl Lcg {
     fn unit(&mut self) -> f64 {
         self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -37,45 +45,19 @@ impl Lcg {
     }
 }
 
-fn device() -> (wgpu::Device, wgpu::Queue) {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::all(),
-        ..wgpu::InstanceDescriptor::new_without_display_handle()
-    });
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::HighPerformance,
-        force_fallback_adapter: false,
-        compatible_surface: None,
-    }))
-    .expect("adapter");
-    let al = adapter.limits();
-    let mut limits = wgpu::Limits::default();
-    limits.max_storage_buffers_per_shader_stage = al.max_storage_buffers_per_shader_stage;
-    limits.max_storage_buffer_binding_size = al.max_storage_buffer_binding_size;
-    limits.max_buffer_size = al.max_buffer_size;
-    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("ladder test"),
-        required_features: wgpu::Features::CLEAR_TEXTURE,
-        required_limits: limits,
-        ..Default::default()
-    }))
-    .expect("device")
-}
-
-/// The prior over one symbol: the live transforms by weight.
-struct Prior {
+/// The prior over one symbol: the flame's symbols -- its transforms, arm
+/// by arm -- each with the chance the chaos game draws it
+/// (`word_tree::alphabet`).
+pub(crate) struct Prior {
     syms: Vec<u32>,
     cdf: Vec<f64>,
     /// Each symbol's chance.
-    chance: std::collections::HashMap<u32, f64>,
+    chance: HashMap<u32, f64>,
 }
 
 impl Prior {
-    /// The flame's symbols -- its transforms, arm by arm -- each with the
-    /// chance the chaos game draws it (`word_tree::alphabet`).
-    fn of(flame: &Flame) -> Prior {
-        let reg = global_registry();
-        let alphabet = crate::scene::word_tree::alphabet(flame, &reg);
+    pub(crate) fn of(flame: &Flame, registry: &VariationRegistry) -> Prior {
+        let alphabet = crate::scene::word_tree::alphabet(flame, registry);
         let mut acc = 0.0;
         let cdf = alphabet
             .iter()
@@ -101,22 +83,13 @@ impl Prior {
 
 /// Map evaluations made, for the cost of a run.
 #[derive(Default)]
-struct Cost {
+pub(crate) struct Cost {
     maps: u64,
     batches: u64,
 }
 
-/// Apply word `i` of `words` (each `len(i)` long, oldest symbol first) to
-/// start point `start[i]`; where each lands, in f32 as the render has it.
-fn eval_ragged(gpu: &mut PlanGpu, words: &[Vec<u32>], start: &[u32], cost: &mut Cost) -> Vec<Option<[f32; 2]>> {
-    let idx: Vec<[u32; 1]> = start.iter().map(|s| [*s]).collect();
-    let jobs: Vec<EvalJob> = words.iter().zip(&idx).map(|(w, i)| EvalJob { word: w, points: i }).collect();
-    cost.maps += words.iter().map(|w| w.len() as u64).sum::<u64>();
-    cost.batches += 1;
-    gpu.endpoints(&jobs)
-}
-
-/// The same for `n` words of one length `l`, flat.
+/// Apply each of `n` words (`l` symbols each, oldest first, flat) to its
+/// start point; where each lands, in f32 as the render has it.
 fn eval(gpu: &mut PlanGpu, words: &[u32], l: usize, start: &[u32], cost: &mut Cost) -> Vec<Option<[f32; 2]>> {
     let idx: Vec<[u32; 1]> = start.iter().map(|s| [*s]).collect();
     let jobs: Vec<EvalJob> = words.chunks_exact(l).zip(&idx).map(|(w, i)| EvalJob { word: w, points: i }).collect();
@@ -132,31 +105,13 @@ fn inside(p: &Option<[f32; 2]>, centre: [f64; 2], radius: f64) -> bool {
     })
 }
 
-/// **Start points: a sample of the measure made by the kernel itself.**
-/// `m` scattered seeds, each through its own random 48-symbol word.
-/// Returns the points that came out finite (bad values dropped).
-fn start_points(device: &wgpu::Device, queue: &wgpu::Queue, flame: &Flame, prior: &Prior, m: usize, rng: &mut Lcg) -> Vec<[f64; 2]> {
-    let seeds: Vec<[f64; 2]> = (0..m).map(|_| [rng.unit() * 2.0 - 1.0, rng.unit() * 2.0 - 1.0]).collect();
-    let mut gpu = PlanGpu::new(device, queue, flame, &seeds);
-    let l = 48;
-    let words: Vec<u32> = (0..m * l).map(|_| prior.draw(rng)).collect();
-    let start: Vec<u32> = (0..m as u32).collect();
-    let mut cost = Cost::default();
-    eval(&mut gpu, &words, l, &start, &mut cost)
-        .into_iter()
-        .flatten()
-        .map(|p| [p[0] as f64, p[1] as f64])
-        .filter(|p| p[0].abs() < 1e6 && p[1].abs() < 1e6)
-        .collect()
-}
-
 /// The levels, and at each the head lengths a move may keep.
 #[derive(Clone, Debug)]
-struct Schedule {
+pub(crate) struct Schedule {
     /// The discs' radii, largest first; the last is the view's.
     radii: Vec<f64>,
     /// `keeps[k]`: how many of the newest symbols a move at level `k` may
-    /// keep, drawn uniformly. Fixed before the run, never read off it.
+    /// keep, drawn uniformly.
     keeps: Vec<Vec<usize>>,
     /// The longest of the best-reaching head lengths at each level.
     top: Vec<usize>,
@@ -176,8 +131,10 @@ impl Schedule {
     }
 }
 
-/// What one run of the ladder gives.
-struct Run {
+/// What one run of the ladder gives. The planner reads its share, its
+/// heads and its moves; the rest is the experiments'.
+#[allow(dead_code)]
+pub(crate) struct Run {
     /// The share kept at each level.
     shares: Vec<f64>,
     /// Their product: the view's share of the measure.
@@ -191,9 +148,10 @@ struct Run {
     populations: usize,
     /// The share of the samples no sweep of the stay moved.
     frozen: f64,
-    /// The newest `HEAD` symbols of every sample of every population at
-    /// the view: the heads this run found.
-    found: std::collections::HashSet<Vec<u32>>,
+    /// The newest `head` symbols of every sample of every population at
+    /// the view, and how many samples ended with each: the heads this run
+    /// found.
+    found: HashMap<Vec<u32>, u32>,
     /// The first population's words, flat (`l` each, oldest symbol first).
     words: Vec<u32>,
     /// Per level, per head length: moves proposed, moves taken, and the
@@ -201,14 +159,34 @@ struct Run {
     moves: Vec<Vec<(u64, u64, f64)>>,
     /// Per level: distinct points in the population after its sweeps.
     distinct: Vec<usize>,
+    /// The caller's `stop` said to: the run is cut short and holds nothing
+    /// to use.
+    stopped: bool,
 }
 
-/// **One run.** `n` samples, words of `l` symbols, `sweeps` moves a
-/// level, and `stay` more sweeps at the view, each one's population
-/// kept: once the population is at the view, a sweep there is `n` more
-/// samples of it for `n` words. `m` start points are uploaded to `gpu`.
+/// How a run is made.
+#[derive(Clone, Copy)]
+pub(crate) struct Climb {
+    /// Samples in the population.
+    n: usize,
+    /// Symbols a word.
+    l: usize,
+    /// Moves a level.
+    sweeps: usize,
+    /// More sweeps at the view, each one's population kept.
+    stay: usize,
+    /// How many of a word's newest symbols are remembered as its head.
+    head: usize,
+}
+
+/// **One run.** A population of `n` samples held to each level of `sched`
+/// in turn, and `stay` more sweeps at the view: once the population is at
+/// the view, a sweep there is `n` more samples of it for `n` words. `m`
+/// start points are uploaded to `gpu`. `stop` is asked at every sweep.
 #[allow(clippy::too_many_arguments)]
-fn run(gpu: &mut PlanGpu, prior: &Prior, m: usize, centre: [f64; 2], sched: &Schedule, n: usize, l: usize, sweeps: usize, stay: usize, rng: &mut Lcg, cost: &mut Cost) -> Run {
+fn run_with(gpu: &mut PlanGpu, prior: &Prior, m: usize, centre: [f64; 2], sched: &Schedule, climb: Climb, stop: &dyn Fn() -> bool, rng: &mut Lcg, cost: &mut Cost) -> Run {
+    let Climb { n, l, sweeps, stay, head } = climb;
+    let head = head.min(l);
     let levels = sched.radii.len();
     let mut words: Vec<u32> = (0..n * l).map(|_| prior.draw(rng)).collect();
     let mut start: Vec<u32> = (0..n).map(|_| rng.below(m) as u32).collect();
@@ -220,10 +198,16 @@ fn run(gpu: &mut PlanGpu, prior: &Prior, m: usize, centre: [f64; 2], sched: &Sch
         stayed: Vec::new(),
         populations: 0,
         frozen: 0.0,
-        found: Default::default(),
+        found: HashMap::new(),
         words: Vec::new(),
         moves: vec![vec![(0, 0, 0.0); l + 1]; levels],
         distinct: Vec::new(),
+        stopped: false,
+    };
+    let remember = |found: &mut HashMap<Vec<u32>, u32>, words: &[u32]| {
+        for w in words.chunks_exact(l) {
+            *found.entry(w[l - head..].to_vec()).or_insert(0) += 1;
+        }
     };
     for k in 0..levels {
         let radius = sched.radii[k];
@@ -250,6 +234,10 @@ fn run(gpu: &mut PlanGpu, prior: &Prior, m: usize, centre: [f64; 2], sched: &Sch
         let last = k + 1 == levels;
         let mut moved = vec![false; n];
         for sweep in 0..sweeps + if last { stay } else { 0 } {
+            if stop() {
+                out.stopped = true;
+                return out;
+            }
             // The view's first population, then one a sweep past it.
             if last && sweep >= sweeps {
                 if sweep == sweeps {
@@ -258,7 +246,7 @@ fn run(gpu: &mut PlanGpu, prior: &Prior, m: usize, centre: [f64; 2], sched: &Sch
                 }
                 out.stayed.extend(pts.iter().flatten());
                 out.populations += 1;
-                out.found.extend(words.chunks_exact(l).map(|w| w[l - HEAD.min(l)..].to_vec()));
+                remember(&mut out.found, &words);
             }
             let mut prop = words.clone();
             let mut pstart = Vec::with_capacity(n);
@@ -296,28 +284,15 @@ fn run(gpu: &mut PlanGpu, prior: &Prior, m: usize, centre: [f64; 2], sched: &Sch
         seen.dedup();
         out.distinct.push(seen.len());
     }
-    let mut words_last = Vec::new();
+    remember(&mut out.found, &words);
     if out.populations == 0 {
         out.pts = pts.iter().flatten().copied().collect();
         out.words = words;
-    } else {
-        words_last = words;
     }
     out.stayed.extend(pts.iter().flatten());
     out.populations += 1;
-    out.found.extend(out_words_of(&out.words, &words_last, l));
     out
 }
-
-/// The heads of the last population (its words, or the first
-/// population's where there was no stay).
-fn out_words_of(first: &[u32], last: &[u32], l: usize) -> Vec<Vec<u32>> {
-    let w = if last.is_empty() { first } else { last };
-    w.chunks_exact(l).map(|w| w[l - HEAD.min(l)..].to_vec()).collect()
-}
-
-/// How many of a word's newest symbols a run remembers as its head.
-const HEAD: usize = 28;
 
 /// **The schedule a pilot run gives**: at each level, the head lengths
 /// whose moves carry a sample farthest for the words spent -- the mean
@@ -357,613 +332,1311 @@ fn schedule_from(pilot: &Run, radii: &[f64], share: f64, longer: bool) -> Schedu
     Schedule { radii: radii.to_vec(), keeps, top: tops }
 }
 
-/// The view's square in `g` by `g` blocks; `None` outside it.
-fn block(p: [f32; 2], centre: [f64; 2], radius: f64, g: usize) -> Option<usize> {
-    let u = (p[0] as f64 - centre[0] + radius) / (2.0 * radius);
-    let v = (p[1] as f64 - centre[1] + radius) / (2.0 * radius);
-    (u >= 0.0 && u < 1.0 && v >= 0.0 && v < 1.0).then(|| (v * g as f64) as usize * g + (u * g as f64) as usize)
+// ---- the planner -----------------------------------------------------------
+
+/// Start points the kernel makes for a flame.
+const STARTS: usize = 1 << 16;
+/// Samples in a run's population.
+const POPULATION: usize = 1 << 13;
+/// Sweeps a level; and at the view past the first population, each one's
+/// heads remembered.
+const SWEEPS: usize = 4;
+const STAY: usize = 12;
+/// The pilot's sweeps a level: every head length is tried, so most moves
+/// are wasted and it takes more of them.
+const PILOT_SWEEPS: usize = 8;
+/// Symbols a word; and where no head short of that pins a sample (a flame
+/// whose maps barely contract: julian-disc).
+const WORD: usize = 32;
+const LONG_WORD: usize = 96;
+/// The most words a plan is given.
+const WORD_CAP: usize = 12_000;
+/// The share of the view's light a plan may be estimated to miss and its
+/// head still be lengthened; and the share under which, two symbols past
+/// the pilot's best head, the search stops.
+///
+/// The light not found is not spread thin: it is whole words, each a
+/// sliver of the picture, so the search goes on well past where the
+/// whole view's brightness is right; plans on the way are what the wait
+/// is drawn with. (At these the gate's plans took 0.3 to 1 s.)
+const UNFOUND_OK: f64 = 0.002;
+const UNFOUND_DONE: f64 = 0.0002;
+/// Runs, the pilot among them, past which the search stops.
+const MAX_RUNS: usize = 24;
+
+/// **Whether the ladder takes `flame`**, as far as step 1 goes
+/// (general-deep-zoom.md, section 9): every map deterministic given its
+/// symbol -- each active variation draws nothing, or draws only its arm
+/// (`bound::ARMED`, which a replay forces) and keeps no state between
+/// iterations -- and no final or linked transforms.
+pub fn takes(flame: &Flame, registry: &VariationRegistry) -> bool {
+    if flame.has_attachments() {
+        return false;
+    }
+    flame.transforms.iter().filter(|t| t.weight > 0.0).all(|t| {
+        t.variations.iter().filter(|(_, w)| **w != 0.0).all(|(name, _)| {
+            let Some(info) = registry.get(name) else { return false };
+            let draws = info.has_feature(crate::variations::Feature::NeedsRng);
+            info.state_count == 0 && (!draws || crate::variations::bound::arms_for(name).is_some())
+        })
+    })
 }
 
-/// A mean and its standard error over replicates.
-fn mean_se(v: &[f64]) -> (f64, f64) {
-    let n = v.len() as f64;
-    let m = v.iter().sum::<f64>() / n;
-    let var = v.iter().map(|x| (x - m) * (x - m)).sum::<f64>() / (n - 1.0).max(1.0);
-    (m, (var / n).sqrt())
+/// Whether a proving planner's refusal is one the ladder can answer: the
+/// flame has no bound, no invariant ball, or does not contract. What
+/// refuses every planner (`Cylinders::plannable`) and what is about the
+/// view (too many words, nothing there) stay as they are.
+pub fn answers(why: &NoCylinders) -> bool {
+    matches!(why, NoCylinders::Unbounded { .. } | NoCylinders::NoInvariantBall | NoCylinders::NotContractive(_))
 }
 
-/// **The truth by the plan**, where a planner takes the flame: `draws`
-/// words by their probability, each behind a random older word so every
-/// sample is `l` symbols long (the ladder's prior), applied to start
-/// points. In `reps` replicates: per replicate the view's share and each
-/// block's. Also each plan word's share of the view.
-#[allow(clippy::too_many_arguments)]
-fn plan_truth(gpu: &mut PlanGpu, plan: &Cylinders, prior: &Prior, m: usize, centre: [f64; 2], radius: f64, l: usize, draws: usize, reps: usize, g: usize, rng: &mut Lcg, cost: &mut Cost) -> (Vec<f64>, Vec<Vec<f64>>, Vec<f64>, Vec<Vec<u32>>) {
-    let mut acc = 0.0;
-    let cdf: Vec<f64> = plan
+/// The kernel for `flame` with its start points uploaded: `STARTS`
+/// scattered seeds, each through its own random 48-symbol word. `None`
+/// where the kernel does not build, or half the points do not stay
+/// finite.
+fn kernel(device: &wgpu::Device, queue: &wgpu::Queue, flame: &Flame, prior: &Prior, rng: &mut Lcg) -> Option<(PlanGpu, Vec<[f64; 2]>)> {
+    let seeds: Vec<[f64; 2]> = (0..STARTS).map(|_| [rng.unit() * 2.0 - 1.0, rng.unit() * 2.0 - 1.0]).collect();
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let mut gpu = PlanGpu::new(device, queue, flame, &seeds);
+    if let Some(err) = pollster::block_on(scope.pop()) {
+        log::warn!("the ladder's kernel did not build for this flame: {err}");
+        return None;
+    }
+    let l = 48;
+    let words: Vec<u32> = (0..STARTS * l).map(|_| prior.draw(rng)).collect();
+    let start: Vec<u32> = (0..STARTS as u32).collect();
+    let good: Vec<[f64; 2]> = eval(&mut gpu, &words, l, &start, &mut Cost::default())
+        .into_iter()
+        .flatten()
+        .map(|p| [p[0] as f64, p[1] as f64])
+        .filter(|p| p[0].abs() < 1e6 && p[1].abs() < 1e6)
+        .collect();
+    if good.len() < STARTS / 2 {
+        return None;
+    }
+    // The count the indices are drawn in, whatever was dropped.
+    let starts: Vec<[f64; 2]> = (0..STARTS).map(|i| good[i % good.len()]).collect();
+    gpu.set_points(&starts);
+    Some((gpu, starts))
+}
+
+/// What one run left at the view: its share of the measure, and its heads
+/// with how many of its samples ended with each.
+struct Found {
+    share: f64,
+    samples: u64,
+    heads: HashMap<Vec<u32>, u32>,
+}
+
+/// One head length's reading of the runs.
+struct Reading<'a> {
+    d: usize,
+    /// Each word of `d` symbols found, with the share of the measure the
+    /// runs put through it (their mean).
+    words: HashMap<&'a [u32], f64>,
+    /// The share of the view's light whose word only one run found: what
+    /// holding each run out says the others missed.
+    unfound: f64,
+}
+
+fn read(founds: &[Found], d: usize) -> Reading<'_> {
+    // Per word: the light through it, and which run saw it (or MANY).
+    const MANY: usize = usize::MAX;
+    let mut tally: HashMap<&[u32], (f64, usize)> = HashMap::new();
+    let runs = founds.len() as f64;
+    for (r, f) in founds.iter().enumerate() {
+        for (h, count) in &f.heads {
+            let light = f.share * *count as f64 / f.samples.max(1) as f64 / runs;
+            let e = tally.entry(&h[h.len() - d..]).or_insert((0.0, r));
+            e.0 += light;
+            if e.1 != r {
+                e.1 = MANY;
+            }
+        }
+    }
+    let total: f64 = tally.values().map(|t| t.0).sum();
+    let alone: f64 = tally.values().filter(|t| t.1 != MANY).map(|t| t.0).sum();
+    Reading { d, unfound: if total > 0.0 { alone / total } else { 1.0 }, words: tally.into_iter().map(|(w, t)| (w, t.0)).collect() }
+}
+
+/// **The plan the runs so far make**: their heads cut to the longest
+/// length whose words fit the cap and are estimated to miss under
+/// `UNFOUND_OK` of the view's light -- a longer head wastes fewer of its
+/// samples, a shorter one is found sooner -- or, where no length passes,
+/// the one that misses least. `top` is the pilot's best-reaching head at
+/// the view, `head` the longest remembered. Returns the plan and its head
+/// length; `None` from fewer than two runs, which cannot be held out.
+fn assemble(founds: &[Found], prior: &Prior, view: View, top: usize, head: usize, min_len: usize) -> Option<(Cylinders, usize)> {
+    if founds.len() < 2 {
+        return None;
+    }
+    let longest = head.min(top + 6).max(1);
+    let shortest = top.saturating_sub(2).max(min_len).clamp(1, longest);
+    let mut chosen: Option<Reading> = None;
+    for d in (shortest..=longest).rev() {
+        let r = read(founds, d);
+        if r.words.is_empty() || r.words.len() > WORD_CAP {
+            continue;
+        }
+        if r.unfound <= UNFOUND_OK {
+            chosen = Some(r);
+            break;
+        }
+        if chosen.as_ref().is_none_or(|c| r.unfound < c.unfound) {
+            chosen = Some(r);
+        }
+    }
+    // Over the cap at every length: the shortest, cut to the cap's
+    // brightest words is not a plan; the shortest as it is.
+    let r = chosen.or_else(|| Some(read(founds, shortest)).filter(|r| !r.words.is_empty()))?;
+    let mut words: Vec<Cylinder> = r
         .words
         .iter()
-        .map(|c| {
-            acc += c.prob / plan.mass;
-            acc
+        .map(|(w, light)| {
+            let prob = prior.of_word(w);
+            Cylinder {
+                word: w.to_vec(),
+                prob,
+                centre: view.centre,
+                radius: view.radius,
+                seeds: Vec::new(),
+                eff: if prob > 0.0 { (light / prob).clamp(0.0, 1.0) } else { 0.0 },
+                draw: 1.0,
+                cond: None,
+            }
         })
+        .filter(|c| c.prob > 0.0)
         .collect();
-    let (mut shares, mut blocks) = (Vec::new(), Vec::new());
-    let mut by_word = vec![0u64; plan.words.len()];
-    // The newest `HEAD` symbols of the samples that landed.
-    let mut landed: Vec<Vec<u32>> = Vec::new();
-    for _ in 0..reps {
-        let picks: Vec<usize> = (0..draws)
-            .map(|_| {
-                let u = rng.unit();
-                cdf.partition_point(|c| *c <= u).min(plan.words.len() - 1)
-            })
-            .collect();
-        let words: Vec<Vec<u32>> = picks
-            .iter()
-            .map(|&a| {
-                let head = &plan.words[a].word;
-                let mut w: Vec<u32> = (0..l.saturating_sub(head.len())).map(|_| prior.draw(rng)).collect();
-                w.extend_from_slice(head);
-                w
-            })
-            .collect();
-        let start: Vec<u32> = (0..draws).map(|_| rng.below(m) as u32).collect();
-        let pts = eval_ragged(gpu, &words, &start, cost);
-        let mut b = vec![0.0; g * g];
-        let mut hits = 0u64;
-        for (i, p) in pts.iter().enumerate() {
-            if inside(p, centre, radius) {
-                hits += 1;
-                by_word[picks[i]] += 1;
-                if landed.len() < 400_000 && words[i].len() >= HEAD {
-                    landed.push(words[i][words[i].len() - HEAD..].to_vec());
-                }
-                if let Some(k) = p.and_then(|p| block(p, centre, radius, g)) {
-                    b[k] += plan.mass / draws as f64;
-                }
-            }
-        }
-        shares.push(plan.mass * hits as f64 / draws as f64);
-        blocks.push(b);
-    }
-    let total: u64 = by_word.iter().sum();
-    (shares, blocks, by_word.iter().map(|h| *h as f64 / total.max(1) as f64).collect(), landed)
-}
-
-/// **The truth by brute force**: `draws` samples of the prior a
-/// replicate, and what lands.
-#[allow(clippy::too_many_arguments)]
-fn brute_truth(gpu: &mut PlanGpu, prior: &Prior, m: usize, centre: [f64; 2], radius: f64, l: usize, draws: usize, reps: usize, g: usize, rng: &mut Lcg, cost: &mut Cost) -> (Vec<f64>, Vec<Vec<f64>>, Vec<Vec<u32>>) {
-    let (mut shares, mut blocks) = (Vec::new(), Vec::new());
-    // The newest `HEAD` symbols of the samples that landed.
-    let mut landed: Vec<Vec<u32>> = Vec::new();
-    const CHUNK: usize = 1 << 18;
-    for _ in 0..reps {
-        let mut b = vec![0.0; g * g];
-        let mut hits = 0u64;
-        let mut left = draws;
-        while left > 0 {
-            let c = left.min(CHUNK);
-            left -= c;
-            let words: Vec<u32> = (0..c * l).map(|_| prior.draw(rng)).collect();
-            let start: Vec<u32> = (0..c).map(|_| rng.below(m) as u32).collect();
-            for (i, p) in eval(gpu, &words, l, &start, cost).iter().enumerate() {
-                if inside(p, centre, radius) {
-                    hits += 1;
-                    if landed.len() < 400_000 {
-                        landed.push(words[(i + 1) * l - HEAD.min(l)..(i + 1) * l].to_vec());
-                    }
-                    if let Some(k) = p.and_then(|p| block(p, centre, radius, g)) {
-                        b[k] += 1.0 / draws as f64;
-                    }
-                }
-            }
-        }
-        shares.push(hits as f64 / draws as f64);
-        blocks.push(b);
-    }
-    (shares, blocks, landed)
-}
-
-/// The ladder's replicates: per run the view's share and each block's
-/// (the run's share over `n`, a survivor).
-fn ladder_blocks(pts: &[[f32; 2]], share: f64, centre: [f64; 2], radius: f64, g: usize, n: usize) -> Vec<f64> {
-    let mut b = vec![0.0; g * g];
-    for p in pts {
-        if let Some(k) = block(*p, centre, radius, g) {
-            b[k] += share / n as f64;
-        }
-    }
-    b
-}
-
-/// **How noisy a block is from run to run, against independent samples.**
-/// For the blocks holding at least a five-hundredth of the view's light: the
-/// spread over runs of the block's share of ITS RUN's light (so the run's
-/// own share of the measure is out of it), over what `samples`
-/// independent samples would give. The median block. 1 is independent.
-fn block_noise(runs: &[Vec<f64>], samples: usize) -> f64 {
-    let cells = runs[0].len();
-    let totals: Vec<f64> = runs.iter().map(|r| r.iter().sum::<f64>()).collect();
-    let mut ratios = Vec::new();
-    for k in 0..cells {
-        let f: Vec<f64> = runs.iter().zip(&totals).map(|(r, t)| r[k] / t.max(1e-300)).collect();
-        let (mean, se) = mean_se(&f);
-        if mean < 0.002 {
-            continue;
-        }
-        let sd = se * (runs.len() as f64).sqrt();
-        ratios.push(sd / (mean * (1.0 - mean) / samples as f64).sqrt());
-    }
-    ratios.sort_by(f64::total_cmp);
-    ratios.get(ratios.len() / 2).copied().unwrap_or(f64::NAN)
-}
-
-/// Two sets of block replicates compared: for the blocks either lights,
-/// the difference of the means in standard errors. Returns (blocks
-/// compared, mean z, rms z, worst |z|, share over 3).
-fn compare(a: &[Vec<f64>], b: &[Vec<f64>]) -> (usize, f64, f64, f64, f64) {
-    let cells = a[0].len();
-    let mut zs = Vec::new();
-    for k in 0..cells {
-        let (ma, sa) = mean_se(&a.iter().map(|r| r[k]).collect::<Vec<_>>());
-        let (mb, sb) = mean_se(&b.iter().map(|r| r[k]).collect::<Vec<_>>());
-        let se = (sa * sa + sb * sb).sqrt();
-        // A block both light well enough for a standard error to mean it.
-        let lit = |r: &[Vec<f64>]| r.iter().filter(|x| x[k] > 0.0).count() * 2 >= r.len();
-        if se > 0.0 && lit(a) && lit(b) {
-            zs.push((ma - mb) / se);
-        }
-    }
-    let n = zs.len().max(1) as f64;
-    let mean = zs.iter().sum::<f64>() / n;
-    let rms = (zs.iter().map(|z| z * z).sum::<f64>() / n).sqrt();
-    let worst = zs.iter().fold(0.0f64, |m, z| m.max(z.abs()));
-    let over = zs.iter().filter(|z| z.abs() > 3.0).count() as f64 / n;
-    (zs.len(), mean, rms, worst, over)
-}
-
-fn affine(a: f32, b: f32, c: f32, d: f32, e: f32, f: f32, w: f32) -> Transform {
-    let mut t = Transform::default();
-    (t.a, t.b, t.c, t.d, t.e, t.f, t.weight) = (a, b, c, d, e, f, w);
-    t.variations.clear();
-    t.variation_order.clear();
-    t.set_variation("linear", 1.0);
-    t
-}
-
-/// The transform with its one variation replaced by a blend.
-fn blend(mut t: Transform, parts: &[(&str, f32)]) -> Transform {
-    t.variations.clear();
-    t.variation_order.clear();
-    for (name, w) in parts {
-        t.set_variation(name, *w);
-    }
-    t
-}
-
-fn flame_of(ts: Vec<Transform>) -> Flame {
-    let mut f = Flame::default();
-    f.transforms = ts;
-    f
-}
-
-fn gasket() -> Flame {
-    flame_of(vec![affine(0.5, 0.0, 0.0, 0.5, 0.0, 0.0, 1.0), affine(0.5, 0.0, 0.0, 0.5, 0.5, 0.0, 1.0), affine(0.5, 0.0, 0.0, 0.5, 0.25, 0.5, 1.0)])
-}
-
-/// A gasket of unequal weights and a turn: no symmetry for an error to
-/// hide in.
-fn skew() -> Flame {
-    flame_of(vec![affine(0.5, -0.1, 0.1, 0.5, 0.0, 0.0, 2.0), affine(0.45, 0.0, 0.0, 0.55, 0.5, 0.0, 1.0), affine(0.4, 0.2, -0.2, 0.4, 0.25, 0.5, 0.5)])
-}
-
-/// Deterministic nonlinear maps nobody wrote an inverse for.
-fn nonlinear() -> Flame {
-    flame_of(vec![
-        blend(affine(0.5, -0.1, 0.1, 0.5, 0.0, 0.0, 2.0), &[("linear", 0.6), ("sinusoidal", 0.4)]),
-        blend(affine(0.45, 0.0, 0.0, 0.55, 0.5, 0.0, 1.0), &[("linear", 0.5), ("swirl", 0.3)]),
-        blend(affine(0.4, 0.2, -0.2, 0.4, 0.25, 0.5, 0.5), &[("linear", 0.7), ("horseshoe", 0.2)]),
-    ])
-}
-
-/// What a comparison prints and returns: the share's z and the blocks'.
-struct Verdict {
-    share_z: f64,
-    rms: f64,
-    over: f64,
-}
-
-/// One measurement's settings.
-#[derive(Clone, Copy)]
-struct Setup {
-    zoom: f64,
-    /// Which start point the view is about, as a share of the list.
-    at: f64,
-    n: usize,
-    runs: usize,
-    /// Sweeps at the view past the first population.
-    stay: usize,
-    /// Brute-force draws a replicate, where no planner takes the flame.
-    brute: Option<usize>,
-    /// Longer heads beside the best-reaching ones (`schedule_from`).
-    longer: bool,
-    /// Symbols a word.
-    l: usize,
-}
-
-const G: usize = 16;
-const M: usize = 1 << 16;
-const SWEEPS: usize = 4;
-
-/// **One flame at one view**: a pilot for the schedule, `runs` ladders,
-/// and the truth (the plan's where a planner takes the flame, brute
-/// force where draws are given). Prints the table rows.
-fn measure(device: &wgpu::Device, queue: &wgpu::Queue, name: &str, flame: &Flame, set: Setup) -> Option<Verdict> {
-    let Setup { zoom, at, n, runs, stay, brute, l, .. } = set;
-    let mut rng = Lcg(0x1ADD_E400 ^ (zoom as u64) ^ ((name.len() as u64) << 32) ^ ((at * 1e6) as u64) << 12);
-    let prior = Prior::of(flame);
-    let starts = start_points(device, queue, flame, &prior, M, &mut rng);
-    let m = starts.len();
-    if m < M / 2 {
-        println!("{name}: only {m} of {M} start points came out finite");
+    // A map's order is not the same twice; a plan's is.
+    words.sort_by(|a, b| a.word.cmp(&b.word));
+    let mass: f64 = words.iter().map(|c| c.prob).sum();
+    let light: f64 = words.iter().map(|c| c.prob * c.eff).sum();
+    if !(mass > 0.0) {
         return None;
     }
-    // The view: a disc about a point of the attractor, of the radius a
-    // square frame at this zoom has (`View::of`).
-    let centre = starts[((m as f64 * at) as usize).min(m - 1)];
-    let view = View::of(zoom, centre, 512, 512);
-    let radius = view.radius;
-    let mut far: Vec<f64> = starts.iter().map(|p| ((p[0] - centre[0]).powi(2) + (p[1] - centre[1]).powi(2)).sqrt()).collect();
-    far.sort_by(f64::total_cmp);
+    Some((
+        Cylinders {
+            words,
+            mass,
+            lost: 0.0,
+            sampling_leak: 0.0,
+            unfound: r.unfound.max(0.0),
+            timed_out: false,
+            efficiency: (light / mass).clamp(0.0, 1.0),
+            depth: r.d,
+            composable: false,
+            view_centre: view.centre,
+            refs: Vec::new(),
+            offset_rows: Vec::new(),
+            final_rows: Vec::new(),
+        },
+        r.d,
+    ))
+}
+
+/// **Plan `view` by sampling** (general-deep-zoom.md, section 9), for a
+/// flame the proving planners refused with `refused`. A pilot run that
+/// tries every head length and sets the schedule, then runs with it until
+/// the plan's head is two past the pilot's best with under `UNFOUND_DONE`
+/// of the view's light unfound, or `MAX_RUNS`, or the budget; plans on the
+/// way are handed to `opts.deliver` as the walk's are.
+pub fn plan(
+    gpu: &std::sync::Mutex<GpuPlanner>,
+    flame: &Flame,
+    registry: &VariationRegistry,
+    view: View,
+    opts: PlanOptions,
+    refused: NoCylinders,
+) -> Result<Cylinders, NoCylinders> {
+    let nothing = |refused: NoCylinders| NoCylinders::SampledNothing { refused: Box::new(refused) };
+    // The kernel's arithmetic is the planner's, absolute f32
+    // (`backward::GPU_PLAN_RADIUS`).
+    let reach = view.centre[0].hypot(view.centre[1]).max(1.0);
+    if view.plotted || view.radius < crate::scene::backward::GPU_PLAN_RADIUS * reach {
+        return Err(NoCylinders::SampledTooDeep { refused: Box::new(refused) });
+    }
+    let prior = Prior::of(flame, registry);
+    if prior.syms.is_empty() {
+        return Err(refused);
+    }
+    let key = crate::scene::backward::Backward::flame_key(flame);
+    // Held for the whole plan, as the walk holds it: one plan at a time.
+    let mut planner = gpu.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((pg, starts)) = planner.for_ladder(flame, |device, queue| kernel(device, queue, flame, &prior, &mut Lcg(0x5EED_1ADD ^ key))) else {
+        return Err(nothing(refused));
+    };
+    let m = starts.len();
     // The first disc: under what holds 99% of the start points (an
     // unbounded attractor's far tail is not a level worth a sweep).
+    let mut far: Vec<f64> = starts.iter().map(|p| (p[0] - view.centre[0]).hypot(p[1] - view.centre[1])).collect();
+    far.sort_by(f64::total_cmp);
     let extent = far[(m * 99) / 100];
-    let mut gpu = PlanGpu::new(device, queue, flame, &starts);
+
+    let t0 = web_time::Instant::now();
+    let cancelled = || opts.cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed));
+    let stop = || cancelled() || t0.elapsed() > opts.budget;
+    // The same view of the same flame draws the same plan.
+    let mut rng = Lcg(key ^ view.centre[0].to_bits().rotate_left(17) ^ view.centre[1].to_bits().rotate_left(41) ^ view.radius.to_bits());
     let mut cost = Cost::default();
 
-    // The pilot: every head length tried at every level.
-    let pilot_sched = Schedule::halving(radius, extent, l);
-    let pilot = run(&mut gpu, &prior, m, centre, &pilot_sched, n, l, 12, 0, &mut rng, &mut cost);
-    let sched = schedule_from(&pilot, &pilot_sched.radii, 0.25, set.longer);
-    let levels = sched.radii.len();
-    println!("\n{name} at {zoom:.0e}: view radius {radius:.3e} about ({:.4}, {:.4}), {levels} levels", centre[0], centre[1]);
-    println!("  pilot shares {:?}", pilot.shares.iter().map(|s| (s * 100.0).round() / 100.0).collect::<Vec<_>>());
-    println!("  heads kept by level {:?}", sched.keeps.iter().map(|k| (k[0], k.iter().copied().max().unwrap_or(0))).collect::<Vec<_>>());
-    if pilot.share == 0.0 {
-        println!("  the pilot lost every sample: no schedule");
-        return None;
+    // The pilot, whose samples at the view count as found. Words of 32;
+    // of 96 where no head short of 32 pins a sample.
+    let mut l = WORD;
+    let (pilot, sched) = loop {
+        let every = Schedule::halving(view.radius, extent, l);
+        let pilot = run_with(pg, &prior, m, view.centre, &every, Climb { n: POPULATION, l, sweeps: PILOT_SWEEPS, stay: 0, head: l }, &stop, &mut rng, &mut cost);
+        if pilot.stopped {
+            return Err(NoCylinders::TimedOut { nodes: 0 });
+        }
+        let sched = schedule_from(&pilot, &every.radii, 0.25, true);
+        let top = sched.top.last().copied().unwrap_or(0);
+        if (pilot.share > 0.0 && top + 4 <= l) || l >= LONG_WORD {
+            break (pilot, sched);
+        }
+        l = LONG_WORD;
+    };
+    let top = sched.top.last().copied().unwrap_or(0);
+    // Nothing at the view; or no head short of the whole word moves a
+    // sample there even at 96 symbols: the flame does not contract enough
+    // for a word to pin a point, and a plan of whole words draws nothing
+    // (measured on a single expanding linear map: one word of 96, 2% of
+    // its samples landing, the picture wrong).
+    if !(pilot.share > 0.0) || top + 4 > l {
+        return Err(nothing(refused));
+    }
+    let head = (top + 8).min(l);
+    let cut = |r: Run| {
+        let mut heads: HashMap<Vec<u32>, u32> = HashMap::new();
+        let mut samples = 0u64;
+        for (h, c) in r.found {
+            samples += c as u64;
+            *heads.entry(h[h.len() - head.min(h.len())..].to_vec()).or_insert(0) += c;
+        }
+        Found { share: r.share, samples, heads }
+    };
+    let mut founds = vec![cut(pilot)];
+    let mut best: Option<(Cylinders, usize)> = None;
+    let mut timed_out = false;
+    while founds.len() < MAX_RUNS {
+        let r = run_with(pg, &prior, m, view.centre, &sched, Climb { n: POPULATION, l, sweeps: SWEEPS, stay: STAY, head }, &stop, &mut rng, &mut cost);
+        if r.stopped {
+            timed_out = !cancelled();
+            break;
+        }
+        if r.share > 0.0 {
+            founds.push(cut(r));
+        }
+        // Read at the doublings: a reading goes through every head found.
+        let k = founds.len();
+        if !(k.is_power_of_two() || k == 3 || k == 6 || k == 12 || k == 20 || k == MAX_RUNS) {
+            continue;
+        }
+        let Some((plan, d)) = assemble(&founds, &prior, view, top, head, opts.min_len) else { continue };
+        let done = d >= (top + 2).min(head) && plan.unfound <= UNFOUND_DONE;
+        if !done && t0.elapsed() >= opts.deliver_after {
+            if let Some(deliver) = opts.deliver {
+                deliver(plan.clone());
+            }
+        }
+        best = Some((plan, d));
+        if done {
+            break;
+        }
+    }
+    log::debug!(
+        "ladder plan {:.0} ms: {} runs of {POPULATION}, words of {l}, {:.2e} maps in {} batches",
+        t0.elapsed().as_secs_f64() * 1e3,
+        founds.len(),
+        cost.maps as f64,
+        cost.batches
+    );
+    // Whatever the last reading missed of the runs since.
+    let last = assemble(&founds, &prior, view, top, head, opts.min_len).or(best);
+    match last {
+        Some((mut plan, _)) => {
+            plan.timed_out = timed_out;
+            Ok(plan)
+        }
+        None if timed_out => Err(NoCylinders::TimedOut { nodes: 0 }),
+        None => Err(nothing(refused)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::transforms::Transform;
+    use crate::variations::global_registry;
+
+    /// How many of a word's newest symbols the experiments remember.
+    const HEAD: usize = 28;
+
+    /// A run as the experiments make one: `HEAD` remembered, never stopped.
+    #[allow(clippy::too_many_arguments)]
+    fn run(gpu: &mut PlanGpu, prior: &Prior, m: usize, centre: [f64; 2], sched: &Schedule, n: usize, l: usize, sweeps: usize, stay: usize, rng: &mut Lcg, cost: &mut Cost) -> Run {
+        run_with(gpu, prior, m, centre, sched, Climb { n, l, sweeps, stay, head: HEAD }, &|| false, rng, cost)
     }
 
-    // The runs.
-    let mut ladder_cost = Cost::default();
-    let t0 = std::time::Instant::now();
-    let rs: Vec<Run> = (0..runs).map(|_| run(&mut gpu, &prior, m, centre, &sched, n, l, SWEEPS, stay, &mut rng, &mut ladder_cost)).collect();
-    let ladder_time = t0.elapsed().as_secs_f64();
-    let shares: Vec<f64> = rs.iter().map(|r| r.share).collect();
-    let first: Vec<Vec<f64>> = rs.iter().map(|r| ladder_blocks(&r.pts, r.share, centre, radius, G, n)).collect();
-    let blocks: Vec<Vec<f64>> = rs.iter().map(|r| ladder_blocks(&r.stayed, r.share, centre, radius, G, n * r.populations.max(1))).collect();
-    let (share, share_se) = mean_se(&shares);
-    let spread = share_se * (runs as f64).sqrt() / share.max(1e-300);
-    let distinct = rs.iter().map(|r| r.distinct.last().copied().unwrap_or(0) as f64).sum::<f64>() / runs as f64;
-    let taken: (u64, u64) = rs.iter().flat_map(|r| r.moves.iter().flatten()).fold((0, 0), |a, m| (a.0 + m.0, a.1 + m.1));
-    let at_view: (u64, u64) = rs.iter().flat_map(|r| r.moves.last().into_iter().flatten()).fold((0, 0), |a, m| (a.0 + m.0, a.1 + m.1));
-    let lost = rs.iter().filter(|r| r.share == 0.0).count();
-    println!(
-        "  ladder: share {share:.4e} +- {share_se:.1e} ({runs} runs of {n}, {lost} lost everything); one run's spread {:.0}%; moves taken {:.0}% ({:.0}% at the view); distinct points at the view {distinct:.0} of {n}",
-        spread * 100.0,
-        taken.1 as f64 / taken.0.max(1) as f64 * 100.0,
-        at_view.1 as f64 / at_view.0.max(1) as f64 * 100.0
-    );
-    let maps_run = ladder_cost.maps as f64 / runs as f64;
-    let climb = maps_run - (stay * n * l) as f64;
-    let (noise1, noise_all) = (block_noise(&first, n), block_noise(&blocks, n * (stay + 1)));
-    // Samples worth: the populations' samples over the square of how much
-    // noisier a block is than independent samples would leave it.
-    let worth = (n * (stay + 1)) as f64 / (noise_all * noise_all);
-    println!(
-        "  cost: {maps_run:.2e} maps a run ({climb:.2e} the climb, {:.2}s); a block's noise over independent samples': {noise1:.2} for the first population, {noise_all:.2} for all {}; so {:.0} maps a sample's worth",
-        ladder_time / runs as f64,
-        stay + 1,
-        maps_run / worth
-    );
-    // Staying at the view: what the first 1, 9, 33, ... populations are
-    // worth in first populations. Growing with the stay, a sweep there
-    // keeps making samples; levelling off, what a run froze on its way
-    // down (its heads) is all it will ever draw.
-    if stay >= 32 {
-        let frozen = rs.iter().map(|r| r.frozen).sum::<f64>() / runs as f64;
-        println!("  samples the stay never moved: {:.1}%", frozen * 100.0);
-        let curve: Vec<String> = [1usize, 3, 9, 33, 129, 513]
+    /// Apply word `i` of `words` (each its own length, oldest symbol first)
+    /// to start point `start[i]`.
+    fn eval_ragged(gpu: &mut PlanGpu, words: &[Vec<u32>], start: &[u32], cost: &mut Cost) -> Vec<Option<[f32; 2]>> {
+        let idx: Vec<[u32; 1]> = start.iter().map(|s| [*s]).collect();
+        let jobs: Vec<EvalJob> = words.iter().zip(&idx).map(|(w, i)| EvalJob { word: w, points: i }).collect();
+        cost.maps += words.iter().map(|w| w.len() as u64).sum::<u64>();
+        cost.batches += 1;
+        gpu.endpoints(&jobs)
+    }
+
+    /// **Start points: a sample of the measure made by the kernel itself.**
+    /// `m` scattered seeds, each through its own random 48-symbol word.
+    /// Returns the points that came out finite (bad values dropped).
+    fn start_points(device: &wgpu::Device, queue: &wgpu::Queue, flame: &Flame, prior: &Prior, m: usize, rng: &mut Lcg) -> Vec<[f64; 2]> {
+        let seeds: Vec<[f64; 2]> = (0..m).map(|_| [rng.unit() * 2.0 - 1.0, rng.unit() * 2.0 - 1.0]).collect();
+        let mut gpu = PlanGpu::new(device, queue, flame, &seeds);
+        let l = 48;
+        let words: Vec<u32> = (0..m * l).map(|_| prior.draw(rng)).collect();
+        let start: Vec<u32> = (0..m as u32).collect();
+        let mut cost = Cost::default();
+        eval(&mut gpu, &words, l, &start, &mut cost)
             .into_iter()
-            .filter(|p| *p <= stay + 1)
-            .map(|pops| {
-                let b: Vec<Vec<f64>> = rs.iter().map(|r| ladder_blocks(&r.stayed[..(pops * n).min(r.stayed.len())], r.share, centre, radius, G, n * pops)).collect();
-                let noise = block_noise(&b, n * pops);
-                format!("{pops}: {:.1}", pops as f64 / (noise * noise) * noise1 * noise1)
+            .flatten()
+            .map(|p| [p[0] as f64, p[1] as f64])
+            .filter(|p| p[0].abs() < 1e6 && p[1].abs() < 1e6)
+            .collect()
+    }
+
+    fn device() -> (wgpu::Device, wgpu::Queue) {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+            backends: wgpu::Backends::all(),
+            ..wgpu::InstanceDescriptor::new_without_display_handle()
+        });
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            force_fallback_adapter: false,
+            compatible_surface: None,
+        }))
+        .expect("adapter");
+        let al = adapter.limits();
+        let mut limits = wgpu::Limits::default();
+        limits.max_storage_buffers_per_shader_stage = al.max_storage_buffers_per_shader_stage;
+        limits.max_storage_buffer_binding_size = al.max_storage_buffer_binding_size;
+        limits.max_buffer_size = al.max_buffer_size;
+        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            label: Some("ladder test"),
+            required_features: wgpu::Features::CLEAR_TEXTURE,
+            required_limits: limits,
+            ..Default::default()
+        }))
+        .expect("device")
+    }
+
+    /// The view's square in `g` by `g` blocks; `None` outside it.
+    fn block(p: [f32; 2], centre: [f64; 2], radius: f64, g: usize) -> Option<usize> {
+        let u = (p[0] as f64 - centre[0] + radius) / (2.0 * radius);
+        let v = (p[1] as f64 - centre[1] + radius) / (2.0 * radius);
+        (u >= 0.0 && u < 1.0 && v >= 0.0 && v < 1.0).then(|| (v * g as f64) as usize * g + (u * g as f64) as usize)
+    }
+
+    /// A mean and its standard error over replicates.
+    fn mean_se(v: &[f64]) -> (f64, f64) {
+        let n = v.len() as f64;
+        let m = v.iter().sum::<f64>() / n;
+        let var = v.iter().map(|x| (x - m) * (x - m)).sum::<f64>() / (n - 1.0).max(1.0);
+        (m, (var / n).sqrt())
+    }
+
+    /// **The truth by the plan**, where a planner takes the flame: `draws`
+    /// words by their probability, each behind a random older word so every
+    /// sample is `l` symbols long (the ladder's prior), applied to start
+    /// points. In `reps` replicates: per replicate the view's share and each
+    /// block's. Also each plan word's share of the view.
+    #[allow(clippy::too_many_arguments)]
+    fn plan_truth(gpu: &mut PlanGpu, plan: &Cylinders, prior: &Prior, m: usize, centre: [f64; 2], radius: f64, l: usize, draws: usize, reps: usize, g: usize, rng: &mut Lcg, cost: &mut Cost) -> (Vec<f64>, Vec<Vec<f64>>, Vec<f64>, Vec<Vec<u32>>) {
+        let mut acc = 0.0;
+        let cdf: Vec<f64> = plan
+            .words
+            .iter()
+            .map(|c| {
+                acc += c.prob / plan.mass;
+                acc
             })
             .collect();
-        println!("  staying, populations and what they are worth in first populations: {}", curve.join(", "));
-    }
-
-    // The truth.
-    let reg = global_registry();
-    let plan = Cylinders::plan(flame, &reg, View { centre, radius, plotted: false });
-    drop(reg);
-    let mut truth_cost = Cost::default();
-    let mut landed: Vec<Vec<u32>> = Vec::new();
-    let (t_shares, t_blocks, what) = match (&plan, brute) {
-        (Ok(plan), _) => {
-            let (s, b, by_word, hit_heads) = plan_truth(&mut gpu, plan, &prior, m, centre, radius, l, n.max(1 << 14), runs, G, &mut rng, &mut truth_cost);
-            // The share of the view's light whose plan word some survivor
-            // of a run carries as its newest symbols.
-            let covered: Vec<f64> = rs
-                .iter()
-                .map(|r| {
-                    plan.words
-                        .iter()
-                        .zip(&by_word)
-                        .filter(|(c, _)| r.words.chunks_exact(l).any(|w| c.word.len() <= l && w[l - c.word.len()..] == c.word[..]))
-                        .map(|(_, share)| *share)
-                        .sum::<f64>()
+        let (mut shares, mut blocks) = (Vec::new(), Vec::new());
+        let mut by_word = vec![0u64; plan.words.len()];
+        // The newest `HEAD` symbols of the samples that landed.
+        let mut landed: Vec<Vec<u32>> = Vec::new();
+        for _ in 0..reps {
+            let picks: Vec<usize> = (0..draws)
+                .map(|_| {
+                    let u = rng.unit();
+                    cdf.partition_point(|c| *c <= u).min(plan.words.len() - 1)
                 })
                 .collect();
-            let (cov, _) = mean_se(&covered);
-            let live = by_word.iter().filter(|s| **s > 0.0).count();
-            println!(
-                "  plan: {} words ({live} landing), depth {}, mass {:.3e}, efficiency {:.2}; one run's heads carry {:.1}% of the view's light (least {:.1}%)",
-                plan.words.len(),
-                plan.depth,
-                plan.mass,
-                plan.efficiency,
-                cov * 100.0,
-                covered.iter().copied().fold(1.0f64, f64::min) * 100.0
-            );
-            landed = hit_heads;
-            // **Is the plan complete?** Every sample of the ladder is in the
-            // view, so if the plan's words are every word that reaches it,
-            // each sample's word ends with one of them. The share of the
-            // ladder's light whose word ends with none is light the plan
-            // does not draw: no statistics in it.
-            let words: std::collections::HashSet<&[u32]> = plan.words.iter().map(|c| &c.word[..]).collect();
-            let mut lens: Vec<usize> = plan.words.iter().map(|c| c.word.len()).filter(|k| *k <= l).collect();
-            lens.sort_unstable();
-            lens.dedup();
-            let (mut all, mut unreached) = (0.0, 0.0);
-            let mut example: Option<(Vec<u32>, [f32; 2])> = None;
-            for r in &rs {
-                for (w, p) in r.words.chunks_exact(l).zip(&r.pts) {
-                    all += r.share;
-                    if !lens.iter().any(|k| words.contains(&w[l - k..])) {
-                        unreached += r.share;
-                        example.get_or_insert((w[l.saturating_sub(12)..].to_vec(), *p));
+            let words: Vec<Vec<u32>> = picks
+                .iter()
+                .map(|&a| {
+                    let head = &plan.words[a].word;
+                    let mut w: Vec<u32> = (0..l.saturating_sub(head.len())).map(|_| prior.draw(rng)).collect();
+                    w.extend_from_slice(head);
+                    w
+                })
+                .collect();
+            let start: Vec<u32> = (0..draws).map(|_| rng.below(m) as u32).collect();
+            let pts = eval_ragged(gpu, &words, &start, cost);
+            let mut b = vec![0.0; g * g];
+            let mut hits = 0u64;
+            for (i, p) in pts.iter().enumerate() {
+                if inside(p, centre, radius) {
+                    hits += 1;
+                    by_word[picks[i]] += 1;
+                    if landed.len() < 400_000 && words[i].len() >= HEAD {
+                        landed.push(words[i][words[i].len() - HEAD..].to_vec());
+                    }
+                    if let Some(k) = p.and_then(|p| block(p, centre, radius, g)) {
+                        b[k] += plan.mass / draws as f64;
                     }
                 }
             }
-            println!("  the ladder's light whose word ends with no word of the plan: {:.2}%", unreached / all.max(1e-300) * 100.0);
-            if let Some((w, p)) = example {
-                println!("    one such sample: at ({:.6}, {:.6}), {:.2} view radii from the centre, its newest symbols {:?}", p[0], p[1], ((p[0] as f64 - centre[0]).powi(2) + (p[1] as f64 - centre[1]).powi(2)).sqrt() / radius, w);
+            shares.push(plan.mass * hits as f64 / draws as f64);
+            blocks.push(b);
+        }
+        let total: u64 = by_word.iter().sum();
+        (shares, blocks, by_word.iter().map(|h| *h as f64 / total.max(1) as f64).collect(), landed)
+    }
+
+    /// **The truth by brute force**: `draws` samples of the prior a
+    /// replicate, and what lands.
+    #[allow(clippy::too_many_arguments)]
+    fn brute_truth(gpu: &mut PlanGpu, prior: &Prior, m: usize, centre: [f64; 2], radius: f64, l: usize, draws: usize, reps: usize, g: usize, rng: &mut Lcg, cost: &mut Cost) -> (Vec<f64>, Vec<Vec<f64>>, Vec<Vec<u32>>) {
+        let (mut shares, mut blocks) = (Vec::new(), Vec::new());
+        // The newest `HEAD` symbols of the samples that landed.
+        let mut landed: Vec<Vec<u32>> = Vec::new();
+        const CHUNK: usize = 1 << 18;
+        for _ in 0..reps {
+            let mut b = vec![0.0; g * g];
+            let mut hits = 0u64;
+            let mut left = draws;
+            while left > 0 {
+                let c = left.min(CHUNK);
+                left -= c;
+                let words: Vec<u32> = (0..c * l).map(|_| prior.draw(rng)).collect();
+                let start: Vec<u32> = (0..c).map(|_| rng.below(m) as u32).collect();
+                for (i, p) in eval(gpu, &words, l, &start, cost).iter().enumerate() {
+                    if inside(p, centre, radius) {
+                        hits += 1;
+                        if landed.len() < 400_000 {
+                            landed.push(words[(i + 1) * l - HEAD.min(l)..(i + 1) * l].to_vec());
+                        }
+                        if let Some(k) = p.and_then(|p| block(p, centre, radius, g)) {
+                            b[k] += 1.0 / draws as f64;
+                        }
+                    }
+                }
             }
-            (s, b, "plan")
+            shares.push(hits as f64 / draws as f64);
+            blocks.push(b);
         }
-        (Err(e), Some(draws)) => {
-            println!("  no plan: {e:?}");
-            let (s, b, hit_heads) = brute_truth(&mut gpu, &prior, m, centre, radius, l, draws, runs.min(8), G, &mut rng, &mut truth_cost);
-            landed = hit_heads;
-            (s, b, "brute force")
+        (shares, blocks, landed)
+    }
+
+    /// The ladder's replicates: per run the view's share and each block's
+    /// (the run's share over `n`, a survivor).
+    fn ladder_blocks(pts: &[[f32; 2]], share: f64, centre: [f64; 2], radius: f64, g: usize, n: usize) -> Vec<f64> {
+        let mut b = vec![0.0; g * g];
+        for p in pts {
+            if let Some(k) = block(*p, centre, radius, g) {
+                b[k] += share / n as f64;
+            }
         }
-        (Err(e), None) => {
-            println!("  no plan: {e:?}; and no brute force asked");
+        b
+    }
+
+    /// **How noisy a block is from run to run, against independent samples.**
+    /// For the blocks holding at least a five-hundredth of the view's light: the
+    /// spread over runs of the block's share of ITS RUN's light (so the run's
+    /// own share of the measure is out of it), over what `samples`
+    /// independent samples would give. The median block. 1 is independent.
+    fn block_noise(runs: &[Vec<f64>], samples: usize) -> f64 {
+        let cells = runs[0].len();
+        let totals: Vec<f64> = runs.iter().map(|r| r.iter().sum::<f64>()).collect();
+        let mut ratios = Vec::new();
+        for k in 0..cells {
+            let f: Vec<f64> = runs.iter().zip(&totals).map(|(r, t)| r[k] / t.max(1e-300)).collect();
+            let (mean, se) = mean_se(&f);
+            if mean < 0.002 {
+                continue;
+            }
+            let sd = se * (runs.len() as f64).sqrt();
+            ratios.push(sd / (mean * (1.0 - mean) / samples as f64).sqrt());
+        }
+        ratios.sort_by(f64::total_cmp);
+        ratios.get(ratios.len() / 2).copied().unwrap_or(f64::NAN)
+    }
+
+    /// Two sets of block replicates compared: for the blocks either lights,
+    /// the difference of the means in standard errors. Returns (blocks
+    /// compared, mean z, rms z, worst |z|, share over 3).
+    fn compare(a: &[Vec<f64>], b: &[Vec<f64>]) -> (usize, f64, f64, f64, f64) {
+        let cells = a[0].len();
+        let mut zs = Vec::new();
+        for k in 0..cells {
+            let (ma, sa) = mean_se(&a.iter().map(|r| r[k]).collect::<Vec<_>>());
+            let (mb, sb) = mean_se(&b.iter().map(|r| r[k]).collect::<Vec<_>>());
+            let se = (sa * sa + sb * sb).sqrt();
+            // A block both light well enough for a standard error to mean it.
+            let lit = |r: &[Vec<f64>]| r.iter().filter(|x| x[k] > 0.0).count() * 2 >= r.len();
+            if se > 0.0 && lit(a) && lit(b) {
+                zs.push((ma - mb) / se);
+            }
+        }
+        let n = zs.len().max(1) as f64;
+        let mean = zs.iter().sum::<f64>() / n;
+        let rms = (zs.iter().map(|z| z * z).sum::<f64>() / n).sqrt();
+        let worst = zs.iter().fold(0.0f64, |m, z| m.max(z.abs()));
+        let over = zs.iter().filter(|z| z.abs() > 3.0).count() as f64 / n;
+        (zs.len(), mean, rms, worst, over)
+    }
+
+    fn affine(a: f32, b: f32, c: f32, d: f32, e: f32, f: f32, w: f32) -> Transform {
+        let mut t = Transform::default();
+        (t.a, t.b, t.c, t.d, t.e, t.f, t.weight) = (a, b, c, d, e, f, w);
+        t.variations.clear();
+        t.variation_order.clear();
+        t.set_variation("linear", 1.0);
+        t
+    }
+
+    /// The transform with its one variation replaced by a blend.
+    fn blend(mut t: Transform, parts: &[(&str, f32)]) -> Transform {
+        t.variations.clear();
+        t.variation_order.clear();
+        for (name, w) in parts {
+            t.set_variation(name, *w);
+        }
+        t
+    }
+
+    fn flame_of(ts: Vec<Transform>) -> Flame {
+        let mut f = Flame::default();
+        f.transforms = ts;
+        f
+    }
+
+    fn gasket() -> Flame {
+        flame_of(vec![affine(0.5, 0.0, 0.0, 0.5, 0.0, 0.0, 1.0), affine(0.5, 0.0, 0.0, 0.5, 0.5, 0.0, 1.0), affine(0.5, 0.0, 0.0, 0.5, 0.25, 0.5, 1.0)])
+    }
+
+    /// A gasket of unequal weights and a turn: no symmetry for an error to
+    /// hide in.
+    fn skew() -> Flame {
+        flame_of(vec![affine(0.5, -0.1, 0.1, 0.5, 0.0, 0.0, 2.0), affine(0.45, 0.0, 0.0, 0.55, 0.5, 0.0, 1.0), affine(0.4, 0.2, -0.2, 0.4, 0.25, 0.5, 0.5)])
+    }
+
+    /// Deterministic nonlinear maps nobody wrote an inverse for.
+    fn nonlinear() -> Flame {
+        flame_of(vec![
+            blend(affine(0.5, -0.1, 0.1, 0.5, 0.0, 0.0, 2.0), &[("linear", 0.6), ("sinusoidal", 0.4)]),
+            blend(affine(0.45, 0.0, 0.0, 0.55, 0.5, 0.0, 1.0), &[("linear", 0.5), ("swirl", 0.3)]),
+            blend(affine(0.4, 0.2, -0.2, 0.4, 0.25, 0.5, 0.5), &[("linear", 0.7), ("horseshoe", 0.2)]),
+        ])
+    }
+
+    /// What a comparison prints and returns: the share's z and the blocks'.
+    struct Verdict {
+        share_z: f64,
+        rms: f64,
+        over: f64,
+    }
+
+    /// One measurement's settings.
+    #[derive(Clone, Copy)]
+    struct Setup {
+        zoom: f64,
+        /// Which start point the view is about, as a share of the list.
+        at: f64,
+        n: usize,
+        runs: usize,
+        /// Sweeps at the view past the first population.
+        stay: usize,
+        /// Brute-force draws a replicate, where no planner takes the flame.
+        brute: Option<usize>,
+        /// Longer heads beside the best-reaching ones (`schedule_from`).
+        longer: bool,
+        /// Symbols a word.
+        l: usize,
+    }
+
+    const G: usize = 16;
+    const M: usize = 1 << 16;
+
+    /// **One flame at one view**: a pilot for the schedule, `runs` ladders,
+    /// and the truth (the plan's where a planner takes the flame, brute
+    /// force where draws are given). Prints the table rows.
+    fn measure(device: &wgpu::Device, queue: &wgpu::Queue, name: &str, flame: &Flame, set: Setup) -> Option<Verdict> {
+        let Setup { zoom, at, n, runs, stay, brute, l, .. } = set;
+        let mut rng = Lcg(0x1ADD_E400 ^ (zoom as u64) ^ ((name.len() as u64) << 32) ^ ((at * 1e6) as u64) << 12);
+        let prior = Prior::of(flame, &global_registry());
+        let starts = start_points(device, queue, flame, &prior, M, &mut rng);
+        let m = starts.len();
+        if m < M / 2 {
+            println!("{name}: only {m} of {M} start points came out finite");
             return None;
         }
-    };
-    let (truth, truth_se) = mean_se(&t_shares);
-    let share_z = (share - truth) / (share_se * share_se + truth_se * truth_se).sqrt().max(1e-300);
-    let (cells, mean_z, rms, worst, over) = compare(&blocks, &t_blocks);
-    println!("  {what}: share {truth:.4e} +- {truth_se:.1e}; the ladder is {share_z:+.2} standard errors off");
-    println!("  blocks ({cells} compared): mean z {mean_z:+.2}, rms {rms:.2}, worst {worst:.1}, over 3: {:.1}%", over * 100.0);
-    println!(
-        "  a sample in the view costs: the chaos game {:.1e} maps; the ladder {:.0}{}",
-        1.0 / truth.max(1e-300),
-        maps_run / worth,
-        plan.as_ref().map_or(String::new(), |p| format!("; the plan {:.0} (its depth over its efficiency)", p.depth as f64 / p.efficiency.max(1e-9)))
-    );
-    // **The heads as a plan.** Every word's probability is known exactly
-    // (its symbols' chances multiplied), so words FOUND by the ladder can
-    // be drawn as a plan's are, with no noise in how the light is split
-    // among them. What such a plan lacks is a proof that it is complete:
-    // so, of the samples the truth landed in the view, the share whose
-    // newest `d` symbols are a head some run found, by how many runs'
-    // heads are pooled; and the plan's efficiency, the view's share over
-    // the found words' probability.
-    if !landed.is_empty() {
-        let dv = sched.top[levels - 1];
-        println!("  the heads as a plan (the view's best-reaching head is {dv} symbols):");
-        for d in [dv.saturating_sub(2), dv, dv + 2, dv + 4].into_iter().filter(|d| *d >= 1 && *d <= HEAD.min(l)) {
-            let mut row = Vec::new();
-            for pooled in [1usize, 4, 12, 24, 48, 96].into_iter().filter(|r| *r <= runs) {
-                let heads: std::collections::HashSet<&[u32]> = rs[..pooled].iter().flat_map(|r| r.found.iter().map(|h| &h[h.len() - d..])).collect();
-                let carried = landed.iter().filter(|w| heads.contains(&w[w.len() - d..])).count() as f64 / landed.len() as f64;
-                let mass: f64 = heads.iter().map(|h| prior.of_word(h)).sum();
-                row.push(format!("{pooled} runs: {} words, {:.2}% of the light, efficiency {:.2}", heads.len(), carried * 100.0, carried * truth / mass.max(1e-300)));
-            }
-            println!("    heads of {d}: {}", row.join("; "));
+        // The view: a disc about a point of the attractor, of the radius a
+        // square frame at this zoom has (`View::of`).
+        let centre = starts[((m as f64 * at) as usize).min(m - 1)];
+        let view = View::of(zoom, centre, 512, 512);
+        let radius = view.radius;
+        let mut far: Vec<f64> = starts.iter().map(|p| ((p[0] - centre[0]).powi(2) + (p[1] - centre[1]).powi(2)).sqrt()).collect();
+        far.sort_by(f64::total_cmp);
+        // The first disc: under what holds 99% of the start points (an
+        // unbounded attractor's far tail is not a level worth a sweep).
+        let extent = far[(m * 99) / 100];
+        let mut gpu = PlanGpu::new(device, queue, flame, &starts);
+        let mut cost = Cost::default();
+
+        // The pilot: every head length tried at every level.
+        let pilot_sched = Schedule::halving(radius, extent, l);
+        let pilot = run(&mut gpu, &prior, m, centre, &pilot_sched, n, l, 12, 0, &mut rng, &mut cost);
+        let sched = schedule_from(&pilot, &pilot_sched.radii, 0.25, set.longer);
+        let levels = sched.radii.len();
+        println!("\n{name} at {zoom:.0e}: view radius {radius:.3e} about ({:.4}, {:.4}), {levels} levels", centre[0], centre[1]);
+        println!("  pilot shares {:?}", pilot.shares.iter().map(|s| (s * 100.0).round() / 100.0).collect::<Vec<_>>());
+        println!("  heads kept by level {:?}", sched.keeps.iter().map(|k| (k[0], k.iter().copied().max().unwrap_or(0))).collect::<Vec<_>>());
+        if pilot.share == 0.0 {
+            println!("  the pilot lost every sample: no schedule");
+            return None;
         }
-    }
-    Some(Verdict { share_z, rms, over })
-}
 
-/// A map that expands near its pole among maps that contract: a
-/// spherical inversion beside two affine maps.
-fn inverting() -> Flame {
-    flame_of(vec![
-        affine(0.5, -0.1, 0.1, 0.5, 0.3, 0.0, 2.0),
-        blend(affine(0.8, 0.0, 0.0, 0.8, 0.6, 0.2, 1.0), &[("spherical", 1.0)]),
-        affine(0.4, 0.2, -0.2, 0.4, -0.25, 0.5, 1.0),
-    ])
-}
+        // The runs.
+        let mut ladder_cost = Cost::default();
+        let t0 = std::time::Instant::now();
+        let rs: Vec<Run> = (0..runs).map(|_| run(&mut gpu, &prior, m, centre, &sched, n, l, SWEEPS, stay, &mut rng, &mut ladder_cost)).collect();
+        let ladder_time = t0.elapsed().as_secs_f64();
+        let shares: Vec<f64> = rs.iter().map(|r| r.share).collect();
+        let first: Vec<Vec<f64>> = rs.iter().map(|r| ladder_blocks(&r.pts, r.share, centre, radius, G, n)).collect();
+        let blocks: Vec<Vec<f64>> = rs.iter().map(|r| ladder_blocks(&r.stayed, r.share, centre, radius, G, n * r.populations.max(1))).collect();
+        let (share, share_se) = mean_se(&shares);
+        let spread = share_se * (runs as f64).sqrt() / share.max(1e-300);
+        let distinct = rs.iter().map(|r| r.distinct.last().copied().unwrap_or(0) as f64).sum::<f64>() / runs as f64;
+        let taken: (u64, u64) = rs.iter().flat_map(|r| r.moves.iter().flatten()).fold((0, 0), |a, m| (a.0 + m.0, a.1 + m.1));
+        let at_view: (u64, u64) = rs.iter().flat_map(|r| r.moves.last().into_iter().flatten()).fold((0, 0), |a, m| (a.0 + m.0, a.1 + m.1));
+        let lost = rs.iter().filter(|r| r.share == 0.0).count();
+        println!(
+            "  ladder: share {share:.4e} +- {share_se:.1e} ({runs} runs of {n}, {lost} lost everything); one run's spread {:.0}%; moves taken {:.0}% ({:.0}% at the view); distinct points at the view {distinct:.0} of {n}",
+            spread * 100.0,
+            taken.1 as f64 / taken.0.max(1) as f64 * 100.0,
+            at_view.1 as f64 / at_view.0.max(1) as f64 * 100.0
+        );
+        let maps_run = ladder_cost.maps as f64 / runs as f64;
+        let climb = maps_run - (stay * n * l) as f64;
+        let (noise1, noise_all) = (block_noise(&first, n), block_noise(&blocks, n * (stay + 1)));
+        // Samples worth: the populations' samples over the square of how much
+        // noisier a block is than independent samples would leave it.
+        let worth = (n * (stay + 1)) as f64 / (noise_all * noise_all);
+        println!(
+            "  cost: {maps_run:.2e} maps a run ({climb:.2e} the climb, {:.2}s); a block's noise over independent samples': {noise1:.2} for the first population, {noise_all:.2} for all {}; so {:.0} maps a sample's worth",
+            ladder_time / runs as f64,
+            stay + 1,
+            maps_run / worth
+        );
+        // Staying at the view: what the first 1, 9, 33, ... populations are
+        // worth in first populations. Growing with the stay, a sweep there
+        // keeps making samples; levelling off, what a run froze on its way
+        // down (its heads) is all it will ever draw.
+        if stay >= 32 {
+            let frozen = rs.iter().map(|r| r.frozen).sum::<f64>() / runs as f64;
+            println!("  samples the stay never moved: {:.1}%", frozen * 100.0);
+            let curve: Vec<String> = [1usize, 3, 9, 33, 129, 513]
+                .into_iter()
+                .filter(|p| *p <= stay + 1)
+                .map(|pops| {
+                    let b: Vec<Vec<f64>> = rs.iter().map(|r| ladder_blocks(&r.stayed[..(pops * n).min(r.stayed.len())], r.share, centre, radius, G, n * pops)).collect();
+                    let noise = block_noise(&b, n * pops);
+                    format!("{pops}: {:.1}", pops as f64 / (noise * noise) * noise1 * noise1)
+                })
+                .collect();
+            println!("  staying, populations and what they are worth in first populations: {}", curve.join(", "));
+        }
 
-/// Nothing contracts on average: a sine of a stretched plane, twice.
-fn stretching() -> Flame {
-    flame_of(vec![
-        blend(affine(2.6, 0.7, -0.7, 2.6, 0.3, 0.1, 1.0), &[("sinusoidal", 1.0)]),
-        blend(affine(-1.9, 1.4, 1.4, 1.9, -0.2, 0.4, 1.0), &[("sinusoidal", 1.0)]),
-    ])
-}
-
-/// Maps that overlap: many words reach any view.
-fn overlapping() -> Flame {
-    flame_of(vec![affine(0.6, -0.3, 0.3, 0.6, 0.0, 0.0, 1.0), affine(0.6, 0.3, -0.3, 0.6, 0.5, 0.0, 1.0), affine(0.5, 0.0, 0.0, 0.5, 0.25, 0.5, 1.0)])
-}
-
-/// **E1: is it the measure, where the measure is known?**
-/// (general-deep-zoom.md, section 6.) Flames the forward planner takes,
-/// so the plan is the truth: the ladder's share of the view and its
-/// picture by blocks, against the plan's forced samples through the same
-/// kernel and the same start points.
-#[test]
-#[ignore = "needs a GPU; an experiment that prints"]
-fn e1_the_ladder_is_the_measure_where_a_plan_knows_it() {
-    let (device, queue) = device();
-    let mut failures = Vec::new();
-    for (name, flame) in [("gasket", gasket()), ("skew", skew())] {
-        for (zoom, at) in [(1e2, 0.33), (1e3, 0.33), (1e4, 0.33), (1e4, 0.71), (1e5, 0.52)] {
-            match measure(&device, &queue, name, &flame, Setup { zoom, at, n: 1 << 14, runs: 24, stay: 8, brute: None, longer: false, l: 32 }) {
-                Some(v) => {
-                    if v.share_z.abs() > 3.5 || v.rms > 1.5 || v.over > 0.05 {
-                        failures.push(format!("{name} at {zoom:.0e}: share {:+.2} se, blocks rms {:.2}, {:.1}% over 3", v.share_z, v.rms, v.over * 100.0));
+        // The truth.
+        let reg = global_registry();
+        let plan = Cylinders::plan(flame, &reg, View { centre, radius, plotted: false });
+        drop(reg);
+        let mut truth_cost = Cost::default();
+        let landed: Vec<Vec<u32>>;
+        let (t_shares, t_blocks, what) = match (&plan, brute) {
+            (Ok(plan), _) => {
+                let (s, b, by_word, hit_heads) = plan_truth(&mut gpu, plan, &prior, m, centre, radius, l, n.max(1 << 14), runs, G, &mut rng, &mut truth_cost);
+                // The share of the view's light whose plan word some survivor
+                // of a run carries as its newest symbols.
+                let covered: Vec<f64> = rs
+                    .iter()
+                    .map(|r| {
+                        plan.words
+                            .iter()
+                            .zip(&by_word)
+                            .filter(|(c, _)| r.words.chunks_exact(l).any(|w| c.word.len() <= l && w[l - c.word.len()..] == c.word[..]))
+                            .map(|(_, share)| *share)
+                            .sum::<f64>()
+                    })
+                    .collect();
+                let (cov, _) = mean_se(&covered);
+                let live = by_word.iter().filter(|s| **s > 0.0).count();
+                println!(
+                    "  plan: {} words ({live} landing), depth {}, mass {:.3e}, efficiency {:.2}; one run's heads carry {:.1}% of the view's light (least {:.1}%)",
+                    plan.words.len(),
+                    plan.depth,
+                    plan.mass,
+                    plan.efficiency,
+                    cov * 100.0,
+                    covered.iter().copied().fold(1.0f64, f64::min) * 100.0
+                );
+                landed = hit_heads;
+                // **Is the plan complete?** Every sample of the ladder is in the
+                // view, so if the plan's words are every word that reaches it,
+                // each sample's word ends with one of them. The share of the
+                // ladder's light whose word ends with none is light the plan
+                // does not draw: no statistics in it.
+                let words: std::collections::HashSet<&[u32]> = plan.words.iter().map(|c| &c.word[..]).collect();
+                let mut lens: Vec<usize> = plan.words.iter().map(|c| c.word.len()).filter(|k| *k <= l).collect();
+                lens.sort_unstable();
+                lens.dedup();
+                let (mut all, mut unreached) = (0.0, 0.0);
+                let mut example: Option<(Vec<u32>, [f32; 2])> = None;
+                for r in &rs {
+                    for (w, p) in r.words.chunks_exact(l).zip(&r.pts) {
+                        all += r.share;
+                        if !lens.iter().any(|k| words.contains(&w[l - k..])) {
+                            unreached += r.share;
+                            example.get_or_insert((w[l.saturating_sub(12)..].to_vec(), *p));
+                        }
                     }
                 }
-                None => failures.push(format!("{name} at {zoom:.0e}: not measured")),
+                println!("  the ladder's light whose word ends with no word of the plan: {:.2}%", unreached / all.max(1e-300) * 100.0);
+                if let Some((w, p)) = example {
+                    println!("    one such sample: at ({:.6}, {:.6}), {:.2} view radii from the centre, its newest symbols {:?}", p[0], p[1], ((p[0] as f64 - centre[0]).powi(2) + (p[1] as f64 - centre[1]).powi(2)).sqrt() / radius, w);
+                }
+                (s, b, "plan")
+            }
+            (Err(e), Some(draws)) => {
+                println!("  no plan: {e:?}");
+                let (s, b, hit_heads) = brute_truth(&mut gpu, &prior, m, centre, radius, l, draws, runs.min(8), G, &mut rng, &mut truth_cost);
+                landed = hit_heads;
+                (s, b, "brute force")
+            }
+            (Err(e), None) => {
+                println!("  no plan: {e:?}; and no brute force asked");
+                return None;
+            }
+        };
+        let (truth, truth_se) = mean_se(&t_shares);
+        let share_z = (share - truth) / (share_se * share_se + truth_se * truth_se).sqrt().max(1e-300);
+        let (cells, mean_z, rms, worst, over) = compare(&blocks, &t_blocks);
+        println!("  {what}: share {truth:.4e} +- {truth_se:.1e}; the ladder is {share_z:+.2} standard errors off");
+        println!("  blocks ({cells} compared): mean z {mean_z:+.2}, rms {rms:.2}, worst {worst:.1}, over 3: {:.1}%", over * 100.0);
+        println!(
+            "  a sample in the view costs: the chaos game {:.1e} maps; the ladder {:.0}{}",
+            1.0 / truth.max(1e-300),
+            maps_run / worth,
+            plan.as_ref().map_or(String::new(), |p| format!("; the plan {:.0} (its depth over its efficiency)", p.depth as f64 / p.efficiency.max(1e-9)))
+        );
+        // **The heads as a plan.** Every word's probability is known exactly
+        // (its symbols' chances multiplied), so words FOUND by the ladder can
+        // be drawn as a plan's are, with no noise in how the light is split
+        // among them. What such a plan lacks is a proof that it is complete:
+        // so, of the samples the truth landed in the view, the share whose
+        // newest `d` symbols are a head some run found, by how many runs'
+        // heads are pooled; and the plan's efficiency, the view's share over
+        // the found words' probability.
+        if !landed.is_empty() {
+            let dv = sched.top[levels - 1];
+            println!("  the heads as a plan (the view's best-reaching head is {dv} symbols):");
+            for d in [dv.saturating_sub(2), dv, dv + 2, dv + 4].into_iter().filter(|d| *d >= 1 && *d <= HEAD.min(l)) {
+                let mut row = Vec::new();
+                for pooled in [1usize, 4, 12, 24, 48, 96].into_iter().filter(|r| *r <= runs) {
+                    let heads: std::collections::HashSet<&[u32]> = rs[..pooled].iter().flat_map(|r| r.found.keys().map(|h| &h[h.len() - d..])).collect();
+                    let carried = landed.iter().filter(|w| heads.contains(&w[w.len() - d..])).count() as f64 / landed.len() as f64;
+                    let mass: f64 = heads.iter().map(|h| prior.of_word(h)).sum();
+                    row.push(format!("{pooled} runs: {} words, {:.2}% of the light, efficiency {:.2}", heads.len(), carried * 100.0, carried * truth / mass.max(1e-300)));
+                }
+                println!("    heads of {d}: {}", row.join("; "));
+            }
+        }
+        Some(Verdict { share_z, rms, over })
+    }
+
+    /// A map that expands near its pole among maps that contract: a
+    /// spherical inversion beside two affine maps.
+    fn inverting() -> Flame {
+        flame_of(vec![
+            affine(0.5, -0.1, 0.1, 0.5, 0.3, 0.0, 2.0),
+            blend(affine(0.8, 0.0, 0.0, 0.8, 0.6, 0.2, 1.0), &[("spherical", 1.0)]),
+            affine(0.4, 0.2, -0.2, 0.4, -0.25, 0.5, 1.0),
+        ])
+    }
+
+    /// Nothing contracts on average: a sine of a stretched plane, twice.
+    fn stretching() -> Flame {
+        flame_of(vec![
+            blend(affine(2.6, 0.7, -0.7, 2.6, 0.3, 0.1, 1.0), &[("sinusoidal", 1.0)]),
+            blend(affine(-1.9, 1.4, 1.4, 1.9, -0.2, 0.4, 1.0), &[("sinusoidal", 1.0)]),
+        ])
+    }
+
+    /// Maps that overlap: many words reach any view.
+    fn overlapping() -> Flame {
+        flame_of(vec![affine(0.6, -0.3, 0.3, 0.6, 0.0, 0.0, 1.0), affine(0.6, 0.3, -0.3, 0.6, 0.5, 0.0, 1.0), affine(0.5, 0.0, 0.0, 0.5, 0.25, 0.5, 1.0)])
+    }
+
+    /// **E1: is it the measure, where the measure is known?**
+    /// (general-deep-zoom.md, section 6.) Flames the forward planner takes,
+    /// so the plan is the truth: the ladder's share of the view and its
+    /// picture by blocks, against the plan's forced samples through the same
+    /// kernel and the same start points.
+    #[test]
+    #[ignore = "needs a GPU; an experiment that prints"]
+    fn e1_the_ladder_is_the_measure_where_a_plan_knows_it() {
+        let (device, queue) = device();
+        let mut failures = Vec::new();
+        for (name, flame) in [("gasket", gasket()), ("skew", skew())] {
+            for (zoom, at) in [(1e2, 0.33), (1e3, 0.33), (1e4, 0.33), (1e4, 0.71), (1e5, 0.52)] {
+                match measure(&device, &queue, name, &flame, Setup { zoom, at, n: 1 << 14, runs: 24, stay: 8, brute: None, longer: false, l: 32 }) {
+                    Some(v) => {
+                        if v.share_z.abs() > 3.5 || v.rms > 1.5 || v.over > 0.05 {
+                            failures.push(format!("{name} at {zoom:.0e}: share {:+.2} se, blocks rms {:.2}, {:.1}% over 3", v.share_z, v.rms, v.over * 100.0));
+                        }
+                    }
+                    None => failures.push(format!("{name} at {zoom:.0e}: not measured")),
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    /// **E2: flames no planner takes.** Deterministic nonlinear maps with no
+    /// inverse written; a map that expands near its pole; and maps that do
+    /// not contract on average, where the moves have nothing small to be.
+    /// The truth by brute force.
+    #[test]
+    #[ignore = "needs a GPU; an experiment that prints"]
+    fn e2_the_ladder_draws_flames_no_planner_takes() {
+        let (device, queue) = device();
+        for (name, flame) in [("nonlinear", nonlinear()), ("inverting", inverting()), ("stretching", stretching())] {
+            for (zoom, at, draws) in [(1e2, 0.33, 1 << 20), (1e3, 0.71, 1 << 22), (1e4, 0.52, 1 << 24), (1e4, 0.87, 1 << 24)] {
+                measure(&device, &queue, name, &flame, Setup { zoom, at, n: 1 << 14, runs: 24, stay: 8, brute: Some(draws), longer: false, l: 32 });
             }
         }
     }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
 
-/// **E2: flames no planner takes.** Deterministic nonlinear maps with no
-/// inverse written; a map that expands near its pole; and maps that do
-/// not contract on average, where the moves have nothing small to be.
-/// The truth by brute force.
-#[test]
-#[ignore = "needs a GPU; an experiment that prints"]
-fn e2_the_ladder_draws_flames_no_planner_takes() {
-    let (device, queue) = device();
-    for (name, flame) in [("nonlinear", nonlinear()), ("inverting", inverting()), ("stretching", stretching())] {
-        for (zoom, at, draws) in [(1e2, 0.33, 1 << 20), (1e3, 0.71, 1 << 22), (1e4, 0.52, 1 << 24), (1e4, 0.87, 1 << 24)] {
-            measure(&device, &queue, name, &flame, Setup { zoom, at, n: 1 << 14, runs: 24, stay: 8, brute: Some(draws), longer: false, l: 32 });
+    /// **E3: does staying at the view keep making samples?** A long stay,
+    /// and what its populations are worth as it lengthens.
+    #[test]
+    #[ignore = "needs a GPU; an experiment that prints"]
+    fn e3_what_staying_at_the_view_is_worth() {
+        let (device, queue) = device();
+        for (name, flame, zoom, at, brute, longer) in [
+            ("gasket", gasket(), 1e4, 0.33, None, false),
+            ("gasket", gasket(), 1e4, 0.33, None, true),
+            ("skew", skew(), 1e5, 0.52, None, false),
+            ("nonlinear", nonlinear(), 1e4, 0.52, Some(1 << 22), false),
+            ("inverting", inverting(), 1e4, 0.87, None, false),
+            ("inverting", inverting(), 1e4, 0.87, None, true),
+            ("overlapping", overlapping(), 1e3, 0.52, None, false),
+        ] {
+            measure(&device, &queue, name, &flame, Setup { zoom, at, n: 1 << 12, runs: 24, stay: 128, brute, longer, l: 32 });
+        }
+    }
+
+    /// **E4: the pieces a run misses.** Maps that overlap, so that many words
+    /// reach a view: how much of the view's light one run's heads carry, by
+    /// the size of its population, and whether the picture is still the
+    /// plan's.
+    #[test]
+    #[ignore = "needs a GPU; an experiment that prints"]
+    fn e4_the_pieces_a_run_misses() {
+        let (device, queue) = device();
+        for (zoom, at) in [(1e2, 0.33), (1e3, 0.52), (1e4, 0.71), (1e5, 0.87)] {
+            for n in [1 << 10, 1 << 12, 1 << 14] {
+                measure(&device, &queue, "overlapping", &overlapping(), Setup { zoom, at, n, runs: 24, stay: 8, brute: None, longer: false, l: 32 });
+            }
+        }
+        // The one view that read 2.55 standard errors low at 4,096, with
+        // four times the runs: chance, or a bias.
+        measure(&device, &queue, "overlapping", &overlapping(), Setup { zoom: 1e5, at: 0.87, n: 1 << 12, runs: 96, stay: 8, brute: None, longer: false, l: 32 });
+    }
+
+    /// A flame of `output/flame-zoom`, in 2D.
+    fn corpus(name: &str) -> Option<Flame> {
+        let text = ["fae", "fflame"].iter().find_map(|ext| std::fs::read_to_string(format!("output/flame-zoom/{name}.{ext}")).ok())?;
+        let cfg: crate::config::FractalConfig = serde_json::from_str(&text).ok()?;
+        Some(cfg.flame)
+    }
+
+    /// **E5: armed flames, against the inverse walk's plan.** The flames the
+    /// walk was built for -- `julian` and `juliascope`, whose draws pick
+    /// among several images and whose dominant maps expand -- with each arm
+    /// a symbol of the prior, as the replay forces it. The truth is the
+    /// walk's plan.
+    #[test]
+    #[ignore = "needs a GPU; reads output/flame-zoom; an experiment that prints"]
+    fn e5_the_ladder_on_armed_flames() {
+        let (device, queue) = device();
+        for (name, l) in [("grand-julian", 32), ("random1", 32), ("juliascope-arms", 32), ("julian-disc", 96)] {
+            let Some(flame) = corpus(name) else {
+                println!("no {name} in output/flame-zoom");
+                continue;
+            };
+            for (zoom, at) in [(1e3, 0.33), (1e4, 0.71)] {
+                measure(&device, &queue, name, &flame, Setup { zoom, at, n: 1 << 13, runs: 24, stay: 32, brute: Some(1 << 22), longer: true, l });
+            }
+        }
+    }
+
+    /// **E6: the heads as a plan.** How much of a view's light the words the
+    /// ladder finds carry, as runs are pooled, on the flames with many words
+    /// a view; and the one view of E5 that read two standard errors over its
+    /// plan, with four times the runs.
+    #[test]
+    #[ignore = "needs a GPU; reads output/flame-zoom; an experiment that prints"]
+    fn e6_the_heads_as_a_plan() {
+        let (device, queue) = device();
+        measure(&device, &queue, "overlapping", &overlapping(), Setup { zoom: 1e5, at: 0.87, n: 1 << 13, runs: 48, stay: 16, brute: None, longer: true, l: 32 });
+        for (name, zoom, at) in [("grand-julian", 1e4, 0.71), ("random1", 1e4, 0.71), ("juliascope-arms", 1e4, 0.71)] {
+            let Some(flame) = corpus(name) else {
+                println!("no {name} in output/flame-zoom");
+                continue;
+            };
+            measure(&device, &queue, name, &flame, Setup { zoom, at, n: 1 << 13, runs: 96, stay: 16, brute: None, longer: true, l: 32 });
+        }
+    }
+
+    /// **E7: is the walk's plan complete?** Where the ladder read more light
+    /// than the inverse walk's plan: the ladder's samples whose words end
+    /// with no word of the plan.
+    #[test]
+    #[ignore = "needs a GPU; reads output/flame-zoom; an experiment that prints"]
+    fn e7_light_the_plan_does_not_draw() {
+        let (device, queue) = device();
+        measure(&device, &queue, "overlapping", &overlapping(), Setup { zoom: 1e5, at: 0.87, n: 1 << 13, runs: 24, stay: 0, brute: None, longer: true, l: 32 });
+        for (name, zoom, at, l) in [("grand-julian", 1e3, 0.33, 32), ("grand-julian", 1e4, 0.71, 32), ("random1", 1e4, 0.71, 32), ("juliascope-arms", 1e3, 0.33, 32), ("juliascope-arms", 1e4, 0.71, 32), ("julian-disc", 1e3, 0.33, 96)] {
+            let Some(flame) = corpus(name) else {
+                println!("no {name} in output/flame-zoom");
+                continue;
+            };
+            measure(&device, &queue, name, &flame, Setup { zoom, at, n: 1 << 13, runs: 24, stay: 0, brute: None, longer: true, l });
+        }
+    }
+
+    /// **E8: a plan for a flame no planner takes.** The nonlinear flame, the
+    /// truth by brute force: what the words the ladder finds carry of the
+    /// view's light.
+    #[test]
+    #[ignore = "needs a GPU; an experiment that prints"]
+    fn e8_a_plan_for_a_flame_no_planner_takes() {
+        let (device, queue) = device();
+        for (zoom, at, draws) in [(1e3, 0.71, 1 << 22), (1e4, 0.52, 1 << 25), (1e4, 0.87, 1 << 23)] {
+            measure(&device, &queue, "nonlinear", &nonlinear(), Setup { zoom, at, n: 1 << 13, runs: 24, stay: 16, brute: Some(draws), longer: true, l: 32 });
         }
     }
 }
 
-/// **E3: does staying at the view keep making samples?** A long stay,
-/// and what its populations are worth as it lengthens.
-#[test]
-#[ignore = "needs a GPU; an experiment that prints"]
-fn e3_what_staying_at_the_view_is_worth() {
-    let (device, queue) = device();
-    for (name, flame, zoom, at, brute, longer) in [
-        ("gasket", gasket(), 1e4, 0.33, None, false),
-        ("gasket", gasket(), 1e4, 0.33, None, true),
-        ("skew", skew(), 1e5, 0.52, None, false),
-        ("nonlinear", nonlinear(), 1e4, 0.52, Some(1 << 22), false),
-        ("inverting", inverting(), 1e4, 0.87, None, false),
-        ("inverting", inverting(), 1e4, 0.87, None, true),
-        ("overlapping", overlapping(), 1e3, 0.52, None, false),
-    ] {
-        measure(&device, &queue, name, &flame, Setup { zoom, at, n: 1 << 12, runs: 24, stay: 128, brute, longer, l: 32 });
-    }
-}
+#[cfg(test)]
+mod gates {
+    use super::*;
+    use crate::config::FractalConfig;
+    use crate::renderer::density_gates::{compare_blocks, print_compared, replicated_blocks};
+    use crate::scene::transforms::{RenderMode, Transform};
+    use crate::variations::global_registry;
 
-/// **E4: the pieces a run misses.** Maps that overlap, so that many words
-/// reach a view: how much of the view's light one run's heads carry, by
-/// the size of its population, and whether the picture is still the
-/// plan's.
-#[test]
-#[ignore = "needs a GPU; an experiment that prints"]
-fn e4_the_pieces_a_run_misses() {
-    let (device, queue) = device();
-    for (zoom, at) in [(1e2, 0.33), (1e3, 0.52), (1e4, 0.71), (1e5, 0.87)] {
-        for n in [1 << 10, 1 << 12, 1 << 14] {
-            measure(&device, &queue, "overlapping", &overlapping(), Setup { zoom, at, n, runs: 24, stay: 8, brute: None, longer: false, l: 32 });
+    fn device() -> (wgpu::Device, wgpu::Queue) {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+            backends: wgpu::Backends::all(),
+            ..wgpu::InstanceDescriptor::new_without_display_handle()
+        });
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            force_fallback_adapter: false,
+            compatible_surface: None,
+        }))
+        .expect("adapter");
+        let al = adapter.limits();
+        let mut limits = wgpu::Limits::default();
+        limits.max_storage_buffers_per_shader_stage = al.max_storage_buffers_per_shader_stage;
+        limits.max_storage_buffer_binding_size = al.max_storage_buffer_binding_size;
+        limits.max_buffer_size = al.max_buffer_size;
+        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            label: Some("ladder gate"),
+            required_features: wgpu::Features::CLEAR_TEXTURE,
+            required_limits: limits,
+            ..Default::default()
+        }))
+        .expect("device")
+    }
+
+    /// The experiments' nonlinear flame: linear blended with `sinusoidal`,
+    /// `swirl` and `horseshoe`. No planner takes it (`NoInvariantBall`).
+    fn nonlinear() -> Flame {
+        let t = |a: f32, b: f32, c: f32, d: f32, e: f32, f: f32, w: f32, parts: &[(&str, f32)]| {
+            let mut t = Transform::default();
+            (t.a, t.b, t.c, t.d, t.e, t.f, t.weight) = (a, b, c, d, e, f, w);
+            t.variations.clear();
+            t.variation_order.clear();
+            for (name, v) in parts {
+                t.set_variation(name, *v);
+            }
+            t
+        };
+        let mut flame = Flame::default();
+        flame.transforms = vec![
+            t(0.5, -0.1, 0.1, 0.5, 0.0, 0.0, 2.0, &[("linear", 0.6), ("sinusoidal", 0.4)]),
+            t(0.45, 0.0, 0.0, 0.55, 0.5, 0.0, 1.0, &[("linear", 0.5), ("swirl", 0.3)]),
+            t(0.4, 0.2, -0.2, 0.4, 0.25, 0.5, 0.5, &[("linear", 0.7), ("horseshoe", 0.2)]),
+        ];
+        flame
+    }
+
+    /// A corpus of flames, each named: the bundled presets, the visual
+    /// suite's 2D and 3D configs, and whatever `.flame` files are under
+    /// `output/` (untracked: a census is of the machine it runs on).
+    fn corpus() -> Vec<(String, Flame)> {
+        let mut out = Vec::new();
+        let is_flame = |c: &FractalConfig| matches!(c.render_mode, RenderMode::TwoD | RenderMode::ThreeD) && !c.flame.transforms.is_empty();
+        if let Ok(text) = std::fs::read_to_string("assets/presets.fae") {
+            if let Ok(configs) = serde_json::from_str::<Vec<FractalConfig>>(&text) {
+                out.extend(configs.into_iter().filter(is_flame).map(|c| (format!("preset/{}", c.flame.name), c.flame)));
+            }
+        }
+        let mut files: Vec<std::path::PathBuf> = Vec::new();
+        for dir in ["tests/visual/configs/2d", "tests/visual/configs/3d", "output", "output/jwf-configs", "output/flame-zoom"] {
+            files.extend(std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()));
+        }
+        files.sort();
+        for path in &files {
+            let stem = format!("{}/{}", path.parent().and_then(|p| p.file_name()).unwrap_or_default().to_string_lossy(), path.file_stem().unwrap_or_default().to_string_lossy());
+            let Ok(text) = std::fs::read_to_string(path) else { continue };
+            if crate::config::is_config_path(path) {
+                if let Ok(cfg) = serde_json::from_str::<FractalConfig>(&text) {
+                    if is_flame(&cfg) {
+                        out.push((stem, cfg.flame));
+                    }
+                }
+            } else if path.extension().and_then(|x| x.to_str()) == Some("flame") {
+                let Ok(configs) = crate::flame_xml::parse_flame_xml(&text) else { continue };
+                let many = configs.len() > 1;
+                for (k, cfg) in configs.into_iter().enumerate() {
+                    out.push((if many { format!("{stem}#{k}") } else { stem.clone() }, cfg.flame));
+                }
+            }
+        }
+        out
+    }
+
+    /// A point of `flame`'s attractor: one of the kernel's start points.
+    fn on_attractor(device: &wgpu::Device, queue: &wgpu::Queue, flame: &Flame, at: f64) -> Option<[f64; 2]> {
+        let prior = Prior::of(flame, &global_registry());
+        let (_, starts) = kernel(device, queue, flame, &prior, &mut Lcg(0x0A77_AC70))?;
+        Some(starts[((starts.len() as f64 * at) as usize).min(starts.len() - 1)])
+    }
+
+    /// **Which flames of the corpus the ladder is what plans** (step 1):
+    /// what the proving planners say of each, and whether the ladder takes
+    /// it. A census, printed.
+    #[test]
+    #[ignore = "reads output/*.flame; a census that prints"]
+    fn which_flames_the_ladder_plans() {
+        let reg = global_registry();
+        let (mut sampled, mut proven, mut refused) = (Vec::new(), 0usize, Vec::new());
+        for (name, flame) in corpus() {
+            let everything = View { centre: [0.0, 0.0], radius: 1e9, plotted: false };
+            let opts = PlanOptions { budget: std::time::Duration::from_millis(200), ..Default::default() };
+            match Cylinders::plan_opts(&flame, &reg, everything, opts) {
+                Ok(_) => proven += 1,
+                Err(why) if answers(&why) && takes(&flame, &reg) => sampled.push(format!("{name} ({why:?})").chars().take(110).collect::<String>()),
+                Err(why) => refused.push(format!("{name}: {} (the ladder takes its maps: {})", format!("{why:?}").chars().take(70).collect::<String>(), takes(&flame, &reg))),
+            }
+        }
+        println!("{} planned by a proving planner; {} by the ladder; {} by none:", proven, sampled.len(), refused.len());
+        for s in &sampled {
+            println!("  ladder: {s}");
+        }
+        for r in &refused {
+            println!("  none:   {r}");
         }
     }
-    // The one view that read 2.55 standard errors low at 4,096, with
-    // four times the runs: chance, or a bias.
-    measure(&device, &queue, "overlapping", &overlapping(), Setup { zoom: 1e5, at: 0.87, n: 1 << 12, runs: 96, stay: 8, brute: None, longer: false, l: 32 });
-}
 
-/// A flame of `output/flame-zoom`, in 2D.
-fn corpus(name: &str) -> Option<Flame> {
-    let text = ["fae", "fflame"].iter().find_map(|ext| std::fs::read_to_string(format!("output/flame-zoom/{name}.{ext}")).ok())?;
-    let cfg: crate::config::FractalConfig = serde_json::from_str(&text).ok()?;
-    Some(cfg.flame)
-}
-
-/// **E5: armed flames, against the inverse walk's plan.** The flames the
-/// walk was built for -- `julian` and `juliascope`, whose draws pick
-/// among several images and whose dominant maps expand -- with each arm
-/// a symbol of the prior, as the replay forces it. The truth is the
-/// walk's plan.
-#[test]
-#[ignore = "needs a GPU; reads output/flame-zoom; an experiment that prints"]
-fn e5_the_ladder_on_armed_flames() {
-    let (device, queue) = device();
-    for (name, l) in [("grand-julian", 32), ("random1", 32), ("juliascope-arms", 32), ("julian-disc", 96)] {
-        let Some(flame) = corpus(name) else {
-            println!("no {name} in output/flame-zoom");
-            continue;
-        };
-        for (zoom, at) in [(1e3, 0.33), (1e4, 0.71)] {
-            measure(&device, &queue, name, &flame, Setup { zoom, at, n: 1 << 13, runs: 24, stay: 32, brute: Some(1 << 22), longer: true, l });
+    /// **The gate of step 1** (general-deep-zoom.md, section 9): a flame no
+    /// proving planner takes, planned by the ladder through
+    /// `Cylinders::plan_opts` as the app plans it, and drawn through that
+    /// plan, is the untargeted render -- by density, in replicates, block
+    /// by block (`density_gates`). The nonlinear flame, and the flames of
+    /// `output/` the ladder is what plans.
+    #[test]
+    #[ignore = "needs a GPU; reads output/*.flame where there are any"]
+    fn a_ladder_planned_render_is_the_untargeted_render() {
+        const N: u32 = 256;
+        let (device, queue) = device();
+        let planner = std::sync::Mutex::new(GpuPlanner::new(&device, &queue));
+        let mut flames = vec![("nonlinear".to_string(), nonlinear())];
+        {
+            let reg = global_registry();
+            flames.extend(corpus().into_iter().filter(|(_, f)| Cylinders::sampled(f, &reg)).take(4));
         }
+        let mut failures = Vec::new();
+        let mut judged = 0;
+        for (name, flame) in &flames {
+            let Some(centre) = on_attractor(&device, &queue, flame, 0.52) else {
+                println!("{name}: no start points");
+                continue;
+            };
+            for zoom in [20.0f64, 100.0, 500.0, 3000.0] {
+                let mut cfg = FractalConfig::default();
+                cfg.flame = flame.clone();
+                cfg.render_mode = RenderMode::TwoD;
+                cfg.zoom = zoom as f32;
+                (cfg.pan_x, cfg.pan_y) = (centre[0], centre[1]);
+                cfg.levels_enabled = false;
+                let view = View::of(zoom, centre, N, N);
+                let t0 = std::time::Instant::now();
+                let plan = {
+                    let reg = global_registry();
+                    Cylinders::plan_opts(flame, &reg, view, PlanOptions { gpu: Some(&planner), ..Default::default() })
+                };
+                let plan = match plan {
+                    Ok(p) => p,
+                    Err(why) => {
+                        // The ladder may refuse a flame of the corpus (one
+                        // that does not contract); never the flame the
+                        // experiments drew.
+                        println!("{name} at {zoom}: no plan: {why:?}");
+                        if name == "nonlinear" {
+                            failures.push(format!("{name} at {zoom}: no plan"));
+                        }
+                        continue;
+                    }
+                };
+                println!(
+                    "{name} at {zoom}: {} words of {}, mass {:.3e}, efficiency {:.2}, unfound {:.3}%, speedup {:.1}, planned in {:.2}s",
+                    plan.words.len(),
+                    plan.depth,
+                    plan.mass,
+                    plan.efficiency,
+                    plan.unfound * 100.0,
+                    plan.speedup(),
+                    t0.elapsed().as_secs_f64()
+                );
+                // Matched roughly on samples in the view: the plain render
+                // lands its share of them.
+                let frames_ref = ((2.0e5 / (plan.mass * plan.efficiency).max(1e-9) / 1.6e7).ceil() as usize).clamp(8, 96);
+                let (tgt, _) = replicated_blocks(&device, &queue, &cfg, Some(&plan), N, 1024, 4, 8);
+                let (plain, _) = replicated_blocks(&device, &queue, &cfg, None, N, 1024, frames_ref, 8);
+                let c = compare_blocks(&tgt, &plain, &plain);
+                print_compared(&format!("{name} at {zoom}, the ladder's plan against the plain render ({frames_ref} frames)"), &c);
+                judged += 1;
+                // The blocks far off, as they are.
+                for b in 0..tgt[0].len() {
+                    let col = |reps: &[Vec<f64>]| reps.iter().map(|r| r[b]).collect::<Vec<_>>();
+                    let ((x, sx), (y, sy)) = (crate::renderer::density_gates::mean_se(&col(&tgt)), crate::renderer::density_gates::mean_se(&col(&plain)));
+                    let se = (sx * sx + sy * sy).sqrt();
+                    if se > 0.0 && ((x - y) / se).abs() > 5.0 {
+                        let hits = |reps: &[Vec<f64>]| reps.iter().filter(|r| r[b] > 0.0).count();
+                        println!("    block {b} ({}, {}): plan {x:.3e} +- {sx:.1e} (lit in {} of 8), plain {y:.3e} +- {sy:.1e} (lit in {} of 8)", b % 16, b / 16, hits(&tgt), hits(&plain));
+                    }
+                }
+                // The whole view as bright, and its dense blocks: within half
+                // a percent, what the plan says it misses twice over, and
+                // the comparison's own noise. And no more than a block in
+                // fifty far off.
+                for tier in &c.pooled[..2] {
+                    let (name_t, blocks, x, sx, y, sy, _) = *tier;
+                    if blocks == 0 {
+                        continue;
+                    }
+                    let ratio = x / y.max(f64::MIN_POSITIVE);
+                    let noise = sx / x.max(1e-300) + sy / y.max(1e-300);
+                    if (ratio - 1.0).abs() > 0.005 + 2.0 * plan.unfound.max(0.0) + 3.0 * noise {
+                        failures.push(format!("{name} at {zoom}: {name_t} ratio {ratio:.4}"));
+                    }
+                }
+                if c.over_5 * 50 > c.judged.max(1) {
+                    failures.push(format!("{name} at {zoom}: {} of {} blocks over 5", c.over_5, c.judged));
+                }
+            }
+        }
+        assert!(judged > 0, "nothing was judged");
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
-}
 
-/// **E6: the heads as a plan.** How much of a view's light the words the
-/// ladder finds carry, as runs are pooled, on the flames with many words
-/// a view; and the one view of E5 that read two standard errors over its
-/// plan, with four times the runs.
-#[test]
-#[ignore = "needs a GPU; reads output/flame-zoom; an experiment that prints"]
-fn e6_the_heads_as_a_plan() {
-    let (device, queue) = device();
-    measure(&device, &queue, "overlapping", &overlapping(), Setup { zoom: 1e5, at: 0.87, n: 1 << 13, runs: 48, stay: 16, brute: None, longer: true, l: 32 });
-    for (name, zoom, at) in [("grand-julian", 1e4, 0.71), ("random1", 1e4, 0.71), ("juliascope-arms", 1e4, 0.71)] {
-        let Some(flame) = corpus(name) else {
-            println!("no {name} in output/flame-zoom");
-            continue;
-        };
-        measure(&device, &queue, name, &flame, Setup { zoom, at, n: 1 << 13, runs: 96, stay: 16, brute: None, longer: true, l: 32 });
-    }
-}
-
-/// **E7: is the walk's plan complete?** Where the ladder read more light
-/// than the inverse walk's plan: the ladder's samples whose words end
-/// with no word of the plan.
-#[test]
-#[ignore = "needs a GPU; reads output/flame-zoom; an experiment that prints"]
-fn e7_light_the_plan_does_not_draw() {
-    let (device, queue) = device();
-    measure(&device, &queue, "overlapping", &overlapping(), Setup { zoom: 1e5, at: 0.87, n: 1 << 13, runs: 24, stay: 0, brute: None, longer: true, l: 32 });
-    for (name, zoom, at, l) in [("grand-julian", 1e3, 0.33, 32), ("grand-julian", 1e4, 0.71, 32), ("random1", 1e4, 0.71, 32), ("juliascope-arms", 1e3, 0.33, 32), ("juliascope-arms", 1e4, 0.71, 32), ("julian-disc", 1e3, 0.33, 96)] {
-        let Some(flame) = corpus(name) else {
-            println!("no {name} in output/flame-zoom");
-            continue;
-        };
-        measure(&device, &queue, name, &flame, Setup { zoom, at, n: 1 << 13, runs: 24, stay: 0, brute: None, longer: true, l });
-    }
-}
-
-/// **E8: a plan for a flame no planner takes.** The nonlinear flame, the
-/// truth by brute force: what the words the ladder finds carry of the
-/// view's light.
-#[test]
-#[ignore = "needs a GPU; an experiment that prints"]
-fn e8_a_plan_for_a_flame_no_planner_takes() {
-    let (device, queue) = device();
-    for (zoom, at, draws) in [(1e3, 0.71, 1 << 22), (1e4, 0.52, 1 << 25), (1e4, 0.87, 1 << 23)] {
-        measure(&device, &queue, "nonlinear", &nonlinear(), Setup { zoom, at, n: 1 << 13, runs: 24, stay: 16, brute: Some(draws), longer: true, l: 32 });
+    /// **In the app a sampled flame is planned in the background**
+    /// (general-deep-zoom.md, section 9): the app's frame loop -- sync, a
+    /// compute pass, a wait -- on the nonlinear flame with background
+    /// planning, held at each zoom. A plan lands, the state is a plan
+    /// drawn that says what it is estimated to miss, and no frame waited
+    /// on the ladder.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn the_app_plans_a_sampled_flame_in_the_background() {
+        use std::time::{Duration, Instant};
+        let (device, queue) = device();
+        let flame = nonlinear();
+        let centre = on_attractor(&device, &queue, &flame, 0.52).expect("start points");
+        let mut cfg = FractalConfig::default();
+        cfg.flame = flame;
+        cfg.render_mode = RenderMode::TwoD;
+        cfg.cylinder_targeting = true;
+        (cfg.pan_x, cfg.pan_y) = (centre[0], centre[1]);
+        {
+            let reg = global_registry();
+            assert!(Cylinders::sampled(&cfg.flame, &reg), "the nonlinear flame is the ladder's to plan");
+        }
+        let mut r = crate::renderer::FlameRenderer::with_palette_size(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, 1280, 720, &cfg.flame, cfg.palette_size);
+        r.set_background_planning(true);
+        {
+            let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("app load") });
+            r.load_config(&device, &mut enc, &queue, &cfg, &cfg.palette, 1, 0);
+            queue.submit(Some(enc.finish()));
+        }
+        println!("  zoom   plans landed  frames planning  frames  slowest frame  state");
+        for zoom in [500.0f32, 3000.0, 20000.0] {
+            cfg.zoom = zoom;
+            let t0 = Instant::now();
+            let (mut landed, mut planning, mut frames, mut slowest) = (0usize, 0usize, 0usize, Duration::ZERO);
+            let (mut at, mut idle_from) = (Vec::new(), None);
+            while t0.elapsed() < Duration::from_secs(12) {
+                let t = Instant::now();
+                let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("app frame") });
+                if r.sync_cylinders(&device, &queue, &cfg) {
+                    r.load_config(&device, &mut enc, &queue, &cfg, &cfg.palette, 1, 0);
+                }
+                r.compute_pass(
+                    &mut enc, &queue, &device, 64, 256, 0, cfg.zoom, cfg.pan_x as f32, cfg.pan_y as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                    cfg.speed_factor, false, false,
+                );
+                queue.submit(Some(enc.finish()));
+                let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+                frames += 1;
+                if r.take_plan_arrived() {
+                    landed += 1;
+                    at.push(format!("{:.2}", t0.elapsed().as_secs_f64()));
+                }
+                planning += r.plans_running() as usize;
+                if r.plans_running() {
+                    idle_from = None;
+                } else if idle_from.is_none() {
+                    idle_from = Some(t0.elapsed().as_secs_f64());
+                }
+                // The first frames compile the shader; a plan landing
+                // recompiles it. Neither is the ladder.
+                if frames > 3 && !r.plans_running() {
+                    slowest = slowest.max(t.elapsed());
+                }
+            }
+            let state = format!("{:?}", r.targeting_state());
+            println!("  {zoom:>6}  {landed:>12}  {planning:>15}  {frames:>6}  {:>10.1} ms  {state}", slowest.as_secs_f64() * 1e3);
+            println!("          plans landed at {at:?} s; planning stopped at {:?} s", idle_from.map(|t| (t * 100.0).round() / 100.0));
+            assert!(landed >= 1, "no plan landed at {zoom}");
+            assert!(planning >= 1, "the plan at {zoom} was not made in the background");
+            assert!(state.starts_with("Active"), "at {zoom} the state is {state}");
+        }
     }
 }

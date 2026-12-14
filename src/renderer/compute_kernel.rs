@@ -40,7 +40,7 @@ pub enum TargetingState {
     /// Zero for every flame that targets today; the panel says so
     /// when it is not, because a picture missing part of its
     /// attractor has to admit it.
-    Active { words: usize, depth: usize, speedup: f64, mass: f64, lost: f64 },
+    Active { words: usize, depth: usize, speedup: f64, mass: f64, lost: f64, unfound: f64 },
 }
 
 /// **How often a refresh restarts a thread** (`docs/projects/
@@ -104,7 +104,7 @@ impl OrbitFuses {
 impl TargetingState {
     /// The state of a plan being drawn.
     fn active(c: &crate::scene::cylinder::Cylinders) -> Self {
-        Self::Active { words: c.words.len(), depth: c.depth, speedup: c.speedup(), mass: c.mass, lost: c.lost }
+        Self::Active { words: c.words.len(), depth: c.depth, speedup: c.speedup(), mass: c.mass, lost: c.lost, unfound: c.unfound }
     }
 }
 
@@ -2592,11 +2592,30 @@ impl FlameRenderer {
             || crate::scene::mobius::MobiusFlame::is_family_m(&config.flame, &reg)
         {
             std::time::Duration::from_millis(250)
+        } else if Self::planned_by_sampling(&config.flame, &reg) {
+            // The ladder (`scene::ladder`) takes a second or so on the
+            // GPU: it waits for the view to settle, and plans in the
+            // background.
+            std::time::Duration::from_millis(250)
         } else {
             // The affine and bounded paths cost well under a
             // millisecond; making them wait would only add latency to
             // something that was never the problem.
             std::time::Duration::ZERO
+        }
+    }
+
+    /// Whether the ladder is what plans this flame (`Cylinders::sampled`):
+    /// the desktop's, where the planner's kernel can be read.
+    fn planned_by_sampling(flame: &crate::scene::transforms::Flame, registry: &crate::variations::VariationRegistry) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            crate::scene::cylinder::Cylinders::sampled(flame, registry)
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (flame, registry);
+            false
         }
     }
 

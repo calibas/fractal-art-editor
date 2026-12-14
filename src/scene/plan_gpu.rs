@@ -676,6 +676,19 @@ fn dz_endpoints(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
     }
 
+    /// **Replace the sample points**: the ladder's start points, which the
+    /// kernel itself makes from scattered seeds (`scene::ladder`), written
+    /// back as what its words then start from.
+    pub fn set_points(&mut self, sample: &[[f64; 2]]) {
+        let pts: Vec<[f32; 2]> = sample.iter().map(|p| [p[0] as f32, p[1] as f32]).collect();
+        self.points = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Plan Eval Points"),
+            contents: bytemuck::cast_slice(&pts),
+            usage: wgpu::BufferUsages::STORAGE,
+        });
+        self.points_len = sample.len();
+    }
+
     /// **Upload the walk's indexes**, so gathers run here. Until this is
     /// called, `gather_lands` gathers on the CPU.
     pub fn attach(&mut self, b: &Backward) {
@@ -1257,6 +1270,7 @@ impl Evaluate for OffsetReplays<'_> {
             mass: 1.0,
             lost: 0.0,
             sampling_leak: 0.0,
+            unfound: 0.0,
             timed_out: false,
             efficiency: 1.0,
             depth,
@@ -1367,11 +1381,43 @@ pub struct GpuPlanner {
     /// A flame whose kernel failed to build plans on the CPU, and is not
     /// retried until another flame has been planned.
     failed: Option<u64>,
+    /// **The ladder's kernel** (`scene::ladder`) for the flame it planned
+    /// last, and the start points it made with it: a flame the proving
+    /// planners refuse has no walk, so no sample of the walk's.
+    #[cfg(not(target_arch = "wasm32"))]
+    ladder: Option<(u64, PlanGpu, Arc<Vec<[f64; 2]>>)>,
 }
 
 impl GpuPlanner {
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
-        Self { device: device.clone(), queue: queue.clone(), current: None, failed: None }
+        Self {
+            device: device.clone(),
+            queue: queue.clone(),
+            current: None,
+            failed: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            ladder: None,
+        }
+    }
+
+    /// **The ladder's kernel for `flame` and its start points**, made by
+    /// `make` on first use (the kernel built, the points run through it)
+    /// and kept while the flame is the one planned. `None` where `make`
+    /// gives none: the kernel did not build, or the flame's points do not
+    /// stay finite.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn for_ladder(
+        &mut self,
+        flame: &Flame,
+        make: impl FnOnce(&wgpu::Device, &wgpu::Queue) -> Option<(PlanGpu, Vec<[f64; 2]>)>,
+    ) -> Option<(&mut PlanGpu, Arc<Vec<[f64; 2]>>)> {
+        let key = Backward::flame_key(flame);
+        if !self.ladder.as_ref().is_some_and(|(k, _, _)| *k == key) {
+            self.ladder = None;
+            let (gpu, starts) = make(&self.device, &self.queue)?;
+            self.ladder = Some((key, gpu, Arc::new(starts)));
+        }
+        self.ladder.as_mut().map(|(_, g, s)| (g, s.clone()))
     }
 
     /// The evaluator for `flame`, whose walk is `b`: built on first use,

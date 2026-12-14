@@ -8,8 +8,12 @@ on every flame tested that contracts on average -- affine, nonlinear with
 no inverse written, armed with expanding maps -- one run finds words
 carrying 97.5% to 100% of a view's light, and the picture is unbiased.
 What it does not do, what is untested, and what to build next are in
-section 8. Branch `general-deep-zoom`: this document, the report and the
-harness (`src/scene/ladder.rs`, test code). Nothing here is in the app.
+section 8. **Step 1 is built** (section 9): the ladder is the third
+planner of Focused Rendering on the desktop, for flames the proving
+planners refuse whose maps are deterministic given a symbol; renders
+through its plans are the plain render by density, and in the app they
+land in about a second. Branch `general-deep-zoom`, unmerged, not yet
+seen in the app by the user.
 
 ## 1. What was asked
 
@@ -624,3 +628,140 @@ Costs to expect, from the runs: a climb of 8,192 samples to 1e4 is 1.2e7
 maps, 0.2 to 0.4 s on the GTX 1660 through the planner's kernel (dozens
 of round trips; a kernel that keeps the population on the GPU would not
 make them), and a level more for each halving of the view.
+
+## 9. Step 1: the ladder as a third planner (agreed 2026-12-14)
+
+The user took section 8's order. Step 1, as it is being built.
+
+**Where it sits.** Every plan -- the app's inline and background plans,
+`plan_view` for the exporters, the tests -- is made by
+`Cylinders::plan_opts` -> `plan_inner`. The planners there now are tried
+as before; where they refuse with a reason the ladder can answer
+(`Unbounded`, the walk's refusal among them, `NoInvariantBall`,
+`NotContractive`) and the flame is one the ladder takes, the ladder
+plans it. So no flame planned today changes planner.
+
+**Which flames (`ladder::takes`).** Step 1 is the part measured: maps
+that are deterministic given a symbol. So: every active variation either
+draws nothing or draws only its arm (`bound::ARMED`); no final or linked
+transforms (the ladder would test the plotted point, not built yet); and
+what `plannable` refuses for every planner stays refused (xaos,
+post-symmetry, a colour-writing variation: steps 2 and 3). Desktop only:
+it needs the GPU planner's kernel (`PlanOptions::gpu`), whose blocking
+read the web does not have; the web refuses as it did.
+
+**What it does (`ladder::plan`).**
+
+1. The kernel for the flame and its start points, kept by the
+   `GpuPlanner` beside the walk's (`for_ladder`): 65,536 scattered seeds
+   each through its own 48-symbol word, written back as the points the
+   words start from.
+2. A first run with every head length allowed, which is the pilot (it
+   sets, per level, the head lengths whose moves cover the most
+   distance) and whose own samples count as found.
+3. Runs of 8,192 samples with that schedule, 4 sweeps a level and 12 at
+   the view, each remembering the newest symbols of every sample it
+   holds at the view. A plan needs found words, not an unbiased
+   estimate, so nothing here has to be fixed in advance.
+4. **The plan**: the distinct heads of `d` symbols, each a `Cylinder`
+   with its exact probability (the product of its symbols' chances),
+   `mass` their sum, drawn by the replay arm as any plan. `d` is the
+   longest for which the words fit a cap (12,000) and the light NOT
+   found is under 0.2%, estimated by holding each run out: the share of
+   its samples whose head no other run found (E6's measure, without a
+   truth). That share is the plan's `unfound`, a new field beside
+   `lost`, and the status line says it.
+5. It stops when the plan's head is two past the pilot's best-reaching
+   length with under 0.02% unfound, or at 24 runs, or at the budget, or
+   when cancelled; and hands over plans on the way (`PlanOptions::deliver`)
+   after the first run and at each doubling, as the walk does.
+6. Words of 32 symbols; of 96 where the pilot at 32 finds no head short
+   of the whole word that moves a sample (julian-disc).
+
+**Refusals of its own.** `SampledNothing`: no sample reached the view
+(off the attractor, or a flame that does not contract on average), or no
+head short of the whole word moves a sample there even at 96 symbols.
+`SampledTooDeep`: the view is past the kernel's f32 (the walk's
+`GPU_PLAN_RADIUS` rule), until step 4.
+
+**In the app.** A flame the ladder takes waits for the view to settle
+and plans in the background, as the walk's flames do
+(`targeting_settle_delay`), so a run never blocks a frame.
+
+**The gate.** `a_ladder_planned_render_is_the_untargeted_render`: the
+nonlinear flame of the experiments, and flames of `output/` refused
+today that the ladder takes, each at zooms the plain render can still
+fill: the targeted render through the ladder's plan against the
+untargeted one, by density in replicates (`density_gates`).
+
+**Not in step 1:** the web; finals; draws inside variations; xaos and
+colour; zooms past f32; a view-dependent refusal (`TooManyWords`) handed
+to the ladder inline.
+
+### Step 1, as built (2026-12-14)
+
+`scene::ladder` is the planner and, in its `tests` module, the
+experiments; `Cylinders::plan_inner` tries it after the proving planners
+(`plan_proven`); `Cylinders::sampled` is the flame-level answer the app's
+settle delay reads; `GpuPlanner::for_ladder` keeps its kernel and start
+points; `Cylinders::unfound` and the two refusals are new, with their
+lines in the status (`view.targeting_unfound`,
+`view.no_cyl_sampled_nothing`, `view.no_cyl_sampled_too_deep`).
+
+**Which flames, counted** (`which_flames_the_ladder_plans`: 128 flames --
+the presets, the visual suite's 2D and 3D configs, the `.flame` and
+config files under `output/` on this machine): 62 are planned by a
+proving planner, **5 by the ladder**, 61 by none. Of the 61: a
+colour-writing variation, xaos or post-symmetry refuses 44 before any
+planner (colour and xaos are step 2; post-symmetry is in no step yet),
+and the other 17 have maps with draws the ladder does not take yet
+(step 3). Step 1 alone is a small share of the
+corpus; it is the planner the next two steps open the corpus to.
+
+**The gate** (`a_ladder_planned_render_is_the_untargeted_render`). The
+experiments' nonlinear flame and the corpus's ladder flames, each
+planned through `Cylinders::plan_opts` as the app plans, at zooms 20,
+100, 500 and 3,000 about a point of the attractor, 256 by 256; the
+render through the plan against the plain render, by density in 8
+replicates each:
+
+| flame | words, head | forced samples landing | unfound | the whole view, plan over plain | planned in |
+|---|---|---|---|---|---|
+| nonlinear | 185-1,039, 7-15 | 0.95-0.97 | 0.005-0.015% | 1.0000-1.0003 | 0.29-0.60 s |
+| output/simple3 | 202-1,193, 10-26 | 0.85-0.93 | 0-0.016% | 0.9995-1.0020 | 0.20-0.65 s |
+| 3d/flower_db-smoke | 497-6,688, 10-17 | 0.89-0.91 | 0.008-0.018% | 0.9994-1.0009 | 0.27-0.97 s |
+| 3d/murl-smoke | 505-3,303, 8-16 | 0.88-0.93 | 0.008-0.015% | 0.9991-1.0018 | 0.29-0.56 s |
+| 2d/simple-linear | refused: `SampledNothing` (one expanding linear map) | | | | |
+
+(The widest ratios, 1.0018 and 1.0020, are at 3,000, where the plain
+render's own noise is 0.2%; none is past 3.4 of its standard errors, and
+that one, 0.9991 at murl-smoke 100, is 0.09%.) The speedup at 3,000 is
+1,070 to 2,570 on the three corpus flames. A
+handful of blocks read past 5 standard errors; printed one by one they
+are blocks the plain render lit in no replicate (its light there is
+under a sample a replicate; the plan's render shows it), and, among
+4,000 block comparisons on 8 replicates, the few a t-distribution of 7
+degrees of freedom gives, the plan the brighter in each. (A first reading
+of one such block as light the plan missed was wrong.)
+
+The flame of one expanding linear map first got a plan of one 96-symbol
+word, 2% of its samples landing and its picture wrong: the reason for
+the refusal where no head short of the word moves a sample.
+
+**In the app's loop** (`the_app_plans_a_sampled_flame_in_the_background`:
+sync, a compute pass, a wait, with background planning; the nonlinear
+flame held at each zoom): the plan for the view lands 0.66 s, 0.75 s and
+1.34 s after a change to 500, 3,000 and 20,000 (the settle delay's 250 ms
+in it), the standby after it is done by 1.0 to 2.2 s, and no frame
+outside the plan's own shader change took over 5 ms. The state reads
+`Active` with its `unfound`.
+
+**Checked besides:** the library's tests (2,496, none failing); the web
+build, where the ladder is not compiled and such flames are refused as
+before.
+
+**Left in step 1's scope and not done:** the user's look at it in the
+app; the Paths panel and PathMap on a sampled plan (they read `eff` and
+the words as any plan's; not exercised); zooms between about 6e4 and the
+f32 limit draw with the stripes any plan without references has
+(tracker C1), until step 4.

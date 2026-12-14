@@ -353,7 +353,14 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 
 ## Flame deep zoom (Focused Rendering)
 
-Opt-in, coverage work paused. Agreed order: **C14, then C13, C15**;
+**In progress (2026-12-14): a general planner**, the ladder
+([general-deep-zoom.md](general-deep-zoom.md), branch
+`general-deep-zoom`): step 1 built (the third planner, desktop, f32,
+deterministic maps); next, in the agreed order: colour through the
+replay arm and xaos; draws as coordinates; the climb in offsets; the
+inverses for the Flame Attractor only.
+
+Opt-in, the older coverage work paused. Agreed order: **C14, then C13, C15**;
 C16 unplaced. Detail: [deep-zoom-tracker.md](../archive/deep-zoom/deep-zoom-tracker.md).
 P9 (offsets by Jacobian chains) was first in that order and is dropped:
 measured on 2026-12-09, a linear carry is hundreds of pixels off on

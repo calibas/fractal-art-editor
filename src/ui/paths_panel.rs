@@ -75,7 +75,7 @@ pub(super) fn focused_rendering(
         TS::Off => t!("view.targeting_off").to_string(),
         TS::NotPlanar => t!("view.targeting_not_planar").to_string(),
         TS::NotWorthIt { speedup } => t!("view.targeting_not_worth_it", speedup = format!("{speedup:.2}")).to_string(),
-        TS::Active { words, depth, speedup, lost, .. } => {
+        TS::Active { words, depth, speedup, lost, unfound, .. } => {
             let mut line = if *speedup >= 1.0 {
                 t!(
                     "view.targeting_active",
@@ -94,6 +94,12 @@ pub(super) fn focused_rendering(
             if *lost > 0.0 {
                 line.push(' ');
                 line.push_str(&t!("view.targeting_lost", percent = format!("{:.3}", lost * 100.0)).to_string());
+            }
+            // A sampled plan (`scene::ladder`) says how much of the view
+            // its words are estimated to miss, whatever the figure.
+            if *unfound > 0.0 {
+                line.push(' ');
+                line.push_str(&t!("view.targeting_unfound", percent = format!("{:.2}", unfound * 100.0)).to_string());
             }
             line
         }
@@ -128,6 +134,8 @@ fn declined_reason(why: &crate::scene::cylinder::NoCylinders) -> String {
         NC::TimedOut { nodes } => t!("view.no_cyl_timed_out", nodes = nodes.to_string()).to_string(),
         NC::TooManyWords(n) => t!("view.no_cyl_too_many", count = n.to_string()).to_string(),
         NC::PostSymmetry => t!("view.no_cyl_post_symmetry").to_string(),
+        NC::SampledNothing { refused } => t!("view.no_cyl_sampled_nothing", reason = declined_reason(refused)).to_string(),
+        NC::SampledTooDeep { refused } => t!("view.no_cyl_sampled_too_deep", reason = declined_reason(refused)).to_string(),
     }
 }
 

@@ -308,6 +308,15 @@ pub enum NoCylinders {
     /// was made for, and the copies of words the plan left out -- those
     /// landing elsewhere -- would have landed in it.
     PostSymmetry,
+    /// **The ladder reached the view with nothing** (`scene::ladder`): no
+    /// sample of its population was left at some level on the way down.
+    /// The view is off the attractor, or the flame does not contract on
+    /// average, so redrawing a sample's past moves it too far to stay.
+    /// `refused` is what the proving planners said of the flame first.
+    SampledNothing { refused: Box<NoCylinders> },
+    /// **The view is past the precision the ladder samples in**: its
+    /// kernel is the planner's, absolute f32. `refused` as above.
+    SampledTooDeep { refused: Box<NoCylinders> },
 }
 
 /// The viewport, in world coordinates.
@@ -422,6 +431,15 @@ pub struct Cylinders {
     /// flame with a real invariant ball, which is every flame that
     /// targeted before family M existed.
     pub sampling_leak: f64,
+    /// **The share of the VIEW's light a sampled plan's words are
+    /// estimated not to carry** (`scene::ladder`,
+    /// docs/projects/general-deep-zoom.md). The ladder finds a view's
+    /// words by sampling, so its plan is complete only as far as it was
+    /// looked for: this is what holding each run out says the rest
+    /// missed. Zero for the planners that prove their plans. Unlike
+    /// `lost` it is a share of the view, not of the measure, and an
+    /// estimate; like it, never hidden from the user.
+    pub unfound: f64,
     /// Whether the plan ran out of time (`PlanOptions::budget`) and kept
     /// its frontier as it stood: complete, but its words are wherever the
     /// search had reached -- the inverse walk's, or the forward search's,
@@ -787,6 +805,7 @@ impl Cylinders {
             mass,
             lost,
             sampling_leak,
+            unfound: 0.0,
             timed_out: false,
             efficiency: 1.0,
             depth,
@@ -961,7 +980,57 @@ impl Cylinders {
         }
     }
 
+    /// **Every planner, in order**: the proving ones (`plan_proven`: the
+    /// forward planner, the inverse walk, family M), and where they refuse
+    /// a flame for want of a bound, an invariant ball or contraction, the
+    /// ladder (`scene::ladder`), which finds a view's words by sampling
+    /// with the render's own maps. It needs the GPU planner's kernel, so
+    /// it is tried only where a plan is given one (`PlanOptions::gpu`),
+    /// on the desktop; a flame any planner took before is planned as it
+    /// was.
     fn plan_inner(
+        flame: &Flame,
+        registry: &crate::variations::VariationRegistry,
+        view: View,
+        family_j: bool,
+        opts: crate::scene::backward::PlanOptions,
+    ) -> Result<Self, NoCylinders> {
+        let proven = Self::plan_proven(flame, registry, view, family_j, opts);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let (Err(why), Some(gpu)) = (&proven, opts.gpu) {
+            if crate::scene::ladder::answers(why) && crate::scene::ladder::takes(flame, registry) {
+                return crate::scene::ladder::plan(gpu, flame, registry, view, opts, why.clone());
+            }
+        }
+        proven
+    }
+
+    /// **Whether the ladder is what plans `flame`**: the proving planners
+    /// refuse it, at any view, for a reason the ladder answers, and it is
+    /// a flame the ladder takes. Asked of the forward planner at a view
+    /// that holds everything, where its refusals are the flame's own; the
+    /// answer is kept for the flame asked last (the app asks every frame).
+    /// An armed flame is the walk's question and is not asked here.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn sampled(flame: &Flame, registry: &crate::variations::VariationRegistry) -> bool {
+        static LAST: std::sync::Mutex<Option<(u64, bool)>> = std::sync::Mutex::new(None);
+        let key = crate::scene::backward::Backward::flame_key(flame);
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((k, v)) = *last {
+            if k == key {
+                return v;
+            }
+        }
+        let v = !Self::walked(flame) && Self::plannable(flame, registry).is_ok() && crate::scene::ladder::takes(flame, registry) && {
+            let everything = View { centre: [0.0, 0.0], radius: 1e9, plotted: false };
+            let opts = crate::scene::backward::PlanOptions { budget: std::time::Duration::from_millis(50), ..Default::default() };
+            Self::plan_proven(flame, registry, everything, ARMS_ENABLED, opts).is_err_and(|why| crate::scene::ladder::answers(&why))
+        };
+        *last = Some((key, v));
+        v
+    }
+
+    fn plan_proven(
         flame: &Flame,
         registry: &crate::variations::VariationRegistry,
         view: View,
@@ -1546,6 +1615,7 @@ impl Cylinders {
             mass,
             lost,
             sampling_leak,
+            unfound: 0.0,
             timed_out,
             efficiency: 1.0,
             depth,
@@ -6287,6 +6357,7 @@ mod tests {
             mass: 1.0,
             lost: 0.0,
             sampling_leak: 0.0,
+            unfound: 0.0,
             timed_out: false,
             efficiency: 1.0,
             depth: 1,

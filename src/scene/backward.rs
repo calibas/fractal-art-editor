@@ -4889,6 +4889,7 @@ impl Backward {
             mass,
             lost,
             sampling_leak: 0.0,
+            unfound: 0.0,
             timed_out,
             efficiency: if mass > 0.0 { delivered / mass } else { 0.0 },
             depth,

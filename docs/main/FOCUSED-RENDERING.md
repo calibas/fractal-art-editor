@@ -8,9 +8,11 @@ frame at zooms where the plain chaos game lands almost none. The
 picture is the unbiased render's: only how fast it arrives changes.
 
 It is **opt-in**, **2D only**, and works for a **narrow range of
-flames** (affine IFS, and the families the inverse walk can plan). Its
-coverage work is **paused, not finished**: what is open, measured and
-ordered lives in the tracker, not here.
+flames**: affine IFS, the families the inverse walk can plan, and, on
+the desktop, flames neither takes whose words the **ladder** finds by
+sampling ([general-deep-zoom.md](../projects/general-deep-zoom.md),
+being built: the work in progress and its order are there). The older
+coverage items are in the tracker.
 
 | In the UI | In the code and design docs |
 | --- | --- |
@@ -70,6 +72,8 @@ ordered lives in the tracker, not here.
 - [src/scene/final_map.rs](../../src/scene/final_map.rs) — final
   transforms pulled back for the walk
 - [src/scene/mobius.rs](../../src/scene/mobius.rs) — family M (Möbius flames)
+- [src/scene/ladder.rs](../../src/scene/ladder.rs) — the ladder: a view's
+  words found by sampling, and the experiments that measured it
 - [src/scene/ifs_ball.rs](../../src/scene/ifs_ball.rs),
   [src/variations/bound.rs](../../src/variations/bound.rs),
   [src/variations/derive.rs](../../src/variations/derive.rs) — forward
@@ -202,6 +206,7 @@ import loads in 3D by design, so it must be switched to 2D first.
 | Forward, bounded | Transforms that are not affine but have a forward bound: a disc that contains the image of a disc. The kernel replays the word | `plan_inner`, `ifs_ball::Bounder`, `pack_words` |
 | Inverse walk | A flame with an **armed** variation (one whose draw picks among several images), or with final or linked transforms. The only planner for those | `backward.rs` |
 | Family M | Möbius flames: similarities with `linear` and `spherical` (the Schottky flames). Cylinders are keyed by composed map, not by word | `Cylinders::plan_mobius`, `mobius.rs`; gated by `mobius::ENABLED` |
+| The ladder | A flame the three above refuse for want of a bound, an invariant ball or contraction, whose maps are deterministic given a symbol (no draws but a variation's arm; no finals or linked transforms). Desktop, with the GPU planner; to the kernel's f32 | `scene::ladder`, tried last by `Cylinders::plan_inner` |
 
 **The forward planner** pushes an invariant disc through each word and
 keeps the words whose image meets the view, breadth first. It needs:
@@ -281,6 +286,25 @@ A flame the walk refuses is refused outright (`Unbounded`, "the inverse
 walk cannot plan this flame: ..."). The forward planner is not tried in
 its place.
 
+**The ladder** ([general-deep-zoom.md](../projects/general-deep-zoom.md))
+proves nothing about a flame: it finds the words that reach a view by
+sampling, with the render's own forward maps (`PlanGpu::endpoints`). A
+sample is a word of 32 symbols applied to a point of the measure; a
+population of 8,192 is held to discs halving down to the view, each
+sample moved by redrawing its oldest symbols and kept only where it
+stays in the disc. The words the samples at the view end with, cut to
+one length, are the plan, each with its exact probability, drawn by the
+replay arm as any plan's. Several runs are pooled until the plan's head
+is long enough to waste few samples and the light its words are
+estimated to miss (`Cylinders::unfound`: the share of each run's samples
+whose word no other run found) is under 0.02%; it hands over plans on
+the way as the walk does. It refuses a view where no sample arrives or no
+head pins one (`SampledNothing`: off the attractor, or a flame that does
+not contract on average), and a view past f32 (`SampledTooDeep`).
+`Cylinders::sampled` says whether a flame is the ladder's, which is what
+makes the app plan it in the background. Its plan is not proven
+complete: the status line gives the estimate.
+
 **Family M** walks probability increments to maps rather than words,
 because a Möbius flame's alphabet holds each generator and its inverse.
 Its budget is `MOBIUS_TIME_BUDGET` (1 s) and `MAX_NODES`; what it cannot
@@ -309,6 +333,7 @@ for opacity and Speed colour mode.
 | `mass` | `P(A_V)`, the sum of the kept words' probabilities |
 | `lost` | Measure the planner could not account for. Zero for every flame that targets normally; non-zero, the status line says "MISSING" with the percentage |
 | `sampling_leak` | Attractor a sampled cover never covered (family M) |
+| `unfound` | The share of the VIEW's light a sampled plan's words are estimated to miss (the ladder). Zero from the planners that prove their plans; non-zero, the status line says how much |
 | `efficiency` | Probability-weighted share of forced samples landing in frame. Below 1 is waste, not error |
 | `timed_out` | The walk hit its budget and forced its frontier |
 | `composable` | Every map affine: one matrix a word |
@@ -576,6 +601,8 @@ accumulator instead:
 | `every_working_flame_loses_nothing` | `lost` stays zero |
 | `pathmap_colours_by_path` | PathMap styles; off equals the palette |
 | `a_dispatch_while_planning_is_short` | The governor cap's shape |
+| `a_ladder_planned_render_is_the_untargeted_render` | A render through the ladder's plan against the plain render, by density |
+| `the_app_plans_a_sampled_flame_in_the_background` | A sampled flame's plan lands without a frame waiting on it |
 
 Most are GPU tests marked `#[ignore]`, so run them deliberately. Many
 read their flames from `output/flame-zoom/`, which is under the
@@ -606,6 +633,11 @@ ones a user can meet:
   the reference's Jacobian instead (P9) was measured on 2026-12-09 and
   is hundreds of pixels off: where the absolute replay stops, the
   offsets are still far too large for a first-order carry.
+- **The ladder** is the desktop's, covers maps deterministic given a
+  symbol, and stops at f32: the web, draws inside variations, finals,
+  and the climb in offsets are the next steps of
+  [general-deep-zoom.md](../projects/general-deep-zoom.md). Its plans are
+  estimated complete, not proven.
 - **3D** is not planned (E2, an idea).
 - **Other platforms.** The planner's kernel has not been run on Metal,
   where fast-math has broken shaders before, nor in Firefox (O1).
