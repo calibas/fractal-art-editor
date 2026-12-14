@@ -46,7 +46,7 @@ At each iteration k, after the step: the trap's distance from the
 iterate, divided by the running derivative, the least of them kept:
 
     nearest = min over k of  trap(z_k) / dr_k
-    distance = min(Factor * nearest, Max Step) - Thickness
+    distance = min(Factor * nearest - Thickness, Max Step)
 
 `trap(z)` is a shape's unsigned distance from the point, measured where
 the colourings' trap is (`ifs_trap_point`: the iterate through the Orbit
@@ -215,10 +215,26 @@ twins stay pixel for pixel equal (`gpu_tests::Solid`).
 - **Animation**: the block's sizes and the march's settings are targets
   (`ui::target_selector`) while the mode is on; the mode, the trap and
   the axis are choices and do not ramp.
+- **Banding, reported 2026-12-14** (a KIFS at two levels, a plane trap,
+  Factor 0.37): teeth along the edges and fan-shaped bands across the
+  faces. Not the march: the GPU's hit mask matched the CPU twin's, edge
+  for edge. The teeth were mostly the Branch Address colouring, flipping
+  along the edges where the fold branch changes (half the flips on the
+  Fire palette's black); the bands, the soft shadow reading the scaled
+  distance as a clearance, 2.7 times too near, sampled at its steps. Fixed:
+  the shadow's penumbra and the occlusion probes divide the Factor back out
+  (`trap::CLEARANCE`), and Thickness comes off before the Max Step cap
+  (a Max Step under the Thickness had drawn the whole ball). Left: the
+  penumbra still steps where the shadow's steps are long (Quilez's improved
+  soft shadow would mend it for every solid: the user's call), and hard
+  self-shadow at a thickened slab's edges, black under an ambient of 0.
+  Also measured: past the Reach the grown reading changes up to 2.8 times
+  as fast as the distance (Reach 0.6), enough to overstep at Factor 0.37;
+  not the cause here.
 - **The gates**: `the_trap_distance_assembles_where_a_solid_has_an_orbit`
   (markers dropped with the mode off, one pass a step and valid WGSL
-  with it on, none in the flame walks, the Rhai template's only with
-  `dr`); `the_trap_distance_renders_as_its_twin` (GPU, ignored: every
+  with it on, the lighting's clearance lines spliced only with it on,
+  none in the flame walks, the Rhai template's only with `dr`); `the_trap_distance_renders_as_its_twin` (GPU, ignored: every
   trap on the Menger and the bulb, the shell on the box and the
   quaternion, against a CPU march of the twins, 0 pixels apart; the Rhai
   bulb as the built-in; each picture differs from the solid's own);

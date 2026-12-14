@@ -2306,7 +2306,7 @@ Orbit transformations, as the colourings' trap) over the running
 derivative (the KIFS's `s^k`), the least kept:
 
     nearest  = min over k of  trap(z_k) / dr_k * max(1, trap(z_k) / Reach)
-    distance = min(Factor * nearest, Max Step) - Thickness
+    distance = min(Factor * nearest - Thickness, Max Step)
 
 The traps: a point, a sphere shell, a plane, a cylinder (each along an
 axis), a box and a torus; every size, Max Step, Thickness and Reach in
@@ -2323,7 +2323,14 @@ shape; higher steps the march more safely, the far passes acting as the
 solid's own distance -- at 4, the bulb was one smooth ball for every
 trap. The reading is no bound: **Factor** (0.35) and **Max Step** (a
 quarter of the ball) are the march's guards, from the measurement in
-the plan; the bulb wants about 0.2.
+the plan; the bulb wants about 0.2. Thickness comes off before the cap,
+so Max Step bounds a step and never moves the surface. The lighting
+reads the distance as a clearance -- the soft shadow's penumbra `k d / t`
+and the occlusion probes' `d / h` -- so with the mode on those lines
+divide the Factor back out (`escape::trap::CLEARANCE`, spliced line for
+line): read scaled, a Factor of 0.37 put every surface 2.7 times nearer
+than it is, and faces fell into a penumbra sampled at the march's steps,
+in fan-shaped bands.
 
 The settings are one block on the config, `EscapeConfig::solid_distance`
 (by `escape::trap::PARAMS`' names, skip-if-empty), for whichever solid

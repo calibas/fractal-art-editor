@@ -15950,8 +15950,20 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {{
                     assert!(!src.contains("//__TRAP_"), "{what}: a marker left");
                     assert_eq!(src.contains("trap_near"), trap, "{what}");
                     assert_eq!(src.contains("fn ifs_trap_pass("), trap, "{what}");
+                    // The lighting's clearance: every line spliced with the
+                    // mode on, none with it off (`escape::trap::CLEARANCE`).
+                    for (from, to) in crate::escape::trap::CLEARANCE {
+                        assert!(!src.contains(to) || trap, "{what}: a clearance line spliced with the mode off");
+                        assert!(!(trap && src.contains(from)), "{what}: `{from}` left as it was");
+                    }
                     if trap {
                         assert_eq!(src.matches("trap_near = min(trap_near, ifs_trap_pass(").count(), 1, "{what}: one pass a step");
+                        // The lit walk carries all four.
+                        if *src == walk {
+                            for (_, to) in crate::escape::trap::CLEARANCE {
+                                assert!(src.contains(to), "{what}: `{to}` missing");
+                            }
+                        }
                         validate(&what, src);
                     }
                 }
@@ -16548,7 +16560,7 @@ fn distance(s, p) {
                             return false;
                         }
                         let p = [o[0] + dir[0] * t, o[1] + dir[1] * t, o[2] + dir[2] * t];
-                        let d = (factor * solid.nearest(p, &shape, reach)).min(max_step) - thickness;
+                        let d = (factor * solid.nearest(p, &shape, reach) - thickness).min(max_step);
                         if d < (px_at * t).max(1e-30) {
                             return true;
                         }

@@ -9455,6 +9455,12 @@ pub fn assemble_ifs_user(
                 out.push(format!("const IFS_MAX_BEAM: u32 = {beam}u;"))
             }
             t if def.march_inside && march_inside(t).is_some() => push_march_inside(&mut out, line),
+            // The lighting's clearance with the trap distance on: the Step
+            // Factor divided back out (`escape::trap::CLEARANCE`).
+            t if trap && super::trap::clearance(t).is_some() => {
+                let indent = &line[..line.len() - line.trim_start().len()];
+                out.push(format!("{indent}{}", super::trap::clearance(t).unwrap_or(t)));
+            }
             _ if orbit => out.push(line.replace("ifs_evaluate3(p)", "ifs_colour3(p)")),
             _ => out.push(line.to_string()),
         }
