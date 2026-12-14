@@ -10,6 +10,8 @@ pub mod cylinder;
 pub mod backward;
 pub mod final_map;
 pub mod plan_gpu;
+#[cfg(test)]
+mod ladder;
 pub mod slice;
 pub mod word_tree;
 pub mod xaos;

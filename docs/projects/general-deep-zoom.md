@@ -1,0 +1,626 @@
+# A general approach to flame deep zoom: research and experiments
+
+**Status 2026-12-14:** literature searched (the report is
+[general-deep-zoom-literature.md](general-deep-zoom-literature.md)); one
+candidate that needs nothing per variation, **the ladder** (section 4),
+measured in eight experiments (section 7). **It works as a planner**:
+on every flame tested that contracts on average -- affine, nonlinear with
+no inverse written, armed with expanding maps -- one run finds words
+carrying 97.5% to 100% of a view's light, and the picture is unbiased.
+What it does not do, what is untested, and what to build next are in
+section 8. Branch `general-deep-zoom`: this document, the report and the
+harness (`src/scene/ladder.rs`, test code). Nothing here is in the app.
+
+## 1. What was asked
+
+Focused Rendering ([FOCUSED-RENDERING.md](../main/FOCUSED-RENDERING.md))
+works for a narrow range of flames, and each variation it takes had to be
+taught to it: a forward bound, or an inverse with its branches, and a
+forward difference form for the replay past f32. Carrying offsets by the
+reference's Jacobian (the tracker's P9) was to make the last general and
+measured hundreds of pixels off. The Flame Attractor
+([ESCAPE.md](../main/ESCAPE.md), mode D) needs the same inverses per
+pixel. Asked (2026-12-14): is there a general approach, in the literature
+or otherwise; did the earlier attempts make mistakes or miss something;
+and if there is none, the fallback is to keep converting variations.
+
+## 2. What the literature has
+
+Five searches, their notes in `output/research_notes/` (gitignored) and
+the synthesis in the report. In brief:
+
+- **Nobody has published this.** No method, formal or informal, renders a
+  deep-zoom window of a general nonlinear, non-contractive IFS, and none
+  at all for flames. flam3 multiplies the sample count by `4^zoom`;
+  Cuburn and Chaotica say they are brute force. The two classical methods
+  that localise to a window are the ancestors of what is built: the
+  pruned word tree (needs a contraction or Lipschitz bound per map) and
+  escape time (needs every map's inverse, all branches). Lawlor (2011),
+  the one paper that takes non-contractive flame maps, needed analytic
+  inverses and Jacobians and found easy inverses for 13 of Draves' first
+  20 variations.
+- **Set-oriented methods** (subdivision, Ulam's method, GAIO) are
+  forward-only and general, and global: none resolves one small window. A
+  uniform grid stops near a zoom of 10 to 100.
+- **Numeric inverses.** A search that provably misses no preimage needs
+  only an interval extension of the forward code, which the engine has
+  (`variations::interval`). Proving how many preimages a box holds needs
+  a non-singular interval Jacobian and cannot be had at a fold. Costs are
+  unbounded near folds; the one general algorithm for the branch
+  structure of a planar map (Lagrange, Delanoue & Jaulin 2008) took an
+  hour on a 2D example. No published GPU renderer finds every inverse
+  branch of a non-polynomial map per pixel.
+- **Precision.** The supported general technique is the one the engine
+  half has: a difference form derived per PRIMITIVE, not per map
+  ("computational divided differencing", Reps & Rall; Vavasis), which is
+  what `lang::delta` does for the twins. Double-single arithmetic is a
+  weak option here: WGSL guarantees neither the rounding nor the
+  association an error-free transformation needs, Metal is no better,
+  and no double-single function library exists for WGSL. A Taylor carry
+  of any order fails where the offset nears the point's distance from a
+  singularity, which is where P9 measured it.
+- **Forward-only sampling of a rare event** is established, with proofs,
+  and has not been applied to the chaos game. That is the candidate
+  (section 4).
+
+## 3. The earlier attempts, read again
+
+1. **"A forward-only substitute does not work" was tested in two forms
+   only** (the tracker's review, 2026-09-28). Stage 1 biased each step's
+   choice of transform and corrected by a likelihood ratio: 4 to 6 times
+   noisier. That is the textbook result -- a product of per-step weights
+   has `E(w²) = Π(1 + Var w_j)`, exponential in the steps biased (Owen) --
+   so the measurement was sound and the mechanism wrong. Splitting was
+   judged to have "nothing to steer by", a point's distance to the view
+   not being monotone along its orbit. True of splitting along the
+   forward orbit. It does not touch conditioning the WORD: a sample is
+   `x = f_{i_1} ∘ … ∘ f_{i_L}(s)`, the word and the start are independent
+   draws, and redrawing the oldest of them moves `x` a little (wherever
+   the newer maps contract). Nested discs around the view are then levels
+   a sample can be held to. Nobody tried it.
+2. **P9's measurement stands, and its conclusion was narrower than it
+   read.** The linear carry fails because the offsets begin where the
+   region is still large, and a Taylor carry of any order has the same
+   wall at a singularity. But "the forward forms are needed per kernel"
+   is true only of hand-written ones: derived per primitive they are
+   general already, for every variation with a twin (640 of 647). What is
+   left per variation in the precision path is nothing, where the
+   derivation takes the body.
+3. **Most of the corpus is refused for reasons that are not inverses.**
+   Of the 43 flames the census found neither planned nor converted
+   ([gpu-cylinder-planning.md](../archive/deep-zoom/gpu-cylinder-planning.md)
+   section 15): a colour-writing variation 20, xaos 8, no bound or
+   inverse 10, the word cap 3, no invariant ball 1, a timeout 1.
+   `Cylinders::plannable` refuses the first two before any planner runs.
+   The colour refusal is the composed arm's (a word's colour folds into
+   two coefficients); the replay arm re-runs each transform, and
+   `ct_apply_symbol` already computes the colour register and discards
+   it. Xaos is refused because a word's first symbol depends on the free
+   orbit's last. Both are open whatever comes of the rest.
+4. **Experiment 2 of [planner-experiments.md](../experimental/planner-experiments.md)**
+   (inverses by Newton from the sample) named its own flaw, a branch with
+   no seed near it is a hole. The literature's answer is an interval
+   cover first (complete by construction) and Newton inside it; it also
+   says what that costs.
+
+## 4. The candidate: a ladder of samples
+
+**The idea.** A sample of the measure is `x = f_w(s)`: a word `w` of `L`
+transforms (and arms), applied to a point `s` of the measure. The word's
+symbols are independent draws by the weights, `s` an independent draw
+from the free orbit: a product prior. The view is a rare event of it.
+Take discs `D_1 ⊃ D_2 ⊃ … ⊃ D_K = V` about the view's centre, each a
+fixed factor smaller, so that a sample in `D_k` is in `D_{k+1}` with a
+probability near 0.1 to 0.3 whatever the zoom. Then:
+
+1. draw `N` samples from the prior; keep those in `D_1`;
+2. refill to `N` by copying survivors, and MOVE each copy: keep its
+   newest `d` symbols, redraw the older ones and the start from the
+   prior, and take the move only if the new point is still in `D_k`;
+3. keep those in `D_{k+1}`; repeat to `V`.
+
+The share kept at each level, multiplied, is the view's share of the
+measure; the survivors at the bottom, each weighted by that product over
+`N`, are samples of the measure in the view.
+
+**Why it is the picture and not an approximation of it.** This is
+sequential Monte Carlo for a static rare event (Cérou, Del Moral, Furon
+& Guyader 2012; Botev & Kroese 2012; Au & Beck's subset simulation).
+With the levels FIXED in advance, the unnormalised estimate -- the
+weighted survivors, so every pixel and the total -- is unbiased for any
+`N` (Del Moral 2004; L'Ecuyer, Botev & Kroese 2018). The move is Gobet &
+Liu's "partial shaking with rejection" (2015): redraw a block of
+independent coordinates from the prior, accept iff still in the level;
+proven to leave the prior restricted to the level invariant. No weight
+but the product of shares is ever carried, so there is no weight
+variance of stage 1's kind. Levels chosen from the run's own quantiles
+would bias it at `O(1/N)`: a pilot run sets them, the runs that draw
+use them fixed.
+
+**What it needs of a flame: that the shader builds.** No inverse, no
+bound, no invariant ball, no contraction. The forward code is the
+render's own (`ct_apply_symbol`), so colour-writing variations, finals,
+linked transforms, arms and 3D (levels in screen space) are whatever the
+render does. Xaos puts a ratio of two transition probabilities in the
+move's acceptance. A draw inside a variation is one more coordinate of
+the prior, to be redrawn or kept with its step.
+
+**What a kept head is.** After a move that keeps `d` symbols, the sample
+is its head -- the word of its newest `d` symbols -- applied to a fresh
+point of the measure. That is a forced sample of Focused Rendering,
+through a word found by sampling instead of by proof. The survivors'
+heads are a plan drawn in proportion to each word's share of the VIEW,
+which is the draw the plans approximate (`Cylinder::draw`, P3).
+
+**What it does not promise, and the risks.**
+
+- *Not a complete plan.* A piece of the picture with a small share at
+  some level can be absent from one run; it is right on average over
+  runs (unbiased), and a single run can look as if it were missing light
+  ("apparent bias", Bréhier et al.). Whether that reads as noise or as
+  flicker of whole pieces is the first thing to measure.
+- *Heads mix only through the population.* A move that keeps the head
+  never changes it; one that does not is rarely accepted deep down.
+  L'Ecuyer et al. name the limit case ("one-way resampling"): unbiased,
+  the survivors of a run sharing what was never redrawn.
+- *Expanding maps.* Where the newest maps expand, redrawing the past is
+  a large move and is seldom accepted. The scheme then tends to plain
+  rejection from the last level: slower, never wrong. The coding itself
+  (`x = f_w(s)`, `s` from the measure) is exact by stationarity; it is
+  only the smallness of the moves that needs contraction on average
+  (Diaconis & Freedman 1999; Stenflo 2012).
+- *Cost.* A level costs `N` words of `L` maps a sweep. The literature's
+  figure is a cost growing as `(log p)²`, against the chaos game's `1/p`
+  and a plan's `log(1/p)` per sample once the plan is made.
+- *Precision.* Past f32 a sample must be held as an offset from a
+  reference, as the replay holds it. The references are per head; the
+  difference forms are the derived ones. Not in the first experiments.
+- *The Flame Attractor.* The ladder samples the measure; it gives no
+  distance. What it could give mode D is points of the attractor in any
+  view at any depth, to measure a distance from (experiment 1 of
+  planner-experiments.md, which had only the frame's own samples).
+
+## 5. The other approaches, ranked
+
+| | Approach | General? | Guarantee | Standing |
+|---|---|---|---|---|
+| 1 | The ladder (section 4) | any flame the shader builds | unbiased; not complete per run | the candidate; experiments below |
+| 2 | Colour and xaos through the replay arm (section 3, item 3) | n/a: lifts two refusals | as the plans | independent of the rest; 28 of the corpus's 43 refusals |
+| 3 | Difference forms per primitive, for every body | every variation the deriver reads | exact, as today's | built for the twins; the 7 without, and the built-ins' hand forms, are what is left |
+| 4 | Inverses by interval cover, then Newton | any map with an interval extension | no branch missed; unresolved at folds; cost unbounded there | research; only if the ladder fails and the walk is kept |
+| 5 | A distance for mode D from sampled points | any flame | none (not a bound) | after the ladder; planner-experiments 1 |
+| - | Double-single arithmetic on the GPU | yes | none on WGSL or Metal | not pursued |
+| - | A Taylor carry of higher order | yes | fails at singularities | not pursued (P9) |
+| - | Set-oriented methods | yes | global only | not pursued |
+| - | Metropolis alone | yes | picture up to scale; start-up bias | not pursued: the ladder gives the scale |
+
+**If the ladder fails its experiments**, what remains general is 2 and 3;
+inverses stay per variation, and converting them one at a time is the
+informed fallback, with 4 as the research item.
+
+**Where this differs from the report's ranking, and why.** The report was
+written from the literature alone, without the engine. It ranks
+differencing per primitive first and interval enclosures as the planner's
+bounds second, and the ladder fourth, for the one thing it cannot give:
+completeness. Its first two are built. `lang::delta` is the differencing
+transformation over the twins' bodies, and `variations::derive` /
+`rhai_bound` are the interval enclosures, with the limit the report names
+for them: a plan terminates only where the words' images shrink, which is
+the forward planner's refusal of expanding maps. So they are where the
+engine is, not a way past it; what the report adds to them is specific
+(centred forms or affine arithmetic for tighter enclosures; a two-float
+reference and re-referencing; the branch-cut rules) and is listed under
+3 above. The ladder is the only item that reaches a flame today's
+planners refuse, and it reaches the structural refusals (colour, xaos,
+finals, 3D) as well as the missing inverses. Its missing guarantee is
+real and is what E4 measures.
+
+**The Flame Attractor.** The report is plain that escape time has no
+general form: off the attractor an inverse orbit escapes because the
+inverses of contractions expand, so where a map expands the method fails
+whatever supplies the inverse, and nobody has published a per-pixel
+search for every inverse branch on a GPU. For that engine converting
+variations one at a time is the informed choice; item 5 is a different
+picture, not a replacement.
+
+## 6. Experiments
+
+All as ignored tests in `src/scene/ladder.rs` (test-only code until an
+experiment says otherwise), on the GPU planner's kernel
+(`PlanGpu::endpoints`: any word applied to any points, for any flame the
+shader builds), in f32, so at zooms of 1e2 to 1e4. The prior's start
+points are a sample of the measure made by the kernel itself (scattered
+seeds through long random words).
+
+**E1. Is it the measure, where the measure is known?** An affine gasket
+and a contractive nonlinear flame the forward planner takes, at 1e2,
+1e3, 1e4. The truth is the plan's: words drawn by probability, applied
+to the same start points, the share landing times the plan's mass.
+  - the view's share: the mean over runs against the truth, in standard
+    errors (unbiased: within 3); the spread of one run against the
+    formula `m(1 - p0)/(N p0)`;
+  - the picture: the survivors pooled over runs, by 16 by 16 blocks,
+    against the plan's forced samples, in standard errors per block
+    (as `density_gates::compare_blocks` reads two renders).
+
+**E2. Does it draw a flame no planner takes?** Flames refused today: a
+colour-writing variation, a variation with no bound and no inverse
+(`rays`, `cross`), a flame with expanding maps. The truth by brute force
+at 1e2 (and 1e3 where it can be afforded); at 1e4 two independent
+ladders against each other.
+
+**E3. What it costs.** Map evaluations per sample landed in the view,
+against brute force (`1/p`) and against a plan's forced samples
+(`L / eff`), by zoom; the acceptance of a move by the symbols kept and
+the level; how many sweeps a level needs before the survivors stop
+looking like their parents (distinct points, distinct heads).
+
+**E4. The pieces a run misses.** On E1's flames: the share of the plan's
+mass that one run's heads cover, by `N`; and the spread of each block's
+light from run to run against what independent samples would give. This
+is the measurement that says whether a single run is a picture or only
+the average of many is.
+
+Bars: E1 is pass or fail (unbiased or not). E2 to E4 are measurements;
+what they would have to say for the ladder to go further is that a flame
+no planner takes is drawn at 1e4 for less than brute force by a factor
+that grows with the zoom, and that the run-to-run spread of a piece
+falls with `N` as noise does.
+
+**After them, if they hold:** the draws inside variations as
+coordinates (the planner's kernel seeds its generator by entry, which
+no move can hold fixed: a per-step seed); xaos; the offsets (a reference
+per head); and the design question the experiments are for -- whether
+the ladder is a planner (its heads a plan the existing kernel draws,
+which then needs the plan's completeness back) or the sampler itself (a
+conveyor of levels in the compute kernel, unbiased as it stands).
+
+## 7. Results
+
+The harness is `src/scene/ladder.rs` (test code). Populations of 16,384
+samples, words of 32 symbols, 65,536 start points, four sweeps a level,
+24 runs a view; a pilot run with every head length allowed sets, for each
+level, the head lengths whose moves were taken 8% to 85% of the time, and
+the runs that are measured use them fixed. Views are discs about a start
+point, of the radius a square frame has at the zoom. A view's picture is
+read in 16 by 16 blocks. Logs in `output/ladder/`.
+
+### E1: it is the measure (2026-12-14)
+
+`e1_the_ladder_is_the_measure_where_a_plan_knows_it`. Two affine flames
+the forward planner takes (the gasket, and a gasket of unequal weights
+with a turn), five views each, zooms 1e2 to 1e5. The truth is the plan's
+forced samples through the same kernel and start points.
+
+| | over the ten views |
+|---|---|
+| the view's share, ladder against plan | -1.59 to +1.68 standard errors |
+| blocks: rms of the difference in standard errors (1 is noise) | 0.73 to 1.14 |
+| blocks over 3 standard errors | 0 to 2.2% |
+| one run's spread on the share | 2 to 6% |
+| moves taken | 42 to 57% |
+| a block's noise in the first population, over independent samples' | 0.95 to 1.23 |
+| share of the view's light one run's heads carry | 100% (plans of 2 to 8 words) |
+| maps a run | 1.5e7 to 3.8e7 (0.26 to 0.64 s on the GTX 1660) |
+
+**Unbiased, as the theory says, and the first population at the view is
+as good as independent samples.** These views are easy for a planner: a
+handful of words each. E4 is the hard case.
+
+### E2: flames no planner takes (2026-12-14)
+
+`e2_the_ladder_draws_flames_no_planner_takes`. The truth by brute force
+(up to 1.3e8 draws a view).
+
+- **Nonlinear** (linear blended with `sinusoidal`, `swirl`,
+  `horseshoe`; the forward planner: `NoInvariantBall`; no inverses
+  exist). Four views, 1e2 to 1e4: the share -0.40 to +2.06 standard
+  errors from brute force, blocks rms 0.86 to 1.29, none over 3 but one
+  block in one view. At 1e4 a sample's worth costs the ladder about 680
+  maps against the chaos game's 58,000 (and 3,600 at a dense spot).
+- **Inverting** (a `spherical` beside two affine maps). The forward
+  planner takes it after all (8 to 30 words), so the plan is the truth:
+  share -0.57 to +0.61 standard errors, blocks rms 0.88 to 1.10.
+- **Stretching** (two sines of a stretched plane: nothing contracts on
+  average). **Fails, as section 4 said it would.** No move is taken at
+  the view (0%), the population collapses to copies (611 distinct points
+  of 16,384 at 1e2, 3 at 1e3), one run's spread is 12% then 306%, and at
+  1e4 every run loses every sample. Where it can be read it is still
+  unbiased (+0.24 and +0.20 standard errors), which is no use. The
+  planner refuses it too (`TooManyWords`). A flame like this has no
+  words to find: its measure at depth is the chaos game's to draw.
+
+**What this says so far.** The ladder draws a flame nobody wrote
+anything for, and its picture is the chaos game's. A sample costs
+hundreds of maps where a plan's costs its depth (5 to 16): the climb is
+most of a run. Whether staying at the view brings that down is E3.
+
+### The schedule, corrected (2026-12-14)
+
+The first schedule kept, at each level, the head lengths whose moves were
+TAKEN 8% to 85% of the time. On the inverting flame that kept only moves
+too small to matter (the newest maps contract hard there: every move
+taken, none going anywhere), and 129 populations at the view were worth
+2.4. The schedule now keeps the head lengths whose PROPOSED moves cover
+the most squared distance (a refused move covers none), within a quarter
+of the best at the level -- the usual measure for a Metropolis move.
+E3 on are with it. Still set by the pilot and fixed for the runs.
+
+### E3: staying at the view (2026-12-14)
+
+`e3_what_staying_at_the_view_is_worth`. Populations of 4,096, and 128
+more sweeps at the view once it is reached, each sweep's population
+kept. What the first 1, 9, 33 and 129 populations are worth, in first
+populations, by a block's noise from run to run:
+
+| flame, zoom | words in the plan | 9 | 33 | 129 | maps a sample's worth at 129 |
+|---|---|---|---|---|---|
+| gasket, 1e4 | 5 | 3.3 | 10.2 | 37.3 | 170 |
+| skew, 1e5 | 8 | 3.8 | 11.3 | 48.2 | 122 |
+| nonlinear, 1e4 | none: no plan | 3.6 | 11.1 | 40.1 | 168 |
+| overlapping, 1e3 | 145 | 2.9 | 7.5 | 19.4 | 304 |
+| inverting, 1e4 | 9 | 2.2 | 3.2 | 3.8 | 2,361 |
+
+- **Where few words reach the view and they share their newer symbols,
+  a stay keeps paying**: about three sweeps a fresh population (a sweep
+  moves half the samples), no floor in sight at 129.
+- **Where the words that reach the view share nothing recent, it does
+  not.** On the inverting flame no sample is stuck (0.0% never moved in
+  the stay; longer heads beside the best raise 3.8 to 6.0 and no
+  further), yet the populations stop being worth more. What a run froze
+  on its way down is how its samples are SPLIT among the pieces of the
+  view: a sample crosses from one piece to another only by redrawing
+  nearly everything, which is never taken. The split is right on average
+  over runs and noisy in any one. The overlapping flame, with 145 words,
+  is on its way to the same floor.
+
+### E4: the pieces a run misses (2026-12-14)
+
+`e4_the_pieces_a_run_misses`. The overlapping flame (three affine maps
+whose images overlap), where 74 to 502 words reach a view, by the size
+of the population. The truth is the plan's.
+
+| zoom | words (landing) | samples | light one run's heads carry (least run) | one run's spread | share, standard errors off | blocks rms |
+|---|---|---|---|---|---|---|
+| 1e2 | 74 (50) | 1,024 | 99.3% (98.1%) | 12% | +1.13 | 0.98 |
+| | | 4,096 | 99.9% (99.6%) | 6% | +2.06 | 1.07 |
+| | | 16,384 | 100.0% (100.0%) | 4% | +1.28 | 1.03 |
+| 1e3 | 145 (105) | 1,024 | 98.0% (95.7%) | 13% | +0.74 | 0.93 |
+| | | 4,096 | 99.8% (99.4%) | 8% | +0.24 | 0.97 |
+| | | 16,384 | 100.0% (99.9%) | 5% | +1.48 | 1.08 |
+| 1e4 | 168 (120) | 1,024 | 97.3% (95.6%) | 20% | +1.43 | 1.12 |
+| | | 4,096 | 99.6% (99.4%) | 7% | -0.37 | 0.95 |
+| | | 16,384 | 99.9% (99.9%) | 4% | -1.38 | 1.06 |
+| 1e5 | 502 (345) | 1,024 | 90.5% (85.4%) | 28% | -0.97 | 1.13 |
+| | | 4,096 | 97.4% (96.1%) | 11% | +0.04 | 0.97 |
+| | | 16,384 | 99.5% (99.2%) | 4% | +0.33 | 0.93 |
+
+Unbiased throughout (the thirteen shares average +0.45 standard errors,
+1.6 from zero taken together; the one view first read at -2.55 with 24
+runs read -0.19 with 96). A run of 16,384 samples misses under 1% of
+the light of a view 502 words reach, and what it misses another run
+finds: the picture's blocks are the plan's at every size.
+
+### E5: armed flames (2026-12-14)
+
+`e5_the_ladder_on_armed_flames`. Four flames of `output/flame-zoom` the
+inverse walk was built for, each arm a symbol of the prior
+(`word_tree::alphabet`), populations of 8,192, the truth the walk's plan
+(3,000 to 21,000 words).
+
+| flame, zoom | plan words, depth | share, standard errors off | blocks rms | light one run's heads carry | 33 populations are worth |
+|---|---|---|---|---|---|
+| grand-julian, 1e3 | 6,720, 13 | +0.75 | 0.90 | 94.2% | 12.2 |
+| grand-julian, 1e4 | 11,363, 20 | +2.01 | 1.47 | 90.7% | 3.1 |
+| random1, 1e3 | 3,827, 20 | +1.32 | 1.07 | 88.8% | 4.5 |
+| random1, 1e4 | 3,887, 27 | -0.52 | 0.83 | 88.3% | 5.0 |
+| juliascope-arms, 1e3 | 3,033, 11 | -1.34 | 1.11 | 93.3% | 1.7 |
+| juliascope-arms, 1e4 | 4,778, 14 | +1.18 | 1.08 | 90.1% | 2.8 |
+| julian-disc, 1e3 | 21,571, 96 | +0.91 (one run's spread 69%) | 3.49 | 0.1% | 1.5 |
+| julian-disc, 1e4 | | the pilot lost every sample | | | |
+
+- **Three of the four are drawn**, expanding maps and all, with the
+  staying floor of E3: thousands of words, a split frozen per run.
+- **julian-disc is not, with words of 32 symbols.** Its plan runs to the
+  96-symbol cap because its maps barely contract, so no head of 32
+  symbols pins a point: 1% of moves taken at the view, 68% of samples
+  never moved. E5 is rerun with words of 96 for it (below).
+- grand-julian at 1e4 reads 2 standard errors over its plan, with blocks
+  at 1.47: rerun with four times the runs in E6.
+
+**What E3 to E5 say together.** The ladder is unbiased wherever it was
+tested, and it reaches the view on every flame that contracts on
+average. Its weakness is not finding the words -- a run's heads carry
+88% to 100% of the light -- but the noise in how one run splits its
+samples among them, which a stay cannot mend. That noise is avoidable:
+a word's probability is the product of its symbols' chances, known
+exactly. So the use the measurements point to is the ladder as a
+PLANNER -- its heads, pooled over runs, drawn by the existing replay arm
+with their exact probabilities -- and what such a plan lacks, a proof
+that it is complete, is measured in E6.
+
+**julian-disc with words of 96 symbols.** At 1e3 it is drawn: the share
++0.39 standard errors from the plan's, blocks at 0.62, a run's heads
+carrying 87.8% of the light -- and one run's spread 64%, where the other
+flames' is 8% to 18%. At 1e4 the 24 runs read 22% under the plan (-3.22
+standard errors as computed) with a spread of 43%: a skewed estimate,
+most runs low and a few very high, whose mean over 24 runs reads low and
+whose standard error understates it (the "apparent bias" the splitting
+literature warns of). The walk's plan there has 43,448 words and an
+efficiency under 1%. Unbiased in principle and not usable as it stands:
+this is the flame whose maps barely contract.
+
+### E6: the heads as a plan (2026-12-14)
+
+`e6_the_heads_as_a_plan`. A run remembers the newest symbols of every
+sample of every population it holds at the view (16 sweeps past the
+first). Its heads of `d` symbols are words, all of one length and so no
+one a suffix of another: a plan. Of the samples the TRUTH lands in the
+view (the plan's forced samples), the share whose newest `d` symbols are
+a head found -- the light such a plan draws -- by how many runs' heads
+are pooled; and its efficiency, the view's share over the found words'
+probability. Populations of 8,192.
+
+| flame at 1e4 (overlapping at 1e5) | head length | words, one run | light, one run | 4 runs | 12 runs | 24 runs | efficiency | the planner's plan |
+|---|---|---|---|---|---|---|---|---|
+| overlapping | 21 | 267 | 99.75% | 99.95% | 99.98% | 100.00% | 0.55-0.60 | 502 words, 1.00 |
+| | 23 | 1,700 | 99.44% | 99.93% | 99.97% | 100.00% | 0.79-0.84 | |
+| grand-julian | 11 | 213 | 99.93% | 99.99% | 100.00% | 100.00% | 0.40-0.48 | 11,363 words, 0.89 |
+| | 13 | 6,411 | 93.46% | 96.81% | 98.22% | 99.06% | 0.64 | |
+| random1 | 21 | 2,744 | 97.46% | 99.42% | 99.93% | 99.98% | 0.59-0.71 | 3,887 words, 0.62 |
+| | 23 | 17,475 | 88.52% | 98.42% | 99.72% | 99.91% | 0.82-0.91 | |
+| juliascope-arms | 10 | 563 | 99.40% | 99.77% | 99.84% | 99.89% | 0.51-0.61 | 4,778 words, 0.64 |
+| | 12 | 21,294 | 79.62% | 95.50% | 99.04% | 99.62% | 0.89-0.94 | |
+
+The head length is the lever: two symbols shorter and a handful of words
+carry everything at an efficiency of 0.1 to 0.3; two longer and the
+efficiency passes 0.8 while the words run to tens of thousands and one
+run finds 80% to 93% of the light. At the length the view's moves reach
+best (the pilot's), **one run -- 0.4 s of GPU -- finds words carrying
+97.5% to 99.9% of the view's light, a dozen runs 99.8% to 100%, at an
+efficiency of 0.5 to 0.7**, which is the walk's own on random1 and
+juliascope-arms (0.62, 0.64) with a sixth of the words or fewer. Nothing
+in it knows what a `julian` is.
+
+### E7: is the walk's plan complete? (2026-12-14)
+
+`e7_light_the_plan_does_not_draw`. In E6 the ladder read 3.5% more light
+than the walk's plan on grand-julian at 1e4 (+2.35 standard errors over
+96 runs, blocks at 1.67). Either a bias, or light the plan misses. The
+second has a test with no statistics in it: every sample of the ladder
+is in the view, so its word must end with a word of a complete plan.
+
+| view | the ladder's light whose word ends with no word of the plan |
+|---|---|
+| overlapping 1e5 | 0.00% |
+| grand-julian 1e3, 1e4 | 0.02%, 0.01% |
+| random1 1e4 | 0.04% |
+| juliascope-arms 1e3, 1e4 | 0.54%, 0.05% |
+| julian-disc 1e3 | 0.04% |
+
+**The walk's plans are complete** to a few hundredths of a percent (the
+samples outside them lie at the view's rim, 0.76 to 0.99 radii out,
+where the kernel's f32 and the walk's f64 place a point either side of
+it). So the 3.5% was not missing light; and with other draws the same
+view read -0.54 standard errors (24 runs), the same flame at 1e3 -0.32.
+One reading in about fifty past two standard errors is what chance
+gives. Taken together the shares show no lean (section 8 has the count).
+What the comparisons can resolve is 1% to 3% a view.
+
+The same test, turned round, is a use: **the ladder checks a plan**. A
+planner's hole would show as a share of the ladder's light no word
+reaches, on any flame, with no reference render.
+
+### E8: a plan for a flame no planner takes (2026-12-14)
+
+`e8_a_plan_for_a_flame_no_planner_takes`. E6's measurement on the
+nonlinear flame (`NoInvariantBall`; no inverses), the truth's landed
+samples from brute force (up to 2.7e8 draws a view).
+
+| view | head length | words, one run | light | efficiency |
+|---|---|---|---|---|
+| 1e3 | 8 | 11 | 100.00% | 0.86 |
+| | 10 | 87 | 100.00% | 0.97 |
+| 1e4, a sparse spot | 12 | 14 | 100.00% | 0.97 |
+| | 14 | 124 | 100.00% | 0.99 |
+| 1e4, a dense spot | 12 | 36 | 100.00% | 0.86 |
+| | 14 | 312 | 100.00% | 0.99 |
+
+One run finds every word brute force lands a sample through (600 to
+38,000 landed samples a view), and further runs add none. The ladder's
+own share: +1.70, -0.99 and +0.05 standard errors from brute force.
+
+## 8. What the experiments say, and what next
+
+**The answer to the question asked.** There is a general approach for
+Focused Rendering, and it is not in the literature: find the words by
+conditioning a population of samples on nested discs about the view,
+with nothing but the render's own forward maps, and draw them as a plan.
+It needed nothing per variation on any flame tried. For the Flame
+Attractor there is none (section 5): converting variations stays the
+way, for that engine.
+
+**What was measured.**
+
+1. *The ladder is the measure.* About ninety comparisons against a
+   plan's forced samples or brute force (every run of every experiment,
+   the reruns among them), zooms 1e2 to 1e5: the view's share within 2.6
+   standard errors and the picture's blocks noise, on every flame but
+   julian-disc at 1e4 (below). Six readings past 2, where chance gives
+   four or five, their signs mixed, none repeated by other draws of the
+   same view.
+2. *It reaches flames the planners refuse*: nonlinear maps with no
+   inverse (E2, E8), and the armed flames the walk was built for (E5),
+   arms as symbols.
+3. *As the sampler itself it is limited.* A run's first population is as
+   good as independent samples, and a stay keeps paying only where the
+   view's words share their newer symbols. Otherwise the split of a
+   run's samples among the pieces of the view is frozen on the way down
+   and no stay mends it (E3, E5).
+4. *As a planner it is not.* A word's probability is exact, so the found
+   words drawn as a plan have no such noise: one run's words carry 97.5%
+   to 100% of the light at an efficiency of 0.5 to 0.99, a dozen runs'
+   99.8% to 100% (E6, E8), with fewer words than the walk's plans.
+5. *It checks a plan* (E7): the share of the ladder's light no word of a
+   plan reaches is that plan's missing light, measured without a
+   reference render. The walk's plans passed (0.00% to 0.05%).
+
+**Where it stops.**
+
+- *Flames that do not contract on average* (E2's stretching flame): no
+  move is small, the population collapses, deep runs lose everything.
+  Such a flame has no words to find.
+- *Flames that barely contract* (julian-disc): words of 96 symbols draw
+  it at 1e3 with a run's spread of 64%; at 1e4 the estimate is skewed
+  past use. The walk's own plan there is 43,448 words at under 1%
+  efficiency.
+- *No proof of completeness.* The words not found are a measured,
+  shrinking share of the light, never a proven zero. A fresh run gives
+  an unbiased estimate of what a plan misses (its light whose head is
+  not in the plan), which the status line can show as it shows the
+  walk's `lost`.
+
+**Not tested, and what each would take.**
+
+- *Past f32.* Every run here is absolute f32, good to about 1e5. Deeper,
+  a level's test must be made in offsets from references, which the
+  walk's GPU replays already do (`plan_offsets.wgsl`) with the derived
+  difference forms; the ladder gives each word a landing point to start
+  a reference from, as the walk's `seeds` are.
+- *Draws inside variations* (blurs, and any variation with a draw that
+  is not an arm). The planner's kernel seeds its generator by entry, so
+  a move cannot hold a head's draws fixed. A seed per step, kept or
+  redrawn with its symbol, makes a draw one more coordinate of the
+  prior.
+- *Xaos*: a ratio of two transition probabilities in a move's
+  acceptance, where the redrawn symbols meet the kept ones.
+- *Colour-writing variations, finals, linked transforms, 3D*: the
+  kernel's maps are the render's, so the ladder itself needs nothing;
+  what refuses them today is `Cylinders::plannable` and the composed
+  arm's colour fold (section 3), and 3D wants its levels in screen
+  space.
+- *A real render.* Every picture here is a 16 by 16 block count. The
+  test that matters is the app's: a targeted render through the found
+  words against the untargeted render, by density
+  (`density_gates::compare_blocks`).
+
+**Proposed order, for the user to decide.**
+
+1. **The ladder as a third planner**, in f32's range first: its words
+   into `Cylinders` (fixed-length heads, exact probabilities, a landing
+   point each), drawn by the replay arm as any plan; chosen where the
+   forward planner and the walk refuse; the missing light estimated by a
+   further run and shown. Gate: the targeted render is the untargeted
+   render by density, on the nonlinear flame and on corpus flames
+   refused today.
+2. **Colour through the replay arm, and xaos**, so the 28 of 43 corpus
+   flames refused for those are planned at all (by any planner).
+3. **Draws as coordinates** (a seed per step), which brings in the blurs.
+4. **The climb in offsets**, for zooms past 1e5.
+5. The inverses, for the Flame Attractor only, one variation at a time
+   as before.
+
+Costs to expect, from the runs: a climb of 8,192 samples to 1e4 is 1.2e7
+maps, 0.2 to 0.4 s on the GTX 1660 through the planner's kernel (dozens
+of round trips; a kernel that keeps the population on the GPU would not
+make them), and a level more for each halving of the view.
