@@ -176,6 +176,14 @@ pub struct EscapeConfig {
     #[serde(default = "default_solid_detail", skip_serializing_if = "is_one")]
     pub solid_detail: f32,
 
+    /// A solid's distance from its nearest pass to a trap
+    /// (docs/projects/solid-trap-distance.md; `escape::trap`): the block's
+    /// values by its parameters' names (`escape::trap::PARAMS`), for
+    /// whichever solid renders; an unset one its default, so an empty
+    /// block is the solid's own distance and not written.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub solid_distance: BTreeMap<String, f32>,
+
     /// Transformations (the KIFS plan, C4): variations applied to the
     /// sample point in the fractal's coordinates (`Plane`, UF's
     /// transformations), to each orbit value the colouring accumulates
@@ -2905,6 +2913,7 @@ impl Default for EscapeConfig {
             lens_params: BTreeMap::new(),
             lens_amount: default_lens_amount(),
             solid_detail: default_solid_detail(),
+            solid_distance: BTreeMap::new(),
             transforms: Vec::new(),
             supersample: 1,
             downsample: DownsampleMode::Box,
@@ -3388,6 +3397,7 @@ mod tests {
             ConfigPath::EscapeLensAmount,
             ConfigPath::EscapeSolidDetail,
             ConfigPath::EscapeLensParam { param: "power".into() },
+            ConfigPath::EscapeSolidDistanceParam { param: "factor".into() },
         ];
         for p in paths {
             let key = p.to_string_key();

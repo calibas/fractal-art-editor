@@ -2006,6 +2006,7 @@ fn ifs_walk3(delta: vec3<f32>, eps: f32) -> IfsResult {
     var mag = length(q);
     var escape_k = -1.0;
     var k = 0u;
+    //__TRAP_DECL__
     loop {
         if (k >= levels || mag > 1.0e4) {
             break;
@@ -2014,6 +2015,7 @@ fn ifs_walk3(delta: vec3<f32>, eps: f32) -> IfsResult {
         q = qj_pow(q, n) + c;
         mag = length(q);
         k = k + 1u;
+        //__TRAP_PASS__ select(select(select(q.xyz,q.xyw,axis==2u),q.xzw,axis==1u),q.yzw,axis==0u) dq
         if (k <= depth) {
             spread = dq;
             // What the trap measures: the vector part through the Orbit
@@ -2057,6 +2059,9 @@ fn ifs_walk3(delta: vec3<f32>, eps: f32) -> IfsResult {
     } else {
         res.depth = levels;
     }
+    // The nearest pass to a trap, when the solid draws by it
+    // (escape::trap): its distance in place of the estimate.
+    //__TRAP_DISTANCE__
     return res;
 }
 
@@ -2307,6 +2312,7 @@ fn ifs_walk3(delta: vec3<f32>, eps: f32) -> IfsResult {
     var escape_k = -1;
     var address = 0.0;
     var place = 0.125;
+    //__TRAP_DECL__
     loop {
         if (k >= levels) {
             break;
@@ -2403,6 +2409,7 @@ fn ifs_walk3(delta: vec3<f32>, eps: f32) -> IfsResult {
         }
         k = k + 1u;
         let r = length(z);
+        //__TRAP_PASS__ z pow(s,f32(k))
         // What the trap measures: the iterate, through the Orbit
         // transformations when there are any (3d-look-and-tools P5).
         if (k <= depth) {
@@ -2437,6 +2444,9 @@ fn ifs_walk3(delta: vec3<f32>, eps: f32) -> IfsResult {
     } else {
         res.depth = levels;
     }
+    // The nearest pass to a trap, when the solid draws by it
+    // (escape::trap): its distance in place of the estimate.
+    //__TRAP_DISTANCE__
     return res;
 }
 
@@ -2622,6 +2632,7 @@ fn ifs_walk3(delta: vec3<f32>, eps: f32) -> IfsResult {
     var place = 1.0 / 12.0;
     var k = 0u;
     var escape_k = -1;
+    //__TRAP_DECL__
     loop {
         if (k >= levels || r > 100.0) {
             break;
@@ -2645,6 +2656,7 @@ fn ifs_walk3(delta: vec3<f32>, eps: f32) -> IfsResult {
         dr = dr * abs(s) + select(1.0, 0.0, julia);
         r = length(z);
         k = k + 1u;
+        //__TRAP_PASS__ z abs(dr)
         if (k <= depth) {
             spread = dr;
             // What the trap measures: the iterate, through the Orbit
@@ -2681,6 +2693,9 @@ fn ifs_walk3(delta: vec3<f32>, eps: f32) -> IfsResult {
     } else {
         res.depth = levels;
     }
+    // The nearest pass to a trap, when the solid draws by it
+    // (escape::trap): its distance in place of the estimate.
+    //__TRAP_DISTANCE__
     return res;
 }
 
@@ -2852,6 +2867,7 @@ fn ifs_walk3(delta: vec3<f32>, eps: f32) -> IfsResult {
     var place = 0.5;
     var k = 0u;
     var escape_k = -1;
+    //__TRAP_DECL__
     loop {
         if (k >= levels || r > bail) {
             break;
@@ -2865,6 +2881,7 @@ fn ifs_walk3(delta: vec3<f32>, eps: f32) -> IfsResult {
         z = zr * vec3<f32>(sin(th) * cos(ph), sin(ph) * sin(th), cos(th)) + c;
         r = length(z);
         k = k + 1u;
+        //__TRAP_PASS__ z dr
         if (k <= depth) {
             spread = dr;
             // What the trap measures: the iterate, through the Orbit
@@ -2901,6 +2918,9 @@ fn ifs_walk3(delta: vec3<f32>, eps: f32) -> IfsResult {
     } else {
         res.depth = levels;
     }
+    // The nearest pass to a trap, when the solid draws by it
+    // (escape::trap): its distance in place of the estimate.
+    //__TRAP_DISTANCE__
     return res;
 }
 
@@ -6838,12 +6858,12 @@ mod tests {
         let col = |def| super::get_ifs_coloring("ifs_distance", def);
         use crate::escape::assembler::{assemble_ifs_path_user, assemble_ifs_user};
         for (what, src) in [
-            ("the walk", assemble_ifs_user(flat, col(flat), 4, Some(&lens), false, false, false, &user, &none)),
-            ("the walk with sums", assemble_ifs_user(flat, col(flat), 4, Some(&lens), false, true, false, &user, &none)),
+            ("the walk", assemble_ifs_user(flat, col(flat), 4, Some(&lens), false, false, false, &user, &none, false)),
+            ("the walk with sums", assemble_ifs_user(flat, col(flat), 4, Some(&lens), false, true, false, &user, &none, false)),
             // The delta walk dispatches the inverse's difference (D3).
-            ("the delta walk", assemble_ifs_user(flat, col(flat), 4, Some(&lens), true, false, false, &user, &none)),
-            ("the solid's walk", assemble_ifs_user(solid, col(solid), 4, Some(&lens), false, false, false, &none, &user3)),
-            ("the solid's path tracer", assemble_ifs_path_user(solid, col(solid), 4, Some(&lens), false, false, &user3)),
+            ("the delta walk", assemble_ifs_user(flat, col(flat), 4, Some(&lens), true, false, false, &user, &none, false)),
+            ("the solid's walk", assemble_ifs_user(solid, col(solid), 4, Some(&lens), false, false, false, &none, &user3, false)),
+            ("the solid's path tracer", assemble_ifs_path_user(solid, col(solid), 4, Some(&lens), false, false, &user3, false)),
         ] {
             assert!(src.contains("ifs_user_param("), "{what}: no user kernel spliced");
             // A marker left as a comment drops its dispatch silently: the
@@ -6882,7 +6902,7 @@ mod tests {
                 functions: vec![super::UserFunction { key: (*name).into(), wgsl, gap: gap.is_some(), forward: fwd.is_some(), inverse_difference: dinv.is_some() }],
                 ..Default::default()
             };
-            let src = crate::escape::assembler::assemble_ifs_user(flat, col, 4, None, true, true, false, &user, &none);
+            let src = crate::escape::assembler::assemble_ifs_user(flat, col, 4, None, true, true, false, &user, &none, false);
             // Chrome's grammar, which naga's is looser than.
             let mixes = crate::variations::shader_lint::mixed_operators(&src);
             assert!(mixes.is_empty(), "{name}: {mixes:?}");
@@ -10390,7 +10410,7 @@ mod gpu_tests {
                 let _ = image::save_buffer(format!("{dir}/{name}-misread.png"), &img, W, H, image::ColorType::Rgba8);
                 let packed = pack_flame(&c.flame, &global_registry(), None).expect("packs");
                 let def = get_ifs("ifs_flame").expect("mode D");
-                let src = crate::escape::assembler::assemble_ifs_user(def, get_ifs_coloring("ifs_distance", def), 4, None, false, false, false, &packed.user, &packed.user3);
+                let src = crate::escape::assembler::assemble_ifs_user(def, get_ifs_coloring("ifs_distance", def), 4, None, false, false, false, &packed.user, &packed.user3, false);
                 let _ = std::fs::write(format!("{dir}/{name}-ifs.wgsl"), src);
             }
             println!("  {name}: {} maps, ball {:.4}; agrees with the reference {:.1}% (interior {} / exterior {})", ifs.maps.len(), ifs.ball.radius, agree * 100.0, inside.len(), outside.len());
@@ -15699,6 +15719,276 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {{
         assert!((angle(ico[1], ico[2]) - pi / 5.0).abs() < 1e-12);
     }
 
+    /// **A trap's shape**, on the CPU (docs/projects/solid-trap-distance.md,
+    /// section 2): its unsigned distance from a point of the orbit.
+    #[derive(Clone, Copy, Debug)]
+    pub(super) enum TrapShape {
+        Point([f64; 3]),
+        Shell(f64),
+        /// The axis (0 x, 1 y, 2 z) and the offset along it.
+        Plane(usize, f64),
+        /// The axis and the radius.
+        Cylinder(usize, f64),
+        /// The centre and the half-sizes.
+        Box([f64; 3], [f64; 3]),
+        /// The axis, the ring's radius and the tube's.
+        Torus(usize, f64, f64),
+    }
+
+    impl TrapShape {
+        pub(super) fn distance(&self, z: [f64; 3]) -> f64 {
+            // The point's part across `axis`, as a length.
+            let across = |a: usize| {
+                let (u, v) = ((a + 1) % 3, (a + 2) % 3);
+                (z[u] * z[u] + z[v] * z[v]).sqrt()
+            };
+            match *self {
+                TrapShape::Point(c) => norm3([z[0] - c[0], z[1] - c[1], z[2] - c[2]]),
+                TrapShape::Shell(r) => (norm3(z) - r).abs(),
+                TrapShape::Plane(a, offset) => (z[a] - offset).abs(),
+                TrapShape::Cylinder(a, r) => (across(a) - r).abs(),
+                TrapShape::Box(c, h) => {
+                    let q: [f64; 3] = std::array::from_fn(|i| (z[i] - c[i]).abs() - h[i]);
+                    let outside = norm3(q.map(|v| v.max(0.0)));
+                    let inside = q[0].max(q[1]).max(q[2]).min(0.0);
+                    (outside + inside).abs()
+                }
+                TrapShape::Torus(a, big, small) => ((across(a) - big).hypot(z[a]) - small).abs(),
+            }
+        }
+    }
+
+    impl Solid {
+        /// The orbit as the walk runs it -- each iterate after its step, with
+        /// the running derivative there -- for the trap distance. Every
+        /// iteration the walk takes, and only those (its own breaks).
+        pub(super) fn orbit(&self, p: [f64; 3]) -> Vec<([f64; 3], f64)> {
+            let mut out = Vec::new();
+            match self {
+                Solid::Kifs(k) => {
+                    let radius = k.radius();
+                    let mut z = p;
+                    for i in 0..k.levels {
+                        z = k.step(z, i);
+                        out.push((z, k.s.powi(i as i32 + 1)));
+                        if norm3(z) > 1.0e3 * radius {
+                            break;
+                        }
+                    }
+                }
+                Solid::Box(b) => {
+                    let c = b.julia.unwrap_or(p);
+                    let (mut z, mut dr, mut r) = (p, 1.0f64, norm3(p));
+                    let mut k = 0;
+                    while k < b.levels && r <= 100.0 {
+                        let (next, next_dr, _) = b.step(z, c, dr);
+                        (z, dr) = (next, next_dr);
+                        r = norm3(z);
+                        k += 1;
+                        out.push((z, dr.abs()));
+                    }
+                }
+                Solid::Bulb(b) => {
+                    let n = b.n.clamp(2.0, 16.0);
+                    let c = b.julia.unwrap_or(p);
+                    let bail = (2.0 * b.radius()).max(64.0);
+                    let (mut z, mut dr, mut r) = (p, 1.0f64, norm3(p));
+                    let mut k = 0;
+                    while k < b.levels && r <= bail {
+                        dr = if r > 0.0 { r.powf(n - 1.0) } else { 0.0 } * n * dr + if b.julia.is_some() { 0.0 } else { 1.0 };
+                        let zn = b.power(z);
+                        z = [zn[0] + c[0], zn[1] + c[1], zn[2] + c[2]];
+                        r = norm3(z);
+                        k += 1;
+                        out.push((z, dr));
+                    }
+                }
+                Solid::Quat(q) => {
+                    let len4 = |q: [f64; 4]| (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
+                    let mut w = [p[0], p[1], p[2], q.slice];
+                    let (mut dq, mut mag) = (1.0f64, len4(w));
+                    let mut k = 0;
+                    while k < q.levels && mag <= 1.0e4 {
+                        dq *= q.n * mag.powf(q.n - 1.0);
+                        let qn = QuatJulia::pow(w, q.n);
+                        w = [qn[0] + q.c[0], qn[1] + q.c[1], qn[2] + q.c[2], qn[3] + q.c[3]];
+                        mag = len4(w);
+                        k += 1;
+                        out.push(([w[0], w[1], w[2]], dq));
+                    }
+                }
+            }
+            out
+        }
+
+        /// The nearest pass of `p`'s orbit to `trap`, through the running
+        /// derivative: min over the iterations of `trap(z) / dr`, each
+        /// past `reach` of the trap (the ball's radius, as the GPU's
+        /// `ifs_trap_pass`) grown by how many reaches off it is.
+        pub(super) fn nearest(&self, p: [f64; 3], trap: &TrapShape, reach: f64) -> f64 {
+            self.orbit(p)
+                .iter()
+                .map(|(z, dr)| {
+                    let d = trap.distance(*z);
+                    d / dr.max(1e-30) * (d / reach).max(1.0)
+                })
+                .fold(f64::INFINITY, f64::min)
+        }
+    }
+
+    /// **How far the nearest pass oversteps** (solid-trap-distance.md,
+    /// section 5, step 1): around points near each shape a trap draws, the
+    /// largest factor of the reading whose ball holds none of the shape
+    /// (its points: a reading within a thousandth of the ball). Printed by
+    /// how far the point reads, so the Factor's default and Max Step's
+    /// come from it. A measurement, not a gate.
+    #[test]
+    #[ignore = "a measurement: prints the safe factors"]
+    fn measure_trap_distance_overstep() {
+        let quat = QuatJulia::bourke();
+        let cases: Vec<(&str, Solid)> = solid_cases()
+            .into_iter()
+            .filter(|(n, _)| matches!(*n, "menger" | "tetrahedron" | "mandelbox" | "mandelbox-negative" | "mandelbulb" | "mandelbulb-julia"))
+            .chain([("quaternion-julia", Solid::Quat(quat))])
+            .collect();
+        let grid = [1.0, 0.7, 0.5, 0.35, 0.25, 0.18, 0.12, 0.08, 0.05, 0.03, 0.02, 0.0];
+        for (case, (name, solid)) in cases.iter().enumerate() {
+            let radius = solid.radius();
+            // The reach at its default, a ball.
+            let reach = radius;
+            // The traps at sizes in units of the ball (the orbit lives
+            // there).
+            let traps = [
+                ("point", TrapShape::Point([0.0; 3])),
+                ("shell", TrapShape::Shell(0.5 * radius)),
+                ("plane", TrapShape::Plane(2, 0.0)),
+                ("cylinder", TrapShape::Cylinder(2, 0.3 * radius)),
+                ("box", TrapShape::Box([0.0; 3], [0.4 * radius; 3])),
+                ("torus", TrapShape::Torus(2, 0.5 * radius, 0.1 * radius)),
+            ];
+            for (t, (tname, trap)) in traps.iter().enumerate() {
+                let mut rng = XorShift(0x5DEE_CE66_D1CE_4E5B ^ ((case as u64 + 1) << 40) ^ ((t as u64 + 1) << 32));
+                let eps = 1e-3 * radius;
+                // Buckets by the reading over the ball.
+                let edges = [0.01, 0.05, 0.2, 1.0, f64::INFINITY];
+                let mut safe: Vec<Vec<f64>> = vec![Vec::new(); edges.len()];
+                for i in 0..1200 {
+                    let q = rng.in_ball([0.0; 3], if i % 3 < 2 { 1.2 } else { 0.3 } * radius, false);
+                    let d = solid.nearest(q, trap, reach);
+                    if !(d.is_finite() && d > 2.0 * eps) {
+                        continue;
+                    }
+                    let f = grid
+                        .iter()
+                        .copied()
+                        .find(|&f| f == 0.0 || (0..48).all(|j| solid.nearest(rng.in_ball(q, f * d, j % 2 == 0), trap, reach) > eps))
+                        .unwrap_or(0.0);
+                    let b = edges.iter().position(|&e| d / radius < e).unwrap_or(edges.len() - 1);
+                    safe[b].push(f);
+                }
+                let row: Vec<String> = safe
+                    .iter_mut()
+                    .map(|v| {
+                        if v.is_empty() {
+                            return "        -        ".to_string();
+                        }
+                        v.sort_by(f64::total_cmp);
+                        let at = |p: f64| v[((v.len() - 1) as f64 * p) as usize];
+                        format!("{:4} {:.2}/{:.2}/{:.2}", v.len(), v[0], at(0.05), at(0.5))
+                    })
+                    .collect();
+                println!("{name:18} {tname:8} | {}", row.join(" | "));
+            }
+        }
+        println!("columns: reading/ball < 0.01 | < 0.05 | < 0.2 | < 1 | >= 1; each: samples min/5th percentile/median safe factor");
+    }
+
+    /// A trap distance block's shape, its sizes in units of the ball
+    /// `radius`, as `escape::trap::pack` scales them for the GPU.
+    pub(super) fn trap_shape(block: &std::collections::BTreeMap<String, f32>, radius: f64) -> TrapShape {
+        let v = |n: &str| f64::from(crate::escape::trap::value(block, n));
+        let axis = v("axis").round().clamp(0.0, 2.0) as usize;
+        let centre = [v("centre_x"), v("centre_y"), v("centre_z")].map(|c| c * radius);
+        match v("trap").round() as i32 {
+            0 => TrapShape::Point(centre),
+            1 => TrapShape::Shell(v("radius") * radius),
+            2 => TrapShape::Plane(axis, v("offset") * radius),
+            3 => TrapShape::Cylinder(axis, v("radius") * radius),
+            4 => TrapShape::Box(centre, [v("size_x"), v("size_y"), v("size_z")].map(|h| h * radius)),
+            _ => TrapShape::Torus(axis, v("radius") * radius, v("tube") * radius),
+        }
+    }
+
+    /// **The trap distance's markers** (solid-trap-distance.md): every
+    /// built-in solid with an orbit carries them, and so does a Rhai solid
+    /// that keeps `dr`; with the mode off the assembled walk and path
+    /// tracer hold none of the trap's code (the shader dumps hold the text
+    /// to the byte), and with it on each is valid WGSL that measures the
+    /// trap once an iteration. The flame walks carry none.
+    #[test]
+    fn the_trap_distance_assembles_where_a_solid_has_an_orbit() {
+        use crate::escape::assembler::{assemble_ifs_path_user, assemble_ifs_user};
+        let none = super::UserKernels::default();
+        let validate = |what: &str, src: &str| {
+            use wgpu::naga;
+            let module = naga::front::wgsl::parse_str(src).unwrap_or_else(|e| panic!("{what}: {}", e.emit_to_string(src)));
+            naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all())
+                .validate(&module)
+                .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        };
+        for def in [&IFS_KIFS, &IFS_MANDELBOX, &IFS_MANDELBULB, &IFS_QUATERNION_JULIA] {
+            assert!(crate::escape::trap::supports(def), "{}: no trap markers", def.name);
+            for line in def.wgsl.lines().filter(|l| crate::escape::trap::is_marker(l)) {
+                assert!(crate::escape::trap::marker(line).is_some(), "{}: a malformed marker: {line}", def.name);
+            }
+            let col = super::get_ifs_coloring("ifs_level", def);
+            for trap in [false, true] {
+                let walk = assemble_ifs_user(def, col, 4, None, false, false, false, &none, &none, trap);
+                let path = assemble_ifs_path_user(def, col, 4, None, false, false, &none, trap);
+                for (what, src) in [("walk", &walk), ("path tracer", &path)] {
+                    let what = format!("{} {what}, trap {trap}", def.name);
+                    assert!(!src.contains("//__TRAP_"), "{what}: a marker left");
+                    assert_eq!(src.contains("trap_near"), trap, "{what}");
+                    assert_eq!(src.contains("fn ifs_trap_pass("), trap, "{what}");
+                    // The march's steps: every advance spliced with the mode
+                    // on, none with it off (`escape::trap::STEPS`).
+                    for (from, to) in crate::escape::trap::STEPS {
+                        assert!(!src.contains(to) || trap, "{what}: a step spliced with the mode off");
+                        assert!(!(trap && src.lines().any(|l| l.trim() == *from)), "{what}: `{from}` left as it was");
+                    }
+                    if trap {
+                        assert_eq!(src.matches("trap_near = min(trap_near, ifs_trap_pass(").count(), 1, "{what}: one pass a step");
+                        // The lit walk carries the first two; the path tracer
+                        // its own march's.
+                        let steps = if *src == walk { &crate::escape::trap::STEPS[..2] } else { &crate::escape::trap::STEPS[2..] };
+                        {
+                            for (_, to) in steps {
+                                assert!(src.contains(to), "{what}: `{to}` missing");
+                            }
+                        }
+                        validate(&what, src);
+                    }
+                }
+            }
+        }
+        for name in ["ifs_flame_3d", "ifs_flame"] {
+            let def = super::get_ifs(name).unwrap();
+            assert!(!crate::escape::trap::supports(def), "{name}: a flame walk is no solid with an orbit");
+            let col = super::get_ifs_coloring("ifs_distance", def);
+            assert!(!assemble_ifs_user(def, col, 4, None, false, false, false, &none, &none, true).contains("trap_near"), "{name}");
+        }
+        // A Rhai solid: the bulb's twin keeps `dr`; one without it has no
+        // markers.
+        let p = crate::lang::rhai::solid(RHAI_BULB).expect("the bulb's twin");
+        let base = template_parameters().len();
+        let wgsl = crate::lang::wgsl::solid_from(&p, base, base + p.param_slots()).expect("a walk");
+        assert!(wgsl.contains("//__TRAP_PASS__ z f32("), "the Rhai bulb carries no trap pass");
+        let without = RHAI_BULB.replace("dr", "dq");
+        let p = crate::lang::rhai::solid(&without).expect("the bulb's twin, its derivative renamed");
+        let wgsl = crate::lang::wgsl::solid_from(&p, base, base + p.param_slots()).expect("a walk");
+        assert!(!wgsl.contains("//__TRAP_"), "a Rhai solid without `dr` carries trap markers");
+    }
+
     /// The gates' sets: the KIFS's, and the Mandelbox and the Mandelbulb
     /// each at its usual values, at a second, and as a Julia.
     pub(super) fn solid_cases() -> Vec<(&'static str, Solid)> {
@@ -16185,6 +16475,140 @@ fn distance(s, p) {
             assert!(differ * 25 <= lit, "{name}: {differ} pixels differ of {lit}");
             assert!(on_edges * 10 >= differ * 9, "{name}: {} pixels away from edges differ", differ - on_edges);
         }
+    }
+
+    /// **A solid drawn by its nearest pass to a trap renders as its twin's
+    /// march** (solid-trap-distance.md, section 5): the GPU's picture with
+    /// the mode on against a CPU march of `min(Factor * nearest, Max Step)
+    /// - Thickness` over the twin's orbit (`Solid::nearest`), ray for ray
+    /// -- every trap on the Menger and the Mandelbulb (flat faces and a
+    /// curved solid), the shell on the Mandelbox and the quaternion Julia,
+    /// and the Rhai bulb as the built-in. Each picture is the trap's, not
+    /// the solid's own: it differs from the mode off.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn the_trap_distance_renders_as_its_twin() {
+        use std::collections::BTreeMap;
+        const N: u32 = 160;
+        let (device, queue) = device();
+        let menger = Solid::Kifs(Kifs::new(3, 3.0, [1.0, 1.0, 1.0]));
+        let bulb = Solid::Bulb(Mandelbulb::new(8.0));
+        let shell = BTreeMap::from([("mode".to_string(), 1.0)]);
+        let with = |pairs: &[(&str, f32)]| {
+            let mut b = shell.clone();
+            b.extend(pairs.iter().map(|(n, v)| (n.to_string(), *v)));
+            b
+        };
+        let traps = [
+            ("point", with(&[("trap", 0.0), ("centre_x", 0.2)])),
+            ("shell", shell.clone()),
+            ("plane", with(&[("trap", 2.0), ("offset", 0.1)])),
+            ("cylinder", with(&[("trap", 3.0), ("axis", 0.0), ("radius", 0.3)])),
+            ("box", with(&[("trap", 4.0)])),
+            ("torus", with(&[("trap", 5.0), ("axis", 1.0)])),
+        ];
+        let mut cases: Vec<(String, Solid, BTreeMap<String, f32>)> = Vec::new();
+        for (solid_name, solid) in [("menger", &menger), ("mandelbulb", &bulb)] {
+            for (trap_name, block) in &traps {
+                let mut block = block.clone();
+                // The bulb's nearest pass oversteps most (section 5's
+                // measurement): the hint's factor.
+                if solid_name == "mandelbulb" {
+                    block.insert("factor".to_string(), 0.2);
+                }
+                cases.push((format!("{solid_name} {trap_name}"), solid.clone(), block));
+            }
+        }
+        cases.push(("mandelbox shell".to_string(), Solid::Box(Mandelbox::new(2.0)), shell.clone()));
+        cases.push(("quaternion-julia shell".to_string(), Solid::Quat(QuatJulia::bourke()), shell.clone()));
+        let mut failures = Vec::new();
+        // The shaded picture, saved to `TRAP_PNG`'s folder when it is set.
+        let png = std::env::var("TRAP_PNG").ok();
+        let picture = |cfg: &crate::config::FractalConfig, file: &str| {
+            let job = crate::renderer::RenderJob::new(cfg, N, N);
+            let rgba = pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).expect("render").rgba_data;
+            if let Some(dir) = &png {
+                let _ = std::fs::create_dir_all(dir);
+                let _ = image::save_buffer(format!("{dir}/{}.png", file.replace(' ', "-")), &rgba, N, N, image::ColorType::Rgba8);
+            }
+            rgba
+        };
+        for (name, solid, block) in &cases {
+            let mut cfg = solid.config("ifs_level");
+            let own = picture(&cfg, &format!("{name} own"));
+            cfg.escape.solid_distance = block.clone();
+            let trapped = picture(&cfg, name);
+            let gpu = solid_gpu_coverage(&device, &queue, &cfg, N);
+            let (cam, rays) = solid_rays(&cfg, N);
+            let tan_half = (cam.fov as f64 * 0.5).tan();
+            let px_at = 2.0 * tan_half / N as f64;
+            let radius = standalone_radius(solid.def(), &cfg.escape);
+            let shape = trap_shape(block, radius);
+            let v = |n: &str| f64::from(crate::escape::trap::value(block, n));
+            let (factor, max_step, thickness, reach) = (v("factor"), v("max_step") * radius, v("thickness") * radius, v("reach") * radius);
+            let steps = solid.steps();
+            let twin: Vec<bool> = rays
+                .iter()
+                .map(|dir| {
+                    let o = cam.eye_rel;
+                    let b = o[0] * dir[0] + o[1] * dir[1] + o[2] * dir[2];
+                    let disc = b * b - (norm3(o).powi(2) - radius * radius);
+                    if disc < 0.0 {
+                        return false;
+                    }
+                    let (mut t, t_max) = ((-b - disc.sqrt()).max(0.0), -b + disc.sqrt());
+                    for _ in 0..steps {
+                        if t > t_max {
+                            return false;
+                        }
+                        let p = [o[0] + dir[0] * t, o[1] + dir[1] * t, o[2] + dir[2] * t];
+                        let d = solid.nearest(p, &shape, reach) - thickness;
+                        if d < (px_at * t).max(1e-30) {
+                            return true;
+                        }
+                        t += (factor * d).min(max_step);
+                    }
+                    false
+                })
+                .collect();
+            let lit = twin.iter().filter(|x| **x).count();
+            let (differ, on_edges) = coverage_mismatch(&twin, &gpu, N);
+            // Pixels the trap changes, shading and colour included: inside a
+            // solid's silhouette too.
+            let from_own = own.chunks(4).zip(trapped.chunks(4)).filter(|(a, b)| a.iter().zip(b.iter()).any(|(x, y)| x.abs_diff(*y) > 16)).count();
+            println!("{name}: {lit} pixels by the twin, {differ} differ ({on_edges} on edges); {from_own} differ from the solid's own distance");
+            if lit < 500 {
+                failures.push(format!("{name}: the trap's surface fills too little of the frame ({lit})"));
+            }
+            if differ * 25 > lit || on_edges * 10 < differ * 9 {
+                failures.push(format!("{name}: {differ} pixels differ of {lit}, {on_edges} on edges"));
+            }
+            if from_own * 50 < lit {
+                failures.push(format!("{name}: the picture is the solid's own ({from_own} pixels differ)"));
+            }
+        }
+        // The Rhai bulb, drawn by the same trap, as the built-in.
+        {
+            use crate::config::escape::{CustomDialect, CustomSource};
+            use crate::lang::EntryKind;
+            let block = with(&[("factor", 0.2)]);
+            let mut cfg = bulb.config("ifs_level");
+            cfg.escape.solid_distance = block;
+            let builtin = solid_gpu_coverage(&device, &queue, &cfg, N);
+            let mut twin = cfg.clone();
+            let source = CustomSource { dialect: CustomDialect::Rhai, entry: "mandelbulb".to_string(), source: RHAI_BULB.to_string(), variations: Vec::new() };
+            twin.escape.formula = crate::escape::custom::name_of(EntryKind::Solid, &source);
+            twin.escape.custom_formula = Some(source);
+            twin.escape.formula_params.insert("radius".to_string(), standalone_radius(bulb.def(), &cfg.escape) as f32);
+            let got = solid_gpu_coverage(&device, &queue, &twin, N);
+            let covered = builtin.iter().filter(|b| **b).count();
+            let (differ, on_edges) = coverage_mismatch(&builtin, &got, N);
+            println!("rhai mandelbulb shell: the built-in covers {covered}; the Rhai twin differs on {differ}, {on_edges} at an edge");
+            if differ > (N * N / 400) as usize || differ > on_edges {
+                failures.push(format!("rhai mandelbulb shell: {differ} pixels apart, {on_edges} at an edge"));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
     /// The KIFS cases under the level colouring, for inspection before a

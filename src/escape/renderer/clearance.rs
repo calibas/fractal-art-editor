@@ -201,9 +201,11 @@ impl EscapeRenderer {
         let lens_id = crate::escape::lens::lens_key(escape, &registry);
         drop(registry);
         let sums = self.ifs.as_ref().is_some_and(|p| p.rows.iter().any(|r| r.kind == 7.0));
-        let key = format!("ifs_probe|{}|{}|b{beam}|{lens_id}|{sums}", def.name, coloring.name);
+        // The nearest pass to a trap, as the walk's (`escape::trap`).
+        let trap = crate::escape::trap::active(escape, def);
+        let key = format!("ifs_probe|{}|{}|b{beam}|{lens_id}|{sums}|{trap}", def.name, coloring.name);
         if !self.pipelines.contains_key(&key) {
-            let walk = assembler::assemble_ifs_rig(def, coloring, beam, lens_src.as_deref(), false, sums, false);
+            let walk = assembler::assemble_ifs_rig(def, coloring, beam, lens_src.as_deref(), false, sums, false, trap);
             let cut = walk.find("@compute @workgroup_size(8, 8, 1)\nfn escape_main").expect("the solid template ends in the walk's entry point");
             let source = format!("{}\n{}", &walk[..cut], PROBE_ENTRY);
             let module = device.create_shader_module(ShaderModuleDescriptor {

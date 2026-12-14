@@ -1283,6 +1283,15 @@ pub fn apply(config: &mut FractalConfig, target: EditingTarget, path: &ConfigPat
                 let (lo, hi) = crate::config::escape::SOLID_DETAIL_RANGE;
                 config.escape.solid_detail = if v.is_finite() { v.clamp(lo, hi) } else { hi };
             }
+            // A trap distance setting, kept to its definition's range (an
+            // unknown name refused: the block holds only its own).
+            ConfigPath::EscapeSolidDistanceParam { param } => {
+                let def = crate::escape::trap::def(param).ok_or_else(|| ConfigError::InvalidPath(format!("no solid distance setting `{param}`")))?;
+                let v: f32 = value.try_into()?;
+                let (lo, hi) = def.slot_range();
+                let v = if v.is_finite() { v.clamp(lo, hi) } else { def.slot_default() };
+                config.escape.solid_distance.insert(param.clone(), v);
+            }
             ConfigPath::EscapeLensParam { param } => {
                 let v: f32 = value.try_into()?;
                 config.escape.lens_params.insert(param.clone(), v);

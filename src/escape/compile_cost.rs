@@ -121,8 +121,8 @@ fn compile_cost() {
         let escape = crate::config::escape::EscapeConfig { formula: def.name.to_string(), ..Default::default() };
         let lens = crate::escape::lens::lens_source(&escape, &crate::variations::global_registry());
         let shaders = [
-            ("lit", assemble_ifs_user(def, col, 4, lens.as_deref(), false, false, false, &none, &none)),
-            ("path", assemble_ifs_path_user(def, col, 4, lens.as_deref(), false, false, &none)),
+            ("lit", assemble_ifs_user(def, col, 4, lens.as_deref(), false, false, false, &none, &none, false)),
+            ("path", assemble_ifs_path_user(def, col, 4, lens.as_deref(), false, false, &none, false)),
         ];
         for (what, src) in shaders {
             let name = format!("{} {what}", label);

@@ -448,6 +448,17 @@ fn get_escape_items(config: &FractalConfig) -> Vec<TargetItem> {
             TargetItem::new(ConfigPath::EscapeCamFov, "Camera FoV"),
         ]);
     }
+    // A solid drawn by its nearest pass to a trap (`escape::trap`): the
+    // trap's sizes and the march's settings; its choices (the mode, the
+    // shape, the axis) do not ramp.
+    if ifs.is_some_and(|d| crate::escape::trap::active(esc, d)) {
+        for p in crate::escape::trap::PARAMS.iter().filter(|p| !matches!(&*p.name, "mode" | "trap" | "axis")) {
+            items.push(TargetItem::new(
+                ConfigPath::EscapeSolidDistanceParam { param: p.name.to_string() },
+                &format!("Solid Distance: {}", p.label),
+            ));
+        }
+    }
     // A plane drawn as a 3D terrain has a camera too -- the view's centre
     // is its target, so its angles and lens are what move -- and the
     // terrain's own settings.

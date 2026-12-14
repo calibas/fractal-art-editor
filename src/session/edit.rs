@@ -145,6 +145,7 @@ fn is_param_path(path: &ConfigPath) -> bool {
             | ConfigPath::EscapeColoringParam { .. }
             | ConfigPath::EscapeLayerParam { .. }
             | ConfigPath::EscapeLensParam { .. }
+            | ConfigPath::EscapeSolidDistanceParam { .. }
             | ConfigPath::EscapeTransformParam { .. }
             | ConfigPath::SimModelParam { .. }
             | ConfigPath::SimLayerParam { .. }

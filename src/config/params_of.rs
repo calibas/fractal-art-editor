@@ -39,6 +39,7 @@ pub fn param_def(cfg: &FractalConfig, path: &ConfigPath) -> Option<ParamDef> {
         ConfigPath::EscapeColoringParam { param } => crate::escape::owner_params(&cfg.escape, ParamOf::Coloring).and_then(|(_, ps)| find(ps, param)),
         ConfigPath::EscapeLayerParam { param } => crate::escape::layer_of(&cfg.escape).and_then(|l| find(l.parameters, param)),
         ConfigPath::EscapeLensParam { param } => variation_param(&cfg.escape.lens, param),
+        ConfigPath::EscapeSolidDistanceParam { param } => crate::escape::trap::def(param).cloned(),
         ConfigPath::EscapeTransformParam { index, param } => cfg.escape.transforms.get(*index).and_then(|t| variation_param(&t.variation, param)),
         ConfigPath::SimModelParam { param } => find(crate::sim::model_or_default(&cfg.sim.model).parameters, param),
         ConfigPath::SimLayerParam { layer, param } => cfg.sim.layers.get(*layer).and_then(|l| find(crate::sim::model_or_default(&l.model).parameters, param)),

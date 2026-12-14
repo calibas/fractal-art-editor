@@ -2252,6 +2252,7 @@ impl ConfigManager {
             ConfigPath::EscapeLens => Ok(config.escape.lens.clone().into()),
             ConfigPath::EscapeLensAmount => Ok(config.escape.lens_amount.into()),
             ConfigPath::EscapeSolidDetail => Ok(config.escape.solid_detail.into()),
+            ConfigPath::EscapeSolidDistanceParam { param } => Ok(crate::escape::trap::value(&config.escape.solid_distance, param).into()),
             ConfigPath::EscapeLensParam { param } => Ok(config
                 .escape
                 .lens_params

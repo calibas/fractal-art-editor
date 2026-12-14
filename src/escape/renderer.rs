@@ -8504,8 +8504,12 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
             if !user3.functions.is_empty() {
                 utag.push_str(&format!("|user3:{}", user3.key()));
             }
+            // A solid drawn by its nearest pass to a trap (`escape::trap`):
+            // another pipeline, its kernel's markers filled.
+            let trap = super::trap::active(escape, def);
+            let ttag = if trap { "|trap" } else { "" };
             let key =
-                format!("ifs|{}|{}|b{beam}|{lens_id}{dtag}{stag}{ptag}{utag}", def.name, coloring.name);
+                format!("ifs|{}|{}|b{beam}|{lens_id}{dtag}{stag}{ptag}{utag}{ttag}", def.name, coloring.name);
             if !self.pipelines.contains_key(&key) {
                 let source = assembler::assemble_ifs_user(
                     def,
@@ -8517,6 +8521,7 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
                     placed,
                     &user,
                     &user3,
+                    trap,
                 );
                 let module = device.create_shader_module(ShaderModuleDescriptor {
                     label: Some(&format!("Escape Shader {key}")),
@@ -8765,6 +8770,12 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
                     let (lo, hi) = crate::config::escape::SOLID_DETAIL_RANGE;
                     let detail = if escape.solid_detail.is_finite() { escape.solid_detail.clamp(lo, hi) } else { hi };
                     fdata[45][0] = 1.0 - detail;
+                    // The nearest pass to a trap's settings, its sizes in the
+                    // ball's units (`escape::trap::pack`), where the solid
+                    // draws by it.
+                    if super::trap::active(escape, def) {
+                        super::trap::pack(&escape.solid_distance, super::ifs::standalone_radius(def, escape) as f32, &mut fdata);
+                    }
                     // The sky, past the rig's lights (`ifs_sky_seen`).
                     if let Some(z) = self.solid_sky {
                         fdata[20] = [z[0], z[1], z[2], 1.0];

@@ -524,7 +524,10 @@ generated from the formula registry), presets, the Julia switch and
 constant, the iteration cap and bailout, the coloring and its
 parameters, and the sections Auto Contrast, Palette Mapping, Relief
 Shading, Texture Layer, 3D Terrain, Reference orbit (engine) and
-Diagnostics. The view itself (centre, zoom, rotation) is the View
+Diagnostics. A solid adds Surface Detail and **Distance**: its own
+estimate, or its nearest pass to a trap, the trap's settings shown for
+the trap chosen (`escape::trap::layout`, drawn by `ui::params`); a solid
+with no orbit (a flame's, a Rhai solid without `dr`) says so instead. The view itself (centre, zoom, rotation) is the View
 panel's. Every control writes an `Escape*` `ConfigPath`, so undo,
 coalescing and animation tracks work unmodified. See
 [ESCAPE.md](ESCAPE.md) and [TERRAIN.md](TERRAIN.md).
