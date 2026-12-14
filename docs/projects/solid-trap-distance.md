@@ -1,7 +1,7 @@
 # A solid's distance from its nearest pass to a trap
 
-**Status 2026-12-13:** plan, nothing built. Five decisions are the
-user's (section 6). Branch, when built: `solid-trap-distance`.
+**Status 2026-12-13:** plan, nothing built; the user's five decisions
+made (section 6). Branch, when built: `solid-trap-distance`.
 
 ## 1. Where it comes from
 
@@ -57,9 +57,11 @@ transformations, when there are any), so the two agree:
 | Sphere shell | `| |z| - R |` | R |
 | Plane | `|z . axis - offset|` | the axis (x, y or z), the offset |
 | Cylinder | `| |z - (z . axis) axis| - R |` | the axis, R |
+| Box | `| sdBox(z - centre, half) |`: the box's signed distance (outside, the length of the overshoot past each face; inside, the nearest face), unsigned | the centre, the half-sizes |
+| Torus | `| length(( |z_perp| - R, z . axis )) - r |`, `z_perp` the part across the axis | the axis, R (to the tube's centre), r (the tube's) |
 
 The blog's list (centre, sphere shell, the three planes) and its cylinder
-example.
+example, and a box and a torus (decision 2).
 
 **It is not a bound.** Nothing makes `trap / dr` at most the way to the
 surface it draws, so the march carries the shared script's two guards:
@@ -133,23 +135,22 @@ twins stay pixel for pixel equal (`gpu_tests::Solid`).
 4. The quaternion Julia and the KIFS; the Rhai template; the twins' test.
 5. The panel section and its visibility; the walks and `dr`-less Rhai
    solids greyed.
-6. Docs: ESCAPE.md (mode D), UI.md, CONFIG.md; the shared script as an
-   example, if its author agrees (decision 5).
+6. Docs: ESCAPE.md (mode D), UI.md, CONFIG.md.
 
-## 6. Decisions for the user
+## 6. Decisions (the user, 2026-12-13)
 
 1. **Where the settings live**: the config's, one block for whichever
-   solid renders (recommended), or each solid's own parameters (which
-   shifts every solid's parameter slots, the built-in kernels' and the
-   Rhai template's).
-2. **The traps**: point, sphere shell, plane, cylinder (recommended: the
-   blog's), or more (a box, a torus) now.
-3. **Which iterations**: every one, from the first (recommended; the
-   blog's loop), or only the first Colour Depth, as the colour trap reads.
-4. **The walks** (Flame, Flame 3D): left out (recommended: they have no
-   orbit), or a version for their walk later.
-5. **The shared script** shipped as an example, with its author's name,
-   if they agree; or not.
+   solid renders (not each solid's parameters, which would shift every
+   solid's parameter slots).
+2. **The traps**: point, sphere shell, plane, cylinder -- and a box and a
+   torus too (each one more distance formula).
+3. **Which iterations**: every one, from the first, as the blog's loop.
+   Only the first few would draw a coarser shape (the later passes, at a
+   large derivative, are the fine detail); the solid's Iterations already
+   sets how far the detail goes, so no second count now.
+4. **The walks** (Flame, Flame 3D): not this branch; a version for their
+   walk later (BACKLOG, *Later branches*).
+5. **The shared script**: not shipped for now.
 
 ## 7. Open
 

@@ -593,6 +593,12 @@ back to `docs/projects/` when work starts.
   orbits (they survive a pan by that assumption) and Focused Rendering's
   plans.
 
+- **The flame walks' distance from a trap** (Flame, Flame 3D; the user,
+  2026-12-13: eventually, not the `solid-trap-distance` branch). Their
+  distance comes from a walk over the inverse maps, not an orbit with a
+  running derivative, so the nearest-pass estimate needs its own version
+  there ([solid-trap-distance.md](solid-trap-distance.md), section 3).
+
 ## Decided: will not do
 
 - **Java-JIT variations**: custom_wf, custom_wf_full, pre_custom_wf,
