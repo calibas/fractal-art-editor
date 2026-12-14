@@ -938,9 +938,11 @@ impl EscapeRenderer {
         // pipeline keys and splices them.
         let user3 = self.ifs.as_ref().map(|p| p.user3.clone()).unwrap_or_default();
         let utag = if user3.functions.is_empty() { String::new() } else { format!("|user3:{}", user3.key()) };
-        let key = format!("ifs_path|{}|{}|b{beam}|{lens_id}|{sums}|{placed}{utag}", def.name, coloring.name);
+        // The nearest pass to a trap, as the walk's (`escape::trap`).
+        let trap = crate::escape::trap::active(escape, def);
+        let key = format!("ifs_path|{}|{}|b{beam}|{lens_id}|{sums}|{placed}|{trap}{utag}", def.name, coloring.name);
         if !self.pipelines.contains_key(&key) {
-            let source = assembler::assemble_ifs_path_user(def, coloring, beam, lens_src.as_deref(), sums, placed, &user3);
+            let source = assembler::assemble_ifs_path_user(def, coloring, beam, lens_src.as_deref(), sums, placed, &user3, trap);
             #[cfg(test)]
             let source = match self.path_source_patch {
                 Some(patch) => patch(source),

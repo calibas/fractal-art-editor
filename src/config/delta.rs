@@ -713,6 +713,10 @@ pub enum ConfigPath {
     /// One parameter of the lens variation, keyed by name like
     /// `EscapeFormulaParam`.
     EscapeLensParam { param: String },
+    /// One setting of a solid's distance from its nearest pass to a trap
+    /// (`EscapeConfig::solid_distance`), by its name in
+    /// `escape::trap::PARAMS`.
+    EscapeSolidDistanceParam { param: String },
     /// The transformations (the KIFS plan, C4), as JSON: a structural
     /// edit -- add, remove, move, a stage or a variation -- is one step.
     EscapeTransforms,
@@ -1427,6 +1431,7 @@ impl Display for ConfigPath {
             ConfigPath::EscapeLensAmount => write!(f, "Lens Amount"),
             ConfigPath::EscapeSolidDetail => write!(f, "Surface Detail"),
             ConfigPath::EscapeLensParam { param } => write!(f, "Lens → {param}"),
+            ConfigPath::EscapeSolidDistanceParam { param } => write!(f, "Solid Distance → {param}"),
             ConfigPath::EscapeTransforms => write!(f, "Transformations"),
             ConfigPath::EscapeTransformAmount { index } => write!(f, "Transformation {} Amount", index + 1),
             ConfigPath::EscapeTransformParam { index, param } => write!(f, "Transformation {} → {param}", index + 1),
@@ -1924,6 +1929,10 @@ impl ConfigPath {
             ConfigPath::EscapeSolidDetail => I18nKey::simple("history.param.escape_solid_detail"),
             ConfigPath::EscapeLensParam { param } => I18nKey::with_params(
                 "history.param.escape_lens_param",
+                vec![("param", param.clone())],
+            ),
+            ConfigPath::EscapeSolidDistanceParam { param } => I18nKey::with_params(
+                "history.param.escape_solid_distance_param",
                 vec![("param", param.clone())],
             ),
             ConfigPath::EscapeTransforms => I18nKey::simple("history.param.escape_transforms"),
@@ -3403,6 +3412,7 @@ impl ConfigPath {
             | ConfigPath::EscapeLensAmount
             | ConfigPath::EscapeSolidDetail
             | ConfigPath::EscapeLensParam { .. }
+            | ConfigPath::EscapeSolidDistanceParam { .. }
             | ConfigPath::EscapeTransforms
             | ConfigPath::EscapeTransformAmount { .. }
             | ConfigPath::EscapeTransformParam { .. } => UpdateType::EscapeRerender,
@@ -3988,6 +3998,7 @@ impl ConfigPath {
             ConfigPath::EscapeLensAmount => "Escape.LensAmount".to_string(),
             ConfigPath::EscapeSolidDetail => "Escape.SolidDetail".to_string(),
             ConfigPath::EscapeLensParam { param } => format!("Escape.LensParam.{param}"),
+            ConfigPath::EscapeSolidDistanceParam { param } => format!("Escape.SolidDistance.{param}"),
             ConfigPath::EscapeTransforms => "Escape.Transforms".to_string(),
             ConfigPath::EscapeTransformAmount { index } => format!("Escape.Transform.{index}.Amount"),
             ConfigPath::EscapeTransformParam { index, param } => format!("Escape.Transform.{index}.Param.{param}"),
@@ -4191,11 +4202,12 @@ impl ConfigPath {
             // A parameter's name is all that follows its kind: a custom
             // formula's complex parameter is two, `seed.re` and
             // `seed.im`, so the name may hold dots of its own.
-            let named: [(&str, fn(String) -> ConfigPath); 4] = [
+            let named: [(&str, fn(String) -> ConfigPath); 5] = [
                 ("FormulaParam.", |param| ConfigPath::EscapeFormulaParam { param }),
                 ("ColoringParam.", |param| ConfigPath::EscapeColoringParam { param }),
                 ("Layer.Param.", |param| ConfigPath::EscapeLayerParam { param }),
                 ("LensParam.", |param| ConfigPath::EscapeLensParam { param }),
+                ("SolidDistance.", |param| ConfigPath::EscapeSolidDistanceParam { param }),
             ];
             for (kind, path) in named {
                 if let Some(param) = rest.strip_prefix(kind).filter(|p| !p.is_empty()) {
@@ -5154,6 +5166,7 @@ pub fn json_to_config_value(json: &serde_json::Value, path: &ConfigPath) -> Opti
         | ConfigPath::EscapeLensAmount
         | ConfigPath::EscapeSolidDetail
         | ConfigPath::EscapeLensParam { .. }
+        | ConfigPath::EscapeSolidDistanceParam { .. }
         | ConfigPath::EscapeTransformAmount { .. }
         | ConfigPath::EscapeTransformParam { .. } => {
             json.as_f64().map(|f| ConfigValue::Float(f as f32))
@@ -5717,6 +5730,7 @@ mod tests {
             ConfigPath::EscapeColoringParam { param: "center.im".into() },
             ConfigPath::EscapeLayerParam { param: "offset.re".into() },
             ConfigPath::EscapeLensParam { param: "c1".into() },
+            ConfigPath::EscapeSolidDistanceParam { param: "max_step".into() },
             ConfigPath::EscapeTransformAmount { index: 2 },
             ConfigPath::EscapeTransformParam { index: 0, param: "a.re".into() },
             ConfigPath::SimModelParam { param: "feed".into() },

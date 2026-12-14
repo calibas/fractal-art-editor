@@ -435,6 +435,26 @@ pub fn render_escape_content(
             let _ = config_manager.update_param(ConfigPath::EscapeSolidDetail, v.into());
         }
     }
+    // The distance a solid's surface is drawn from: its own estimate, or
+    // the nearest its orbit passes to a trap (`escape::trap`;
+    // solid-trap-distance.md). Only a solid with an orbit has one: a
+    // flame's solid, or a Rhai solid without `dr`, says so.
+    if let Some(def) = ifs_def.filter(|d| d.solid) {
+        ui.add_space(4.0);
+        ui.label(egui::RichText::new(t!("escape_panel.solid_distance")).strong());
+        if crate::escape::trap::supports(def) {
+            let mut store = super::params::ConfigStore::new(
+                &mut *config_manager,
+                |_, d| Some(crate::escape::trap::value(&esc.solid_distance, &d.name)),
+                |n| ConfigPath::EscapeSolidDistanceParam { param: n.to_string() },
+            );
+            let layout = crate::escape::trap::layout();
+            let list = super::params::List::new(&crate::escape::trap::PARAMS, "solid_distance").layout(Some(&*layout));
+            super::params::list(ui, &mut store, &list);
+        } else {
+            ui.label(egui::RichText::new(t!("escape_panel.solid_distance_none")).small().weak());
+        }
+    }
 
     // ---- Julia toggle ----
     //

@@ -1272,6 +1272,18 @@ pub fn solid(p: &Program, slots: &[usize], func_base: usize, depth_slot: usize) 
     let level = level.map_or_else(|| "log2(max(abs(spread), 1.0))".to_string(), |v| format!("f32({})", g.var(v)));
     let branch = branch.map_or_else(|| "address".to_string(), |v| format!("fract(f32({}))", g.var(v)));
     let color = color.map_or_else(|| "address".to_string(), |v| format!("f32({})", g.var(v)));
+    // The nearest pass to a trap (`escape::trap`), where the state keeps
+    // `dr`: its marker lines, which the assembler fills with the mode on
+    // and drops with it off. Without `dr` there is no derivative to
+    // measure through, and the solid draws by its own distance.
+    let (trap_decl, trap_pass, trap_distance) = match dr {
+        Some(v) => (
+            "    //__TRAP_DECL__\n".to_string(),
+            format!("        //__TRAP_PASS__ z f32({})\n", g.var(v)),
+            "    //__TRAP_DISTANCE__\n".to_string(),
+        ),
+        None => Default::default(),
+    };
     let _ = write!(
         body,
         "fn ifs_walk3(delta: vec3<f32>, eps: f32) -> IfsResult {{
@@ -1296,7 +1308,7 @@ pub fn solid(p: &Program, slots: &[usize], func_base: usize, depth_slot: usize) 
     var address = 0.0;
     var k = 0u;
     var escape_k = -1;
-    loop {{
+{trap_decl}    loop {{
         if (k >= levels) {{
             break;
         }}
@@ -1304,7 +1316,7 @@ pub fn solid(p: &Program, slots: &[usize], func_base: usize, depth_slot: usize) 
         k = k + 1u;
         let z = {z};
         let r = {r};
-        if (k <= depth) {{
+{trap_pass}        if (k <= depth) {{
 {spread}            // What the trap measures: `z`, through the Orbit
             // transformations when there are any.
             let zt = ifs_trap_point(z);
@@ -1333,7 +1345,7 @@ pub fn solid(p: &Program, slots: &[usize], func_base: usize, depth_slot: usize) 
     }} else {{
         res.depth = levels;
     }}
-    return res;
+{trap_distance}    return res;
 }}
 
 fn ifs_distance_at(delta: vec3<f32>, eps: f32) -> f32 {{

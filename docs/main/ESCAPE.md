@@ -2294,6 +2294,56 @@ case applied: kept by the cube's symmetries) and the hemispheres then the
 polar angle for the bulb (kept by its turns about z). The tests hold both
 to CPU twins (`gpu_tests::Solid`), pixel for pixel on the GPU.
 
+**A solid's distance from its nearest pass to a trap**
+(`escape::trap`; [solid-trap-distance.md](../projects/solid-trap-distance.md)).
+Every solid with an orbit -- the Mandelbox, the Mandelbulb, the
+quaternion Julia, the KIFS, and a Rhai solid whose state keeps `dr` -- can
+draw its surface from the closest its orbit comes to a shape instead of
+from its last iterate, Hvidtfeldt's "geometric orbit trapping": a new
+geometry, not the same surface drawn cleaner. At each iteration the
+trap's unsigned distance from the iterate (`ifs_trap_point`: through the
+Orbit transformations, as the colourings' trap) over the running
+derivative (the KIFS's `s^k`), the least kept:
+
+    nearest  = min over k of  trap(z_k) / dr_k * max(1, trap(z_k) / Reach)
+    distance = min(Factor * nearest, Max Step) - Thickness
+
+The traps: a point, a sphere shell, a plane, a cylinder (each along an
+axis), a box and a torus; every size, Max Step, Thickness and Reach in
+units of the solid's ball (`standalone_radius`), so one default suits
+every solid. **Reach** is ours, not the blog's: the reading is the
+derivative's linear model of the way to where the orbit would touch the
+trap, good near it; far off it only undershoots (past the Mandelbulb's
+bailout `|z| / dr` is `2 / log |z|` of Hart's estimate), and with every
+iterate counted as it is every ray on the bulb stopped where it entered
+the ball. An iterate past the Reach reads its distance times how many
+reaches off it is, so the reading stays continuous (leaving the far ones
+out made it jump, and the march overstepped). Lower draws the trap's own
+shape; higher steps the march more safely, the far passes acting as the
+solid's own distance -- at 4, the bulb was one smooth ball for every
+trap. The reading is no bound: **Factor** (0.35) and **Max Step** (a
+quarter of the ball) are the march's guards, from the measurement in
+the plan; the bulb wants about 0.2.
+
+The settings are one block on the config, `EscapeConfig::solid_distance`
+(by `escape::trap::PARAMS`' names, skip-if-empty), for whichever solid
+renders, in the per-picture uniform's `fdata[46..50]`
+(`escape::trap::pack`). The kernels carry three marker lines
+(`//__TRAP_DECL__`, `//__TRAP_PASS__ <point> <dr>`, `//__TRAP_DISTANCE__`)
+that `assembler::assemble_ifs_user` -- the one place a solid's kernel is
+emitted, for the lit march, the clearance probe and the path tracer --
+fills with the running minimum when the mode is on and drops otherwise,
+so every solid's WGSL is byte for byte what it was (the shader dumps);
+the mode is in each pipeline's key. The Rhai solid template writes the
+markers where the state has `dr`. Everything reading the distance follows
+through `ifs_distance_at`: the march, the normal (where the nearest
+iteration changes, a crease: the look), shadows, occlusion, the path
+tracer. The flame walks have no orbit and take none (a later branch, in
+BACKLOG). `the_trap_distance_renders_as_its_twin` holds every trap on
+the Menger and the Mandelbulb, and the shell on the Mandelbox and the
+quaternion Julia, to a CPU march of the twins' `Solid::nearest`, pixel
+for pixel, and the Rhai bulb to the built-in.
+
 The colourings are `ifs_distance` (Distance: the set with an antialiased
 edge and optional contour bands), `ifs_level` (Escape Level: shells of
 constant inverse-orbit depth), `ifs_address` (Branch Address: the branch

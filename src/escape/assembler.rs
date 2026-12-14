@@ -9128,13 +9128,21 @@ pub fn assemble_ifs(def: &IfsDef, coloring: &IfsColoringDef, beam: u32) -> Strin
 /// three would otherwise have to learn about sums, and there are
 /// dozens across the walk, the beam and three colourings.
 fn push_ifs_sum_markers(out: &mut Vec<String>, text: &str, sums: bool, user: bool) {
-    push_ifs_markers(out, text, sums, user, false)
+    push_ifs_markers(out, text, sums, user, false, false)
 }
 
 /// [`push_ifs_sum_markers`], and the solid's user markers when `user3`
-/// (B3): a kind-4 row's inverse and σ, `ifs_user_block3`'s.
-fn push_ifs_markers(out: &mut Vec<String>, text: &str, sums: bool, user: bool, user3: bool) {
+/// (B3): a kind-4 row's inverse and σ, `ifs_user_block3`'s; and a solid's
+/// trap markers when `trap` (`escape::trap`: the nearest pass to a trap),
+/// dropped otherwise, so the text is what it was.
+fn push_ifs_markers(out: &mut Vec<String>, text: &str, sums: bool, user: bool, user3: bool, trap: bool) {
     for l in text.lines() {
+        if super::trap::is_marker(l) {
+            if let Some(code) = super::trap::marker(l).filter(|_| trap) {
+                out.push(code);
+            }
+            continue;
+        }
         match l.trim() {
             "//__IFS_USER_INVERSE3__" => {
                 if user3 {
@@ -9309,10 +9317,12 @@ pub fn assemble_ifs_with_lens(
     delta: bool,
     sums: bool,
 ) -> String {
-    assemble_ifs_rig(def, coloring, beam, lens, delta, sums, false)
+    assemble_ifs_rig(def, coloring, beam, lens, delta, sums, false, false)
 }
 
-/// The same, its rig with points and headlamps when `placed`.
+/// The same, its rig with points and headlamps when `placed`, and a
+/// solid drawn by its nearest pass to a trap when `trap`
+/// (`escape::trap`).
 #[allow(clippy::too_many_arguments)]
 pub fn assemble_ifs_rig(
     def: &IfsDef,
@@ -9322,14 +9332,17 @@ pub fn assemble_ifs_rig(
     delta: bool,
     sums: bool,
     placed: bool,
+    trap: bool,
 ) -> String {
     let none = super::ifs::UserKernels::default();
-    assemble_ifs_user(def, coloring, beam, lens, delta, sums, placed, &none, &none)
+    assemble_ifs_user(def, coloring, beam, lens, delta, sums, placed, &none, &none, trap)
 }
 
 /// The same, with the flame's own Rhai inverses (`user`; kind-8 rows,
 /// docs/archive/projects/rhai-planners.md, B1) spliced in -- or, without any,
-/// the text it has always been.
+/// the text it has always been. `trap`: a solid that supports it drawn by
+/// its nearest pass to a trap (`escape::trap`), its kernel's markers
+/// filled and the trap's functions added; without it the text it was.
 #[allow(clippy::too_many_arguments)]
 pub fn assemble_ifs_user(
     def: &IfsDef,
@@ -9341,7 +9354,9 @@ pub fn assemble_ifs_user(
     placed: bool,
     user: &super::ifs::UserKernels,
     user3: &super::ifs::UserKernels,
+    trap: bool,
 ) -> String {
+    let trap = trap && super::trap::supports(def);
     let users = !user.functions.is_empty() && !def.solid;
     let users3 = !user3.functions.is_empty() && def.solid;
     // A SUM row's inverse is a Newton solve over the kernel's forward
@@ -9403,7 +9418,7 @@ pub fn assemble_ifs_user(
                 // `ifs_inv_point` and `ifs_inv_sigma` rather than
                 // wrapping them. Dropped when there is no sum, so the
                 // text is what it was.
-                push_ifs_markers(&mut out, def.wgsl.trim(), sums, users, users3);
+                push_ifs_markers(&mut out, def.wgsl.trim(), sums, users, users3, trap);
                 if users {
                     out.push(ifs_user_block(user));
                 }
@@ -9412,6 +9427,9 @@ pub fn assemble_ifs_user(
                 }
                 if def.solid {
                     out.push(ifs_trap_point_wgsl(orbit).trim().to_string());
+                }
+                if trap {
+                    out.push(super::trap::TRAP_WGSL.trim().to_string());
                 }
                 if measure {
                     push_ifs_sum_markers(&mut out, super::ifs::IFS_JACOBIAN.trim(), sums, users);
@@ -9839,11 +9857,13 @@ pub fn assemble_ifs_path(
     placed: bool,
 ) -> String {
     let none = super::ifs::UserKernels::default();
-    assemble_ifs_path_user(def, coloring, beam, lens, sums, placed, &none)
+    assemble_ifs_path_user(def, coloring, beam, lens, sums, placed, &none, false)
 }
 
 /// The same, with the solid's own Rhai inverses (`user3`; kind-4 rows,
-/// docs/archive/projects/rhai-planners.md, B3) spliced in, as the walk's are.
+/// docs/archive/projects/rhai-planners.md, B3) spliced in, as the walk's are,
+/// and its nearest pass to a trap when `trap`.
+#[allow(clippy::too_many_arguments)]
 pub fn assemble_ifs_path_user(
     def: &IfsDef,
     coloring: &IfsColoringDef,
@@ -9852,9 +9872,10 @@ pub fn assemble_ifs_path_user(
     sums: bool,
     placed: bool,
     user3: &super::ifs::UserKernels,
+    trap: bool,
 ) -> String {
     let none = super::ifs::UserKernels::default();
-    let walk = assemble_ifs_user(def, coloring, beam, lens, false, sums, placed, &none, user3);
+    let walk = assemble_ifs_user(def, coloring, beam, lens, false, sums, placed, &none, user3, trap);
     let cut = walk
         .find("@compute @workgroup_size(8, 8, 1)\nfn escape_main")
         .expect("the solid template ends in the walk's entry point");
@@ -11809,7 +11830,7 @@ mod lens_tests {
             cfg.transforms = vec![EscapeTransform::new(TransformStage::Orbit, "spherical3D", 1.0)];
             let src = crate::escape::lens::lens_source(&cfg, &r).unwrap_or_else(|| panic!("{}: no maps", def.name));
             assert!(src.contains("fn esc_orbit3("), "{}: no orbit stage", def.name);
-            let walk = assemble_ifs_rig(def, col, 4, Some(&src), false, false, false);
+            let walk = assemble_ifs_rig(def, col, 4, Some(&src), false, false, false, false);
             // The colour site is the one walk's (`ifs_sample`), whose Orbit
             // form turns the transformations on for the colour alone.
             assert!(walk.contains("ifs_colouring = colour;") && walk.contains("ifs_sample(q, e, colour)"), "{}: the walk's colour site", def.name);
@@ -11817,7 +11838,7 @@ mod lens_tests {
             let path = assemble_ifs_path(def, col, 4, Some(&src), false, false);
             assert!(path.contains("ifs_colouring = colour;") && path.contains("ifs_sample(q, e, colour)"), "{}: the path tracer's colour site", def.name);
             validate_lens(&path, &format!("{}'s path tracer with an Orbit transformation", def.name));
-            let plain = assemble_ifs_rig(def, col, 4, None, false, false, false);
+            let plain = assemble_ifs_rig(def, col, 4, None, false, false, false, false);
             assert!(!plain.contains("ifs_colour3") && plain.contains("fn ifs_trap_point("), "{}: the plain walk", def.name);
             validate_lens(&plain, def.name);
             cfg.transforms = vec![

@@ -1,7 +1,8 @@
 # A solid's distance from its nearest pass to a trap
 
-**Status 2026-12-13:** plan, nothing built; the user's five decisions
-made (section 6). Branch, when built: `solid-trap-distance`.
+**Status 2026-12-13:** built on branch `solid-trap-distance`, unmerged;
+the user's five decisions (section 6) as made, and one addition the
+measurement asked for, **Reach** (section 8). Not yet seen in the app.
 
 ## 1. Where it comes from
 
@@ -129,6 +130,27 @@ twins stay pixel for pixel equal (`gpu_tests::Solid`).
    `the_inverted_menger_example_never_oversteps` does). The Factor's
    default is the least that keeps the gate's samples from overstepping;
    Max Step's, the reading where the overshoot starts.
+   **Measured 2026-12-13** (`measure_trap_distance_overstep`, ignored:
+   it prints). Around points near each shape, the largest factor of the
+   reading whose ball holds none of the shape, over 1,200 samples a
+   solid and trap (traps sized to the ball: a shell at half of it, a
+   cylinder of 0.3, a box of half-size 0.4, a torus 0.5 by 0.1, a point
+   and a plane through the origin):
+   - the KIFS (tetrahedron, Menger) and the Mandelbox (both scales): never
+     under 0.5, mostly 0.7 to 1, every trap;
+   - the quaternion Julia: the 5th percentile 0.35 to 0.7, the least 0.18
+     (cylinder, box);
+   - the Mandelbulb and its Julia: the 5th percentile 0.12 to 0.5, and a
+     few points that no factor makes safe: not an overstep but a jump,
+     where a neighbouring orbit runs an iteration more before it escapes
+     and passes the trap (the bulb's own estimate is no bound either:
+     1.7 times the distance beside a thin part);
+   - readings past a whole ball (the bulb's Julia) the worst, a factor of
+     0.12 at the 5th percentile: Max Step's case.
+   So: **Factor 0.5** by default (the shared script's, safe for the KIFS
+   and the box), **Max Step a quarter of the ball** (in the ball's units,
+   so one default suits every solid), and the hint says to lower Factor to
+   about 0.2 for the Mandelbulb. Seen again on the GPU at step 3.
 2. The config block, its paths, the uniform slots.
 3. The shared helper; the Mandelbox and Mandelbulb kernels; their CPU
    twins; the GPU test for the two.
@@ -158,3 +180,47 @@ twins stay pixel for pixel equal (`gpu_tests::Solid`).
   by it: acceptable, or a larger ball when one is chosen. Seen in step 1.
 - Whether the mode wants its own colouring (the iteration the nearest
   pass was at), beside the trap colourings that exist.
+
+## 8. As built (2026-12-13)
+
+- **Reach**, a setting the plan did not have. With every iteration
+  counted as it is, the Mandelbulb drew the whole disc of its ball for
+  every trap (measured on the GPU and its twin alike): past the bailout
+  the iterate is far from any trap, and `|z| / dr` there is `2 / log |z|`
+  of Hart's estimate, so every ray stopped where it entered the ball. The
+  reading is a linear model of the way to the trap, good only near it.
+  Leaving out the iterates farther than a ball from the trap made the
+  reading jump where one crossed that line: the safe factor fell to
+  0.08-0.12 on the Menger's point trap and to 0 on the bulb. Kept but
+  grown instead -- `trap / dr * max(1, trap / Reach)` -- it is
+  continuous, and every iteration still counts (decision 3). Reach 1
+  (the default) draws each trap's own shape on the bulb; at 4 the KIFS and
+  the box measured as safe as with no reach at all, but the bulb was one
+  smooth ball for every trap. A setting, then, with the trade-off in its
+  hint.
+- **The measurement again, at Reach 1** (`measure_trap_distance_overstep`;
+  5th percentile safe factors): the KIFS 0.18-0.25 for a point trap and
+  0.35-0.5 for the others; the Mandelbox 0.25-0.5 (point) and 0.5-1
+  (others); the quaternion Julia 0.03-0.5 (the plane the worst); the bulb
+  0-0.35. So **Factor 0.35** by default (was 0.5), the hint naming about
+  0.2 for the bulb or a point trap; Max Step a quarter of the ball, as
+  planned.
+- **The quaternion Julia's trap** reads the point in render space -- the
+  quaternion without its slice axis -- as its CPU twin, not the
+  colourings' `q.yzw`.
+- **The panel** shows the section for a solid with an orbit and a line
+  saying why for one without (a flame's solid, a Rhai solid without
+  `dr`), decided in the panel beside Surface Detail's own solid test
+  rather than in `ui::visibility`, which answers per render mode.
+- **Animation**: the block's sizes and the march's settings are targets
+  (`ui::target_selector`) while the mode is on; the mode, the trap and
+  the axis are choices and do not ramp.
+- **The gates**: `the_trap_distance_assembles_where_a_solid_has_an_orbit`
+  (markers dropped with the mode off, one pass a step and valid WGSL
+  with it on, none in the flame walks, the Rhai template's only with
+  `dr`); `the_trap_distance_renders_as_its_twin` (GPU, ignored: every
+  trap on the Menger and the bulb, the shell on the box and the
+  quaternion, against a CPU march of the twins, 0 pixels apart; the Rhai
+  bulb as the built-in; each picture differs from the solid's own);
+  `escape::trap` unit tests; the shader dumps unchanged.
+

@@ -21,6 +21,7 @@ impl ConfigPath {
             | P::EscapeColoringParam { param }
             | P::EscapeLayerParam { param }
             | P::EscapeLensParam { param }
+            | P::EscapeSolidDistanceParam { param }
             | P::EscapeTransformParam { param, .. }
             | P::TransformVariationParam { param, .. }
             | P::LinkedTransformVariationParam { param, .. }
@@ -44,6 +45,7 @@ impl ConfigPath {
             | P::EscapeColoringParam { param }
             | P::EscapeLayerParam { param }
             | P::EscapeLensParam { param }
+            | P::EscapeSolidDistanceParam { param }
             | P::EscapeTransformParam { param, .. }
             | P::TransformVariationParam { param, .. }
             | P::LinkedTransformVariationParam { param, .. }

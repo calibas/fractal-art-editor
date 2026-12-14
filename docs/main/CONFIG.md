@@ -337,6 +337,7 @@ an inactive formula are kept, as `variation_params` keeps them.
 | the plane view | `center_re`, `center_im` (exact decimal strings), `zoom_log2` (f64), `rotation` |
 | the lens | `lens` (a variation name; empty is none), `lens_params`, `lens_amount` |
 | the solid camera | `cam_target_x`, `cam_target_y`, `cam_target_z` (decimal strings; empty is the attractor's centre), `cam_pitch`, `cam_yaw`, `cam_bank`, `cam_fov`, `solid_tier` |
+| the solid's surface | `solid_detail` (a share of a pixel), `solid_distance` (the nearest pass to a trap: a keyed map by `escape::trap::PARAMS`' names, empty the solid's own distance; path `Escape.SolidDistance.<name>`; ESCAPE.md, mode D) |
 | colour | `coloring` (default `smooth`), `coloring_params`, `layer` (a second colouring blended in), `palette_map`, `contrast`, `shading` (relief) |
 | texture | `texture` (a simulation recipe, embedded whole), `texture_overlay` |
 | antialiasing | `supersample` (1–`MAX_SUPERSAMPLE` = 8), `downsample` |

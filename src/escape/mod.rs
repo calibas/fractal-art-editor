@@ -71,6 +71,7 @@ pub mod diag;
 pub mod environment;
 pub mod path_core;
 pub mod renderer;
+pub mod trap;
 #[cfg(feature = "terrain")]
 pub mod footprint;
 #[cfg(feature = "terrain")]
