@@ -2306,7 +2306,7 @@ Orbit transformations, as the colourings' trap) over the running
 derivative (the KIFS's `s^k`), the least kept:
 
     nearest  = min over k of  trap(z_k) / dr_k * max(1, trap(z_k) / Reach)
-    distance = min(Factor * nearest - Thickness, Max Step)
+    distance = nearest - Thickness;   step = min(Factor * distance, Max Step)
 
 The traps: a point, a sphere shell, a plane, a cylinder (each along an
 axis), a box and a torus; every size, Max Step, Thickness and Reach in
@@ -2323,14 +2323,18 @@ shape; higher steps the march more safely, the far passes acting as the
 solid's own distance -- at 4, the bulb was one smooth ball for every
 trap. The reading is no bound: **Factor** (0.35) and **Max Step** (a
 quarter of the ball) are the march's guards, from the measurement in
-the plan; the bulb wants about 0.2. Thickness comes off before the cap,
-so Max Step bounds a step and never moves the surface. The lighting
-reads the distance as a clearance -- the soft shadow's penumbra `k d / t`
-and the occlusion probes' `d / h` -- so with the mode on those lines
-divide the Factor back out (`escape::trap::CLEARANCE`, spliced line for
-line): read scaled, a Factor of 0.37 put every surface 2.7 times nearer
-than it is, and faces fell into a penumbra sampled at the march's steps,
-in fan-shaped bands.
+the plan; the bulb wants about 0.2. **Both act on the step alone**: the
+distance stays in true units, and the lines of the walk and the path
+tracer that advance a march by it step `min(Factor d, Max Step)`
+instead (`escape::trap::STEPS`, spliced line for line). So the hit test
+is a pixel, the Thickness is the Thickness, and the lighting reads the
+clearance as it is, whatever the Factor. With the Factor in the distance,
+the hit sat `1 / Factor` pixels off the surface: where two sheets lie
+close (two passes' slabs, in different fold chambers) which one a ray
+stopped at changed with the pixel's size, and the colourings with it,
+as the camera zoomed or the picture was resized; the Factor thickened
+the surface; and the shadows read every surface `1 / Factor` times
+nearer than it is, in fan-shaped bands.
 
 The settings are one block on the config, `EscapeConfig::solid_distance`
 (by `escape::trap::PARAMS`' names, skip-if-empty), for whichever solid

@@ -15950,17 +15950,19 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {{
                     assert!(!src.contains("//__TRAP_"), "{what}: a marker left");
                     assert_eq!(src.contains("trap_near"), trap, "{what}");
                     assert_eq!(src.contains("fn ifs_trap_pass("), trap, "{what}");
-                    // The lighting's clearance: every line spliced with the
-                    // mode on, none with it off (`escape::trap::CLEARANCE`).
-                    for (from, to) in crate::escape::trap::CLEARANCE {
-                        assert!(!src.contains(to) || trap, "{what}: a clearance line spliced with the mode off");
-                        assert!(!(trap && src.contains(from)), "{what}: `{from}` left as it was");
+                    // The march's steps: every advance spliced with the mode
+                    // on, none with it off (`escape::trap::STEPS`).
+                    for (from, to) in crate::escape::trap::STEPS {
+                        assert!(!src.contains(to) || trap, "{what}: a step spliced with the mode off");
+                        assert!(!(trap && src.lines().any(|l| l.trim() == *from)), "{what}: `{from}` left as it was");
                     }
                     if trap {
                         assert_eq!(src.matches("trap_near = min(trap_near, ifs_trap_pass(").count(), 1, "{what}: one pass a step");
-                        // The lit walk carries all four.
-                        if *src == walk {
-                            for (_, to) in crate::escape::trap::CLEARANCE {
+                        // The lit walk carries the first two; the path tracer
+                        // its own march's.
+                        let steps = if *src == walk { &crate::escape::trap::STEPS[..2] } else { &crate::escape::trap::STEPS[2..] };
+                        {
+                            for (_, to) in steps {
                                 assert!(src.contains(to), "{what}: `{to}` missing");
                             }
                         }
@@ -16560,11 +16562,11 @@ fn distance(s, p) {
                             return false;
                         }
                         let p = [o[0] + dir[0] * t, o[1] + dir[1] * t, o[2] + dir[2] * t];
-                        let d = (factor * solid.nearest(p, &shape, reach) - thickness).min(max_step);
+                        let d = solid.nearest(p, &shape, reach) - thickness;
                         if d < (px_at * t).max(1e-30) {
                             return true;
                         }
-                        t += d;
+                        t += (factor * d).min(max_step);
                     }
                     false
                 })

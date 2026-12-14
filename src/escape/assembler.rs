@@ -9455,12 +9455,9 @@ pub fn assemble_ifs_user(
                 out.push(format!("const IFS_MAX_BEAM: u32 = {beam}u;"))
             }
             t if def.march_inside && march_inside(t).is_some() => push_march_inside(&mut out, line),
-            // The lighting's clearance with the trap distance on: the Step
-            // Factor divided back out (`escape::trap::CLEARANCE`).
-            t if trap && super::trap::clearance(t).is_some() => {
-                let indent = &line[..line.len() - line.trim_start().len()];
-                out.push(format!("{indent}{}", super::trap::clearance(t).unwrap_or(t)));
-            }
+            // The march's steps with the trap distance on: the Step Factor
+            // and Max Step on the step alone (`escape::trap::STEPS`).
+            t if trap && super::trap::step_line(t).is_some() => out.push(super::trap::splice(line)),
             _ if orbit => out.push(line.replace("ifs_evaluate3(p)", "ifs_colour3(p)")),
             _ => out.push(line.to_string()),
         }
@@ -9896,6 +9893,10 @@ pub fn assemble_ifs_path_user(
             push_march_inside(&mut out, line);
         }
         surface = out.join("\n");
+    }
+    // The trap distance's steps, as the walk's (`escape::trap::STEPS`).
+    if trap && super::trap::supports(def) {
+        surface = surface.lines().map(super::trap::splice).collect::<Vec<_>>().join("\n");
     }
     format!(
         "{}\n{}\n{}",

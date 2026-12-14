@@ -45,7 +45,7 @@ pub static PARAMS: [ParamDef; 16] = [
     ParamDef::new(
         "factor",
         "Step Factor",
-        "The distance's scale: the nearest pass is no bound, so the march steps by less of it. Lower it (about 0.2) for the Mandelbulb or a point trap, or wherever thin parts break up into dust",
+        "How much of the reading one march step takes: the nearest pass is no bound, so the march steps by less of it. The surface stays where it is; lower is slower and safer. About 0.2 for the Mandelbulb or a point trap, or wherever thin parts break up into dust",
         Spec::float(0.35, 0.01, 1.0),
     ),
     ParamDef::new(
@@ -191,51 +191,56 @@ fn ifs_trap_pass(p: vec3<f32>, dr: f32) -> f32 {
     return d / max(abs(dr), 1.0e-30) * max(d / b.w, 1.0);
 }
 
-// The distance the march takes from the nearest pass: scaled by the Step
-// Factor, the Thickness off, then capped at Max Step -- in that order, so
-// the cap bounds a step and never moves the surface (capped after the
-// Thickness came off, a Max Step under it read inside everywhere and the
-// whole ball was drawn).
+// The distance from the nearest pass, in true units: the Thickness off,
+// and nothing else -- the hit test, the lighting and the colourings read
+// it as they read any solid's.
 fn ifs_trap_distance(near: f32) -> f32 {
-    let g = params.fdata[46];
-    return min(g.x * near - g.z, g.y);
+    return near - params.fdata[46].z;
 }
 
-// The Step Factor, which the lighting divides back out (`CLEARANCE`).
-fn ifs_trap_factor() -> f32 {
-    return max(params.fdata[46].x, 1.0e-6);
+// How far the march steps on a reading: the Step Factor of it, capped at
+// Max Step (`STEPS`).
+fn ifs_trap_step(d: f32) -> f32 {
+    let g = params.fdata[46];
+    return min(g.x * d, g.y);
 }
 "#;
 
-/// The lines of the solid's walk that read its distance as a CLEARANCE --
-/// the soft shadow's penumbra (`k d / t`) and the occlusion probes'
-/// openness (`d / h`), in the lit walk's functions and in its state
-/// machine -- and what each becomes with the trap distance on: the Step
-/// Factor divided back out, so the lighting reads how near the surface
-/// is, where the march reads how far it may safely step. Read scaled, a
-/// Factor of 0.37 put every surface 2.7 times nearer than it is to its
-/// shadows and probes: faces fell into a penumbra the march sampled only
-/// at its steps, in fan-shaped bands. Spliced line for line
-/// (`assembler::assemble_ifs_user`), so a solid without the mode is the
-/// text it was; a solid marched only to its inside keeps its own (hard)
-/// versions of these lines.
-pub const CLEARANCE: &[(&str, &str)] = &[
-    (
-        "let vis = clamp(ifs_distance_at(p + dir * h, h * 0.01) / h, 0.0, 1.0);",
-        "let vis = clamp(ifs_distance_at(p + dir * h, h * 0.01) / (ifs_trap_factor() * h), 0.0, 1.0);",
-    ),
-    ("shade = min(shade, k * d / t);", "shade = min(shade, k * d / (ifs_trap_factor() * t));"),
-    ("let vis = clamp(r / h, 0.0, 1.0);", "let vis = clamp(r / (ifs_trap_factor() * h), 0.0, 1.0);"),
-    (
-        "sh_shade = min(sh_shade, fparam(4u) * sd / sh_t);",
-        "sh_shade = min(sh_shade, fparam(4u) * sd / (ifs_trap_factor() * sh_t));",
-    ),
+/// The lines of the solid's walk and path tracer that ADVANCE a march by
+/// the distance -- the camera's march and its shadow in the lit walk's
+/// state machine, the shadow function, the path tracer's one march (its
+/// camera and shadow rays alike) -- and what each becomes with the trap
+/// distance on: a step of `min(Factor d, Max Step)`. The nearest pass is
+/// no bound, so the march steps by less of it; but only the step. The
+/// distance itself stays in true units, so the hit test is a pixel, the
+/// Thickness is the Thickness and the lighting reads the clearance as it
+/// is, whatever the Factor. Scaled in the distance instead, the hit sat
+/// `1 / Factor` pixels off the surface (2.8 at 0.358): where two sheets
+/// of the surface lie close -- two passes' slabs, in different fold
+/// chambers -- which one a ray stopped at changed with the pixel's size,
+/// and the colourings with it, as the camera zoomed or the picture was
+/// resized; and the shadows read every surface 2.7 times nearer than it
+/// is, in fan-shaped bands. Spliced line for line
+/// (`assembler::assemble_ifs_user`, `assemble_ifs_path_user`), so a solid
+/// without the mode is the text it was.
+pub const STEPS: &[(&str, &str)] = &[
+    ("t = t + d;", "t = t + ifs_trap_step(d);"),
+    ("sh_t = sh_t + sd;", "sh_t = sh_t + ifs_trap_step(sd);"),
+    ("t = t + dist;", "t = t + ifs_trap_step(dist);"),
 ];
 
-/// What a trimmed line of the walk becomes with the trap distance on, if
-/// it changes (`CLEARANCE`).
-pub fn clearance(trimmed: &str) -> Option<&'static str> {
-    CLEARANCE.iter().find(|(from, _)| *from == trimmed).map(|(_, to)| *to)
+/// What a trimmed line becomes with the trap distance on, if it changes
+/// (`STEPS`).
+pub fn step_line(trimmed: &str) -> Option<&'static str> {
+    STEPS.iter().find(|(from, _)| *from == trimmed).map(|(_, to)| *to)
+}
+
+/// `line` as the trap distance splices it (`STEPS`), at its own indent.
+pub fn splice(line: &str) -> String {
+    match step_line(line.trim()) {
+        Some(to) => format!("{}{to}", &line[..line.len() - line.trim_start().len()]),
+        None => line.to_string(),
+    }
 }
 
 /// The WGSL a kernel's trap marker line becomes, with the mode on; `None`

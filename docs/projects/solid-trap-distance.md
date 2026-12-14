@@ -46,7 +46,7 @@ At each iteration k, after the step: the trap's distance from the
 iterate, divided by the running derivative, the least of them kept:
 
     nearest = min over k of  trap(z_k) / dr_k
-    distance = min(Factor * nearest - Thickness, Max Step)
+    distance = nearest - Thickness;   step = min(Factor * distance, Max Step)
 
 `trap(z)` is a shape's unsigned distance from the point, measured where
 the colourings' trap is (`ifs_trap_point`: the iterate through the Orbit
@@ -221,10 +221,18 @@ twins stay pixel for pixel equal (`gpu_tests::Solid`).
   for edge. The teeth were mostly the Branch Address colouring, flipping
   along the edges where the fold branch changes (half the flips on the
   Fire palette's black); the bands, the soft shadow reading the scaled
-  distance as a clearance, 2.7 times too near, sampled at its steps. Fixed:
-  the shadow's penumbra and the occlusion probes divide the Factor back out
-  (`trap::CLEARANCE`), and Thickness comes off before the Max Step cap
-  (a Max Step under the Thickness had drawn the whole ball). Left: the
+  distance as a clearance, 2.7 times too near, sampled at its steps. A
+  second file showed the colours shifting with the zoom and the image
+  size, and stripes at some: the hit sat `1 / Factor` pixels off the
+  surface (2.8 at 0.358), and where two passes' slabs lie close, which one
+  a ray stopped at -- and so its colour -- followed the pixel's size
+  (Surface Detail at the Factor's value removed it). Fixed at the root:
+  the distance is in true units (the reading less the Thickness), and the
+  Factor and Max Step act on the march's step alone (`trap::STEPS`,
+  the lines that advance a march, spliced), so the hit test is a pixel,
+  the lighting reads the clearance as it is, and the Factor no longer
+  thickens the surface: a Thickness set under the old rule wants dividing
+  by the Factor to keep its look (0.0254 at 0.358 is 0.071). Left: the
   penumbra still steps where the shadow's steps are long (Quilez's improved
   soft shadow would mend it for every solid: the user's call), and hard
   self-shadow at a thickened slab's edges, black under an ambient of 0.
@@ -233,7 +241,7 @@ twins stay pixel for pixel equal (`gpu_tests::Solid`).
   not the cause here.
 - **The gates**: `the_trap_distance_assembles_where_a_solid_has_an_orbit`
   (markers dropped with the mode off, one pass a step and valid WGSL
-  with it on, the lighting's clearance lines spliced only with it on,
+  with it on, the march's steps spliced only with it on,
   none in the flame walks, the Rhai template's only with `dr`); `the_trap_distance_renders_as_its_twin` (GPU, ignored: every
   trap on the Menger and the bulb, the shell on the box and the
   quaternion, against a CPU march of the twins, 0 pixels apart; the Rhai
