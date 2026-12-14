@@ -1639,4 +1639,26 @@ mod gates {
             assert!(state.starts_with("Active"), "at {zoom} the state is {state}");
         }
     }
+
+    /// The nonlinear flame as a config to open in the app: 2D, Focused
+    /// Rendering on, about a point of its attractor (`output/ladder/`).
+    #[test]
+    #[ignore = "needs a GPU; writes output/ladder/nonlinear.fae"]
+    fn write_the_nonlinear_flame_to_try() {
+        let (device, queue) = device();
+        let mut cfg = FractalConfig::default();
+        cfg.flame = nonlinear();
+        cfg.flame.name = "Ladder: nonlinear".to_string();
+        for (t, colour) in cfg.flame.transforms.iter_mut().zip([0.1f32, 0.5, 0.9]) {
+            t.color = colour;
+        }
+        cfg.render_mode = RenderMode::TwoD;
+        cfg.cylinder_targeting = true;
+        let centre = on_attractor(&device, &queue, &cfg.flame, 0.52).expect("start points");
+        (cfg.pan_x, cfg.pan_y) = (centre[0], centre[1]);
+        cfg.zoom = 2.0;
+        std::fs::create_dir_all("output/ladder").expect("output dir");
+        std::fs::write("output/ladder/nonlinear.fae", serde_json::to_string_pretty(&cfg).expect("json")).expect("written");
+        println!("wrote output/ladder/nonlinear.fae, about ({:.6}, {:.6})", centre[0], centre[1]);
+    }
 }
