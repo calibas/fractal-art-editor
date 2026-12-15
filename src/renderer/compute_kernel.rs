@@ -591,7 +591,7 @@ pub struct FlameRenderer {
     /// `None` whenever the flame cannot be targeted or the view is
     /// too shallow for it to pay -- which is most of the time, and is
     /// the state that leaves the shader byte-identical.
-    cylinders: Option<crate::scene::cylinder::Cylinders>,
+    cylinders: Option<std::sync::Arc<crate::scene::cylinder::Cylinders>>,
     surface_thickness: f32, // Solid rendering: depth shell (world units)
     needs_depth_prime: bool, // Next compute batch records depth only (set on reset while solid)
     solid_shading: crate::config::SolidShadingSettings, // Phase 1 lighting (shade pass); active() => depth capture even at solid_strength 0
@@ -676,7 +676,7 @@ pub struct FlameRenderer {
     /// The plan as made, before trim (`docs/archive/deep-zoom/word-editing.md`);
     /// `cylinders` is what is drawn. Kept so moving the trim slider
     /// retrims without replanning.
-    cylinders_full: Option<crate::scene::cylinder::Cylinders>,
+    cylinders_full: Option<std::sync::Arc<crate::scene::cylinder::Cylinders>>,
     /// The trim and its depth `cylinders` was cut with.
     applied_trim: (f32, u32),
     /// The removals `cylinders` was filtered with
@@ -4504,7 +4504,10 @@ impl FlameRenderer {
                 self.picture_restart = true;
             }
             let before = self.cylinder_arm();
-            let full = self.cylinders_full.take();
+            // The plan as made, out of its share with the plan drawn
+            // (`apply_plan`): the one copy an edit of the words costs.
+            self.cylinders = None;
+            let full = self.cylinders_full.take().map(|p| std::sync::Arc::try_unwrap(p).unwrap_or_else(|p| (*p).clone()));
             let buffers_changed = self.apply_plan(device, queue, config, full.map(Ok));
             if buffers_changed {
                 self.compute_bind_group = self.pipelines.create_compute_bind_group(device, &self.buffers);
@@ -4807,10 +4810,23 @@ impl FlameRenderer {
         // takes the piece out until the replan lands.
         let trim = (config.cylinder_trim, config.cylinder_trim_levels);
         let removals = crate::scene::word_tree::parse_removals(&config.word_removals);
-        let full = planned;
+        //
+        // **One plan, shared, where nothing is cut from it** (the usual
+        // case: no removals, no trim, no solo). The plan as made, the plan
+        // trimmed and the plan drawn were three copies of it, made on the
+        // render's thread each time a plan was applied: 160 to 240 ms of
+        // the frame a plan of 50,000 to 95,000 words of 96 symbols landed
+        // on (docs/projects/plan-reuse.md).
+        use std::sync::Arc;
+        let full = planned.map(Arc::new);
+        let cuts = !removals.is_empty() || (trim.0 > 0.0 && trim.1 > 0);
         let trimmed = full.as_ref().map(|c| {
-            let c = crate::scene::word_tree::remove(c, &removals);
-            crate::scene::word_tree::trim_to(&c, trim.0 as f64, trim.1 as usize)
+            if cuts {
+                let c = crate::scene::word_tree::remove(c, &removals);
+                Arc::new(crate::scene::word_tree::trim_to(&c, trim.0 as f64, trim.1 as usize))
+            } else {
+                c.clone()
+            }
         });
         let planned = trimmed.as_ref().map(|c| {
             // **Solo** (§6): one branch alone, while its button is held
@@ -4821,7 +4837,7 @@ impl FlameRenderer {
                     if s.words.is_empty() {
                         c.clone()
                     } else {
-                        s
+                        Arc::new(s)
                     }
                 }
                 None => c.clone(),

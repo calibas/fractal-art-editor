@@ -335,10 +335,16 @@ gate); the library's tests (2,499 pass); the web build.
 
 **What is left of it, in the order the numbers suggest:**
 
-- *The 0.4 s when a plan is put on the GPU.* A plan of 50,000 to 95,000
-  words of 96 symbols is packed and uploaded on the render's thread: the
-  one frame of 370 to 420 ms in the runs above. Pack it on the planner's
-  thread and hand over the table.
+- *The 0.4 s when a plan is put on the GPU* -- **mostly gone
+  (2026-12-14).** Timed: of the frame a plan of 50,000 to 95,000 words of
+  96 symbols landed on, 160 to 240 ms was copying the plan three times
+  (the plan as made, trimmed, and drawn, though nothing was trimmed), 40
+  to 60 ms packing its table, 7 to 17 ms the upload. The three are one
+  shared plan now where nothing is cut from it (`apply_plan`). A pan onto
+  the standby is lit at 0.14 s where it was 0.44 s, and the frame a plan
+  lands on is 150 to 180 ms where it was 370 to 420. What is left is the
+  packing (it could be done on the planner's thread) and freeing the plan
+  replaced.
 - *A drag that outruns the wide plan.* A wide plan takes Julian Disc 11 s
   to make; panning further than its room in less than that still ends on
   a view nothing covers. A wider margin costs the walk little (a fifth
