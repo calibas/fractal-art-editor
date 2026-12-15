@@ -209,12 +209,31 @@ fn what_a_move_of_the_view_costs() {
         (cfg.pan_x, cfg.pan_y) = (at[0], at[1]);
         cases.push((format!("{name} at {zoom}"), cfg));
     }
+    // A flame the ladder plans: the nonlinear one its gates write
+    // (`write_the_nonlinear_flame_to_try`), where it has been written.
+    for zoom in [3000.0f32, 20_000.0] {
+        let Ok(text) = std::fs::read_to_string("output/ladder/nonlinear.fae") else { break };
+        let Ok(mut cfg) = serde_json::from_str::<FractalConfig>(&text) else { break };
+        cfg.zoom = zoom;
+        cases.push((format!("the ladder's nonlinear flame at {zoom}"), cfg));
+    }
     for (name, cfg) in cases {
         if only.as_ref().is_some_and(|o| !name.contains(o.as_str())) {
             continue;
         }
         let mut r = renderer(&device, &queue, &cfg);
-        let out: Vec<Move> = moves(&cfg).into_iter().map(|(what, c, at_least)| follow(&device, &queue, &mut r, &c, what, at_least, Duration::from_secs(60))).collect();
+        // A move whose planning never rests is held this long, and said.
+        let hold = Duration::from_secs(std::env::var("MOVES_HOLD").ok().and_then(|s| s.parse().ok()).unwrap_or(60));
+        let out: Vec<Move> = moves(&cfg)
+            .into_iter()
+            .map(|(what, c, at_least)| {
+                let m = follow(&device, &queue, &mut r, &c, what, at_least, hold);
+                if m.idle.is_none() {
+                    println!("  {name}, {what}: planning did not rest in {} s", hold.as_secs());
+                }
+                m
+            })
+            .collect();
         show(&name, &out);
     }
 }

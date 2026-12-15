@@ -580,3 +580,25 @@ applies it):
 
 While it gives way the render draws a quarter of its samples; what it
 draws is kept.
+
+### A flame the ladder plans, through the same moves (2026-12-15)
+
+The ladder's nonlinear flame at 3,000 (`what_a_move_of_the_view_costs`
+reads `output/ladder/nonlinear.fae` where the ladder's gate has written
+it):
+
+| move | lit | plans | restarts |
+|---|---|---|---|
+| arrive | 1.0 s | the tight plan at 1.0 s, planning rests at 1.7 s | 1 |
+| pan 1/20, 1/4 more, 1/2 more | at once | none | 0 |
+| ...and held still | at once | the tight plan 1.8 s after | 0 |
+| zoom in 2x, zoom out 2x | at once | none | 0 |
+| zoom out 2x past the plan | at once | done at 5.7 s | 0 |
+
+Nothing here asks for the ladder's kept levels yet: its plans are a
+second or two, and the moves a wide plan covers cost none.
+
+(A first run of this took over ten minutes and read as planning that
+never rests. The machine had gone to sleep under it; run awake it is 25
+seconds and every move rests. The measurement now says so itself where
+planning does not rest within its hold.)
