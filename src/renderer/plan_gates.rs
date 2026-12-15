@@ -57,6 +57,9 @@ pub(crate) struct Move {
     pub frames: usize,
     pub slowest_ms: f64,
     pub state: String,
+    /// The share of forced samples landing in the frame at the end, where
+    /// the plan learns its rates.
+    pub landing: Option<f64>,
 }
 
 /// The app's loop on `cfg` for up to `hold`, or until planning has been
@@ -64,7 +67,7 @@ pub(crate) struct Move {
 /// restarted where a plan is applied.
 pub(crate) fn follow(device: &wgpu::Device, queue: &wgpu::Queue, r: &mut FlameRenderer, cfg: &FractalConfig, what: &'static str, at_least: Duration, hold: Duration) -> Move {
     let t0 = Instant::now();
-    let mut m = Move { what, lit: None, last_plan: None, idle: None, applied: 0, restarts: 0, frames_before_last: 0, frames: 0, slowest_ms: 0.0, state: String::new() };
+    let mut m = Move { what, lit: None, last_plan: None, idle: None, applied: 0, restarts: 0, frames_before_last: 0, frames: 0, slowest_ms: 0.0, state: String::new(), landing: None };
     let mut idle_from: Option<Instant> = None;
     {
         // The view moved: the picture starts again.
@@ -91,6 +94,7 @@ pub(crate) fn follow(device: &wgpu::Device, queue: &wgpu::Queue, r: &mut FlameRe
             &mut enc, queue, device, 64, 256, 0, cfg.zoom, cfg.pan_x as f32, cfg.pan_y as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, cfg.speed_factor, false,
             false,
         );
+        r.update_density_stats(device, queue, &mut enc);
         queue.submit(Some(enc.finish()));
         let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
         m.frames += 1;
@@ -114,16 +118,17 @@ pub(crate) fn follow(device: &wgpu::Device, queue: &wgpu::Queue, r: &mut FlameRe
         }
     }
     m.state = format!("{:?}", r.targeting_state()).chars().take(60).collect();
+    m.landing = r.rate_landing().filter(|l| l.1 > 0).map(|l| l.0);
     m
 }
 
 fn show(name: &str, moves: &[Move]) {
     let s = |x: Option<f64>| x.map_or("    -".to_string(), |v| format!("{v:5.2}"));
     println!("{name}");
-    println!("  move                 lit at  last plan  idle at  plans  restarts  frames lost / drawn  slowest frame  state");
+    println!("  move                 lit at  last plan  idle at  plans  restarts  frames lost / drawn  slowest frame  landing  state");
     for m in moves {
         println!(
-            "  {:<19}  {}s     {}s   {}s  {:>5}  {:>8}  {:>11} / {:<5}  {:>9.1} ms  {}",
+            "  {:<19}  {}s     {}s   {}s  {:>5}  {:>8}  {:>11} / {:<5}  {:>9.1} ms  {:>7}  {}",
             m.what,
             s(m.lit),
             s(m.last_plan),
@@ -133,6 +138,7 @@ fn show(name: &str, moves: &[Move]) {
             m.frames_before_last,
             m.frames,
             m.slowest_ms,
+            m.landing.map_or("-".to_string(), |l| format!("{l:.3}")),
             m.state
         );
     }
@@ -166,6 +172,7 @@ pub(crate) fn moves(cfg: &FractalConfig) -> Vec<(&'static str, FractalConfig, Du
 pub(crate) fn renderer(device: &wgpu::Device, queue: &wgpu::Queue, cfg: &FractalConfig) -> FlameRenderer {
     let mut r = FlameRenderer::with_palette_size(device, queue, wgpu::TextureFormat::Rgba8Unorm, 1280, 720, &cfg.flame, cfg.palette_size);
     r.set_background_planning(true);
+    r.set_rate_learning(true);
     let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("load") });
     r.load_config(device, &mut enc, queue, cfg, &cfg.palette, 1, 0);
     queue.submit(Some(enc.finish()));
@@ -464,4 +471,145 @@ fn which_words_a_plans_misses_are_in() {
             );
         }
     }
+}
+
+/// What `learned` measures of one way of drawing a plan.
+struct Drawn {
+    /// Each replicate's density in 32-pixel blocks.
+    blocks: Vec<Vec<f64>>,
+    /// The share of forced samples landing in the frame: over the whole
+    /// of the last replicate, and over its last quarter.
+    landing: f64,
+    settled: f64,
+    /// The words' counters' own account of it at their first read, before
+    /// any rate was in force; and the rates at the end.
+    first_read: Option<f64>,
+    rates: Option<Vec<f32>>,
+}
+
+/// `plan` drawn at 512 by 288 for `frames` dispatches a replicate, the
+/// app's way (the rates applied before a dispatch, learned after it),
+/// with rate learning or without.
+fn learned(device: &wgpu::Device, queue: &wgpu::Queue, cfg: &FractalConfig, plan: &crate::scene::cylinder::Cylinders, learn: bool, frames: usize, reps: usize) -> Drawn {
+    const W: u32 = 512;
+    const H: u32 = 288;
+    let mut r = FlameRenderer::with_palette_size(device, queue, wgpu::TextureFormat::Rgba8Unorm, W, H, &cfg.flame, cfg.palette_size);
+    r.set_rate_learning(learn);
+    let _ = r.show_plan(device, queue, cfg, plan.clone());
+    let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("load") });
+    r.load_config(device, &mut enc, queue, cfg, &cfg.palette, 1, 0);
+    queue.submit(Some(enc.finish()));
+    let mut out = Drawn { blocks: Vec::new(), landing: 0.0, settled: 0.0, first_read: None, rates: None };
+    let hits = |r: &FlameRenderer| r.read_density_blocking(device, queue).iter().sum::<f64>() * r.equivalent_in_buffer();
+    for _ in 0..reps {
+        r.restart_orbits();
+        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("reset") });
+        r.reset(&mut enc, queue, 256, cfg.zoom, cfg.pan_x as f32, cfg.pan_y as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, cfg.speed_factor);
+        queue.submit(Some(enc.finish()));
+        let (mut at_three_quarters, mut first) = ((0.0, 0u64), None);
+        // Burn the fresh orbits in, uncounted, then the picture.
+        for f in 0..16 + frames {
+            let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
+            let k = r.compute_pass(
+                &mut enc, queue, device, 64, 256, 20, cfg.zoom, cfg.pan_x as f32, cfg.pan_y as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, cfg.speed_factor, true,
+                false,
+            );
+            if f >= 16 {
+                r.accumulate_pass(&mut enc, queue, device, k);
+                r.update_density_stats(device, queue, &mut enc);
+            }
+            queue.submit(Some(enc.finish()));
+            let _ = device.poll(wgpu::PollType::wait_indefinitely());
+            if first.is_none() {
+                first = r.rate_landing().filter(|l| l.1 == 1).map(|l| l.0);
+            }
+            if f + 1 == 16 + frames * 3 / 4 {
+                at_three_quarters = (hits(&r), r.samples_in_buffer());
+            }
+        }
+        let density = r.read_density_blocking(device, queue);
+        let (bw, bh) = ((W / 32) as usize, (H / 32) as usize);
+        let mut blocks = vec![0.0f64; bw * bh];
+        for (i, d) in density.iter().enumerate() {
+            blocks[(i / W as usize / 32) * bw + i % W as usize / 32] += d;
+        }
+        out.blocks.push(blocks);
+        let (all, n) = (hits(&r), r.samples_in_buffer());
+        out.landing = all / n.max(1) as f64;
+        out.settled = (all - at_three_quarters.0) / (n - at_three_quarters.1).max(1) as f64;
+        out.first_read = out.first_read.or(first);
+        out.rates = r.rates_in_force();
+    }
+    out
+}
+
+/// **A plan that learns its rates from the render draws the same picture,
+/// and lands more of its samples** (plan-reuse.md, part D). Julian Disc's
+/// tight and wide plans at 3,000: each drawn with the words' landing
+/// counters read and the rates learned from them, against the same plan
+/// drawn as it was made, by density in replicates (each replicate starts
+/// its rates again, so the learning is in the comparison). And the share
+/// of forced samples landing in the frame, with and without.
+#[test]
+#[ignore = "needs a GPU"]
+fn a_plan_learns_its_rates_from_the_render() {
+    use crate::renderer::density_gates::{compare_blocks, print_compared};
+    use crate::scene::backward::PlanOptions;
+    use crate::scene::cylinder::{Cylinders, View};
+    let (device, queue) = device();
+    let planner = std::sync::Mutex::new(crate::scene::plan_gpu::GpuPlanner::new(&device, &queue));
+    let mut cfg = preset("Julian Disc").expect("the preset");
+    cfg.render_mode = RenderMode::TwoD;
+    cfg.cylinder_targeting = true;
+    cfg.zoom = 3000.0;
+    let reg = crate::variations::global_registry();
+    let at = crate::scene::backward::Backward::read(&cfg.flame, &reg).expect("walked").sample_point(0.75);
+    (cfg.pan_x, cfg.pan_y) = (at[0], at[1]);
+    let view = View::of(cfg.zoom as f64, at, 512, 288);
+    let plan = |v: View| Cylinders::plan_opts(&cfg.flame, &reg, v, PlanOptions { gpu: Some(&planner), ..Default::default() }).expect("a plan");
+    let plans = [("tight", plan(view)), ("wide", plan(View { radius: view.radius * 2.0, ..view }))];
+    drop(reg);
+    let mut failures = Vec::new();
+    for (kind, plan) in &plans {
+        let as_made = learned(&device, &queue, &cfg, plan, false, 160, 6);
+        let with = learned(&device, &queue, &cfg, plan, true, 160, 6);
+        let rates = with.rates.clone().expect("the plan learns its rates");
+        let lowered = rates.iter().filter(|r| **r < 1.0).count();
+        println!(
+            "Julian Disc at 3000, {kind}: {} words, {lowered} drawn below their probability ({} at the floor)\n  samples landing in the frame: as made {:.3}; learning, over the whole picture {:.3}, over its last quarter {:.3} ({:.1} times)\n  the counters' first read {:.3}",
+            plan.words.len(),
+            rates.iter().filter(|r| **r <= 0.1001).count(),
+            as_made.landing,
+            with.landing,
+            with.settled,
+            with.settled / as_made.landing,
+            with.first_read.unwrap_or(f64::NAN),
+        );
+        let c = compare_blocks(&with.blocks, &as_made.blocks, &as_made.blocks);
+        print_compared(&format!("{kind}, learned rates against the plan as made"), &c);
+        for tier in &c.pooled[..2] {
+            let (tier_name, blocks, x, sx, y, sy, _) = *tier;
+            if blocks == 0 {
+                continue;
+            }
+            let ratio = x / y.max(f64::MIN_POSITIVE);
+            let noise = sx / x.max(1e-300) + sy / y.max(1e-300);
+            if (ratio - 1.0).abs() > 0.005 + 3.0 * noise {
+                failures.push(format!("{kind}: {tier_name} ratio {ratio:.4}"));
+            }
+        }
+        if c.over_5 > (c.judged / 50).max(1) {
+            failures.push(format!("{kind}: {} of {} blocks over 5", c.over_5, c.judged));
+        }
+        // The counters count what the picture holds: their first read,
+        // before any rate, is the share the plan as made lands.
+        let first = with.first_read.unwrap_or(0.0);
+        if (first / as_made.landing - 1.0).abs() > 0.15 {
+            failures.push(format!("{kind}: the counters read {first:.3} landing, the picture {:.3}", as_made.landing));
+        }
+        if lowered == 0 || with.settled < 1.5 * as_made.landing {
+            failures.push(format!("{kind}: learning lands {:.3} of its samples against {:.3}", with.settled, as_made.landing));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

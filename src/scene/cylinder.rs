@@ -2321,6 +2321,18 @@ pub fn pack_words(cyl: &Cylinders, flame: &Flame) -> Vec<f32> {
 /// replay made, and PathMap's recolouring (`word_tree::recolour`, `H = 0`)
 /// still overrides it.
 pub fn pack_words_carried(cyl: &Cylinders, flame: &Flame, carried: bool) -> Vec<f32> {
+    pack_words_with(cyl, flame, carried, false).0
+}
+
+/// [`pack_words_carried`], and where `rated` and there is room, **the
+/// chances the words are drawn with as a run of their own**
+/// (docs/projects/plan-reuse.md, part D): each word's cumulative chance
+/// again, the word count rounded up to even, ending where the deposits
+/// start (`out[6]`) -- so the renderer can rewrite chances and deposits
+/// in one write as it learns which words land, and the kernel reads them
+/// there (`CYLINDER_RATES`). The deposits are then written whatever the
+/// draws are. Returns the table and whether it has the run.
+pub fn pack_words_with(cyl: &Cylinders, flame: &Flame, carried: bool, rated: bool) -> (Vec<f32>, bool) {
     let longest = cyl.words.iter().map(|c| c.word.len()).max().unwrap_or(0);
     // Round the stride to a vec4 multiple, as `pack` does, so a word
     // never straddles awkwardly.
@@ -2413,8 +2425,17 @@ pub fn pack_words_carried(cyl: &Cylinders, flame: &Flame, carried: bool) -> Vec<
     // phi span, density, full, 0]` (`header.wgsl`'s `ct_conditional`).
     let cond_len: usize = cyl.words.iter().filter_map(|c| c.cond.as_ref()).map(|k| COND_HEAD + COND_PIECE * k.pieces.len()).sum();
     let conds = cyl.words.iter().filter(|c| c.cond.is_some()).count();
-    if weighted && cyl.words.iter().any(|c| c.draw != 1.0 || c.cond.is_some()) {
+    let run = (cyl.words.len() + 1) & !1;
+    let rated = rated && weighted && !cyl.words.is_empty() && out.len() + 2 + run + cyl.words.len() + cond_len + conds + 1 < TABLE_FLOATS;
+    if weighted && (rated || cyl.words.iter().any(|c| c.draw != 1.0 || c.cond.is_some())) {
         debug_assert!(out.len() + cyl.words.len() + cond_len + conds + 1 < TABLE_FLOATS);
+        if rated {
+            let chances = at_even(&mut out) as usize;
+            out.resize(chances + run, 1.0);
+            for w in 0..cyl.words.len() {
+                out[chances + w] = out[HEADER_FLOATS + w * stride];
+            }
+        }
         let at = at_even(&mut out) as usize;
         out[6] = at as f32;
         out.extend(cyl.words.iter().map(|c| (1.0 / c.draw.max(f64::MIN_POSITIVE)) as f32));
@@ -2461,7 +2482,7 @@ pub fn pack_words_carried(cyl: &Cylinders, flame: &Flame, carried: bool) -> Vec<
             }
         }
     }
-    out
+    (out, rated)
 }
 
 /// A conditional draw's block in a replay table (`pack_words`): its head,

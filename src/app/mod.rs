@@ -898,6 +898,12 @@ impl App {
         );
         // The app plans deep-zoom cylinders off the UI thread.
         flame_renderer.set_background_planning(true);
+        // ...and a replayed plan learns from the render which of its
+        // words land in the frame (docs/projects/plan-reuse.md, part D).
+        // The desktop's for now: it takes the frame-coverage buffer's
+        // binding, one more storage buffer than a browser may allow.
+        #[cfg(not(target_arch = "wasm32"))]
+        flame_renderer.set_rate_learning(true);
 
         // ConfigManager loads SystemSettings automatically
         let config_manager = ConfigManager::new(initial_config.clone());
@@ -1379,6 +1385,8 @@ impl App {
                                         ));
                                         if let Some(r) = app.flame_renderer.as_mut() {
                                             r.set_background_planning(true);
+                                            #[cfg(not(target_arch = "wasm32"))]
+                                            r.set_rate_learning(true);
                                         }
                                         app.effect_chain = crate::renderer::effect_chain::EffectChainRunner::new(
                                             &app.gpu.device,

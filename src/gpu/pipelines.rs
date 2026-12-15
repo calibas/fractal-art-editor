@@ -518,6 +518,7 @@ impl FlamePipelines {
         cylinder_replay: bool,
         cylinder_relative: bool,
         cylinder_offsets: bool,
+        cylinder_rates: bool,
         leak_probe: bool,
         persistent_orbits: bool,
     ) -> bool {
@@ -551,6 +552,9 @@ impl FlamePipelines {
         // carry the region, and the shader simply has no counters to
         // add to -- which reads as "no leak" rather than as an error.
         constants.frame_coverage = constants.frame_coverage || leak_probe;
+        // Whether the table on the GPU has the run of chances the kernel
+        // then draws words by: the renderer's to say, as the arm is.
+        constants.cylinder_rates = cylinder_rates && cylinder_replay;
         // Renderer state too, until it is on for every render
         // (docs/archive/projects/persistent-orbits.md step 5).
         constants.persistent_orbits = persistent_orbits;

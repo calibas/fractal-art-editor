@@ -188,7 +188,7 @@ pub fn plan_view(
     );
     let relative = FlameRenderer::relative_is_safe_for(&drawn, config);
     let plan = ViewPlan {
-        table: FlameRenderer::pack_plan(&drawn, config),
+        table: FlameRenderer::pack_plan(&drawn, config, false).0,
         replay: !drawn.composable,
         relative,
         // The replay table's shift -- the plan's centre less the view's
@@ -350,6 +350,149 @@ struct Standby {
 /// the accumulation restarts every frame anyway. Coverage at every
 /// margin measured was 0.99 or better.
 const STANDBY_MARGIN: f64 = 2.0;
+
+/// **A plan's draw rates, learned from the render**
+/// (docs/projects/plan-reuse.md, part D). A plan holds every word that
+/// reaches the view's disc; most of what it draws misses the frame, and
+/// the misses are in particular words (measured on Julian Disc: over half
+/// a tight plan's probability in words that land nothing). The kernel
+/// counts each word's landings in the frame (`CYLINDER_RATES`); this is
+/// the count's other half -- how often each word was expected to be drawn
+/// -- and the rates made of the two.
+///
+/// A word is drawn at `base * rate` over the sum, and its samples deposit
+/// `1 / rate` of what they did: unbiased whatever the rates, as long as a
+/// dispatch's are fixed before it runs and none is zero. The rate is the
+/// root of the word's landing share, between `RATE_FLOOR` and one, once it
+/// has been expected `RATE_AFTER` draws.
+struct Rates {
+    /// Where the table's run of chances starts, in floats, and where its
+    /// deposits do (`scene::cylinder::pack_words_with`).
+    chances_at: usize,
+    deposits_at: usize,
+    /// What the plan draws each word at before any rate: `prob * draw`.
+    base: Vec<f64>,
+    /// The table's deposits as packed: `1 / draw`, or minus the offset of
+    /// a conditional draw's block, which no rate touches.
+    deposits: Vec<f32>,
+    /// The rate each word is drawn at now; one until learned.
+    rate: Vec<f32>,
+    /// One over the sum of `base * rate`: the iterations of the plain
+    /// game a forced sample stands for under these rates.
+    scale: f64,
+    /// Rates to put in force before the next dispatch (`apply`).
+    next: Option<Vec<f32>>,
+    /// The counters are to be zeroed before the next dispatch.
+    clear: bool,
+    /// How often each word was expected to be drawn since the counters
+    /// were zeroed; and that at the moment the copy in flight was made.
+    expected: Vec<f64>,
+    snapshot: Option<Vec<f64>>,
+    /// The share of the forced samples that landed in the frame, by the
+    /// last read; and how many reads there have been.
+    landing: f64,
+    reads: u32,
+}
+
+/// The lowest rate a word is drawn at: a hit from such a word weighs ten.
+const RATE_FLOOR: f32 = 0.1;
+/// Expected draws before a word's landing share is believed.
+const RATE_AFTER: f64 = 64.0;
+/// Frames between reads of the counters.
+const RATE_INTERVAL: u32 = 12;
+
+impl Rates {
+    fn new(plan: &crate::scene::cylinder::Cylinders, table: &[f32]) -> Self {
+        let n = plan.words.len();
+        let deposits_at = table[6] as usize;
+        let base: Vec<f64> = plan.words.iter().map(|w| w.prob * w.draw).collect();
+        let scale = 1.0 / base.iter().sum::<f64>().max(f64::MIN_POSITIVE);
+        Self {
+            chances_at: deposits_at - ((n + 1) & !1),
+            deposits_at,
+            deposits: table[deposits_at..deposits_at + n].to_vec(),
+            rate: vec![1.0; n],
+            scale,
+            next: None,
+            clear: true,
+            expected: vec![0.0; n],
+            snapshot: None,
+            landing: 0.0,
+            reads: 0,
+            base,
+        }
+    }
+
+    /// The picture starts again (the view moved): what was counted was of
+    /// another frame, and the rates go back to the plan's own.
+    fn restart(&mut self) {
+        self.expected.iter_mut().for_each(|e| *e = 0.0);
+        self.snapshot = None;
+        self.clear = true;
+        self.reads = 0;
+        if self.rate.iter().any(|r| *r != 1.0) {
+            self.next = Some(vec![1.0; self.rate.len()]);
+        }
+    }
+
+    /// A dispatch of `samples` forced samples was drawn with the rates in
+    /// force.
+    fn count(&mut self, samples: u64) {
+        let s = samples as f64 * self.scale;
+        for ((e, b), r) in self.expected.iter_mut().zip(&self.base).zip(&self.rate) {
+            *e += s * b * *r as f64;
+        }
+    }
+
+    /// The counters as read, against what each word was expected to be
+    /// drawn when they were copied: each word's landing share, and the
+    /// rates for it -- taken up (`next`) where they differ from those in
+    /// force by more than a twentieth for some word.
+    fn learn(&mut self, hits: &[u32], expected: &[f64]) {
+        let mut rate = self.rate.clone();
+        let (mut landed, mut drawn) = (0.0f64, 0.0f64);
+        for i in 0..rate.len().min(hits.len()) {
+            landed += hits[i] as f64;
+            drawn += expected[i];
+            if self.deposits[i] < 0.0 || expected[i] < RATE_AFTER {
+                continue;
+            }
+            let share = (hits[i] as f64 / expected[i]).min(1.0);
+            rate[i] = (share.sqrt() as f32).clamp(RATE_FLOOR, 1.0);
+        }
+        self.landing = if drawn > 0.0 { landed / drawn } else { 0.0 };
+        self.reads += 1;
+        if rate.iter().zip(&self.rate).any(|(a, b)| (a - b).abs() > 0.05 * b) {
+            self.next = Some(rate);
+        }
+        // The counters are u32 and run on: a word half the plan's draws
+        // would pass 2^32 in a few minutes. Past 2^30 the count starts
+        // again -- the rates learned stay in force until it is believed
+        // again (`RATE_AFTER`).
+        if hits.iter().any(|h| *h > 1 << 30) {
+            self.expected.iter_mut().for_each(|e| *e = 0.0);
+            self.snapshot = None;
+            self.clear = true;
+        }
+    }
+
+    /// The table's two runs under `rate`: each word's cumulative chance
+    /// (the count rounded up to even, the last of them one), then each
+    /// word's deposit.
+    fn runs(&self, rate: &[f32]) -> Vec<f32> {
+        let n = rate.len();
+        let total: f64 = self.base.iter().zip(rate).map(|(b, r)| b * *r as f64).sum::<f64>().max(f64::MIN_POSITIVE);
+        let mut out = Vec::with_capacity(self.deposits_at - self.chances_at + n);
+        let mut acc = 0.0f64;
+        for i in 0..n {
+            acc += self.base[i] * rate[i] as f64 / total;
+            out.push(if i + 1 == n { 1.0 } else { acc as f32 });
+        }
+        out.resize(self.deposits_at - self.chances_at, 1.0);
+        out.extend(self.deposits.iter().zip(rate).map(|(d, r)| if *d < 0.0 { *d } else { *d / *r }));
+        out
+    }
+}
 
 /// **How long a view a wide plan draws must hold still before its tight
 /// plan is made** (docs/projects/plan-reuse.md, part B). A move the wide
@@ -722,6 +865,14 @@ pub struct FlameRenderer {
     /// A plan was applied that the picture cannot be kept under
     /// (`plan_replaced`): the app's cue to start it again.
     picture_restart: bool,
+    /// Whether a replayed plan's draw rates are learned from the render
+    /// (`Rates`; docs/projects/plan-reuse.md, part D).
+    rate_learning: bool,
+    /// Whether the table on the GPU has the run of chances the kernel
+    /// then draws by (`CYLINDER_RATES`): the plan drawn learns its rates.
+    cylinder_rated: bool,
+    rates: Option<Rates>,
+    rate_stats: Option<crate::renderer::density_stats::WordsTracker>,
     /// The plan on screen is a plan on the way (tracker P8): a later one
     /// may replace it, whatever it covers.
     showing_on_the_way: bool,
@@ -1016,6 +1167,10 @@ impl FlameRenderer {
             plan_job: None,
             plan_arrived: false,
             picture_restart: false,
+            rate_learning: false,
+            cylinder_rated: false,
+            rates: None,
+            rate_stats: None,
             showing_on_the_way: false,
             applied_flame_key: None,
             applied_view: None,
@@ -1086,7 +1241,16 @@ impl FlameRenderer {
                 crate::scene::cylinder::pack(c, flame, &crate::variations::global_registry())
             } else {
                 let carried = crate::scene::cylinder::Cylinders::carries_colour(flame, &crate::variations::global_registry());
-                crate::scene::cylinder::pack_words_carried(c, flame, carried)
+                // As it was packed: with the run of chances, where the
+                // plan learns its rates -- which start again, the table
+                // being the plan's own again and the counters new.
+                let (table, has_run) = crate::scene::cylinder::pack_words_with(c, flame, carried, self.cylinder_rated);
+                debug_assert_eq!(has_run, self.cylinder_rated);
+                if self.cylinder_rated {
+                    self.buffers.ensure_rate_counters(device);
+                    self.rates = Some(Rates::new(c, &table));
+                }
+                table
             };
             if let Some(colours) = &self.path_colours {
                 crate::scene::word_tree::recolour(&mut packed, c.composable, colours);
@@ -1164,6 +1328,9 @@ impl FlameRenderer {
         self.samples_in_buffer = 0; // Buffer's contents will be replaced/regrown after the reset
         self.equivalent_in_buffer = 0.0;
         self.picture_complete = true;
+        if let Some(r) = &mut self.rates {
+            r.restart();
+        }
         self.frame_counter = 0; // Reset frame counter for deterministic seed progression
         self.accum_passes = 0;
     }
@@ -1245,6 +1412,7 @@ impl FlameRenderer {
             cylinder_offsets: self.cylinder_offsets,
             cylinder_colour: self.cylinders.as_ref().is_some_and(|c| !c.composable)
                 && crate::scene::cylinder::Cylinders::carries_colour(flame, &crate::variations::global_registry()),
+            cylinder_rates: self.cylinder_rated,
             persistent_orbits: self.persistent_orbits,
             frame_coverage: self.auto_exposure || self.leak_probe[2] > 0.0,
             flatten_z_per_iter: matches!(render_mode, crate::scene::transforms::RenderMode::ThreeD)
@@ -1308,6 +1476,7 @@ impl FlameRenderer {
         // Buffers replaced before the previous dispatch are in no
         // unsubmitted encoder now; destroy them (`gpu::buffers::Retired`).
         self.buffers.release_retired();
+        self.apply_rates(queue, encoder);
 
         // Where orbits are reset, a dispatch is an orbit, and a variation
         // that sets the orbits' length sets it here, on every path, over
@@ -1479,6 +1648,11 @@ impl FlameRenderer {
         } else {
             num_workgroups as u64 * threads_per_workgroup * plotted_per_thread
         };
+        // The words' counters count every dispatch, folded into the
+        // picture or not; so does what each word was expected to be drawn.
+        if let Some(r) = &mut self.rates {
+            r.count(samples_this_frame);
+        }
         // In overwrite mode, total_iterations reflects only this frame's
         // samples — matches how the accumulator works (prev cleared
         // each frame in the overwrite branch of accumulate.wgsl). Keeps
@@ -2509,6 +2683,7 @@ impl FlameRenderer {
     /// frames while occlusion is actively culling. Call once per frame,
     /// after accumulate and before tonemap.
     pub fn update_density_stats(&mut self, device: &Device, _queue: &Queue, encoder: &mut CommandEncoder) {
+        self.learn_rates(device, encoder);
         // Attractor-bounds tick (shadow-map auto-fit): async readback of
         // the 8-word tail. Applied to `measured_bounds` immediately; the
         // frozen fit only picks it up at the next reset (frozen per run).
@@ -2600,8 +2775,8 @@ impl FlameRenderer {
     /// Which kernel the plan on screen needs: composed or replayed, and
     /// with offsets or without. A change of either is a new shader, so
     /// every before-and-after of a plan compares this.
-    fn cylinder_arm(&self) -> Option<(bool, bool)> {
-        self.cylinders.as_ref().map(|c| (c.composable, !c.refs.is_empty()))
+    fn cylinder_arm(&self) -> Option<(bool, bool, bool)> {
+        self.cylinders.as_ref().map(|c| (c.composable, !c.refs.is_empty(), self.cylinder_rated))
     }
 
     /// Write the replay table's shift for `config`'s view: the plan's
@@ -2908,6 +3083,7 @@ impl FlameRenderer {
             self.cylinders.as_ref().is_some_and(|c| !c.composable),
             self.cylinder_relative,
             self.cylinder_offsets,
+            self.cylinder_rated,
             self.leak_probe[2] > 0.0,
             self.persistent_orbits,
         );
@@ -4715,12 +4891,17 @@ impl FlameRenderer {
     /// The word table for the shader. Two packings, because there are two
     /// kernels: a flame whose maps are all affine folds each word into one
     /// matrix, and anything else is handed the symbols to walk.
-    fn pack_plan(c: &crate::scene::cylinder::Cylinders, config: &FractalConfig) -> Vec<f32> {
+    ///
+    /// `rated`: with the run of chances a plan that learns its rates is
+    /// drawn by (`pack_words_with`), where it is replayed and there is
+    /// room. Returns the table and whether it has the run.
+    fn pack_plan(c: &crate::scene::cylinder::Cylinders, config: &FractalConfig, rated: bool) -> (Vec<f32>, bool) {
         if c.composable {
-            crate::scene::cylinder::pack(c, &config.flame, &crate::variations::global_registry())
+            (crate::scene::cylinder::pack(c, &config.flame, &crate::variations::global_registry()), false)
         } else {
             let carried = crate::scene::cylinder::Cylinders::carries_colour(&config.flame, &crate::variations::global_registry());
-            crate::scene::cylinder::pack_words_carried(c, &config.flame, carried)
+            let rated = rated && c.words.len() <= crate::gpu::buffers::RATE_WORDS;
+            crate::scene::cylinder::pack_words_with(c, &config.flame, carried, rated)
         }
     }
 
@@ -4874,8 +5055,12 @@ impl FlameRenderer {
         self.applied_removals.clone_from(&config.word_removals);
         self.applied_solo.clone_from(&self.word_solo);
         self.word_tree = std::sync::OnceLock::new();
+        let mut rated = false;
         let packed = planned.as_ref().map(|c| {
-            let mut table = Self::pack_plan(c, config);
+            // Not under auto exposure, whose measured coverage the rates
+            // would move (as a plan replaced restarts the picture there).
+            let (mut table, has_run) = Self::pack_plan(c, config, self.rate_learning && !config.auto_exposure);
+            rated = has_run;
             if let Some(colours) = &colours {
                 crate::scene::word_tree::recolour(&mut table, c.composable, colours);
             }
@@ -4883,8 +5068,21 @@ impl FlameRenderer {
         });
         self.applied_path_colouring = colouring;
         self.path_colours = colours;
-        let changed = self.buffers.update_cylinders(device, queue, packed.as_deref());
+        let mut changed = self.buffers.update_cylinders(device, queue, packed.as_deref());
+        // A plan that learns its rates: its counters' room, their reader,
+        // and the count begun (`Rates`).
+        self.rates = match (&planned, &packed) {
+            (Some(c), Some(table)) if rated => Some(Rates::new(c, table)),
+            _ => None,
+        };
+        if rated {
+            changed |= self.buffers.ensure_rate_counters(device);
+            if self.rate_stats.is_none() {
+                self.rate_stats = Some(crate::renderer::density_stats::WordsTracker::new(device, crate::gpu::buffers::RATE_WORDS));
+            }
+        }
         let was = self.cylinder_arm();
+        self.cylinder_rated = rated;
         self.cylinders = planned;
         self.write_cylinder_shift(queue, config);
         let now = self.cylinder_arm();
@@ -5503,7 +5701,70 @@ impl FlameRenderer {
     /// (`Cylinder::draw`) deposits `1 / S` per draw on average, which is
     /// `N / (P(A_V) · S)` iterations' worth.
     pub fn cylinder_iteration_scale(&self) -> f64 {
-        self.cylinders.as_ref().map_or(1.0, |c| c.iteration_scale())
+        match (&self.rates, &self.cylinders) {
+            // Under learned rates a forced sample stands for what they
+            // say (`Rates::scale`); before any is learned, the same.
+            (Some(r), Some(_)) => r.scale,
+            (_, c) => c.as_ref().map_or(1.0, |c| c.iteration_scale()),
+        }
+    }
+
+    /// Learn a replayed plan's draw rates from the render
+    /// (docs/projects/plan-reuse.md, part D), from the next plan applied.
+    pub fn set_rate_learning(&mut self, on: bool) {
+        self.rate_learning = on;
+    }
+
+    /// The share of the forced samples that landed in the frame by the
+    /// last read of the words' counters, and how many reads there have
+    /// been since the picture last started; none where the plan drawn
+    /// does not learn its rates.
+    pub fn rate_landing(&self) -> Option<(f64, u32)> {
+        self.rates.as_ref().map(|r| (r.landing, r.reads))
+    }
+
+    /// The rates in force, a word each. For the gates.
+    #[cfg(test)]
+    pub(crate) fn rates_in_force(&self) -> Option<Vec<f32>> {
+        self.rates.as_ref().map(|r| r.rate.clone())
+    }
+
+    /// **Before a dispatch: the rates and the counters it runs with.**
+    /// Rates learned since the last one are put in force here -- written
+    /// to the table and taken as the scale together, so the dispatch, its
+    /// count (`Rates::count`) and what the buffer says it stood for all
+    /// use the same ones -- and the counters are zeroed where the picture
+    /// started again. (A write made after this frame's dispatch was
+    /// encoded would still reach the GPU before it ran.)
+    fn apply_rates(&mut self, queue: &Queue, encoder: &mut CommandEncoder) {
+        let Some(r) = &mut self.rates else { return };
+        if std::mem::take(&mut r.clear) {
+            self.buffers.clear_rate_counters(encoder);
+        }
+        if let Some(next) = r.next.take() {
+            let runs = r.runs(&next);
+            r.scale = 1.0 / r.base.iter().zip(&next).map(|(b, x)| b * *x as f64).sum::<f64>().max(f64::MIN_POSITIVE);
+            r.rate = next;
+            if let Some(buffer) = self.buffers.cylinder_buffer.as_ref() {
+                queue.write_buffer(buffer, (r.chances_at * 4) as u64, bytemuck::cast_slice(&runs));
+            }
+        }
+    }
+
+    /// **After a dispatch: read the words' counters** now and then, and
+    /// learn the rates from a read that has come back.
+    fn learn_rates(&mut self, device: &Device, encoder: &mut CommandEncoder) {
+        let (Some(r), Some(stats)) = (&mut self.rates, &mut self.rate_stats) else { return };
+        let (hits, copied) = stats.tick(device, encoder, &self.buffers.coverage_buffer, 16, r.rate.len(), RATE_INTERVAL);
+        // A read is of the copy before this frame's, if there is one.
+        if let Some(hits) = hits {
+            if let Some(expected) = r.snapshot.take() {
+                r.learn(&hits, &expected);
+            }
+        }
+        if copied {
+            r.snapshot = Some(r.expected.clone());
+        }
     }
 
     fn update_xaos_buffer(&mut self, device: &Device, queue: &Queue, flame: &crate::scene::transforms::Flame) -> bool {

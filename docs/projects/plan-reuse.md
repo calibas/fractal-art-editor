@@ -428,3 +428,52 @@ that the counts are the frame's hits; (2) rates applied -- the gate, the
 render with learned rates against the plain render and against the plan
 without them, by density, and the share of samples landing before and
 after.
+
+### Part D, as built (2026-12-15)
+
+- **The counters.** Under `CYLINDER_RATES` the kernel adds one to its
+  word's counter where a forced sample is in the frame (the line that
+  counts frame coverage). The counters follow the coverage buffer's first
+  four words; the buffer is made large the first time a plan learns its
+  rates (`ensure_rate_counters`, 2 MB), and only its first four words are
+  zeroed with each batch now. No new binding; the flag brings the
+  coverage binding with it.
+- **The table.** A plan that learns its rates is packed with the chances
+  its words are drawn by as a run of their own, ending where the deposits
+  start (`pack_words_with`), and the kernel picks a word from that run.
+- **`Rates`** (`compute_kernel.rs`): what each word is drawn at, how
+  often it was expected to be drawn (tallied at each dispatch), the
+  counters read every twelve frames (`WordsTracker`), and from the two
+  each word's landing share. A word expected 64 draws is drawn at the
+  root of its share, between a tenth and one. New rates are written to
+  the table and taken as the scale together, before the next dispatch.
+- The count starts again when the picture does (the view moved) and the
+  rates go back to the plan's own; and where a counter passes 2^30.
+- **Not learned:** a composed plan (affine flames: made every frame as it
+  is), a plan of more than 524,288 words, a word drawn where it lands (a
+  blur's), anything under auto exposure, the exports, and the web (one
+  more storage buffer than a browser may allow; not tried).
+- On in the desktop app (`FlameRenderer::set_rate_learning`).
+
+**The gate** (`a_plan_learns_its_rates_from_the_render`, Julian Disc at
+3,000, six replicates of 160 dispatches, each starting its rates again):
+
+| plan | landing in the frame, as made | learning (the last quarter) | the picture, learned over as made |
+|---|---|---|---|
+| tight, 19,089 words | 0.238 | 0.684 (2.9 times) | 1.0003 |
+| wide, 48,632 words | 0.060 | 0.354 (5.9 times) | 0.9994 |
+
+No block past 3.2 standard errors. The counters' first read, before any
+rate, is the share the plan as made lands (0.238 and 0.060): they count
+what the picture holds. 17,102 of the tight plan's words end below their
+probability, 11,417 of them at the floor.
+
+**In the app's loop on Julian Disc at 80,000**: the tight plan lands 0.41
+of its samples where it landed 0.11, and a wide plan swapped in by a pan
+lands 0.16 within the first 0.4 s (0.03 before) and 0.32 to 0.34 left
+alone. A frame is about a millisecond longer (18 to 20 ms against 17 to
+18): the counter is one more atomic add a landing sample.
+
+**What it is not.** A word at the floor that does land deposits ten times
+a sample: brighter grains in a young picture, where such a word reaches
+the frame after all. Not looked at by eye yet.

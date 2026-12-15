@@ -103,6 +103,12 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
     // forced sample one. Folded into `density_weight` inline, so an
     // untargeted shader is byte-identical.
     var ct_weight = 1.0;
+{{#if CYLINDER_RATES}}
+    // The word this iteration's forced sample was drawn through: its
+    // counter gets the sample if it lands in the frame (plan-reuse.md,
+    // part D).
+    var ct_rated = 0u;
+{{/if}}
 {{#if CYLINDER_OFFSETS}}
 {{#if HAS_ATTACHMENTS}}
     // Where a plan carries the final transforms into its offsets
@@ -597,6 +603,9 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 let ct_i = ct_pick(f32(pcg_hash(pcg_hash((thread_id / 32u) ^ params.seed ^ 0x27D4EB2Fu) + i) >> 8u) * (1.0 / 16777216.0));
                 let ct_b = ct_base(ct_i);
                 ct_weight = ct_word_weight(ct_i);
+{{#if CYLINDER_RATES}}
+                ct_rated = ct_i;
+{{/if}}
                 // Bounded by the table's own stride, so a table that is
                 // not what the shader was built for loops a word's length
                 // at most -- a loop that ran on a garbage count hangs the
@@ -1147,7 +1156,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 fc_att = fc_att + 1u;
                 if (pixel.x >= 0 && pixel.x < i32(params.width) &&
                     pixel.y >= 0 && pixel.y < i32(params.height)) {
-                    fc_in = fc_in + 1u;
+                    fc_in = fc_in + 1u;{{#if CYLINDER_RATES}} atomicAdd(&coverage[4u + ct_rated], 1u);{{/if}}
                 }
                 // The leak probe, in WORLD space and so independent of
                 // the viewport: does this sample lie inside the region

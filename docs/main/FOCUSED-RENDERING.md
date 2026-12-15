@@ -147,8 +147,20 @@ the first symbol's chance after `s` to its chance by weight. An xaos plan
 is always replayed. The inverse walk and family M do not plan xaos flames;
 the forward planner and the ladder do.
 
+**A plan learns its rates from the render**
+([plan-reuse.md](../projects/plan-reuse.md), part D; the desktop app). A
+plan holds every word that reaches the view's disc, and most of what it
+draws misses the frame: measured on Julian Disc, a tight plan landed 11%
+to 24% of its samples and a wide one 3% to 6%, over half the probability
+in words that landed nothing. Under `CYLINDER_RATES` the kernel counts
+each word's landings; the renderer reads the counts, and draws each word
+at the root of its landing share (floored at a tenth), its samples
+depositing one over that (`Rates`). The same picture, with about three
+times the samples landing for a tight plan and six for a wide one.
+
 **A forced sample's weight is not always one**: a word drawn off its
-probability deposits `1 / draw`, and under xaos the ratio above. The
+probability deposits `1 / draw`, a word at a learned rate one over the
+rate, and under xaos the ratio above. The
 histogram is u32 hundredths, so such a sample deposits a whole number of
 hundredths drawn by chance (`ct_scale`, and `ct_emit` on the tiled
 export's path); truncating instead dimmed a sample weighing 0.2258 by
@@ -403,6 +415,7 @@ returns `true`, and the caller follows with a full `load_config`.
 | `CYLINDER_RELATIVE` | Packing relative to the view is safe (below) | `world_to_pixel` stops subtracting the pan: the point arrives as an offset from the view centre |
 | `CYLINDER_OFFSETS` | Replay with reference orbits | The deep steps as offsets (`replay_delta.wgsl`) |
 | `CYLINDER_COLOUR` | Replay, and a variation of the flame writes colour (`Cylinders::carries_colour`) | The colour carried through the word (`ct_apply_symbol_coloured`) |
+| `CYLINDER_RATES` | Replay, and the plan learns its rates (`FlameRenderer::set_rate_learning`) | A counter a word of the samples landing in the frame; words picked from the table's run of chances. Brings `FRAME_COVERAGE` |
 
 PathMap adds `PATH_TRACKING` (the per-pixel path id and the Origin
 styles), and auto exposure `FRAME_COVERAGE`.
@@ -646,6 +659,7 @@ accumulator instead:
 | `a_planned_render_keeps_a_colour_its_variations_write` | A colour-writing flame through a plan against the plain render, by each channel's light |
 | `the_app_plans_a_sampled_flame_in_the_background` | A sampled flame's plan lands without a frame waiting on it |
 | `a_plan_replaced_mid_picture_keeps_the_picture` | A wide plan then the tight one, nothing restarted, against the tight plan throughout: by density, and the tone-mapped picture with Levels on |
+| `a_plan_learns_its_rates_from_the_render` | A plan drawn with rates learned from the render against the plan as made, by density; and the share of samples landing |
 | `a_covered_move_waits_to_tighten` | A pan the standby covers is lit, restarts nothing and starts no plan; held still, the tight plan replaces it |
 | `what_a_move_of_the_view_costs` | A measurement that prints: the app's loop through pans and zooms, what was on screen when and what was thrown away |
 | `a_planned_render_under_xaos_is_the_untargeted_render` | Xaos flames (the forward planner's and the ladder's, one with a chain that cycles) through a plan against the plain render, by density |

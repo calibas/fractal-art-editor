@@ -1169,6 +1169,10 @@ pub struct AccumulateParams {
     pub _pad2: u32,
 }
 
+/// The most words a plan may have and learn its rates from the render
+/// (`GpuBuffers::ensure_rate_counters`): a counter each.
+pub const RATE_WORDS: usize = 1 << 19;
+
 /// Manages GPU buffers and textures for fractal flame rendering
 pub struct FlameBuffers {
     pub transform_buffer: Buffer,
@@ -1456,8 +1460,37 @@ impl FlameBuffers {
     }
 
     /// Hand a replaced buffer to the retire list (see `Retired`).
+    /// **Room in the frame-coverage buffer for a counter a word**
+    /// (docs/projects/plan-reuse.md, part D): the kernel counts each
+    /// word's landings after the buffer's first four words
+    /// (`CYLINDER_RATES`). Made large once, the first time a plan learns
+    /// its rates; `true` when the buffer was replaced, so its bind group
+    /// must be.
+    pub fn ensure_rate_counters(&mut self, device: &Device) -> bool {
+        let want = (4 + RATE_WORDS as u64) * 4;
+        if self.coverage_buffer.size() >= want {
+            return false;
+        }
+        let new = device.create_buffer(&BufferDescriptor {
+            label: Some("Frame Coverage and Word Counters"),
+            size: want,
+            usage: BufferUsages::STORAGE | BufferUsages::COPY_DST | BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let old = std::mem::replace(&mut self.coverage_buffer, new);
+        self.retire_buffer(old);
+        true
+    }
+
     fn retire_buffer(&mut self, buffer: Buffer) {
         self.retired.newer.push(Retiree::Buffer(buffer));
+    }
+
+    /// Zero the words' landing counters.
+    pub fn clear_rate_counters(&self, encoder: &mut CommandEncoder) {
+        if self.coverage_buffer.size() > 16 {
+            encoder.clear_buffer(&self.coverage_buffer, 16, None);
+        }
     }
 
     /// Hand a replaced texture to the retire list (see `Retired`).
@@ -2202,7 +2235,11 @@ impl FlameBuffers {
         // holds, so they are zeroed on exactly the same schedule. That
         // is also what keeps them clear of u32 saturation on a long
         // run -- a batch is far short of 4.3e9 plot attempts.
-        encoder.clear_buffer(&self.coverage_buffer, 0, None);
+        //
+        // Its first four words, that is: the words' landing counters
+        // after them (`ensure_rate_counters`) run on, and are zeroed by
+        // whoever reads them (`clear_rate_counters`).
+        encoder.clear_buffer(&self.coverage_buffer, 0, Some(16));
         if self.census_region {
             // RGBD only — the census tail accumulates across the whole
             // run and survives every clear (the runner reads it once at
