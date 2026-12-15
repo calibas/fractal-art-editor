@@ -194,11 +194,12 @@ Two consequences:
   the standby's samples stay good when the tight plan lands
   ([plan-reuse.md](../projects/plan-reuse.md), part A; this was
   considered and dropped as tracker P7, and is measured there against
-  that entry's reasons). The picture still restarts
+  that entry's reasons). A proving planner's plan on the way is a whole
+  plan too, and keeps it. The picture still restarts
   (`FlameRenderer::take_picture_restart`) where the buffer holds part of
-  a view -- a plan on the way, an older view's plan -- where the shader
-  changes, where no plan is drawn after, under PathMap and under auto
-  exposure.
+  a view -- a sampled planner's plan on the way, an older view's plan --
+  where the shader changes, where no plan is drawn after, under PathMap
+  and under auto exposure.
 
 **Auto exposure** (`FractalConfig::auto_exposure`, the View panel's
 Deep Zoom section) is a separate switch. It counts plot attempts and
@@ -660,6 +661,8 @@ accumulator instead:
 | `the_app_plans_a_sampled_flame_in_the_background` | A sampled flame's plan lands without a frame waiting on it |
 | `a_plan_replaced_mid_picture_keeps_the_picture` | A wide plan then the tight one, nothing restarted, against the tight plan throughout: by density, and the tone-mapped picture with Levels on |
 | `a_plan_learns_its_rates_from_the_render` | A plan drawn with rates learned from the render against the plan as made, by density; and the share of samples landing |
+| `a_plan_on_the_way_keeps_the_picture` | A plan on the way then the landed plan, nothing restarted, against the landed plan throughout, by density |
+| `a_moved_view_starts_its_rates_again` | Rates learned of one view are not drawn with at another |
 | `a_covered_move_waits_to_tighten` | A pan the standby covers is lit, restarts nothing and starts no plan; held still, the tight plan replaces it |
 | `what_a_move_of_the_view_costs` | A measurement that prints: the app's loop through pans and zooms, what was on screen when and what was thrown away |
 | `a_planned_render_under_xaos_is_the_untargeted_render` | Xaos flames (the forward planner's and the ladder's, one with a chain that cycles) through a plan against the plain render, by density |
@@ -721,7 +724,8 @@ targeting it.
 **Trim and removals change the picture on purpose.** They are artistic
 edits saved in the config, not quality settings.
 
-**A plan on the way resets the accumulation**, and so does the plan
-that follows it: a long pan with an expensive flame, past every plan
-held, shows a restart at each. A whole plan replacing a whole plan does
-not.
+**A plan's arrival restarts the picture only where it must**: where the
+first plan takes over from the plain game (a shader change), after an
+older view's plan lit part of the frame, and for the ladder's plans on
+the way. A whole plan replacing a whole plan does not, and the walk's
+plans on the way are whole.

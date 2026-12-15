@@ -509,3 +509,36 @@ it learns its own.
 
 Whether this is all of what was seen is not known: the report could not
 be reproduced on demand.
+
+### Arriving at a view: plans on the way keep the picture (2026-12-15)
+
+Part A kept the picture across a whole plan replaced and still restarted
+it at every plan on the way, taking them for parts of a view. The walk's
+are not: each is a whole plan of the view, coarser (tracker P8, and the
+gate `a_plan_on_the_way_draws_the_same_picture`). So `plan_replaced` now
+keeps the picture under a proving planner's plan on the way and under
+the plans that follow it. The ladder's plans on the way say what they are
+estimated to miss (`unfound` above zero) and restart as before.
+
+- **Julian Disc at 80,000, arriving:** one restart where there were five
+  -- the one where the first plan takes over from the plain game (a
+  shader change). The picture builds from 1.4 s on.
+- **The gate** (`a_plan_on_the_way_keeps_the_picture`): the first plan on
+  the way the app would draw, and the last, each for four frames and then
+  the landed plan for four, against the landed plan for eight: the whole
+  view 1.0002 to 1.0004 (Julian Disc and Grand Julian at 1,000). A plan on
+  the way drawn with another shader than the landed one (with reference
+  orbits, or without) is a reload, which clears the picture; the gate
+  says so and skips it.
+
+**An older gate at its limit.** `a_plan_on_the_way_draws_the_same_picture`
+allows a plan on the way's middle tier 5% against the landed plan. One of
+its cases -- the local `random1` flame's first plan on the way, three
+faint blocks holding a thousandth of the view's light -- reads 4.8% on
+`main` and, over three runs here, under 5%, 5.3% and 6.3%: it passes or
+fails by the run. The plan's own reading of those blocks is the same on
+both (2.41e-7); the difference is the landed plan's, within its noise,
+and possibly half a percent from the deposit no longer being truncated
+(general-deep-zoom's fix), which dimmed a plan on the way's weighted
+samples before. Left as it is, and said: its tolerance is the user's to
+move. The whole view is within 0.11% in every run.
