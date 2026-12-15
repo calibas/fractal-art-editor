@@ -769,6 +769,7 @@ impl HighResExporter {
             constants.cylinder_replay = plan.replay;
             constants.cylinder_relative = plan.relative;
             constants.cylinder_offsets = plan.offsets;
+            constants.cylinder_colour = plan.replay && crate::scene::cylinder::Cylinders::carries_colour(&config.flame, &global_registry());
         }
         let shader_source = shader_builder.build_from_template(
             &config.flame,

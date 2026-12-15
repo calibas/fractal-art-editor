@@ -1451,8 +1451,15 @@ mod gates {
             let everything = View { centre: [0.0, 0.0], radius: 1e9, plotted: false };
             let opts = PlanOptions { budget: std::time::Duration::from_millis(200), ..Default::default() };
             match Cylinders::plan_opts(&flame, &reg, everything, opts) {
-                Ok(_) => proven += 1,
-                Err(why) if answers(&why) && takes(&flame, &reg) => sampled.push(format!("{name} ({why:?})").chars().take(110).collect::<String>()),
+                Ok(_) => {
+                    proven += 1;
+                    if Cylinders::carries_colour(&flame, &reg) {
+                        println!("  proven, its colour carried by the replay: {name}");
+                    }
+                }
+                Err(why) if answers(&why) && takes(&flame, &reg) => {
+                    sampled.push(format!("{name} ({why:?}{})", if Cylinders::carries_colour(&flame, &reg) { "; colour carried" } else { "" }).chars().take(130).collect::<String>())
+                }
                 Err(why) => refused.push(format!("{name}: {} (the ladder takes its maps: {})", format!("{why:?}").chars().take(70).collect::<String>(), takes(&flame, &reg))),
             }
         }
@@ -1660,5 +1667,134 @@ mod gates {
         std::fs::create_dir_all("output/ladder").expect("output dir");
         std::fs::write("output/ladder/nonlinear.fae", serde_json::to_string_pretty(&cfg).expect("json")).expect("written");
         println!("wrote output/ladder/nonlinear.fae, about ({:.6}, {:.6})", centre[0], centre[1]);
+    }
+
+    /// **A planned render keeps a colour its variations write**
+    /// (general-deep-zoom.md, step 2). A flame with an active
+    /// `WritesColor` variation was refused by every planner: a word's
+    /// colour is then no fold of two coefficients. The replay carries it
+    /// through each symbol instead (`CYLINDER_COLOUR`,
+    /// `ct_apply_symbol_coloured`), so the render through a plan is the
+    /// plain render in each colour channel's light as well as in density.
+    /// Three flames: the gasket with `dc_linear` (the forward planner's),
+    /// the nonlinear flame with `dc_linear` and `dc_bubble` (the ladder's),
+    /// and the visual suite's `swirl3D_wf` in 2D.
+    #[test]
+    #[ignore = "needs a GPU; reads tests/visual/configs"]
+    fn a_planned_render_keeps_a_colour_its_variations_write() {
+        use crate::renderer::density_gates::{render_blocks, Run};
+        const N: u32 = 256;
+        let (device, queue) = device();
+        let planner = std::sync::Mutex::new(GpuPlanner::new(&device, &queue));
+        let coloured = |mut flame: Flame, adds: &[(usize, &str, f32)]| {
+            for (i, (t, colour)) in flame.transforms.iter_mut().zip([0.05f32, 0.5, 0.95]).enumerate() {
+                t.color = colour;
+                t.color_speed = 0.3;
+                for (k, name, w) in adds {
+                    if *k == i {
+                        t.set_variation(name, *w);
+                    }
+                }
+            }
+            flame
+        };
+        let gasket = {
+            let mut f = nonlinear();
+            for (t, (e, g)) in f.transforms.iter_mut().zip([(0.0f32, 0.0f32), (0.5, 0.0), (0.25, 0.5)]) {
+                (t.a, t.b, t.c, t.d, t.e, t.f, t.weight) = (0.5, 0.0, 0.0, 0.5, e, g, 1.0);
+                t.variations.clear();
+                t.variation_order.clear();
+                t.set_variation("linear", 0.5);
+            }
+            coloured(f, &[(0, "dc_linear", 0.5), (1, "dc_linear", 0.5), (2, "dc_linear", 0.5)])
+        };
+        let mut flames = vec![
+            ("gasket + dc_linear".to_string(), gasket),
+            ("nonlinear + dc".to_string(), coloured(nonlinear(), &[(0, "dc_linear", 0.2), (2, "dc_bubble", 0.15)])),
+        ];
+        if let Ok(text) = std::fs::read_to_string("tests/visual/configs/3d/swirl3D_wf-smoke.fae") {
+            if let Ok(cfg) = serde_json::from_str::<FractalConfig>(&text) {
+                flames.push(("swirl3D_wf".to_string(), cfg.flame));
+            }
+        }
+        let mut failures = Vec::new();
+        let mut judged = 0;
+        for (name, flame) in &flames {
+            {
+                let reg = global_registry();
+                assert!(Cylinders::carries_colour(flame, &reg), "{name} has no colour-writing variation");
+            }
+            let Some(centre) = on_attractor(&device, &queue, flame, 0.52) else {
+                println!("{name}: no start points");
+                continue;
+            };
+            for zoom in [30.0f64, 300.0] {
+                let mut cfg = FractalConfig::default();
+                cfg.flame = flame.clone();
+                cfg.render_mode = RenderMode::TwoD;
+                cfg.zoom = zoom as f32;
+                (cfg.pan_x, cfg.pan_y) = (centre[0], centre[1]);
+                cfg.levels_enabled = false;
+                // A palette that moves in every channel, so a colour index
+                // off anywhere shows in some channel's light.
+                let stop = |position: f32, color: [f32; 3]| crate::scene::palette::ColorStop { position, color };
+                cfg.palette = crate::scene::palette::Palette {
+                    name: "Three".to_string(),
+                    stops: vec![stop(0.0, [1.0, 0.1, 0.0]), stop(0.5, [0.1, 1.0, 0.2]), stop(1.0, [0.0, 0.2, 1.0])],
+                    locked: false,
+                    built_in: false,
+                    description: String::new(),
+                };
+                let plan = {
+                    let reg = global_registry();
+                    Cylinders::plan_opts(flame, &reg, View::of(zoom, centre, N, N), PlanOptions { gpu: Some(&planner), ..Default::default() })
+                };
+                let plan = match plan {
+                    Ok(p) => p,
+                    Err(why) => {
+                        println!("{name} at {zoom}: no plan: {why:?}");
+                        failures.push(format!("{name} at {zoom}: no plan"));
+                        continue;
+                    }
+                };
+                println!(
+                    "{name} at {zoom}: {} words of {}, composable {}, efficiency {:.2}, unfound {:.3}%, speedup {:.1}",
+                    plan.words.len(),
+                    plan.depth,
+                    plan.composable,
+                    plan.efficiency,
+                    plan.unfound * 100.0,
+                    plan.speedup()
+                );
+                assert!(!plan.composable, "{name}: a flame that carries colour is replayed");
+                let frames_ref = ((2.0e5 / (plan.mass * plan.efficiency).max(1e-9) / 1.6e7).ceil() as usize).clamp(8, 96);
+                let tgt = render_blocks(&device, &queue, &cfg, N, &Run { plan: Some(&plan), frames: 4, reps: 8, ..Default::default() });
+                let plain = render_blocks(&device, &queue, &cfg, N, &Run { plan: None, frames: frames_ref, reps: 8, ..Default::default() });
+                judged += 1;
+                let mut check = |what: &str, x: &[Vec<f64>], y: &[Vec<f64>]| {
+                    let c = compare_blocks(x, y, y);
+                    let (_, _, mx, sx, my, sy, z) = c.pooled[0];
+                    // A channel neither render lights (the palette has none
+                    // of it where this flame's colours fall) says nothing.
+                    if mx == 0.0 && my == 0.0 {
+                        println!("    {what:<8} unlit in both");
+                        return;
+                    }
+                    let ratio = mx / my.max(f64::MIN_POSITIVE);
+                    let noise = sx / mx.max(1e-300) + sy / my.max(1e-300);
+                    println!("    {what:<8} plan over plain {ratio:.4} (z {z:+.1}); blocks over 5: {} of {}", c.over_5, c.judged);
+                    if (ratio - 1.0).abs() > 0.005 + 2.0 * plan.unfound.max(0.0) + 3.0 * noise || c.over_5 * 25 > c.judged.max(1) {
+                        failures.push(format!("{name} at {zoom}: {what} ratio {ratio:.4}, {} of {} blocks over 5", c.over_5, c.judged));
+                    }
+                };
+                check("density", &tgt.density, &plain.density);
+                for (channel, what) in ["red", "green", "blue"].iter().enumerate() {
+                    check(what, &tgt.light[channel], &plain.light[channel]);
+                }
+            }
+        }
+        assert!(judged > 0, "nothing was judged");
+        assert!(failures.is_empty(), "{}", failures.join("
+"));
     }
 }

@@ -1030,7 +1030,8 @@ impl FlameRenderer {
             let mut packed = if c.composable {
                 crate::scene::cylinder::pack(c, flame, &crate::variations::global_registry())
             } else {
-                crate::scene::cylinder::pack_words(c, flame)
+                let carried = crate::scene::cylinder::Cylinders::carries_colour(flame, &crate::variations::global_registry());
+                crate::scene::cylinder::pack_words_carried(c, flame, carried)
             };
             if let Some(colours) = &self.path_colours {
                 crate::scene::word_tree::recolour(&mut packed, c.composable, colours);
@@ -1185,6 +1186,8 @@ impl FlameRenderer {
             cylinder_replay: self.cylinders.as_ref().is_some_and(|c| !c.composable),
             cylinder_relative: self.cylinder_relative,
             cylinder_offsets: self.cylinder_offsets,
+            cylinder_colour: self.cylinders.as_ref().is_some_and(|c| !c.composable)
+                && crate::scene::cylinder::Cylinders::carries_colour(flame, &crate::variations::global_registry()),
             persistent_orbits: self.persistent_orbits,
             frame_coverage: self.auto_exposure || self.leak_probe[2] > 0.0,
             flatten_z_per_iter: matches!(render_mode, crate::scene::transforms::RenderMode::ThreeD)
@@ -2557,7 +2560,11 @@ impl FlameRenderer {
         // Final transforms are safe where the plan carries them into its
         // offsets (`Cylinders::final_rows`): the replay applies them there,
         // and to the absolute point before taking the pan off elsewhere.
+        // A flame whose variations write the colour replays every step
+        // absolutely: the offset steps run a map's difference form, which
+        // has no colour in it (general-deep-zoom.md, step 2).
         (cyl.composable || !cyl.refs.is_empty())
+            && !crate::scene::cylinder::Cylinders::carries_colour(&config.flame, &registry)
             && (!config.flame.has_attachments() || (!cyl.composable && !cyl.final_rows.is_empty()))
             && config.flame.post_symmetry.ty
                 == crate::scene::transforms::PostSymmetryType::None
@@ -4603,7 +4610,8 @@ impl FlameRenderer {
         if c.composable {
             crate::scene::cylinder::pack(c, &config.flame, &crate::variations::global_registry())
         } else {
-            crate::scene::cylinder::pack_words(c, &config.flame)
+            let carried = crate::scene::cylinder::Cylinders::carries_colour(&config.flame, &crate::variations::global_registry());
+            crate::scene::cylinder::pack_words_carried(c, &config.flame, carried)
         }
     }
 

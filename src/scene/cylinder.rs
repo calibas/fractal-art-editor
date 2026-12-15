@@ -867,31 +867,32 @@ impl Cylinders {
             return Err(NoCylinders::PostSymmetry);
         }
 
-        // Colour must stay an affine function of the running colour
-        // coordinate, because that is what lets a whole word fold
-        // into the two coefficients the kernel applies. A
-        // `WritesColor` or `WritesRgb` variation breaks that, and the
-        // forced sample would land in the right place wearing the
-        // wrong colour -- a bug that looks like an artistic choice.
-        let reg = registry;
-        for t in &flame.transforms {
-            if t.weight <= 0.0 {
-                continue;
-            }
-            for name in t.ordered_variation_names(reg) {
-                if t.variations.get(&name).copied().unwrap_or(0.0) == 0.0 {
-                    continue;
-                }
-                let writes = reg.get(&name).is_some_and(|i| {
-                    i.has_feature(crate::variations::Feature::WritesColor)
-                        || i.has_feature(crate::variations::Feature::WritesRgb)
-                });
-                if writes {
-                    return Err(NoCylinders::ColourNotAffine);
-                }
-            }
-        }
+        // A `WritesColor` or `WritesRgb` variation used to be refused
+        // here: a word's colour is then no fold of two coefficients. The
+        // replay carries the colour through each symbol instead
+        // (`Self::carries_colour`), so such a flame goes on to the
+        // planners like any other.
+        let _ = registry;
         Ok(())
+    }
+
+    /// **Whether the replay carries `flame`'s colour through a word**
+    /// (docs/projects/general-deep-zoom.md, step 2): some active variation
+    /// of a live transform writes the colour register or an RGB
+    /// (`WritesColor`, `WritesRgb`), so a word's colour is not the affine
+    /// fold `c -> c H + G` and each replayed symbol must run the
+    /// iteration's own colour flow. Such a flame's plan is replayed,
+    /// never composed, and in absolute f32 (no offsets). The shader's
+    /// flag (`CYLINDER_COLOUR`) and the packed fold
+    /// (`pack_words_carried`) both read this.
+    pub fn carries_colour(flame: &Flame, registry: &crate::variations::VariationRegistry) -> bool {
+        flame.transforms.iter().filter(|t| t.weight > 0.0).any(|t| {
+            t.variations.iter().filter(|(_, w)| **w != 0.0).any(|(name, _)| {
+                registry.get(name).is_some_and(|i| {
+                    i.has_feature(crate::variations::Feature::WritesColor) || i.has_feature(crate::variations::Feature::WritesRgb)
+                })
+            })
+        })
     }
 
     /// **Whether the inverse walk plans `flame`**: some transform draws
@@ -1129,6 +1130,8 @@ impl Cylinders {
         if !(total_w > 0.0) {
             return Err(NoCylinders::Empty);
         }
+        // One matrix a word carries no colour a variation writes.
+        composable = composable && !Self::carries_colour(flame, registry);
         // Deferring the probe is for the cover root's benefit alone.
         // Without it the answer is what it always was, returned where
         // it always was, so no flame outside family J sees a
@@ -2284,6 +2287,15 @@ pub fn stale_symbol(cyl: &Cylinders, flame: &Flame) -> bool {
 }
 
 pub fn pack_words(cyl: &Cylinders, flame: &Flame) -> Vec<f32> {
+    pack_words_carried(cyl, flame, false)
+}
+
+/// [`pack_words`], and where the replay carries the colour (`carried`:
+/// `Cylinders::carries_colour`) each word's fold packed as the identity,
+/// `H = 1, G = 0`: the kernel's `c H + G` then leaves the colour the
+/// replay made, and PathMap's recolouring (`word_tree::recolour`, `H = 0`)
+/// still overrides it.
+pub fn pack_words_carried(cyl: &Cylinders, flame: &Flame, carried: bool) -> Vec<f32> {
     let longest = cyl.words.iter().map(|c| c.word.len()).max().unwrap_or(0);
     // Round the stride to a vec4 multiple, as `pack` does, so a word
     // never straddles awkwardly.
@@ -2314,8 +2326,8 @@ pub fn pack_words(cyl: &Cylinders, flame: &Flame) -> Vec<f32> {
         acc += c.prob * draw(c) / drawn.max(f64::MIN_POSITIVE);
         let base = HEADER_FLOATS + w * stride;
         out[base] = acc as f32;
-        out[base + 1] = h_prod as f32;
-        out[base + 2] = g_acc as f32;
+        out[base + 1] = if carried { 1.0 } else { h_prod as f32 };
+        out[base + 2] = if carried { 0.0 } else { g_acc as f32 };
         out[base + 3] = c.word.len() as f32;
         for (k, &sym) in c.word.iter().enumerate() {
             out[base + 4 + k] = sym as f32;
@@ -10618,11 +10630,18 @@ mod tests {
             other => panic!("expected an unbounded refusal, got {other:?}"),
         }
 
-        // A colour-writing variation would plot the right point in
-        // the wrong colour, so it is refused rather than approximated.
+        // A colour-writing variation was refused (a word's colour is
+        // then no fold of two coefficients); the replay carries the
+        // colour through the word now (general-deep-zoom.md, step 2), so
+        // it is a flame like another to the planners, never composed.
         let mut dc = gasket();
         dc.transforms[1].set_variation("dc_cube", 1.0);
-        assert_eq!(Cylinders::plan(&dc, &reg, view), Err(NoCylinders::ColourNotAffine));
+        assert!(Cylinders::carries_colour(&dc, &reg));
+        match Cylinders::plan(&dc, &reg, view) {
+            Ok(plan) => assert!(!plan.composable, "a flame whose variations write colour is replayed, its colour carried"),
+            Err(why) => assert_ne!(why, NoCylinders::ColourNotAffine, "colour refuses no flame"),
+        }
+        assert!(!Cylinders::carries_colour(&gasket(), &reg));
 
         // Xaos: the first symbol's probability is conditional.
         let mut x = gasket();

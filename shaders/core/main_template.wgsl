@@ -532,6 +532,13 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
             // on from where it was.
             let ct_saved = current;
             let ct_saved_color = color_index;
+{{#if CYLINDER_COLOUR}}
+            // What the word's last symbol wrote of an RGB, and that
+            // transform's direct colour, for the plot below: a forced
+            // sample is its word's last transform's, not the free step's.
+            var ct_rgb = vec3<f32>(-1.0e30);
+            var ct_direct = 0.0;
+{{/if}}
             {
 {{#if CYLINDER_REPLAY}}
                 // REPLAY. The word's maps are not all affine, so
@@ -604,7 +611,14 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                     // The transform in the low byte; the arm, if the
                     // transform's variation is many-valued, above it.
                     // `replay.wgsl`, shared with the planner's kernel.
+{{#if CYLINDER_COLOUR}}
+                    // The colour carried: this flame's variations write it.
+                    let ct_sym = u32(cylinders[ct_b + 4u + ct_k]);
+                    current = ct_apply_symbol_coloured(current, ct_sym, &ct_rng, &color_index, &ct_rgb);
+                    ct_direct = transforms[ct_sym & 255u].direct_color;
+{{else}}
                     current = ct_apply_symbol(current, u32(cylinders[ct_b + 4u + ct_k]), &ct_rng, color_index);
+{{/if}}
                 }
                 ct_forced_arm = -1;
 {{#if CYLINDER_OFFSETS}}
@@ -779,9 +793,16 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
             // Gate on the sentinel: only override when a WritesRgb variation
             // actually wrote a colour this iteration, so transforms with no
             // RGB variation keep their palette colour instead of going black.
+{{#if CYLINDER_COLOUR}}
+            // A forced sample: its word's last symbol's.
+            if (COLOR_MODE != 2u && ct_rgb.x > -1.0e29) {
+                base_final_color = mix(base_final_color, ct_rgb, ct_direct);
+            }
+{{else}}
             if (COLOR_MODE != 2u && vrc.x > -1.0e29) {
                 base_final_color = mix(base_final_color, vrc, xform.direct_color);
             }
+{{/if}}
 {{/if}}
 
 {{#if HAS_VOLUME_SIDE}}

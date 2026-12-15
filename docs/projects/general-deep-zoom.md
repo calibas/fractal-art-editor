@@ -765,3 +765,41 @@ app; the Paths panel and PathMap on a sampled plan (they read `eff` and
 the words as any plan's; not exercised); zooms between about 6e4 and the
 f32 limit draw with the stripes any plan without references has
 (tracker C1), until step 4.
+
+## 10. Step 2: colour through the replay arm, and xaos
+
+### Colour, as built (2026-12-14)
+
+`Cylinders::plannable` no longer refuses a flame for a `WritesColor` or
+`WritesRgb` variation. `Cylinders::carries_colour` says whether a flame
+has one active; where it does the plan is never composed, the shader is
+built with `CYLINDER_COLOUR`, and the replay loop calls
+`ct_apply_symbol_coloured` (`replay.wgsl`), which runs the iteration's
+colour flow on the sample's colour for each symbol and hands back an RGB
+its variations wrote. The plot's RGB override reads the word's last
+symbol's, with that transform's direct colour. The word's packed fold is
+the identity (`pack_words_carried`). With the flag off the shader is the
+text it was (the dumps did not move).
+
+- **The gate** (`a_planned_render_keeps_a_colour_its_variations_write`):
+  the gasket with `dc_linear` (the forward planner's plan), the nonlinear
+  flame with `dc_linear` and `dc_bubble` (the ladder's), and the visual
+  suite's `swirl3D_wf` in 2D, at zooms 30 and 300 under a palette that
+  moves in every channel: density and each channel's light, plan over
+  plain, 0.9993 to 1.0006. **Sabotaged** (the shader built without the
+  carry): density unchanged, the channels off by 2% to 20 times on four
+  of the six views, 56 to 105 of about 100 blocks past 5 standard errors.
+  So the gate is of the colour.
+- **Precision.** A word that carries colour is replayed absolutely at
+  every step (no offsets, no view-relative plot), so such a flame resolves
+  to f32 like the ladder's. Carrying the colour by a second, absolute pass
+  of the word beside the offsets is for step 4.
+- **What it opened, counted.** Of the corpus's colour-writing flames two
+  are planned now (`swirl3D_wf`, and a local JWF file); the other twenty
+  or so are refused for the next reason in line -- no bound, no invariant
+  ball, no contraction -- and the ladder does not take them yet, their
+  maps having draws or state (Chladni, Subflame, the Moran and Halayka
+  presets): step 3's.
+- **Not done:** a word whose first symbol is a blur drawn where it lands
+  (`Cylinder::cond`) skips that symbol's colour step; the walk makes such
+  words, and refuses colour-writing flames for their maps today.

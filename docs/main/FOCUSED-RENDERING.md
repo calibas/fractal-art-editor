@@ -190,7 +190,6 @@ status line prints it.
 | `Empty` | No transforms, or every weight is zero |
 | `Xaos` | The first symbol's probability would depend on the burn-in's last transform, which the table does not carry |
 | `PostSymmetry` | Its copies of a forced sample land outside the view the plan was made for |
-| `ColourNotAffine` | A `WritesColor` or `WritesRgb` variation is active, so a word's colour cannot fold into two coefficients |
 
 **Not planned at all:** 3D. The planners ask whether a word's image
 meets a disc in the plane; in 3D what reaches the frame depends on the
@@ -381,6 +380,7 @@ returns `true`, and the caller follows with a full `load_config`.
 | `CYLINDER_REPLAY` | The plan is not `composable` | The symbol walk instead of one matrix; `replay.wgsl` |
 | `CYLINDER_RELATIVE` | Packing relative to the view is safe (below) | `world_to_pixel` stops subtracting the pan: the point arrives as an offset from the view centre |
 | `CYLINDER_OFFSETS` | Replay with reference orbits | The deep steps as offsets (`replay_delta.wgsl`) |
+| `CYLINDER_COLOUR` | Replay, and a variation of the flame writes colour (`Cylinders::carries_colour`) | The colour carried through the word (`ct_apply_symbol_coloured`) |
 
 PathMap adds `PATH_TRACKING` (the per-pixel path id and the Origin
 styles), and auto exposure `FRAME_COVERAGE`.
@@ -406,6 +406,17 @@ sym1, ...]`, at a uniform stride set by the longest word.
   Each sample still draws with the plan's probability.
 - A blur drawn where it lands (`cond`) is a negative weight naming its
   block; the sample starts from a point of the restricted draw.
+
+**A colour a variation writes** (`WritesColor`, `WritesRgb`) is no fold:
+such a flame used to be refused (`ColourNotAffine`). Its plan is replayed,
+never composed, and each replayed symbol runs the iteration's own colour
+flow -- the base, the register the variations write, the direct-colour
+blend -- on the sample's colour (`ct_apply_symbol_coloured`); the plot
+takes an RGB the word's last symbol wrote, and that transform's direct
+colour. The packed fold is then the identity (`pack_words_carried`), which
+PathMap's recolouring still overrides. Every step of such a word is
+absolute: an offset step runs a map's difference form, which has no colour
+in it, so these flames resolve to f32 (`relative_is_safe_for`).
 
 **The colour fold.** flam3's colour rule, `c ← c·h + g` per transform,
 is affine in `c`, so a whole word is `c ← c·H + G`. The composed and
@@ -602,6 +613,7 @@ accumulator instead:
 | `pathmap_colours_by_path` | PathMap styles; off equals the palette |
 | `a_dispatch_while_planning_is_short` | The governor cap's shape |
 | `a_ladder_planned_render_is_the_untargeted_render` | A render through the ladder's plan against the plain render, by density |
+| `a_planned_render_keeps_a_colour_its_variations_write` | A colour-writing flame through a plan against the plain render, by each channel's light |
 | `the_app_plans_a_sampled_flame_in_the_background` | A sampled flame's plan lands without a frame waiting on it |
 
 Most are GPU tests marked `#[ignore]`, so run them deliberately. Many

@@ -409,6 +409,15 @@ pub struct ShaderConstants {
     /// in 2D, and with `cylinder_relative`, whose plot it feeds.
     pub cylinder_offsets: bool,
 
+    /// Whether the replay CARRIES THE COLOUR through the word
+    /// (docs/projects/general-deep-zoom.md, step 2): the flame has an
+    /// active variation that writes the colour register or an RGB, so a
+    /// word's colour is no fold of two coefficients, and each replayed
+    /// symbol runs the iteration's own colour flow instead
+    /// (`ct_apply_symbol_coloured`). Only with the replay
+    /// (`Cylinders::carries_colour`).
+    pub cylinder_colour: bool,
+
     /// Whether the frame-coverage counters are compiled in (auto
     /// exposure — `docs/archive/deep-zoom/flame-deep-zoom.md`). Drives
     /// `FRAME_COVERAGE`; when false the binding, the per-thread
@@ -548,6 +557,7 @@ impl Default for ShaderConstants {
             cylinder_replay: false,
             cylinder_relative: false,
             cylinder_offsets: false,
+            cylinder_colour: false,
             flatten_z_per_iter: false,
             solid_enabled: false,
             probe: false,
@@ -876,6 +886,7 @@ impl ShaderConstants {
             cylinder_replay: false,
             cylinder_relative: false,
             cylinder_offsets: false,
+            cylinder_colour: false,
             // Per-iteration Z flatten — only meaningful in 3D, and
             // only when preserve_z is false (JWF/Apo default).
             flatten_z_per_iter: matches!(render_mode, crate::scene::transforms::RenderMode::ThreeD)
@@ -1921,6 +1932,9 @@ impl ShaderBuilder {
         // CYLINDER_OFFSETS carries the replay's deep steps as offsets from
         // reference orbits (docs/archive/deep-zoom/deep-zoom-precision.md).
         processor.set("CYLINDER_OFFSETS", constants.cylinder_offsets && constants.cylinder_replay);
+        // CYLINDER_COLOUR carries the colour through the replayed word, for
+        // a flame whose variations write it.
+        processor.set("CYLINDER_COLOUR", constants.cylinder_colour && constants.cylinder_replay);
         // FLATTEN_Z_PER_ITER used to insert a blanket `current.z = 0.0;`
         // at the end of each iteration under preserve_z=false. That
         // destroyed the z compounding JWF gets through unconditional
@@ -2177,6 +2191,7 @@ impl ShaderBuilder {
             cylinder_replay: true,
             cylinder_relative: false,
             cylinder_offsets: false,
+            cylinder_colour: false,
             flatten_z_per_iter: false,
             solid_enabled: false,
             probe: false,
@@ -2220,6 +2235,7 @@ impl ShaderBuilder {
             cylinder_replay: false,
             cylinder_relative: false,
             cylinder_offsets: false,
+            cylinder_colour: false,
             flatten_z_per_iter: false,
             solid_enabled: false,
             probe: false,
@@ -2290,6 +2306,7 @@ fn flame_map(xform_id: u32, u: vec2<f32>, seed: u32) -> vec2<f32> {{\n\
             cylinder_replay: false,
             cylinder_relative: false,
             cylinder_offsets: false,
+            cylinder_colour: false,
             // z kept: no variation's z is flattened (`gate_2d_z`).
             flatten_z_per_iter: false,
             solid_enabled: false,

@@ -540,6 +540,11 @@ impl FlamePipelines {
         constants.cylinder_replay = cylinder_replay;
         constants.cylinder_relative = cylinder_relative;
         constants.cylinder_offsets = cylinder_offsets;
+        // The replay carries the colour where the flame's variations
+        // write it: the flame's own fact, read here beside the arm so the
+        // shader and the packed fold (`pack_words_carried`) agree.
+        constants.cylinder_colour =
+            cylinder_replay && crate::scene::cylinder::Cylinders::carries_colour(&config.flame, &crate::variations::global_registry());
         // The leak probe rides the frame-coverage counters, and like
         // the two above it is renderer state: a `.fflame` cannot ask
         // to be measured. Without this the probe is set, the params
