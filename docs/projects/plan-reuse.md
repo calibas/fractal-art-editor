@@ -357,3 +357,74 @@ gate); the library's tests (2,499 pass); the web build.
 - *The ladder's kept levels* (C), *rates from the render* (D), *pacing*
   (E): not started.
 - Not seen in the app yet.
+
+## 6. Part D next: the plan learns from the render (2026-12-14)
+
+Brought forward, ahead of the cut and the ladder's levels, by two
+measurements (`src/renderer/plan_gates.rs`).
+
+**Most of a plan's samples miss the frame**
+(`how_much_of_a_plan_lands_in_the_frame`: the share of forced samples
+that put a hit in a 1280 by 720 frame):
+
+| | tight plan | wide plan |
+|---|---|---|
+| Julian Disc at 3,000 | 0.24 | 0.06 |
+| Julian Disc at 80,000 | 0.11 | 0.03 |
+| Grand Julian at 100,000 | 0.03 | 0.03 |
+
+A plan is made for the view's disc; the frame is a rectangle inside it,
+and a word is in the plan if any of it reaches the disc.
+
+**And the misses are in particular words**
+(`which_words_a_plans_misses_are_in`: each word applied by the planner's
+kernel to 32 points of the attractor). On Julian Disc over half of a
+tight plan's probability is in words that landed nothing in the frame
+(0.53 to 0.54), and 0.64 to 0.86 of a wide plan's. Drawing each word in
+proportion to the root of its landing share (floored at a twentieth)
+would land:
+
+| | as drawn | by the root of the share | by the share |
+|---|---|---|---|
+| Julian Disc at 3,000, tight | 0.25 | 0.66 | 0.73 |
+| Julian Disc at 3,000, wide | 0.06 | 0.39 | 0.40 |
+| Julian Disc at 80,000, tight | 0.04 | 0.20 | 0.31 |
+| Julian Disc at 80,000, wide | 0.03 | 0.17 | 0.24 |
+
+(The kernel's 32 points a word undercount at 80,000, where the render
+measured 0.11; and they say nothing of Grand Julian, whose words landed
+none of them -- not understood, and not needed: the render's own count is
+what the design uses.) So the same picture for a third to a sixth of the
+samples, for tight plans and wide ones alike -- which is most of what a
+cut would give the walk, without the walk having to say where its words
+land.
+
+### The design
+
+- **Count.** The kernel adds one to a counter of its word each time a
+  forced sample lands in the frame. The counters live after the three
+  frame-coverage words, in that buffer (no new binding).
+- **Read.** Every half second or so, as the coverage counters are read.
+- **Estimate.** A word's landing share is its hits over the draws it was
+  expected to have (the dispatches' samples times the chance it was
+  drawn with, summed); kept since the plan was applied or the view moved.
+- **Rate.** A word with enough expected draws (256) is drawn at the root
+  of its share, between a floor of a tenth and one, times what the plan
+  drew it at; its samples deposit one over the rate, as the walk's
+  off-probability words do already (and exactly, since the deposit is
+  rounded by chance). A word drawn where it lands (a blur's) is left as
+  it is.
+- **Apply.** The chances words are drawn with and their deposits are two
+  runs of floats, side by side in the table; a rate update rewrites
+  those, with no table rebuilt, no shader changed, and no restart (part
+  A counts each dispatch at its own scale).
+- **Unbiased** because a dispatch's rates are fixed before it starts and
+  every word keeps a rate above zero. What it costs is that a hit from a
+  word at the floor weighs ten: brighter grains early, where such a word
+  does land.
+
+Steps: (1) count, read and estimate, changing nothing drawn -- the gate,
+that the counts are the frame's hits; (2) rates applied -- the gate, the
+render with learned rates against the plain render and against the plan
+without them, by density, and the share of samples landing before and
+after.

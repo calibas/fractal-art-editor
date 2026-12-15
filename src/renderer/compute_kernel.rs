@@ -5107,6 +5107,13 @@ impl FlameRenderer {
             && self.applied_view.is_some_and(|v| disc_contains(v, view))
     }
 
+    /// What the buffer holds in iterations of the plain game
+    /// (`equivalent_in_buffer`). For the gates.
+    #[cfg(test)]
+    pub(crate) fn equivalent_in_buffer(&self) -> f64 {
+        self.equivalent_in_buffer
+    }
+
     /// The radius of the disc the plan drawn now was made for. For the
     /// gates.
     #[cfg(test)]

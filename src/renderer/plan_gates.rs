@@ -332,3 +332,136 @@ fn a_covered_move_waits_to_tighten() {
 
 /// Longer than the renderer waits before tightening.
 const TIGHTEN_WAIT: Duration = Duration::from_secs(5);
+
+/// **How much of a plan's work lands in the frame** (plan-reuse.md, part
+/// D; a measurement that prints). A view's tight plan and its wide plan
+/// drawn at 1280 by 720: the share of the forced samples that put a hit in
+/// the frame. What is not in the frame is the plan's disc outside the
+/// rectangle, the wide plan's ring, and the words that reach the disc only
+/// in part.
+#[test]
+#[ignore = "needs a GPU; a measurement that prints"]
+fn how_much_of_a_plan_lands_in_the_frame() {
+    use crate::scene::backward::PlanOptions;
+    use crate::scene::cylinder::{Cylinders, View};
+    let (device, queue) = device();
+    let planner = std::sync::Mutex::new(crate::scene::plan_gpu::GpuPlanner::new(&device, &queue));
+    println!("flame                       plan   words   samples landing in the frame");
+    for (name, zoom) in [("Julian Disc", 3000.0f32), ("Julian Disc", 80_000.0), ("Grand Julian", 1.0e5)] {
+        let Some(mut cfg) = preset(name) else { continue };
+        cfg.render_mode = RenderMode::TwoD;
+        cfg.cylinder_targeting = true;
+        cfg.zoom = zoom;
+        let reg = crate::variations::global_registry();
+        let at = crate::scene::backward::Backward::read(&cfg.flame, &reg).expect("walked").sample_point(0.75);
+        (cfg.pan_x, cfg.pan_y) = (at[0], at[1]);
+        let view = View::of(zoom as f64, at, 1280, 720);
+        let plan = |v: View| Cylinders::plan_opts(&cfg.flame, &reg, v, PlanOptions { gpu: Some(&planner), ..Default::default() });
+        let (Ok(tight), Ok(wide)) = (plan(view), plan(View { radius: view.radius * 2.0, ..view })) else {
+            println!("{name} at {zoom}: no plan");
+            continue;
+        };
+        drop(reg);
+        for (kind, p) in [("tight", tight), ("wide", wide)] {
+            let words = p.words.len();
+            let mut r = FlameRenderer::with_palette_size(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, 1280, 720, &cfg.flame, cfg.palette_size);
+            let _ = r.show_plan(&device, &queue, &cfg, p);
+            let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("load") });
+            r.load_config(&device, &mut enc, &queue, &cfg, &cfg.palette, 1, 0);
+            queue.submit(Some(enc.finish()));
+            for f in 0..24 {
+                let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
+                let k = r.compute_pass(
+                    &mut enc, &queue, &device, 64, 256, 20, cfg.zoom, cfg.pan_x as f32, cfg.pan_y as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, cfg.speed_factor,
+                    true, false,
+                );
+                // The first frames are the orbits' burn-in.
+                if f >= 8 {
+                    r.accumulate_pass(&mut enc, &queue, &device, k);
+                }
+                queue.submit(Some(enc.finish()));
+                let _ = device.poll(wgpu::PollType::wait_indefinitely());
+            }
+            let hits: f64 = r.read_density_blocking(&device, &queue).iter().sum::<f64>() * r.equivalent_in_buffer();
+            println!("{:<26}  {kind:<5}  {words:>6}  {:.3}", format!("{name} at {zoom}"), hits / r.samples_in_buffer().max(1) as f64);
+        }
+    }
+}
+
+/// **Which words a plan's missing samples are in** (plan-reuse.md, part D;
+/// a measurement that prints). Each word of a plan applied by the
+/// planner's kernel to 32 points of the attractor: the share that land in
+/// the 1280 by 720 frame. Then the plan's probability by that share, the
+/// share of all forced samples landing as the plan draws its words (by
+/// probability), and as it would with each word drawn in proportion to
+/// the root of its landing share and to the share itself, floored at a
+/// twentieth.
+#[test]
+#[ignore = "needs a GPU; a measurement that prints"]
+fn which_words_a_plans_misses_are_in() {
+    use crate::scene::backward::{Backward, PlanOptions};
+    use crate::scene::cylinder::{Cylinders, View};
+    use crate::scene::plan_gpu::EvalJob;
+    let (device, queue) = device();
+    let planner = std::sync::Mutex::new(crate::scene::plan_gpu::GpuPlanner::new(&device, &queue));
+    for (name, zoom) in [("Julian Disc", 3000.0f32), ("Julian Disc", 80_000.0), ("Grand Julian", 1.0e5)] {
+        let Some(mut cfg) = preset(name) else { continue };
+        cfg.render_mode = RenderMode::TwoD;
+        cfg.zoom = zoom;
+        let reg = crate::variations::global_registry();
+        let b = Backward::cached(&cfg.flame, &reg).expect("walked");
+        let at = b.sample_point(0.75);
+        let view = View::of(zoom as f64, at, 1280, 720);
+        let (hx, hy) = (2.0 / zoom as f64 * 1280.0 / 720.0, 2.0 / zoom as f64);
+        for (kind, radius) in [("tight", 1.0), ("wide", 2.0)] {
+            let Ok(plan) = Cylinders::plan_opts(&cfg.flame, &reg, View { radius: view.radius * radius, ..view }, PlanOptions { gpu: Some(&planner), ..Default::default() }) else {
+                println!("{name} at {zoom} {kind}: no plan");
+                continue;
+            };
+            let mut g = planner.lock().unwrap();
+            let Some(gpu) = g.for_flame(&cfg.flame, &b) else { continue };
+            let n = b.sample().len() as u32;
+            let mut state = 0x9E37_79B9u32;
+            let mut next = move || {
+                state = state.wrapping_mul(747796405).wrapping_add(2891336453);
+                (state >> 8) % n
+            };
+            const K: usize = 32;
+            let idx: Vec<Vec<u32>> = plan.words.iter().map(|_| (0..K).map(|_| next()).collect()).collect();
+            // Words drawn where they land (a blur's) are not applied whole.
+            let plain: Vec<usize> = (0..plan.words.len()).filter(|&i| plan.words[i].cond.is_none()).collect();
+            let jobs: Vec<EvalJob> = plain.iter().map(|&i| EvalJob { word: &plan.words[i].word, points: &idx[i] }).collect();
+            let ends = gpu.endpoints(&jobs);
+            let mut e = vec![f64::NAN; plan.words.len()];
+            for (j, &i) in plain.iter().enumerate() {
+                let hits = ends[j * K..(j + 1) * K].iter().flatten().filter(|p| (p[0] as f64 - at[0]).abs() <= hx && (p[1] as f64 - at[1]).abs() <= hy).count();
+                e[i] = hits as f64 / K as f64;
+            }
+            let mass: f64 = plain.iter().map(|&i| plan.words[i].prob).sum();
+            let share = |lo: f64, hi: f64| plain.iter().filter(|&&i| e[i] >= lo && e[i] < hi).map(|&i| plan.words[i].prob).sum::<f64>() / mass;
+            let landing = |rate: &dyn Fn(f64) -> f64| {
+                let (mut q, mut l) = (0.0, 0.0);
+                for &i in &plain {
+                    let w = plan.words[i].prob * rate(e[i]);
+                    q += w;
+                    l += w * e[i];
+                }
+                l / q
+            };
+            println!(
+                "{name} at {zoom}, {kind}: {} words ({} drawn where they land, left out)
+   probability by a word's landing share: none {:.3}, under 0.1 {:.3}, 0.1 to 0.5 {:.3}, over 0.5 {:.3}
+   samples landing: as drawn {:.3}; by the root of the share {:.3}; by the share {:.3}",
+                plan.words.len(),
+                plan.words.len() - plain.len(),
+                share(0.0, 1e-9),
+                share(1e-9, 0.1),
+                share(0.1, 0.5),
+                share(0.5, 1.01),
+                landing(&|_| 1.0),
+                landing(&|x| x.sqrt().max(0.05)),
+                landing(&|x| x.max(0.05)),
+            );
+        }
+    }
+}
