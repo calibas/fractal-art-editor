@@ -351,10 +351,35 @@ struct Standby {
 /// margin measured was 0.99 or better.
 const STANDBY_MARGIN: f64 = 2.0;
 
+/// **How long a view a wide plan draws must hold still before its tight
+/// plan is made** (docs/projects/plan-reuse.md, part B). A move the wide
+/// plan covers is lit by it at once and loses nothing when a tighter plan
+/// replaces it (part A), so the tight plan is no longer urgent: started
+/// 250 ms after every move, it was nine seconds of planning beside the
+/// render on Julian Disc at 80,000, begun again at each move and thrown
+/// away by the next. It waits for the view to be left alone.
+const TIGHTEN_AFTER: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// A plan counts as a view's wide plan while its disc is at most this many
+/// times the view's radius: past it (a deep zoom in on an old plan) so few
+/// of its samples land that the tight plan is wanted now.
+const WIDE_AT_MOST: f64 = 2.5;
+
+/// The share of a wide plan's radius the view must stay inside for the
+/// plan to have room left; outside it, the next wide plan is made around
+/// the view before this one is left.
+const WIDE_ROOM: f64 = 0.75;
+
 /// Whether disc `inner` lies wholly inside disc `outer`.
 fn disc_contains(outer: crate::scene::cylinder::View, inner: crate::scene::cylinder::View) -> bool {
     let d = (outer.centre[0] - inner.centre[0]).hypot(outer.centre[1] - inner.centre[1]);
     d + inner.radius <= outer.radius
+}
+
+/// Whether a plan for disc `wide` has room left around `view`
+/// (`WIDE_ROOM`).
+fn has_room(wide: crate::scene::cylinder::View, view: crate::scene::cylinder::View) -> bool {
+    disc_contains(crate::scene::cylinder::View { radius: wide.radius * WIDE_ROOM, ..wide }, view)
 }
 
 /// Accumulate passes after which a render's density is counted exactly
@@ -590,6 +615,9 @@ pub struct FlameRenderer {
     /// A view change seen but not yet planned for, and when it was
     /// first seen. See `targeting_settle_delay`.
     cylinder_key_pending: Option<(u64, web_time::Instant)>,
+    /// The view (its key) a wide plan has been drawing whole, and since
+    /// when: its tight plan is made after `TIGHTEN_AFTER` of it.
+    covered_since: Option<(u64, web_time::Instant)>,
     /// What targeting decided for the current view — reported to the
     /// panel, never read by the render path (which asks `cylinders`).
     targeting_state: TargetingState,
@@ -958,6 +986,7 @@ impl FlameRenderer {
             leak_fraction: None,
             targeting_state: TargetingState::default(),
             cylinder_key_pending: None,
+            covered_since: None,
             cylinder_relative: false,
             cylinder_offsets: false,
             persistent_orbits: true,
@@ -4533,6 +4562,28 @@ impl FlameRenderer {
                 }
             }
         }
+        // **A wide plan draws all of this view: its tight plan waits for
+        // the view to be left alone** (`TIGHTEN_AFTER`), and meanwhile the
+        // next wide plan is made if this one is running out of room.
+        if self.plans_in_background(config) && self.wide_plan_draws(config) {
+            let since = match self.covered_since {
+                Some((k, since)) if k == key => since,
+                _ => {
+                    self.covered_since = Some((key, now));
+                    now
+                }
+            };
+            // ...and for a wide plan being made around it to be done: the
+            // tight plan is the less urgent of the two, and starting it
+            // would stop the other part-made.
+            let view = self.cylinder_view(config);
+            let wide_coming = self.plan_job.as_ref().is_some_and(|j| j.kind == PlanKind::Standby && has_room(j.view, view));
+            if now.duration_since(since) < TIGHTEN_AFTER || wide_coming {
+                self.keep_a_wide_plan_ahead(device, queue, config, key);
+                return false;
+            }
+        }
+        self.covered_since = None;
         self.cylinder_key_pending = None;
 
         // **Planned on a background thread** where the plan is the
@@ -5040,6 +5091,13 @@ impl FlameRenderer {
             && self.applied_view.is_some_and(|v| disc_contains(v, view))
     }
 
+    /// The radius of the disc the plan drawn now was made for. For the
+    /// gates.
+    #[cfg(test)]
+    pub(crate) fn applied_plan_radius(&self) -> Option<f64> {
+        self.applied_view.filter(|_| self.cylinders.is_some()).map(|v| v.radius)
+    }
+
     /// Whether the plan drawn now is this flame's and covers `config`'s
     /// view. For the gates.
     #[cfg(test)]
@@ -5070,6 +5128,37 @@ impl FlameRenderer {
         if !keeps {
             self.picture_restart = true;
         }
+    }
+
+    /// Whether a whole plan made for a disc a little wider than the view
+    /// -- a standby swapped in, or the plan of a view since zoomed into a
+    /// little -- is what draws it.
+    fn wide_plan_draws(&self, config: &FractalConfig) -> bool {
+        let view = self.cylinder_view(config);
+        !self.showing_on_the_way && self.on_screen_covers(config) && self.applied_view.is_some_and(|v| v.radius <= WIDE_AT_MOST * view.radius)
+    }
+
+    /// **Keep a wide plan ahead of the view** (plan-reuse.md, part B):
+    /// where neither the plan on screen nor a standby held or being made
+    /// has room left around the view, start one around it. A tight plan
+    /// still being made for a view since left is stopped: nobody will see
+    /// it.
+    fn keep_a_wide_plan_ahead(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, key: u64) {
+        if self.plan_job.as_ref().is_some_and(|j| j.kind == PlanKind::Tight && j.key != key) {
+            self.cancel_plan_job();
+        }
+        let view = self.cylinder_view(config);
+        let flame_key = Self::flame_key(config);
+        if self.applied_view.is_some_and(|v| has_room(v, view))
+            || self.standby.as_ref().is_some_and(|s| s.flame_key == flame_key && has_room(s.view, view))
+            || self.plan_job.as_ref().is_some_and(|j| j.flame_key == flame_key && (j.kind == PlanKind::Tight || has_room(j.view, view)))
+        {
+            return;
+        }
+        self.cancel_plan_job();
+        let wide = crate::scene::cylinder::View { radius: view.radius * STANDBY_MARGIN, ..view };
+        let gpu = self.gpu_planner(device, queue);
+        self.plan_job = self.spawn_plan(config, PlanKind::Standby, wide, 0, gpu).ok();
     }
 
     fn cancel_plan_job(&mut self) {
@@ -5154,8 +5243,10 @@ impl FlameRenderer {
             self.compute_bind_group = self.pipelines.create_compute_bind_group(device, &self.buffers);
             self.init_bind_group = self.pipelines.create_init_bind_group(device, &self.buffers);
         }
-        // The tight plan is up: now the standby around it, in reserve.
-        if self.cylinders.is_some() {
+        // The tight plan is up: now the standby around it, in reserve --
+        // unless one with room for this view is held already.
+        let held = self.standby.as_ref().is_some_and(|s| s.flame_key == job.flame_key && has_room(s.view, job.view));
+        if self.cylinders.is_some() && !held {
             let wide = crate::scene::cylinder::View {
                 radius: job.view.radius * STANDBY_MARGIN,
                 ..job.view

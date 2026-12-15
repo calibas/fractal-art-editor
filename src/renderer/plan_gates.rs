@@ -62,7 +62,7 @@ pub(crate) struct Move {
 /// The app's loop on `cfg` for up to `hold`, or until planning has been
 /// idle a second: frames drawn as the app draws them, the picture
 /// restarted where a plan is applied.
-pub(crate) fn follow(device: &wgpu::Device, queue: &wgpu::Queue, r: &mut FlameRenderer, cfg: &FractalConfig, what: &'static str, hold: Duration) -> Move {
+pub(crate) fn follow(device: &wgpu::Device, queue: &wgpu::Queue, r: &mut FlameRenderer, cfg: &FractalConfig, what: &'static str, at_least: Duration, hold: Duration) -> Move {
     let t0 = Instant::now();
     let mut m = Move { what, lit: None, last_plan: None, idle: None, applied: 0, restarts: 0, frames_before_last: 0, frames: 0, slowest_ms: 0.0, state: String::new() };
     let mut idle_from: Option<Instant> = None;
@@ -105,7 +105,7 @@ pub(crate) fn follow(device: &wgpu::Device, queue: &wgpu::Queue, r: &mut FlameRe
         } else {
             let since = *idle_from.get_or_insert_with(Instant::now);
             m.idle.get_or_insert((since - t0).as_secs_f64());
-            if since.elapsed() > Duration::from_secs(1) {
+            if since.elapsed() > Duration::from_secs(1) && t0.elapsed() >= at_least {
                 break;
             }
         }
@@ -138,24 +138,27 @@ fn show(name: &str, moves: &[Move]) {
     }
 }
 
-/// The moves measured: arriving, a pan of a twentieth of the view, a pan
-/// of the view's width, a zoom in by two and out by two.
-pub(crate) fn moves(cfg: &FractalConfig) -> Vec<(&'static str, FractalConfig)> {
+/// The moves measured: arriving and being left alone; pans of a
+/// twentieth, a quarter and a half of the view, each left as soon as
+/// planning rests; the last of them held still; then a zoom in by two and
+/// out by two. Each with how long the view is held at the least.
+pub(crate) fn moves(cfg: &FractalConfig) -> Vec<(&'static str, FractalConfig, Duration)> {
     let w = 4.0 / cfg.zoom as f64;
-    let at = |what: &'static str, zoom: f32, dx: f64| {
+    let at = |what: &'static str, zoom: f32, dx: f64, secs: u64| {
         let mut c = cfg.clone();
         c.zoom = zoom;
         c.pan_x = cfg.pan_x + dx;
-        (what, c)
+        (what, c, Duration::from_secs(secs))
     };
     vec![
-        at("arrive", cfg.zoom, 0.0),
-        at("pan 1/20 of a view", cfg.zoom, w / 20.0),
-        at("pan 1/4 of a view", cfg.zoom, w / 20.0 + w / 4.0),
-        at("pan a view", cfg.zoom, w / 20.0 + w / 4.0 + w),
-        at("zoom in 2x", cfg.zoom * 2.0, w / 20.0 + w / 4.0 + w),
-        at("zoom out 2x", cfg.zoom, w / 20.0 + w / 4.0 + w),
-        at("zoom out 2x again", cfg.zoom / 2.0, w / 20.0 + w / 4.0 + w),
+        at("arrive", cfg.zoom, 0.0, 0),
+        at("pan 1/20 of a view", cfg.zoom, w * 0.05, 0),
+        at("pan 1/4 more", cfg.zoom, w * 0.30, 0),
+        at("pan 1/2 more", cfg.zoom, w * 0.80, 0),
+        at("...and held still", cfg.zoom, w * 0.80, 6),
+        at("zoom in 2x", cfg.zoom * 2.0, w * 0.80, 0),
+        at("zoom out 2x", cfg.zoom, w * 0.80, 0),
+        at("zoom out 2x again", cfg.zoom / 2.0, w * 0.80, 0),
     ]
 }
 
@@ -200,7 +203,7 @@ fn what_a_move_of_the_view_costs() {
             continue;
         }
         let mut r = renderer(&device, &queue, &cfg);
-        let out: Vec<Move> = moves(&cfg).into_iter().map(|(what, c)| follow(&device, &queue, &mut r, &c, what, Duration::from_secs(40))).collect();
+        let out: Vec<Move> = moves(&cfg).into_iter().map(|(what, c, at_least)| follow(&device, &queue, &mut r, &c, what, at_least, Duration::from_secs(60))).collect();
         show(&name, &out);
     }
 }
@@ -227,7 +230,11 @@ fn a_plan_replaced_mid_picture_keeps_the_picture() {
         let Some(mut cfg) = preset(name) else { continue };
         cfg.render_mode = RenderMode::TwoD;
         cfg.zoom = zoom;
-        cfg.levels_enabled = false;
+        // Levels on, as it is by default: its thresholds are multiples of
+        // the frame's mean density, which is the count that would drift
+        // if a wide plan's samples were counted as a tight plan's (the
+        // reason this was not done before: tracker P7).
+        cfg.levels_enabled = true;
         let reg = crate::variations::global_registry();
         let at = crate::scene::backward::Backward::read(&cfg.flame, &reg).expect("walked").sample_point(0.75);
         (cfg.pan_x, cfg.pan_y) = (at[0], at[1]);
@@ -259,8 +266,69 @@ fn a_plan_replaced_mid_picture_keeps_the_picture() {
         if c.over_5 > (c.judged / 50).max(1) {
             failures.push(format!("{name} at {zoom}: {} of {} blocks over 5", c.over_5, c.judged));
         }
+        // The pictures themselves, through the tone map and Levels: the
+        // mean of each channel over the frame, and how far apart pixel by
+        // pixel against two renders of the tight plan throughout.
+        let again = render_blocks(&device, &queue, &cfg, N, &Run { plan: Some(&tight), frames: 8, reps: 1, ..Default::default() });
+        let mean = |img: &[u8]| (0..3).map(|k| img.chunks_exact(4).map(|p| p[k] as f64).sum::<f64>() / (img.len() / 4) as f64).collect::<Vec<_>>();
+        let apart = |a: &[u8], b: &[u8]| a.iter().zip(b).map(|(x, y)| (*x as f64 - *y as f64).abs()).sum::<f64>() / a.len() as f64;
+        let (m_r, m_t) = (mean(&replaced.image), mean(&throughout.image));
+        let (d, noise) = (apart(&replaced.image, &throughout.image), apart(&again.image, &throughout.image));
+        println!("    tone-mapped, Levels on: channel means {m_r:.2?} against {m_t:.2?}; pixels {d:.2} grey levels apart, two renders of the tight plan {noise:.2}");
+        for k in 0..3 {
+            if (m_r[k] - m_t[k]).abs() > 1.0 + 0.02 * m_t[k] {
+                failures.push(format!("{name} at {zoom}: the tone-mapped picture's channel {k} is {:.2} against {:.2}", m_r[k], m_t[k]));
+            }
+        }
+        if d > 2.0 * noise + 1.0 {
+            failures.push(format!("{name} at {zoom}: the tone-mapped pictures are {d:.2} grey levels apart, the noise {noise:.2}"));
+        }
     }
     assert!(judged > 0, "nothing was judged");
     assert!(failures.is_empty(), "{}", failures.join("
 "));
 }
+
+/// **A move a wide plan covers starts no tight plan until the view is
+/// left alone** (plan-reuse.md, part B). Julian Disc at 3,000, arrived at
+/// and left until its standby is held; then a pan of a twentieth of the
+/// view: lit by the standby within a second, the picture not restarted,
+/// and no plan being made. Held still, the tight plan is made and replaces
+/// the standby, the picture still not restarted.
+#[test]
+#[ignore = "needs a GPU"]
+fn a_covered_move_waits_to_tighten() {
+    let (device, queue) = device();
+    let mut cfg = preset("Julian Disc").expect("the preset");
+    cfg.render_mode = RenderMode::TwoD;
+    cfg.cylinder_targeting = true;
+    cfg.zoom = 3000.0;
+    let at = crate::scene::backward::Backward::read(&cfg.flame, &crate::variations::global_registry()).expect("walked").sample_point(0.75);
+    (cfg.pan_x, cfg.pan_y) = (at[0], at[1]);
+    let mut r = renderer(&device, &queue, &cfg);
+    let none = Duration::ZERO;
+    let arrive = follow(&device, &queue, &mut r, &cfg, "arrive", none, Duration::from_secs(90));
+    assert!(r.has_standby_plan(), "no standby after arriving: {}", arrive.state);
+    let tight_radius = r.applied_plan_radius().expect("a plan");
+
+    let mut moved = cfg.clone();
+    moved.pan_x += 0.05 * 4.0 / cfg.zoom as f64;
+    let pan = follow(&device, &queue, &mut r, &moved, "pan", none, Duration::from_secs(90));
+    show("Julian Disc at 3000", &[arrive, pan]);
+    let pan = follow(&device, &queue, &mut r, &moved, "pan, a moment on", none, Duration::from_secs(2));
+    assert!(r.plan_covers_view(&moved), "the standby does not draw the moved view");
+    assert_eq!(pan.restarts, 0, "a covered move restarted the picture");
+    assert!(r.planning_elapsed().is_none() && pan.applied == 0, "a tight plan was started while the view was being moved");
+    let wide_radius = r.applied_plan_radius().expect("a plan");
+    assert!(wide_radius > 1.5 * tight_radius, "the plan drawn is not the wide one: {wide_radius:e} against {tight_radius:e}");
+
+    let held = follow(&device, &queue, &mut r, &moved, "held still", TIGHTEN_WAIT, Duration::from_secs(90));
+    show("held", std::slice::from_ref(&held));
+    assert_eq!(held.restarts, 0, "the tight plan restarted the picture");
+    let now = r.applied_plan_radius().expect("a plan");
+    assert!(now < 1.2 * tight_radius, "left alone, the view was not given its tight plan: {now:e} against {tight_radius:e}");
+    assert!(r.plan_covers_view(&moved));
+}
+
+/// Longer than the renderer waits before tightening.
+const TIGHTEN_WAIT: Duration = Duration::from_secs(5);

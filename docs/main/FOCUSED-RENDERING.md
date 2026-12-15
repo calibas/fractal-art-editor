@@ -176,11 +176,17 @@ Two consequences:
 - **Editing keeps brightness.** Trim, removals and solo take a subset of
   the plan's words and recompute its mass (`word_tree::subset`), so
   what remains is as bright as it was.
-- **A new plan restarts the picture.** Samples drawn under one plan
-  carry its mass, so every plan that lands -- a tight plan, a plan on
-  the way, a standby swapped in -- resets the accumulation
-  (`FlameRenderer::take_plan_arrived`). Carrying the accumulation
-  across a plan was considered and dropped (tracker P7).
+- **A whole plan in place of a whole plan keeps the picture.** The
+  buffer counts each dispatch at what it stood for -- its samples times
+  the scale of the plan it was drawn with (`equivalent_in_buffer`) -- so
+  the standby's samples stay good when the tight plan lands
+  ([plan-reuse.md](../projects/plan-reuse.md), part A; this was
+  considered and dropped as tracker P7, and is measured there against
+  that entry's reasons). The picture still restarts
+  (`FlameRenderer::take_picture_restart`) where the buffer holds part of
+  a view -- a plan on the way, an older view's plan -- where the shader
+  changes, where no plan is drawn after, under PathMap and under auto
+  exposure.
 
 **Auto exposure** (`FractalConfig::auto_exposure`, the View panel's
 Deep Zoom section) is a separate switch. It counts plot attempts and
@@ -496,9 +502,17 @@ word.
 plan is made for a disc of twice the view's radius and held. When the
 view leaves the plan on screen but stays inside the standby's disc -- a
 pan of up to one view radius, a zoom out of up to 2× -- the standby is
-swapped in on that frame, and a tight plan for the new view is made.
-A plan for the view itself is never made with a margin: that would cost
-the picture you stop on its efficiency.
+swapped in on that frame. A plan for the view itself is never made with
+a margin: that would cost the picture you stop on its efficiency.
+
+**A move a wide plan covers starts no tight plan at once**
+([plan-reuse.md](../projects/plan-reuse.md), part B). While a plan made
+for a disc up to 2.5 times the view's radius draws all of the view, the
+tight plan waits until the view has been still for `TIGHTEN_AFTER` (3 s),
+and replaces the wide one without a restart. Meanwhile, if neither the
+plan on screen nor a standby has room left around the view (the view
+inside three quarters of its radius, `WIDE_ROOM`), the next wide plan is
+made around the view, before the one on screen is left.
 
 **The governor cap** (tracker P10). The planner submits to the render's
 own GPU queue, so each of its round trips waits behind the dispatch
@@ -631,6 +645,9 @@ accumulator instead:
 | `a_ladder_planned_render_is_the_untargeted_render` | A render through the ladder's plan against the plain render, by density |
 | `a_planned_render_keeps_a_colour_its_variations_write` | A colour-writing flame through a plan against the plain render, by each channel's light |
 | `the_app_plans_a_sampled_flame_in_the_background` | A sampled flame's plan lands without a frame waiting on it |
+| `a_plan_replaced_mid_picture_keeps_the_picture` | A wide plan then the tight one, nothing restarted, against the tight plan throughout: by density, and the tone-mapped picture with Levels on |
+| `a_covered_move_waits_to_tighten` | A pan the standby covers is lit, restarts nothing and starts no plan; held still, the tight plan replaces it |
+| `what_a_move_of_the_view_costs` | A measurement that prints: the app's loop through pans and zooms, what was on screen when and what was thrown away |
 | `a_planned_render_under_xaos_is_the_untargeted_render` | Xaos flames (the forward planner's and the ladder's, one with a chain that cycles) through a plan against the plain render, by density |
 | `a_plans_deposits_under_xaos_are_the_games` | On the CPU: a plan's words forced on the game's points with the xaos deposit, against the game itself (not ignored) |
 
@@ -690,5 +707,7 @@ targeting it.
 **Trim and removals change the picture on purpose.** They are artistic
 edits saved in the config, not quality settings.
 
-**A plan resets the accumulation.** A long pan with an expensive flame
-shows a restart each time a plan lands; that is by design.
+**A plan on the way resets the accumulation**, and so does the plan
+that follows it: a long pan with an expensive flame, past every plan
+held, shows a restart at each. A whole plan replacing a whole plan does
+not.

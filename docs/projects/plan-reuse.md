@@ -259,3 +259,95 @@ order of work, not a cut:
 A true cut for the walk needs each word to say where in the wide disc it
 lands (a coarse mask from the walk's own points); to be measured before
 it is built.
+
+### This was decided against once (tracker P7, 2026-09-29)
+
+Found after part A was built: the tracker's P7 is this proposal, dropped
+for four reasons. Each, against what is built:
+
+- *Levels measures against samples over pixels, which a wide plan's
+  samples would skew* (a sixth of them land in the view, two thirds of a
+  tight plan's). The count is of what each dispatch stood for, and
+  Levels' reference is that count in the CURRENT plan's units, so a wide
+  plan's sample counts for the share of a tight one's it lands. Measured
+  with Levels on: the tone-mapped picture after a swap has the channel
+  means of the tight plan throughout to 0.06 of a grey level, and differs
+  from it pixel by pixel as two renders of the tight plan differ (1.3
+  against 1.2 grey levels, 1.5 against 1.3, 2.2 against 2.1).
+- *Auto exposure scales the whole count by the current coverage.* Still
+  true: under auto exposure a plan restarts the picture as before.
+- *A third count to keep aligned through every reset path.* It is one
+  more number, set and cleared beside `samples_in_buffer` at its three
+  sites. With no plan it equals the sample count exactly, so an
+  untargeted render cannot be moved by it.
+- *Each plan's small errors would blend after a swap.* They do: the
+  picture after a swap is a mix of two plans' pictures, each within its
+  own tolerance, tending to the tight plan's as its samples come to
+  outnumber the rest. Not measured separately from the density
+  comparison above.
+
+And P7 judged what would be kept small (1 to 5 s of standby). On Julian
+Disc at 80,000 it is nine seconds, and the restart itself is what was
+reported.
+
+### Part B, first step, as built: no tight plan while the view is moved
+
+In `sync_cylinders`, once the view has settled:
+
+- **While a wide plan draws all of the view** (`wide_plan_draws`: a whole
+  plan whose disc is at most 2.5 times the view's radius), the tight plan
+  is not started until the view has been still for `TIGHTEN_AFTER`
+  (3 s). It then replaces the wide plan without a restart.
+- **A wide plan is kept ahead** (`keep_a_wide_plan_ahead`): where neither
+  the plan on screen nor a standby held or being made has room left
+  around the view (`WIDE_ROOM`: the view inside three quarters of the
+  plan's radius), one is made around the view. A tight plan still being
+  made for a view since left is stopped. The tight plan also waits for a
+  wide plan in the making, which it used to cut short.
+- After a tight plan lands, no second standby is made where one with
+  room is held.
+
+**The gate** (`a_covered_move_waits_to_tighten`, Julian Disc at 3,000):
+after a pan of a twentieth of the view the standby lights it in 0.2 s,
+the picture is not restarted and no plan is started; held still, the
+tight plan lands 4.5 s after the move and the picture is still not
+restarted.
+
+**Julian Disc at 80,000 again** (moves made as soon as planning rests,
+except where held):
+
+| move | lit by a plan that covers the view | plans started | restarts |
+|---|---|---|---|
+| arrive | 1.4 s (plans on the way) | tight 6.4 s, standby to 17.5 s | 5 (the plans on the way) |
+| pan 1/20 of a view | 0.44 s (the standby is put on the GPU) | none | 0 |
+| pan 1/4 more | at once | none | 0 |
+| pan 1/2 more, and left | at once | a wide plan ahead, then the tight one: done at 19.6 s | 0 |
+| zoom in 2x | at once | none (until left alone) | 0 |
+| zoom out 2x | at once | none | 0 |
+| zoom out 2x again | 0.41 s | as "pan 1/2 more": done at 18.2 s | 0 |
+
+So a slight pan is half a second and no planning, where it was ten
+seconds and twenty of planning. Checked besides: the older gates
+(`a_plan_is_made_in_the_background`, `a_standby_plan_covers_a_move`,
+`plans_on_the_way_are_shown_until_the_plan_lands`,
+`a_plan_on_the_gpu_shares_it_with_the_render`, the ladder's app-loop
+gate); the library's tests (2,499 pass); the web build.
+
+**What is left of it, in the order the numbers suggest:**
+
+- *The 0.4 s when a plan is put on the GPU.* A plan of 50,000 to 95,000
+  words of 96 symbols is packed and uploaded on the render's thread: the
+  one frame of 370 to 420 ms in the runs above. Pack it on the planner's
+  thread and hand over the table.
+- *A drag that outruns the wide plan.* A wide plan takes Julian Disc 11 s
+  to make; panning further than its room in less than that still ends on
+  a view nothing covers. A wider margin costs the walk little (a fifth
+  more time for four times the area) but lands fewer samples while it
+  draws. Left at 2 as decided; to revisit with the cut.
+- *The cut.* A wide plan draws at the landing rate of its whole disc
+  until the tight plan replaces it. For the ladder and the forward
+  planner the cut is a filter (section 2, B); for the walk it needs a
+  mask a word (above).
+- *The ladder's kept levels* (C), *rates from the render* (D), *pacing*
+  (E): not started.
+- Not seen in the app yet.
