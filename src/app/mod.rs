@@ -3297,10 +3297,11 @@ impl App {
                         self.config_manager.system_settings().burn_in,
                     );
                 }
-                // A new plan arrived: what was accumulated was drawn
-                // under the previous one (or none) and carries a
-                // different weight, so the picture starts again.
-                if renderer.take_plan_arrived() {
+                // A plan arrived that what was accumulated cannot be kept
+                // under: a partial picture before it, or a shader change
+                // (`FlameRenderer::plan_replaced`). A whole plan after a
+                // whole plan keeps the picture.
+                if renderer.take_picture_restart() {
                     renderer.reset(
                         &mut render_encoder,
                         &self.gpu.queue,

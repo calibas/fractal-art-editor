@@ -463,6 +463,25 @@ pub struct FlameRenderer {
     /// stays put → tonemap reads scale-mismatched data → preview
     /// mode goes ~N× dimmer than steady-state for N drag frames.
     samples_in_buffer: u64,
+    /// **What the buffer holds, in iterations of the plain chaos game**
+    /// (docs/projects/plan-reuse.md, part A): each dispatch's samples
+    /// times the scale of the plan it was drawn with
+    /// (`Cylinders::iteration_scale`; 1 with no plan), summed. A pixel's
+    /// density is its hits over this. Counted a dispatch at a time, and
+    /// not as the samples times the CURRENT plan's scale, so that samples
+    /// drawn under one plan stay what they are when another replaces it:
+    /// hits are counts, and counts drawn at different rates pool as the
+    /// sum of hits over the sum of what each dispatch stood for. With one
+    /// plan throughout it is the product it was.
+    equivalent_in_buffer: f64,
+    /// Whether every dispatch in the buffer was drawn complete for the
+    /// view: by the plain game, or through a plan made for a disc that
+    /// holds the view (not a plan on the way, not an older view's plan
+    /// lighting part of this one). Then a plan that replaces what is
+    /// drawing need not restart the picture (`plan_replaced`).
+    picture_complete: bool,
+    /// The same of the dispatch about to be made; `sync_cylinders` says.
+    drawing_complete: bool,
     /// Samples of the most recent compute batch — the unit for the
     /// auto-refit's "how many batches deep are we" estimate.
     last_batch_samples: u64,
@@ -672,6 +691,9 @@ pub struct FlameRenderer {
     /// samples drawn under the previous plan (or none), which carry a
     /// different weight, so the app resets on this.
     plan_arrived: bool,
+    /// A plan was applied that the picture cannot be kept under
+    /// (`plan_replaced`): the app's cue to start it again.
+    picture_restart: bool,
     /// The plan on screen is a plan on the way (tracker P8): a later one
     /// may replace it, whatever it covers.
     showing_on_the_way: bool,
@@ -878,6 +900,9 @@ impl FlameRenderer {
             total_iterations: 0,
             effective_iterations: 0,
             samples_in_buffer: 0,
+            equivalent_in_buffer: 0.0,
+            picture_complete: true,
+            drawing_complete: true,
             last_batch_samples: 0,
             bounds_stats: crate::renderer::density_stats::BoundsTracker::new(device),
             coverage_stats: crate::renderer::density_stats::BoundsTracker::new(device),
@@ -961,6 +986,7 @@ impl FlameRenderer {
             background_planning: false,
             plan_job: None,
             plan_arrived: false,
+            picture_restart: false,
             showing_on_the_way: false,
             applied_flame_key: None,
             applied_view: None,
@@ -1107,6 +1133,8 @@ impl FlameRenderer {
         self.total_iterations = 0;
         self.effective_iterations = 0; // Reset for new accumulation phase
         self.samples_in_buffer = 0; // Buffer's contents will be replaced/regrown after the reset
+        self.equivalent_in_buffer = 0.0;
+        self.picture_complete = true;
         self.frame_counter = 0; // Reset frame counter for deterministic seed progression
         self.accum_passes = 0;
     }
@@ -1553,12 +1581,19 @@ impl FlameRenderer {
         // reflect cumulative compute work while bucket_count in the
         // shader only reflects one frame — preview-mode brightness
         // would drop ~N× across N drag frames.
+        // ...and what this dispatch stood for, by the plan it was drawn
+        // with (`equivalent_in_buffer`).
+        let standing_for = samples_this_frame as f64 * self.cylinder_iteration_scale();
         if self.overwrite_mode {
             self.samples_in_buffer = samples_this_frame;
+            self.equivalent_in_buffer = standing_for;
+            self.picture_complete = self.drawing_complete;
             self.last_batch_samples = samples_this_frame;
             self.accum_passes = 1;
         } else {
             self.samples_in_buffer += samples_this_frame;
+            self.equivalent_in_buffer += standing_for;
+            self.picture_complete &= self.drawing_complete;
             self.last_batch_samples = samples_this_frame;
             self.accum_passes += 1;
         }
@@ -1834,10 +1869,13 @@ impl FlameRenderer {
         // is the plain `samples / pixels`. That cancellation is not a
         // coincidence -- it is the two halves (the estimator's weight,
         // and the exposure policy) agreeing.
-        ((self.samples_in_buffer as f32)
+        //
+        // Counted a dispatch at a time (`equivalent_in_buffer`), so a
+        // plan that replaces another mid-picture leaves the samples
+        // already drawn at what they stood for.
+        ((self.equivalent_in_buffer as f32)
             * self.solid_density_fraction
             * self.frame_coverage_fraction
-            * self.cylinder_iteration_scale() as f32
             / total_pixels.max(1.0))
             .max(1e-6)
     }
@@ -4374,6 +4412,22 @@ impl FlameRenderer {
         queue: &Queue,
         config: &FractalConfig,
     ) -> bool {
+        let reload = self.sync_cylinders_inner(device, queue, config);
+        // What the next dispatch draws: all of the view (the plain game,
+        // or a whole plan whose disc holds the view), or part of it --
+        // and a picture with part of a view in it is partial from here,
+        // whether or not the dispatch is folded in.
+        self.drawing_complete = self.cylinders.is_none() || (!self.showing_on_the_way && self.on_screen_covers(config));
+        self.picture_complete &= self.drawing_complete;
+        reload
+    }
+
+    fn sync_cylinders_inner(
+        &mut self,
+        device: &Device,
+        queue: &Queue,
+        config: &FractalConfig,
+    ) -> bool {
         // Targeting off, and nothing of it held: nothing to sync. Every
         // flame reaches here every frame, and the key below hashes the
         // whole flame.
@@ -4418,6 +4472,7 @@ impl FlameRenderer {
         {
             if solo_moved {
                 self.plan_arrived = true;
+                self.picture_restart = true;
             }
             let before = self.cylinder_arm();
             let full = self.cylinders_full.take();
@@ -4817,10 +4872,18 @@ impl FlameRenderer {
         self.plan_job.as_ref().filter(|j| j.kind == PlanKind::Tight).map(|j| j.started.elapsed())
     }
 
-    /// Whether a background plan was applied since the last call. The
-    /// accumulation must be reset when it was: see `plan_arrived`.
+    /// Whether a background plan was applied since the last call. (Not
+    /// whether the picture starts again for it: `take_picture_restart`.)
     pub fn take_plan_arrived(&mut self) -> bool {
         std::mem::take(&mut self.plan_arrived)
+    }
+
+    /// Whether a plan was applied since the last call that the picture
+    /// cannot be kept under, so the accumulation must be reset
+    /// (`plan_replaced`): a partial picture before it, a shader change, no
+    /// plan after it. A whole plan in place of a whole plan keeps it.
+    pub fn take_picture_restart(&mut self) -> bool {
+        std::mem::take(&mut self.picture_restart)
     }
 
     /// Whether a plan of either kind -- the view's own, or the standby
@@ -4884,8 +4947,7 @@ impl FlameRenderer {
         let after = self.cylinder_arm();
         self.applied_view = Some(sb.view);
         self.applied_flame_key = Some(flame_key);
-        // Samples drawn under the previous plan carry its weight.
-        self.plan_arrived = true;
+        self.plan_replaced(config, before != after);
         if buffers_changed {
             self.compute_bind_group = self.pipelines.create_compute_bind_group(device, &self.buffers);
             self.init_bind_group = self.pipelines.create_init_bind_group(device, &self.buffers);
@@ -4919,7 +4981,7 @@ impl FlameRenderer {
 
     /// **The accumulated density of each pixel, per iteration of the
     /// unbiased chaos game it stands for**: the accumulator's weighted hit
-    /// count over `samples_in_buffer` times `cylinder_iteration_scale`. The
+    /// count over `equivalent_in_buffer`. The
     /// picture's measure, before any tone map, so a targeted render and an
     /// untargeted one can be compared number for number. Row-major.
     #[cfg(test)]
@@ -4958,7 +5020,7 @@ impl FlameRenderer {
         buffer.slice(..).map_async(MapMode::Read, |_| {});
         let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
         let data = buffer.slice(..).get_mapped_range();
-        let per = 1.0 / (self.samples_in_buffer.max(1) as f64 * self.cylinder_iteration_scale());
+        let per = 1.0 / self.equivalent_in_buffer.max(1.0);
         let mut out = Vec::with_capacity((self.width * self.height) as usize);
         for y in 0..self.height {
             let at = (y * padded) as usize;
@@ -4976,6 +5038,38 @@ impl FlameRenderer {
         self.cylinders.is_some()
             && self.applied_flame_key == Some(Self::flame_key(config))
             && self.applied_view.is_some_and(|v| disc_contains(v, view))
+    }
+
+    /// Whether the plan drawn now is this flame's and covers `config`'s
+    /// view. For the gates.
+    #[cfg(test)]
+    pub(crate) fn plan_covers_view(&self, config: &FractalConfig) -> bool {
+        self.on_screen_covers(config)
+    }
+
+    /// **A whole plan was put in place of what was drawing: must the
+    /// picture start again?** (docs/projects/plan-reuse.md, part A.) Not
+    /// where everything in the buffer was drawn complete for this view and
+    /// a plan is drawn now: the buffer counts each dispatch at what it
+    /// stood for (`equivalent_in_buffer`), so the standby's samples stay
+    /// good when the tight plan lands, where the picture used to restart
+    /// and the seconds drawn meanwhile were thrown away.
+    ///
+    /// It starts again, as it did, where the buffer holds a partial
+    /// picture (a plan on the way, an older view's plan); where the shader
+    /// changes (`reload`: the load clears the buffer); where no plan is
+    /// drawn now; under PathMap, whose per-pixel paths are a plan's; and
+    /// under auto exposure, whose measured coverage is of one plan.
+    fn plan_replaced(&mut self, config: &FractalConfig, reload: bool) {
+        let keeps = self.picture_complete
+            && !reload
+            && self.cylinders.is_some()
+            && !self.auto_exposure
+            && config.color_mode != ColorMode::PathMap;
+        self.plan_arrived = true;
+        if !keeps {
+            self.picture_restart = true;
+        }
     }
 
     fn cancel_plan_job(&mut self) {
@@ -5015,7 +5109,10 @@ impl FlameRenderer {
                     self.showing_on_the_way = self.cylinders.is_some();
                     self.applied_flame_key = Some(job_flame);
                     self.applied_view = self.cylinders.is_some().then_some(job_view);
+                    // Part of the view's light: what was drawn is not kept
+                    // under it, nor it under the plan that follows.
                     self.plan_arrived = true;
+                    self.picture_restart = true;
                     log::info!("plan on the way after {:.2} s: {words} words", started.elapsed().as_secs_f64());
                     if buffers_changed {
                         self.compute_bind_group = self.pipelines.create_compute_bind_group(device, &self.buffers);
@@ -5051,7 +5148,7 @@ impl FlameRenderer {
         self.cylinder_key = Some(key);
         self.applied_flame_key = Some(job.flame_key);
         self.applied_view = self.cylinders.is_some().then_some(job.view);
-        self.plan_arrived = true;
+        self.plan_replaced(config, before != after);
         log::info!("cylinder plan ready after {:.2} s", job.started.elapsed().as_secs_f64());
         if buffers_changed {
             self.compute_bind_group = self.pipelines.create_compute_bind_group(device, &self.buffers);
@@ -7000,7 +7097,7 @@ mod exact_count_tests {
     /// Pixel 0's texel, raw.
     fn texel(r: &FlameRenderer, device: &wgpu::Device, queue: &wgpu::Queue) -> [f32; 4] {
         let p = r.read_accumulator_blocking(device, queue)[0];
-        let per = 1.0 / (r.samples_in_buffer.max(1) as f64 * r.cylinder_iteration_scale());
+        let per = 1.0 / r.equivalent_in_buffer.max(1.0);
         [p[0] as f32, p[1] as f32, p[2] as f32, (p[3] / per) as f32]
     }
 

@@ -19,6 +19,8 @@ pub(crate) mod density_gates;
 #[cfg(test)]
 mod orbit_gates;
 #[cfg(test)]
+pub(crate) mod plan_gates;
+#[cfg(test)]
 mod param_cost;
 #[cfg(test)]
 mod flame_timing;

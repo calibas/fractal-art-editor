@@ -1,6 +1,8 @@
 # Plans that follow the view: reuse, margin, and no restarts
 
-**Status: a draft to plan from (2026-12-14). Nothing here is built.**
+**Status (2026-12-14): decided -- this first, a margin of 2, a drag drawn
+through the plan. Step 0 measured and part A built (section 5); branch
+`plan-reuse`.**
 Asked: a small pan should not cost a fresh plan; a plan with room around
 the view, kept off the GPU; a plan that improves alongside the render
 instead of competing with it and then throwing away what was drawn.
@@ -171,3 +173,89 @@ this way) instead of running flat out beside the render.
 - Whether a drag should draw through the cut every frame (lit while
   moving), or keep today's plain game until the view holds.
 - Where this sits against post-symmetry and the climb past 1e5.
+
+## 5. As built and measured
+
+The case reported: **Julian Disc at 80,000** (the walk's; a plan of
+42,000 to 107,000 words of 96 symbols). `what_a_move_of_the_view_costs`
+(`src/renderer/plan_gates.rs`) runs the app's frame loop through seven
+moves of the view and says what was on screen when.
+
+### Step 0: today
+
+| move | lit by a plan that covers the view | the tight plan lands, and the picture restarts | planning stops | frames thrown away, of those drawn |
+|---|---|---|---|---|
+| arrive | 2.5 s (plans on the way) | 3.5 s | 14.7 s | |
+| pan 1/20 of a view | 0.5 s (the standby) | 9.4 s | 20.7 s | 548 of 1,197 |
+| pan 1/4 of a view | 0.4 s | 9.8 s | 20.6 s | 576 of 1,193 |
+| pan a view | 0.4 s | 8.7 s | 19.7 s | 511 of 1,149 |
+| zoom in 2x | at once (the old plan) | 6.5 s | 16.2 s | 360 of 884 |
+| zoom out 2x | 0.2 s | 9.4 s | 20.4 s | 491 of 1,137 |
+| zoom out 2x again | 0.5 s | 11.8 s | 18.9 s | 666 of 1,162 |
+
+So the ten seconds after a slight pan are not a wait for a plan: the
+standby lights the picture within half a second, and nine seconds later
+the tight plan lands and **the nine seconds drawn are thrown away**. And
+each stop is about twenty seconds of planning beside the render (a tight
+plan, 9 s; then a standby, 11 s).
+
+Two things read off it for later parts: a wide plan costs the walk only a
+fifth more than a tight one (11 s against 9 s for four times the area);
+and putting a plan of 50,000 words on the GPU is the 0.4 s before a pan
+is lit (the table is packed and uploaded on the render's thread).
+
+### Part A, as built: a plan replaced does not restart the picture
+
+- `FlameRenderer::equivalent_in_buffer`: each dispatch's samples times
+  the scale of the plan it was drawn with, summed. The tone map's sample
+  density and the gates' density readback divide by it, where they used
+  the samples times the current plan's scale. With one plan throughout
+  it is the number it was (to f32 rounding; exactly, with no plan).
+- `picture_complete`: whether everything in the buffer was drawn whole
+  for the view (the plain game, or a plan whose disc holds the view; not
+  a plan on the way, not an older view's plan lighting part of this one).
+- `plan_replaced`: a plan put in place of what was drawing restarts the
+  picture only where it must -- a partial picture before it, a shader
+  change (the load clears the buffer), no plan after it, PathMap, auto
+  exposure. The app resets on `take_picture_restart`;
+  `take_plan_arrived` still says a plan was applied, as the older gates
+  read it.
+
+**The gate** (`a_plan_replaced_mid_picture_keeps_the_picture`): a view's
+wide plan for four frames then its tight plan for four, nothing
+restarted, against the tight plan for eight, by density in 8 replicates
+-- Julian Disc at 300 and 3,000, Grand Julian at 2,000: the whole view
+0.9998 to 1.0002, no block past 3.9 standard errors. Counted the old way
+the same render would read 0.63 to 0.71 of its density.
+
+**The moves again, on Julian Disc at 80,000:** after the first arrival
+no move restarts the picture -- no frames thrown away on any of the six,
+where 360 to 666 were -- and a pan is lit at 0.4 s as before. Planning
+still runs about twenty seconds a stop; that is part B's.
+
+Checked besides: the three older background-planning gates
+(`a_plan_is_made_in_the_background`, `a_standby_plan_covers_a_move`,
+`plans_on_the_way_are_shown_until_the_plan_lands`); the library's tests
+(2,499 pass); the web build.
+
+Not seen in the app yet.
+
+### What step 0 changes in part B, for the walk
+
+The walk does not carry a word's image (it pulls the view back through
+the inverses; a word keeps a few start points, not where it lands), so
+the cheap cut of section 2 is the ladder's and the forward planner's,
+not the walk's as it stands. For the walk the first step of B is the
+order of work, not a cut:
+
+- a move the wide plan covers keeps drawing it, and **no tight plan is
+  started while the view is being moved about**; the tight plan is made
+  once the view has been still a few seconds, and lands without a
+  restart (part A);
+- the wide plan is made again, centred on the view, when the view nears
+  its edge -- before it is needed, where today the one standby is used
+  up by the first move and the next is twenty seconds away.
+
+A true cut for the walk needs each word to say where in the wide disc it
+lands (a coarse mask from the walk's own points); to be measured before
+it is built.
