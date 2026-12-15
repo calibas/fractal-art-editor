@@ -330,7 +330,10 @@ enum PlanKind {
 struct Standby {
     view: crate::scene::cylinder::View,
     flame_key: u64,
-    plan: crate::scene::cylinder::Cylinders,
+    /// Shared with the plan drawn while it was that
+    /// (`FlameRenderer::apply_plan`); its own again by the time it is
+    /// swapped in.
+    plan: std::sync::Arc<crate::scene::cylinder::Cylinders>,
 }
 
 /// How much wider than the view the standby plan's disc is, in radius.
@@ -5228,7 +5231,8 @@ impl FlameRenderer {
         }
         let sb = self.standby.take()?;
         let before = self.cylinder_arm();
-        let buffers_changed = self.apply_plan(device, queue, config, Some(Ok(sb.plan)));
+        let plan = std::sync::Arc::try_unwrap(sb.plan).unwrap_or_else(|p| (*p).clone());
+        let buffers_changed = self.apply_plan(device, queue, config, Some(Ok(plan)));
         let after = self.cylinder_arm();
         self.applied_view = Some(sb.view);
         self.applied_flame_key = Some(flame_key);
@@ -5474,7 +5478,7 @@ impl FlameRenderer {
                 if let Ok(plan) = outcome {
                     if plan.speedup() > 1.0 || Self::keeps_plan(config) {
                         log::info!("standby plan ready after {:.2} s", job.started.elapsed().as_secs_f64());
-                        self.standby = Some(Standby { view: job.view, flame_key: job.flame_key, plan });
+                        self.standby = Some(Standby { view: job.view, flame_key: job.flame_key, plan: std::sync::Arc::new(plan) });
                     }
                 }
             }
@@ -5484,9 +5488,21 @@ impl FlameRenderer {
             // Made for a view the user has left.
             return None;
         }
+        // **The wide plan this one replaces goes back in reserve**
+        // (docs/projects/plan-reuse.md, part B): it still holds the view
+        // with room to spare, and making another like it was eleven
+        // seconds of planning on Julian Disc at 80,000, after every view
+        // left alone long enough to be given its tight plan.
+        let reserve = (outcome.is_ok() && !self.showing_on_the_way && self.standby.is_none() && self.applied_flame_key == Some(job.flame_key))
+            .then(|| self.applied_view.zip(self.cylinders_full.clone()))
+            .flatten()
+            .filter(|(wide, _)| wide.radius > 1.5 * job.view.radius && has_room(*wide, job.view));
         let before = self.cylinder_arm();
         let buffers_changed = self.apply_plan(device, queue, config, Some(outcome));
         let after = self.cylinder_arm();
+        if let (true, Some((view, plan))) = (self.cylinders.is_some(), reserve) {
+            self.standby = Some(Standby { view, flame_key: job.flame_key, plan });
+        }
         self.cylinder_key = Some(key);
         self.applied_flame_key = Some(job.flame_key);
         self.applied_view = self.cylinders.is_some().then_some(job.view);

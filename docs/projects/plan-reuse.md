@@ -542,3 +542,13 @@ and possibly half a percent from the deposit no longer being truncated
 (general-deep-zoom's fix), which dimmed a plan on the way's weighted
 samples before. Left as it is, and said: its tolerance is the user's to
 move. The whole view is within 0.11% in every run.
+
+### The wide plan replaced goes back in reserve (2026-12-15)
+
+When a view left alone was given its tight plan, the wide plan it
+replaced was dropped and another made for the reserve: eleven seconds of
+planning on Julian Disc at 80,000 for a plan just thrown away. The wide
+plan replaced still holds the view with room, so it is the standby again
+(`poll_plan_job`; the plan is shared, not copied). On the gate's flame
+planning now rests as the tight plan lands (4.2 s after the move) where
+it ran on to 9.2 s; `a_covered_move_waits_to_tighten` asks for both.
