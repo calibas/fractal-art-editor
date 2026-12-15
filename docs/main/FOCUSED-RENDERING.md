@@ -530,11 +530,13 @@ made around the view, before the one on screen is left.
 
 **The governor cap** (tracker P10). The planner submits to the render's
 own GPU queue, so each of its round trips waits behind the dispatch
-queued ahead of it. While a tight plan is made, the dispatch is capped
-at the shortest dispatch length (`Batch::while_planning`, and
-`Batch::fixed` with the governor switched off) and the governor holds
-rather than reading the planner's work as the render's cost. Standby
-plans are not capped.
+queued ahead of it. While a plan the view waits for is made -- a tight
+plan, or a wide plan made ahead of the view
+(`FlameRenderer::plan_caps_the_render`) -- the dispatch is capped at the
+shortest dispatch length (`Batch::while_planning`, and `Batch::fixed`
+with the governor switched off) and the governor holds rather than
+reading the planner's work as the render's cost. A standby made behind a
+tight plan is not capped.
 
 **Auto, Always, kept.** In Auto the renderer declines a plan where
 `speedup ≤ 1` (`TargetingState::NotWorthIt`): zoomed out, the ordinary

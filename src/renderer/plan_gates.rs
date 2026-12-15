@@ -90,8 +90,11 @@ pub(crate) fn follow(device: &wgpu::Device, queue: &wgpu::Queue, r: &mut FlameRe
             m.frames_before_last = m.frames;
             r.reset(&mut enc, queue, 256, cfg.zoom, cfg.pan_x as f32, cfg.pan_y as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, cfg.speed_factor);
         }
+        // The app's cap (tracker P10): the shortest dispatch while a plan
+        // the view waits for is made.
+        let ipt = if r.plan_caps_the_render() { 64 } else { 256 };
         r.compute_pass(
-            &mut enc, queue, device, 64, 256, 0, cfg.zoom, cfg.pan_x as f32, cfg.pan_y as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, cfg.speed_factor, false,
+            &mut enc, queue, device, 64, ipt, 0, cfg.zoom, cfg.pan_x as f32, cfg.pan_y as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, cfg.speed_factor, false,
             false,
         );
         r.update_density_stats(device, queue, &mut enc);
@@ -173,6 +176,7 @@ pub(crate) fn renderer(device: &wgpu::Device, queue: &wgpu::Queue, cfg: &Fractal
     let mut r = FlameRenderer::with_palette_size(device, queue, wgpu::TextureFormat::Rgba8Unorm, 1280, 720, &cfg.flame, cfg.palette_size);
     r.set_background_planning(true);
     r.set_rate_learning(true);
+    r.set_cap_for_plans_ahead(std::env::var("NO_CAP_AHEAD").is_err());
     let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("load") });
     r.load_config(device, &mut enc, queue, cfg, &cfg.palette, 1, 0);
     queue.submit(Some(enc.finish()));
@@ -332,6 +336,11 @@ fn a_covered_move_waits_to_tighten() {
     let held = follow(&device, &queue, &mut r, &moved, "held still", TIGHTEN_WAIT, Duration::from_secs(90));
     show("held", std::slice::from_ref(&held));
     assert_eq!(held.restarts, 0, "the tight plan restarted the picture");
+    // The wide plan it replaced is in reserve again, and no other is
+    // made: planning rests with the tight plan's landing.
+    assert!(r.has_standby_plan(), "the wide plan replaced was not kept in reserve");
+    let (landed, rested) = (held.last_plan.expect("the tight plan landed"), held.idle.expect("planning rested"));
+    assert!(rested < landed + 1.0, "another wide plan was made after the tight one: it landed at {landed:.2} s, planning rested at {rested:.2} s");
     let now = r.applied_plan_radius().expect("a plan");
     assert!(now < 1.2 * tight_radius, "left alone, the view was not given its tight plan: {now:e} against {tight_radius:e}");
     assert!(r.plan_covers_view(&moved));
@@ -363,11 +372,17 @@ fn how_much_of_a_plan_lands_in_the_frame() {
         let at = crate::scene::backward::Backward::read(&cfg.flame, &reg).expect("walked").sample_point(0.75);
         (cfg.pan_x, cfg.pan_y) = (at[0], at[1]);
         let view = View::of(zoom as f64, at, 1280, 720);
-        let plan = |v: View| Cylinders::plan_opts(&cfg.flame, &reg, v, PlanOptions { gpu: Some(&planner), ..Default::default() });
-        let (Ok(tight), Ok(wide)) = (plan(view), plan(View { radius: view.radius * 2.0, ..view })) else {
+        let plan = |v: View| {
+            let t0 = Instant::now();
+            let p = Cylinders::plan_opts(&cfg.flame, &reg, v, PlanOptions { gpu: Some(&planner), ..Default::default() });
+            (p, t0.elapsed().as_secs_f64())
+        };
+        // Made with nothing else on the GPU: what a plan costs by itself.
+        let ((Ok(tight), t_tight), (Ok(wide), t_wide)) = (plan(view), plan(View { radius: view.radius * 2.0, ..view })) else {
             println!("{name} at {zoom}: no plan");
             continue;
         };
+        println!("{name} at {zoom}: planned alone, tight {t_tight:.2} s, wide {t_wide:.2} s");
         drop(reg);
         for (kind, p) in [("tight", tight), ("wide", wide)] {
             let words = p.words.len();

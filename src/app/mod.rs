@@ -3459,12 +3459,14 @@ impl App {
                     self.governor_batch = Some(batch);
                     self.governor_knee = crate::app::Knee::Shedding { over: 0 };
                 }
-                // **A tight plan being made** (tracker P10): the dispatch is
-                // capped so the planner's round trips, queued behind it,
-                // wait for little, and the governor HOLDS -- the planner's
-                // GPU work lengthens these frames, and read as the render's
-                // cost it would shed a batch that fits.
-                let planning = renderer.planning_elapsed().is_some();
+                // **A plan the view waits for being made** (tracker P10; a
+                // tight plan, or a wide plan made ahead of the view:
+                // docs/projects/plan-reuse.md): the dispatch is capped so
+                // the planner's round trips, queued behind it, wait for
+                // little, and the governor HOLDS -- the planner's GPU work
+                // lengthens these frames, and read as the render's cost it
+                // would shed a batch that fits.
+                let planning = renderer.plan_caps_the_render();
                 // The governor can be switched off (Rendering menu): every
                 // frame then dispatches the chosen workgroups, and the
                 // governor neither measures nor adapts.
@@ -4571,8 +4573,12 @@ impl Batch {
     /// submits to the render's queue, so each of its round trips waits
     /// behind the dispatch queued ahead of it: a 100,479-word julian-disc
     /// plan at 1e6 took 8.2 s behind 128x256 and 4.0 s behind 128x64 (4.5 s
-    /// with no render at all). Whatever is drawn meanwhile is thrown away
-    /// when the plan lands, so the length it gives up costs nothing kept.
+    /// with no render at all). What is drawn meanwhile is kept now where a
+    /// whole plan draws it (plan-reuse.md, part A), so the cap costs the
+    /// picture those seconds at a quarter of its samples -- and the plan
+    /// lands in a third of the time (Julian Disc at 80,000: a wide plan
+    /// and the tight one after it done 9.5 s after a move, against 14.3 s
+    /// with the wide one uncapped).
     pub fn while_planning(&self, knee: Knee, scale: f64) -> (u32, u32) {
         let (w, ipt) = self.shape(knee, scale);
         (w, ipt.min(self.planning_floor()))

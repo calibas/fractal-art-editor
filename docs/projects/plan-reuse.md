@@ -552,3 +552,31 @@ plan replaced still holds the view with room, so it is the standby again
 (`poll_plan_job`; the plan is shared, not copied). On the gate's flame
 planning now rests as the tight plan lands (4.2 s after the move) where
 it ran on to 9.2 s; `a_covered_move_waits_to_tighten` asks for both.
+
+### The render gives way to a wide plan made ahead (2026-12-15)
+
+**What a plan costs alone, and beside the render.** On Julian Disc at
+80,000, with nothing else on the GPU: a tight plan 2.3 s, a wide one
+3.3 s. In the app's loop behind full dispatches: about 9 s and 11 s. The
+planner's round trips wait behind the render's dispatches (tracker P10,
+which capped the dispatch at its shortest while a TIGHT plan is made;
+the measurements of section 5 were taken without that cap, and so
+overstate the app's tight plans).
+
+A wide plan made ahead of the view is waited for too -- the next move
+may need it -- so the render gives way to it as to a tight plan
+(`FlameRenderer::plan_caps_the_render`). A standby made behind a tight
+plan is still not capped; and it is rarely made now.
+
+**Julian Disc at 80,000, with the app's cap** (the measurement now
+applies it):
+
+| move | lit | plans done, the render giving way to a plan ahead | ...not giving way |
+|---|---|---|---|
+| arrive | 1.4 s | tight 4.4 s; standby (uncapped) to 15.3 s | 5.0 s; 16.0 s |
+| pan 1/20, pan 1/4 more | 0.14 s, at once | none | none |
+| pan 1/2 more, and left | at once | a wide plan ahead, then the tight one: 9.5 s | 14.3 s |
+| zoom out 2x past the plan | 0.16 s | 9.0 s | 13.3 s |
+
+While it gives way the render draws a quarter of its samples; what it
+draws is kept.

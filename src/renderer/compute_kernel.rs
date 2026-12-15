@@ -775,6 +775,13 @@ pub struct FlameRenderer {
     /// The view (its key) a wide plan has been drawing whole, and since
     /// when: its tight plan is made after `TIGHTEN_AFTER` of it.
     covered_since: Option<(u64, web_time::Instant)>,
+    /// The plan being made is a wide plan made ahead of the view
+    /// (`keep_a_wide_plan_ahead`), which the next move may need: the
+    /// render gives way to it as to a tight plan (`plan_caps_the_render`).
+    plan_ahead: bool,
+    /// Whether a wide plan made ahead caps the render (the default). For
+    /// the measurement that chose it.
+    cap_for_plans_ahead: bool,
     /// What targeting decided for the current view — reported to the
     /// panel, never read by the render path (which asks `cylinders`).
     targeting_state: TargetingState,
@@ -1152,6 +1159,8 @@ impl FlameRenderer {
             targeting_state: TargetingState::default(),
             cylinder_key_pending: None,
             covered_since: None,
+            plan_ahead: false,
+            cap_for_plans_ahead: true,
             cylinder_relative: false,
             cylinder_offsets: false,
             persistent_orbits: true,
@@ -5413,11 +5422,29 @@ impl FlameRenderer {
         let wide = crate::scene::cylinder::View { radius: view.radius * STANDBY_MARGIN, ..view };
         let gpu = self.gpu_planner(device, queue);
         self.plan_job = self.spawn_plan(config, PlanKind::Standby, wide, 0, gpu).ok();
+        self.plan_ahead = self.plan_job.is_some();
     }
 
     fn cancel_plan_job(&mut self) {
         // Dropping it stops it.
         self.plan_job = None;
+        self.plan_ahead = false;
+    }
+
+    /// **Whether the render should give way to the plan being made**
+    /// (tracker P10: the planner's round trips wait behind the render's
+    /// dispatches, and a long plan behind full ones takes twice to four
+    /// times as long): a tight plan, or a wide plan made ahead of the
+    /// view. Not a standby made behind a tight plan, which nothing waits
+    /// for.
+    pub fn plan_caps_the_render(&self) -> bool {
+        self.plan_job.as_ref().is_some_and(|j| j.kind == PlanKind::Tight || (self.plan_ahead && self.cap_for_plans_ahead))
+    }
+
+    /// For the measurement: a wide plan made ahead caps the render, or not.
+    #[cfg(test)]
+    pub(crate) fn set_cap_for_plans_ahead(&mut self, on: bool) {
+        self.cap_for_plans_ahead = on;
     }
 
     /// The worker's side of `sync_cylinders`. `Some(reload)` when this
@@ -5471,6 +5498,7 @@ impl FlameRenderer {
             Some(Delivery::Done(outcome)) => outcome,
         };
         let job = self.plan_job.take()?;
+        self.plan_ahead = false;
         if job.kind == PlanKind::Standby {
             // Held, not shown -- and only if it is for this flame and
             // worth using at all.
