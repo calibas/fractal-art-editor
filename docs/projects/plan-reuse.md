@@ -477,3 +477,35 @@ alone. A frame is about a millisecond longer (18 to 20 ms against 17 to
 **What it is not.** A word at the floor that does land deposits ten times
 a sample: brighter grains in a young picture, where such a word reaches
 the frame after all. Not looked at by eye yet.
+
+### A fault found in the app: the old view's rates on the new view (2026-12-15)
+
+Reported: "glitches sometimes, like sections disappearing", not
+reproducible at will, gone after a save and reload.
+
+**The cause.** The rates started again where the accumulation was reset.
+A pan or zoom in the app is not a reset: it is drawn in overwrite mode
+(the buffer replaced each frame) and ends with
+`reset_iteration_counter_keep_buffer`, which keeps the buffer. So the
+moved view was drawn at the rates learned of the view left -- a tenth of
+its samples wherever the old frame had not reached, which in the
+one-dispatch pictures of a drag reads as sections missing, filling in
+slowly after. (Not a wrong brightness: every rate is above zero and its
+deposit makes up for it. A sparse one.) A reload makes the plan and its
+rates afresh. Second, smaller: rates learned a frame before a restart and
+not yet in force were put in force after it.
+
+**The fix.** The rates are of a view (`Rates::view`: zoom, pan, rotation
+as the dispatch is given them); a dispatch for another view starts them
+again, whatever the accumulation does. And a restart drops rates waiting
+to be put in force.
+
+**The gate** (`a_moved_view_starts_its_rates_again`): a wide plan's rates
+learned at one view, then a dispatch a third of a width over with no
+reset. Without the fix it fails with 47,000 of 48,632 words still at the
+old view's lowered rates; with it the moved view starts at the plan's own
+rates, a read of the old counters still in flight teaches it nothing, and
+it learns its own.
+
+Whether this is all of what was seen is not known: the report could not
+be reproduced on demand.

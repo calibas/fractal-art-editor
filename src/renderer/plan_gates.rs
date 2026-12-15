@@ -613,3 +613,73 @@ fn a_plan_learns_its_rates_from_the_render() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// **Rates learned of one view are not drawn with at another**
+/// (plan-reuse.md, part D). A pan in the app is drawn in overwrite mode
+/// and ends keeping its buffer: nothing resets the accumulation, and the
+/// rates once started again only where it was reset -- so the moved view
+/// was drawn at the old frame's rates, a tenth of its samples wherever
+/// the old frame had not reached. Here: a wide plan's rates learned at
+/// one view; the next dispatch is given a view a third of a width over,
+/// with no reset; its rates are the plan's own again, and what was
+/// learned is not put in force after.
+#[test]
+#[ignore = "needs a GPU"]
+fn a_moved_view_starts_its_rates_again() {
+    use crate::scene::backward::PlanOptions;
+    use crate::scene::cylinder::{Cylinders, View};
+    let (device, queue) = device();
+    let planner = std::sync::Mutex::new(crate::scene::plan_gpu::GpuPlanner::new(&device, &queue));
+    let mut cfg = preset("Julian Disc").expect("the preset");
+    cfg.render_mode = RenderMode::TwoD;
+    cfg.cylinder_targeting = true;
+    cfg.zoom = 3000.0;
+    let reg = crate::variations::global_registry();
+    let at = crate::scene::backward::Backward::read(&cfg.flame, &reg).expect("walked").sample_point(0.75);
+    (cfg.pan_x, cfg.pan_y) = (at[0], at[1]);
+    let view = View::of(cfg.zoom as f64, at, 512, 288);
+    let wide = Cylinders::plan_opts(&cfg.flame, &reg, View { radius: view.radius * 2.0, ..view }, PlanOptions { gpu: Some(&planner), ..Default::default() }).expect("a plan");
+    drop(reg);
+    let mut r = FlameRenderer::with_palette_size(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, 512, 288, &cfg.flame, cfg.palette_size);
+    r.set_rate_learning(true);
+    let _ = r.show_plan(&device, &queue, &cfg, wide);
+    let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("load") });
+    r.load_config(&device, &mut enc, &queue, &cfg, &cfg.palette, 1, 0);
+    queue.submit(Some(enc.finish()));
+    let mut frame = |r: &mut FlameRenderer, pan_x: f64| {
+        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
+        let k = r.compute_pass(&mut enc, &queue, &device, 64, 256, 20, cfg.zoom, pan_x as f32, cfg.pan_y as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, cfg.speed_factor, true, false);
+        r.accumulate_pass(&mut enc, &queue, &device, k);
+        r.update_density_stats(&device, &queue, &mut enc);
+        queue.submit(Some(enc.finish()));
+        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+    };
+    for _ in 0..120 {
+        frame(&mut r, cfg.pan_x);
+    }
+    let learned = r.rates_in_force().expect("rates");
+    let lowered = learned.iter().filter(|x| **x < 1.0).count();
+    assert!(lowered > learned.len() / 2, "the rates were not learned: {lowered} of {} words lowered", learned.len());
+    // The view moves, as a pan moves it: the dispatch is given another,
+    // and nothing is reset.
+    let moved = cfg.pan_x + (4.0 / cfg.zoom as f64) / 3.0;
+    frame(&mut r, moved);
+    let now = r.rates_in_force().expect("rates");
+    assert!(now.iter().all(|x| *x == 1.0), "the moved view was drawn at the old view's rates: {} words lowered", now.iter().filter(|x| **x < 1.0).count());
+    // The next few dispatches too: a read of the old view's counters,
+    // still in flight, teaches the new view nothing.
+    for _ in 0..3 {
+        frame(&mut r, moved);
+        let now = r.rates_in_force().expect("rates");
+        assert!(now.iter().all(|x| *x == 1.0), "rates of the view left were put in force after the move");
+    }
+    // ...and then it learns its own.
+    for _ in 0..120 {
+        frame(&mut r, moved);
+    }
+    let relearned = r.rates_in_force().expect("rates");
+    assert!(relearned.iter().filter(|x| **x < 1.0).count() > relearned.len() / 2, "the moved view learned no rates");
+    let differ = learned.iter().zip(&relearned).filter(|(a, b)| (**a < 1.0) != (**b < 1.0)).count();
+    println!("{lowered} of {} words lowered at the first view; {differ} words lowered at one view and not the other", learned.len());
+    assert!(differ > 0, "the two views learned the same rates: the move changed nothing");
+}

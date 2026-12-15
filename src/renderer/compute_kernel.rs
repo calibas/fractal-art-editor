@@ -392,6 +392,15 @@ struct Rates {
     /// last read; and how many reads there have been.
     landing: f64,
     reads: u32,
+    /// **The view the rates are of** (zoom, pan, rotation, as the
+    /// dispatch is given them): which words land is a fact of the frame,
+    /// so a dispatch for another view starts the rates again
+    /// (`FlameRenderer::compute_pass`). Not left to the accumulation's
+    /// resets: a pan in the app is drawn in overwrite mode and ends
+    /// keeping its buffer, with no reset at all -- and the new view was
+    /// drawn at the old one's rates, a tenth of its samples wherever the
+    /// old frame had not reached ("sections disappearing").
+    view: [u32; 4],
 }
 
 /// The lowest rate a word is drawn at: a hit from such a word weighs ten.
@@ -419,6 +428,7 @@ impl Rates {
             snapshot: None,
             landing: 0.0,
             reads: 0,
+            view: [0; 4],
             base,
         }
     }
@@ -430,9 +440,10 @@ impl Rates {
         self.snapshot = None;
         self.clear = true;
         self.reads = 0;
-        if self.rate.iter().any(|r| *r != 1.0) {
-            self.next = Some(vec![1.0; self.rate.len()]);
-        }
+        self.landing = 0.0;
+        // Rates learned of the view left and not yet in force are not
+        // put in force now.
+        self.next = self.rate.iter().any(|r| *r != 1.0).then(|| vec![1.0; self.rate.len()]);
     }
 
     /// A dispatch of `samples` forced samples was drawn with the rates in
@@ -1476,6 +1487,15 @@ impl FlameRenderer {
         // Buffers replaced before the previous dispatch are in no
         // unsubmitted encoder now; destroy them (`gpu::buffers::Retired`).
         self.buffers.release_retired();
+        // The rates are of a view (`Rates::view`): another, and they
+        // start again before this dispatch.
+        if let Some(r) = &mut self.rates {
+            let view = [zoom.to_bits(), pan_x.to_bits(), pan_y.to_bits(), rotation.to_bits()];
+            if r.view != view {
+                r.view = view;
+                r.restart();
+            }
+        }
         self.apply_rates(queue, encoder);
 
         // Where orbits are reset, a dispatch is an orbit, and a variation
