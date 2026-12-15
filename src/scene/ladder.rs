@@ -63,14 +63,12 @@ pub(crate) struct Prior {
     seeded: bool,
 }
 
-/// A step's symbol, without its seed: the transform and its arm.
-const SYMBOL: u32 = 0xFFFF;
-
 /// **Whether some live map of `flame` draws** beyond its arm: an active
 /// variation with `NeedsRng` that is not armed. A step of such a flame's
-/// word carries a seed (general-deep-zoom.md, step 3): the kernel draws
-/// that step's randomness from it, so a move that keeps the step keeps
-/// its draws.
+/// word has the coordinates of its draws beside its symbol
+/// (general-deep-zoom.md, step 3; `ct_rng_at`): the kernel draws that
+/// step's randomness from them, so a move that keeps the step keeps its
+/// draws.
 fn draws(flame: &Flame, registry: &VariationRegistry) -> bool {
     flame.transforms.iter().filter(|t| t.weight > 0.0).any(|t| {
         t.variations.iter().filter(|(_, w)| **w != 0.0).any(|(name, _)| {
@@ -96,20 +94,24 @@ impl Prior {
         self.chain.word(w, |t| self.arms.get(t).map_or(1.0, |a| a.len() as f64))
     }
 
-    /// A symbol drawn after transform `prev` (by weight alone, after
-    /// none); and, where the flame's maps draw, a seed for the step above
-    /// it (1 to 65,535: none is how the kernel reads zero).
+    /// A symbol drawn after transform `prev` (by weight alone, after none).
     fn draw(&self, prev: Option<usize>, rng: &mut Lcg) -> u32 {
         let t = self.chain.draw(prev, rng.unit());
-        let sym = match self.arms[t].len() {
+        match self.arms[t].len() {
             0 => t as u32,
             1 => self.arms[t][0],
             k => self.arms[t][rng.below(k)],
-        };
+        }
+    }
+
+    /// The coordinates of a step's draws for each of `out`: the first
+    /// draw's cell of 65,536 in the upper half, the second's in the lower
+    /// (`ct_rng_at`). Nothing drawn where no map of the flame draws.
+    fn draws(&self, out: &mut [u32], rng: &mut Lcg) {
         if self.seeded {
-            sym | ((1 + rng.below(65_535) as u32) << 16)
-        } else {
-            sym
+            for d in out {
+                *d = (rng.unit() * 4_294_967_296.0) as u32;
+            }
         }
     }
 
@@ -128,6 +130,13 @@ impl Prior {
 pub struct Starts {
     pub points: Vec<[f64; 2]>,
     pub last: Vec<u32>,
+    /// **Which transforms forget their input**: the same draws on two
+    /// points give the same output (a blur alone in its transform, a curve
+    /// drawn at random). Nothing before such a step is part of a sample,
+    /// so a head is cut at its newest one (`run_with`). Asked of the
+    /// kernel, per flame, with nothing written per variation; empty where
+    /// it was not asked.
+    pub forgets: Vec<bool>,
 }
 
 /// Map evaluations made, for the cost of a run.
@@ -138,13 +147,24 @@ pub(crate) struct Cost {
 }
 
 /// Apply each of `n` words (`l` symbols each, oldest first, flat) to its
-/// start point; where each lands, in f32 as the render has it.
-fn eval(gpu: &mut PlanGpu, words: &[u32], l: usize, start: &[u32], cost: &mut Cost) -> Vec<Option<[f32; 2]>> {
+/// start point; where each lands, in f32 as the render has it. With
+/// `draws` (one a symbol, as `Prior::draws` makes them) each step's
+/// randomness is its own draws'.
+fn eval(gpu: &mut PlanGpu, words: &[u32], draws: Option<&[u32]>, l: usize, start: &[u32], cost: &mut Cost) -> Vec<Option<[f32; 2]>> {
     let idx: Vec<[u32; 1]> = start.iter().map(|s| [*s]).collect();
-    let jobs: Vec<EvalJob> = words.chunks_exact(l).zip(&idx).map(|(w, i)| EvalJob { word: w, points: i }).collect();
     cost.maps += words.len() as u64;
     cost.batches += 1;
-    gpu.endpoints(&jobs)
+    match draws {
+        None => {
+            let jobs: Vec<EvalJob> = words.chunks_exact(l).zip(&idx).map(|(w, i)| EvalJob { word: w, points: i }).collect();
+            gpu.endpoints(&jobs)
+        }
+        Some(draws) => {
+            let steps: Vec<u32> = words.iter().zip(draws).flat_map(|(w, d)| [*w, *d]).collect();
+            let jobs: Vec<EvalJob> = steps.chunks_exact(2 * l).zip(&idx).map(|(w, i)| EvalJob { word: w, points: i }).collect();
+            gpu.endpoints_drawn(&jobs)
+        }
+    }
 }
 
 fn inside(p: &Option<[f32; 2]>, centre: [f64; 2], radius: f64) -> bool {
@@ -231,8 +251,15 @@ pub(crate) struct Climb {
 /// **One run.** A population of `n` samples held to each level of `sched`
 /// in turn, and `stay` more sweeps at the view: once the population is at
 /// the view, a sweep there is `n` more samples of it for `n` words. `m`
-/// start points are uploaded to `gpu`, `lasts` the transform each one's own
-/// word ended with (`Starts`). `stop` is asked at every sweep.
+/// start points are uploaded to `gpu`, `starts` what the kernel knows of
+/// them and of the flame's steps (`Starts`). `stop` is asked at every
+/// sweep.
+///
+/// **A head is cut at its newest step that forgets its input**
+/// (`Starts::forgets`): every history before a blur is the same sample
+/// after it, so the samples whose newest such step is `k` symbols back are
+/// one word of `k + 1` symbols, found by all of them together, where each
+/// would be a head of its own found once.
 ///
 /// **Under xaos** a word is drawn by the chain from its start's last
 /// transform, and a move that keeps the newest `d` symbols changes what
@@ -241,7 +268,9 @@ pub(crate) struct Climb {
 /// `old` the transforms before it -- Metropolis-Hastings with the prior as
 /// the proposal, so the population stays the chain's own held to the disc.
 #[allow(clippy::too_many_arguments)]
-fn run_with(gpu: &mut PlanGpu, prior: &Prior, lasts: &[u32], centre: [f64; 2], sched: &Schedule, climb: Climb, stop: &dyn Fn() -> bool, rng: &mut Lcg, cost: &mut Cost) -> Run {
+fn run_with(gpu: &mut PlanGpu, prior: &Prior, starts: &Starts, centre: [f64; 2], sched: &Schedule, climb: Climb, stop: &dyn Fn() -> bool, rng: &mut Lcg, cost: &mut Cost) -> Run {
+    let lasts = &starts.last[..];
+    let forgets = |sym: u32| starts.forgets.get(sym_transform(sym) as usize).copied().unwrap_or(false);
     let Climb { n, l, sweeps, stay, head } = climb;
     let head = head.min(l);
     let levels = sched.radii.len();
@@ -252,7 +281,11 @@ fn run_with(gpu: &mut PlanGpu, prior: &Prior, lasts: &[u32], centre: [f64; 2], s
     for (w, s) in words.chunks_exact_mut(l).zip(&start) {
         prior.fill(after(*s), w, rng);
     }
-    let mut pts = eval(gpu, &words, l, &start, cost);
+    // Each step's draws, where the flame's maps draw (else nothing).
+    let mut drawn = vec![0u32; if prior.seeded { n * l } else { 0 }];
+    prior.draws(&mut drawn, rng);
+    let seeded = prior.seeded;
+    let mut pts = eval(gpu, &words, seeded.then_some(&drawn[..]), l, &start, cost);
     let mut out = Run {
         shares: Vec::new(),
         share: 1.0,
@@ -266,11 +299,13 @@ fn run_with(gpu: &mut PlanGpu, prior: &Prior, lasts: &[u32], centre: [f64; 2], s
         distinct: Vec::new(),
         stopped: false,
     };
-    // A head is its symbols: the seeds its steps were drawn with are the
-    // sample's, not the word's.
+    // A head is its symbols: the draws of its steps are the sample's, not
+    // the word's.
     let remember = |found: &mut HashMap<Vec<u32>, u32>, words: &[u32]| {
         for w in words.chunks_exact(l) {
-            *found.entry(w[l - head..].iter().map(|s| s & SYMBOL).collect()).or_insert(0) += 1;
+            let h = &w[l - head..];
+            let from = h.iter().rposition(|s| forgets(*s)).unwrap_or(0);
+            *found.entry(h[from..].to_vec()).or_insert(0) += 1;
         }
     };
     for k in 0..levels {
@@ -284,15 +319,19 @@ fn run_with(gpu: &mut PlanGpu, prior: &Prior, lasts: &[u32], centre: [f64; 2], s
         }
         // Refill: `n` copies drawn from the survivors (multinomial).
         let mut w2 = Vec::with_capacity(n * l);
+        let mut d2 = Vec::with_capacity(drawn.len());
         let mut s2 = Vec::with_capacity(n);
         let mut p2 = Vec::with_capacity(n);
         for _ in 0..n {
             let i = alive[rng.below(alive.len())];
             w2.extend_from_slice(&words[i * l..(i + 1) * l]);
+            if prior.seeded {
+                d2.extend_from_slice(&drawn[i * l..(i + 1) * l]);
+            }
             s2.push(start[i]);
             p2.push(pts[i]);
         }
-        (words, start, pts) = (w2, s2, p2);
+        (words, drawn, start, pts) = (w2, d2, s2, p2);
         // Move: keep the newest `d` symbols, redraw the older ones and the
         // start from the prior; take it only where it stays in the disc.
         let last = k + 1 == levels;
@@ -313,16 +352,20 @@ fn run_with(gpu: &mut PlanGpu, prior: &Prior, lasts: &[u32], centre: [f64; 2], s
                 remember(&mut out.found, &words);
             }
             let mut prop = words.clone();
+            let mut pdrawn = drawn.clone();
             let mut pstart = Vec::with_capacity(n);
             let mut kept = Vec::with_capacity(n);
             for i in 0..n {
                 let d = sched.keeps[k][rng.below(sched.keeps[k].len())];
                 let s = rng.below(m) as u32;
                 prior.fill(after(s), &mut prop[i * l..(i + 1) * l - d], rng);
+                if prior.seeded {
+                    prior.draws(&mut pdrawn[i * l..(i + 1) * l - d], rng);
+                }
                 pstart.push(s);
                 kept.push(d);
             }
-            let ppts = eval(gpu, &prop, l, &pstart, cost);
+            let ppts = eval(gpu, &prop, seeded.then_some(&pdrawn[..]), l, &pstart, cost);
             for i in 0..n {
                 let d = kept[i];
                 out.moves[k][d].0 += 1;
@@ -348,6 +391,9 @@ fn run_with(gpu: &mut PlanGpu, prior: &Prior, lasts: &[u32], centre: [f64; 2], s
                         out.moves[k][d].2 += dx * dx + dy * dy;
                     }
                     words[i * l..(i + 1) * l].copy_from_slice(&prop[i * l..(i + 1) * l]);
+                    if prior.seeded {
+                        drawn[i * l..(i + 1) * l].copy_from_slice(&pdrawn[i * l..(i + 1) * l]);
+                    }
                     start[i] = pstart[i];
                     pts[i] = ppts[i];
                     moved[i] |= last && sweep >= sweeps;
@@ -441,6 +487,13 @@ const UNFOUND_OK: f64 = 0.002;
 const UNFOUND_DONE: f64 = 0.0002;
 /// Runs, the pilot among them, past which the search stops.
 const MAX_RUNS: usize = 24;
+/// The share of the view's light past which a plan estimated to miss it is
+/// no plan: drawn, it is a picture with that much of its light gone, and
+/// the estimate is of the words found once, so past a few percent it says
+/// only that most are not found. (A flame whose heads are many, each
+/// landing rarely: measured on Square Tile, 91% to 100% unfound and the
+/// render 0.3% to 11% as bright.)
+const UNFOUND_MOST: f64 = 0.01;
 
 /// **Whether flames whose maps draw are the ladder's.** Off. With a seed
 /// for every step the ladder samples such a flame and its plan's render is
@@ -507,9 +560,17 @@ fn kernel(device: &wgpu::Device, queue: &wgpu::Queue, flame: &Flame, prior: &Pri
         cuts.push(words.len());
     }
     let idx: Vec<[u32; 1]> = (0..STARTS as u32).map(|i| [i]).collect();
-    let jobs: Vec<EvalJob> = idx.iter().enumerate().map(|(i, p)| EvalJob { word: &words[cuts[i]..cuts[i + 1]], points: p }).collect();
-    let good: Vec<([f64; 2], u32)> = gpu
-        .endpoints(&jobs)
+    let ends = if prior.seeded {
+        let mut drawn = vec![0u32; words.len()];
+        prior.draws(&mut drawn, rng);
+        let steps: Vec<u32> = words.iter().zip(&drawn).flat_map(|(w, d)| [*w, *d]).collect();
+        let jobs: Vec<EvalJob> = idx.iter().enumerate().map(|(i, p)| EvalJob { word: &steps[2 * cuts[i]..2 * cuts[i + 1]], points: p }).collect();
+        gpu.endpoints_drawn(&jobs)
+    } else {
+        let jobs: Vec<EvalJob> = idx.iter().enumerate().map(|(i, p)| EvalJob { word: &words[cuts[i]..cuts[i + 1]], points: p }).collect();
+        gpu.endpoints(&jobs)
+    };
+    let good: Vec<([f64; 2], u32)> = ends
         .into_iter()
         .enumerate()
         .filter_map(|(i, p)| p.map(|p| ([p[0] as f64, p[1] as f64], sym_transform(words[cuts[i + 1] - 1]))))
@@ -518,8 +579,28 @@ fn kernel(device: &wgpu::Device, queue: &wgpu::Queue, flame: &Flame, prior: &Pri
     if good.len() < STARTS / 2 {
         return None;
     }
+    // Which transforms forget their input: the same draws on two of the
+    // scattered seeds, the same output, 16 draws over. (Where no map
+    // draws, a transform that forgets is a constant; none is asked.)
+    let mut forgets = vec![false; prior.arms.len()];
+    if prior.seeded {
+        for (t, arms) in prior.arms.iter().enumerate() {
+            let Some(&sym) = arms.first() else { continue };
+            let steps: Vec<[u32; 2]> = (0..16).map(|_| [sym, (rng.unit() * 4_294_967_296.0) as u32]).collect();
+            let mut on = |point: u32| {
+                let idx = [point];
+                let jobs: Vec<EvalJob> = steps.iter().map(|s| EvalJob { word: &s[..], points: &idx[..] }).collect();
+                gpu.endpoints_drawn(&jobs)
+            };
+            let (a, b) = (on(0), on(1));
+            forgets[t] = a.iter().zip(&b).all(|(x, y)| match (x, y) {
+                (Some(x), Some(y)) => (x[0] - y[0]).abs() <= 1e-6 * (1.0 + x[0].abs()) && (x[1] - y[1]).abs() <= 1e-6 * (1.0 + x[1].abs()),
+                _ => false,
+            });
+        }
+    }
     // The count the indices are drawn in, whatever was dropped.
-    let starts = Starts { points: (0..STARTS).map(|i| good[i % good.len()].0).collect(), last: (0..STARTS).map(|i| good[i % good.len()].1).collect() };
+    let starts = Starts { points: (0..STARTS).map(|i| good[i % good.len()].0).collect(), last: (0..STARTS).map(|i| good[i % good.len()].1).collect(), forgets };
     gpu.set_points(&starts.points);
     Some((gpu, starts))
 }
@@ -562,7 +643,9 @@ fn read(founds: &[Found], d: usize) -> Reading<'_> {
     for (r, f) in founds.iter().enumerate() {
         for (h, count) in &f.heads {
             let light = f.share * *count as f64 / f.samples.max(1) as f64 / runs;
-            let e = tally.entry(&h[h.len() - d..]).or_insert((0.0, r));
+            // A head cut at a step that forgets is shorter than the rest,
+            // and whole at any length that holds it.
+            let e = tally.entry(&h[h.len().saturating_sub(d)..]).or_insert((0.0, r));
             e.0 += light;
             if e.1 != r {
                 e.1 = MANY;
@@ -699,7 +782,7 @@ pub fn plan(
     let mut l = WORD;
     let (pilot, sched) = loop {
         let every = Schedule::halving(view.radius, extent, l);
-        let pilot = run_with(pg, &prior, &starts.last, view.centre, &every, Climb { n: POPULATION, l, sweeps: PILOT_SWEEPS, stay: 0, head: l }, &stop, &mut rng, &mut cost);
+        let pilot = run_with(pg, &prior, &starts, view.centre, &every, Climb { n: POPULATION, l, sweeps: PILOT_SWEEPS, stay: 0, head: l }, &stop, &mut rng, &mut cost);
         if pilot.stopped {
             return Err(NoCylinders::TimedOut { nodes: 0 });
         }
@@ -733,7 +816,7 @@ pub fn plan(
     let mut best: Option<(Cylinders, usize)> = None;
     let mut timed_out = false;
     while founds.len() < MAX_RUNS {
-        let r = run_with(pg, &prior, &starts.last, view.centre, &sched, Climb { n: POPULATION, l, sweeps: SWEEPS, stay: STAY, head }, &stop, &mut rng, &mut cost);
+        let r = run_with(pg, &prior, &starts, view.centre, &sched, Climb { n: POPULATION, l, sweeps: SWEEPS, stay: STAY, head }, &stop, &mut rng, &mut cost);
         if r.stopped {
             timed_out = !cancelled();
             break;
@@ -748,7 +831,7 @@ pub fn plan(
         }
         let Some((plan, d)) = assemble(&founds, &prior, view, top, head, opts.min_len) else { continue };
         let done = d >= (top + 2).min(head) && plan.unfound <= UNFOUND_DONE;
-        if !done && t0.elapsed() >= opts.deliver_after {
+        if !done && plan.unfound <= UNFOUND_MOST && t0.elapsed() >= opts.deliver_after {
             if let Some(deliver) = opts.deliver {
                 deliver(plan.clone());
             }
@@ -768,6 +851,10 @@ pub fn plan(
     // Whatever the last reading missed of the runs since.
     let last = assemble(&founds, &prior, view, top, head, opts.min_len).or(best);
     match last {
+        Some((plan, _)) if plan.unfound > UNFOUND_MOST => {
+            log::debug!("the ladder's plan is estimated to miss {:.1}% of the view's light: no plan", plan.unfound * 100.0);
+            Err(nothing(refused))
+        }
         Some((mut plan, _)) => {
             plan.timed_out = timed_out;
             Ok(plan)
@@ -789,7 +876,7 @@ mod tests {
     /// A run as the experiments make one: `HEAD` remembered, never stopped.
     #[allow(clippy::too_many_arguments)]
     fn run(gpu: &mut PlanGpu, prior: &Prior, m: usize, centre: [f64; 2], sched: &Schedule, n: usize, l: usize, sweeps: usize, stay: usize, rng: &mut Lcg, cost: &mut Cost) -> Run {
-        run_with(gpu, prior, &vec![0; m], centre, sched, Climb { n, l, sweeps, stay, head: HEAD }, &|| false, rng, cost)
+        run_with(gpu, prior, &Starts { points: Vec::new(), last: vec![0; m], forgets: Vec::new() }, centre, sched, Climb { n, l, sweeps, stay, head: HEAD }, &|| false, rng, cost)
     }
 
     /// Apply word `i` of `words` (each its own length, oldest symbol first)
@@ -812,7 +899,7 @@ mod tests {
         let words: Vec<u32> = (0..m * l).map(|_| prior.draw(None, rng)).collect();
         let start: Vec<u32> = (0..m as u32).collect();
         let mut cost = Cost::default();
-        eval(&mut gpu, &words, l, &start, &mut cost)
+        eval(&mut gpu, &words, None, l, &start, &mut cost)
             .into_iter()
             .flatten()
             .map(|p| [p[0] as f64, p[1] as f64])
@@ -936,7 +1023,7 @@ mod tests {
                 left -= c;
                 let words: Vec<u32> = (0..c * l).map(|_| prior.draw(None, rng)).collect();
                 let start: Vec<u32> = (0..c).map(|_| rng.below(m) as u32).collect();
-                for (i, p) in eval(gpu, &words, l, &start, cost).iter().enumerate() {
+                for (i, p) in eval(gpu, &words, None, l, &start, cost).iter().enumerate() {
                     if inside(p, centre, radius) {
                         hits += 1;
                         if landed.len() < 400_000 {
@@ -1738,6 +1825,76 @@ mod gates {
         assert!(judged > 0, "nothing was judged");
         assert!(failures.is_empty(), "{}", failures.join("
 "));
+    }
+
+    /// **Which steps forget their input, and whether two draws pin them**
+    /// (general-deep-zoom.md, step 3b; an experiment that prints). For
+    /// each transform of the corpus's flames with draws and no state: the
+    /// same draws on two points (the same output: the step forgets what
+    /// came before); the spread of its output over draws; and that spread
+    /// with the first two draws held to a cell a 64th of the unit square
+    /// on a side, over the free spread -- about 1/64 where those two draws
+    /// are what places the output, about 1 where they are not.
+    #[test]
+    #[ignore = "needs a GPU; an experiment that prints"]
+    fn which_steps_forget_and_what_pins_them() {
+        TAKES_DRAWS.store(true, std::sync::atomic::Ordering::Relaxed);
+        let (device, queue) = device();
+        let reg = global_registry();
+        let mut rng = Lcg(0xE9);
+        let spread = |pts: &[Option<[f32; 2]>]| -> Option<f64> {
+            let good: Vec<[f64; 2]> = pts.iter().flatten().map(|p| [p[0] as f64, p[1] as f64]).collect();
+            if good.len() < pts.len() / 2 {
+                return None;
+            }
+            let n = good.len() as f64;
+            let (mx, my) = (good.iter().map(|p| p[0]).sum::<f64>() / n, good.iter().map(|p| p[1]).sum::<f64>() / n);
+            Some((good.iter().map(|p| (p[0] - mx).powi(2) + (p[1] - my).powi(2)).sum::<f64>() / n).sqrt())
+        };
+        println!("flame | transform: variations | draws | forgets | spread | held to a 64th: spread over free");
+        for (name, flame) in corpus() {
+            if !draws(&flame, &reg) || !takes(&flame, &reg) {
+                continue;
+            }
+            let prior = Prior::of(&flame, &reg);
+            let Some((mut gpu, starts)) = kernel(&device, &queue, &flame, &prior, &mut Lcg(0x0A77_AC70)) else {
+                println!("{name}: no kernel or no start points");
+                continue;
+            };
+            let _ = starts;
+            for &sym in &prior.syms {
+                let t = &flame.transforms[sym_transform(sym) as usize];
+                let mut vars: Vec<String> = t.variations.iter().filter(|(_, w)| **w != 0.0).map(|(v, w)| format!("{v} {w:.2}")).collect();
+                vars.sort();
+                // The same draws on two points.
+                let ds: Vec<u32> = (0..256).map(|_| (rng.unit() * 4_294_967_296.0) as u32).collect();
+                let words: Vec<[u32; 2]> = ds.iter().map(|d| [sym, *d]).collect();
+                let at = |point: u32, words: &[[u32; 2]], gpu: &mut PlanGpu| -> Vec<Option<[f32; 2]>> {
+                    let idx = [point];
+                    let jobs: Vec<EvalJob> = words.iter().map(|w| EvalJob { word: &w[..], points: &idx[..] }).collect();
+                    gpu.endpoints_drawn(&jobs)
+                };
+                let (a, b) = (at(0, &words, &mut gpu), at(1, &words, &mut gpu));
+                let Some(free) = spread(&a) else {
+                    println!("{name} | {sym}: {} | bad values", vars.join(", "));
+                    continue;
+                };
+                let apart = a.iter().zip(&b).filter_map(|(x, y)| Some(((x.as_ref()?[0] - y.as_ref()?[0]) as f64).hypot((x.as_ref()?[1] - y.as_ref()?[1]) as f64))).fold(0.0f64, f64::max);
+                let forgets = apart <= 1e-5 * free.max(1e-9);
+                // The first two draws held to a cell.
+                let mut ratios = Vec::new();
+                for _ in 0..7 {
+                    let (c1, c2) = (rng.below(64) as u32, rng.below(64) as u32);
+                    let cell: Vec<[u32; 2]> = (0..128).map(|_| [sym, (((c1 << 10) | rng.below(1024) as u32) << 16) | (c2 << 10) | rng.below(1024) as u32]).collect();
+                    if let Some(s) = spread(&at(0, &cell, &mut gpu)) {
+                        ratios.push(s / free.max(1e-300));
+                    }
+                }
+                ratios.sort_by(f64::total_cmp);
+                let held = ratios.get(ratios.len() / 2).copied().unwrap_or(f64::NAN);
+                println!("{name} | {sym}: {} | {} | {} | {free:.3e} | {held:.3}", vars.join(", "), if free > 0.0 { "draws" } else { "-" }, if forgets { "FORGETS" } else { "-" });
+            }
+        }
     }
 
     /// What `judge` asks of a flame at each zoom.

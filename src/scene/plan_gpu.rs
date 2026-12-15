@@ -54,6 +54,9 @@ enum Mode {
     Disc = 0,
     /// Two u32s: the end point's f32 bits.
     Endpoint = 1,
+    /// As `Endpoint`, a word being steps of two u32s: a symbol, then the
+    /// coordinates of its draws (`ct_rng_at`; the ladder's words).
+    Drawn = 2,
 }
 
 /// Mirrors `GatherView` in `plan_gather.wgsl`.
@@ -753,6 +756,23 @@ fn dz_endpoints(@builtin(global_invocation_id) gid: vec3<u32>) {
         })
     }
 
+    /// [`Self::endpoints`] for words of steps with their draws: each word
+    /// is `[symbol, draws]` pairs, the step's randomness its draws' alone
+    /// (`plan_eval.wgsl`, mode 2). The ladder's, for flames whose maps
+    /// draw.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn endpoints_drawn(&mut self, jobs: &[EvalJob]) -> Vec<Option<[f32; 2]>> {
+        let view = View { centre: [0.0, 0.0], radius: 0.0, plotted: false };
+        self.run(view, jobs, Mode::Drawn, |w| {
+            w.chunks_exact(2)
+                .map(|c| {
+                    let (x, y) = (f32::from_bits(c[0]), f32::from_bits(c[1]));
+                    (c[0] != 0x7fc0_0000 && x.is_finite() && y.is_finite()).then_some([x, y])
+                })
+                .collect()
+        })
+    }
+
     /// Pack plain jobs: the job table, the words, the point indices. Jobs
     /// with no points are left out: the kernel finds a thread's job by the
     /// first entry, and an empty run would shadow the next.
@@ -814,7 +834,7 @@ fn dz_endpoints(@builtin(global_invocation_id) gid: vec3<u32>) {
         if entries == 0 {
             return None;
         }
-        let per = if mode == Mode::Endpoint { 2 } else { 1 };
+        let per = if mode == Mode::Disc { 1 } else { 2 };
         let t_pack = web_time::Instant::now();
         let (data, n_jobs, words_base, idx_base) = Self::pack_plain(jobs);
         let (gx, gy, row) = grid(entries, 64);

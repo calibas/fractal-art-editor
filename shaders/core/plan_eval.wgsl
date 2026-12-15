@@ -87,19 +87,21 @@ fn plan_eval(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     var p = plan_points[plan_data[plan_view.idx_base + e]];
     var rng = rng_init(e, 0x9E3779B9u);
-    for (var k = 0u; k < word_len; k = k + 1u) {
-        // **A step may carry a seed**, in the upper half of its word
-        // (`scene::ladder`, general-deep-zoom.md step 3): the step's
-        // draws are then that seed's, whatever the steps before it drew
-        // and whichever entry this is -- so a sample whose newest steps
-        // are kept is the same sample through them. A transform is the
-        // word's low byte and an arm the next; no other planner's words
-        // have anything above, and they are applied as they were.
-        let w = plan_data[word_offset + k];
-        if ((w >> 16u) != 0u) {
-            rng = rng_init(w >> 16u, 0x7F4A7C15u);
+    if (plan_view.mode == 2u) {
+        // **Words of steps with their draws** (`scene::ladder`,
+        // general-deep-zoom.md step 3): a step is its symbol and, after
+        // it, the coordinates of its draws (`ct_rng_at`). The step's
+        // randomness is then those coordinates', whatever the steps
+        // before it drew and whichever entry this is -- so a sample whose
+        // newest steps are kept is the same sample through them.
+        for (var k = 0u; k + 1u < word_len; k = k + 2u) {
+            rng = ct_rng_at(plan_data[word_offset + k + 1u]);
+            p = ct_apply_symbol(p, plan_data[word_offset + k], &rng, 0.0);
         }
-        p = ct_apply_symbol(p, w & 0xFFFFu, &rng, 0.0);
+    } else {
+        for (var k = 0u; k < word_len; k = k + 1u) {
+            p = ct_apply_symbol(p, plan_data[word_offset + k], &rng, 0.0);
+        }
     }
     ct_forced_arm = -1;
 
@@ -107,7 +109,7 @@ fn plan_eval(@builtin(global_invocation_id) gid: vec3<u32>) {
     // plain `x <= r` against a NaN is not reliable under Metal's
     // fast-math (see CLAUDE.md).
     let bad = !(abs(p.x) <= 1.0e30) || !(abs(p.y) <= 1.0e30);
-    if (plan_view.mode == 1u) {
+    if (plan_view.mode != 0u) {
         // Integer ops only: a NaN written through a float is not
         // reliable under fast-math.
         plan_out[2u * e] = select(bitcast<u32>(p.x), 0x7fc00000u, bad);

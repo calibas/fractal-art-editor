@@ -961,7 +961,7 @@ Of the 59 flames of the corpus no planner takes, post-symmetry refuses
 |---|---|---|
 | a draw, no state | 19 | blurs (`blur`, `gaussian_blur`, `pre_blur`, `blur3D`, `zblur`); curves and surfaces drawn at random (`chladni`, `chladni_disc`, `cymatics3d`, `maurer_rose`, `spirograph3D`, `yplot3d_wf`, `seashell3D`, `rays`); a branch drawn at random and not declared as arms (`julia3D`, `julia3Dz`, `juliac`, `julian3Dx`, `hypertile3D2`) |
 | a draw and state kept between iterations | 14 | `subflame_wf` (7), `sphere_packing` (3), `von_dyck` (2), `honeycomb`, `su_mobius` |
-| nothing listed | 10 | the Moran and Halayka presets and two local files: their variations are Rhai, which the census does not register; not looked at yet |
+| nothing listed | 10 | the Moran and Halayka presets and two local files. Looked at since: each is ONE transform whose single Rhai variation is the whole system (it draws its own maps), so a word of transforms says nothing about it. They belong with the row above |
 | finals or linked transforms (7 of the above have them too) | | |
 
 ### The plan
@@ -1070,9 +1070,7 @@ light is there, and a word of symbols cannot say where its draws must
 fall. Two cases differ:
 
 - *A step that forgets its input* (a blur or a curve drawn at random,
-  alone in its transform: by their variations' kind, about 12 of the
-  corpus's 19 flames with draws and no state have one; not yet asked of
-  the kernel). Everything before it is no part of the sample, so the
+  alone in its transform; which transforms do is measured below). Everything before it is no part of the sample, so the
   words that matter are short -- that step and the few after it -- and
   what lands them is where the step's own draws fall. A word that names a
   **box of that step's draws**, the replay drawing inside it, lands; its
@@ -1089,3 +1087,86 @@ fall. Two cases differ:
 
 So step 3b is the first: forgetting steps found by asking the kernel,
 their draws steered into boxes, the words cut at them.
+
+### 3b, first part (2026-12-14): steered draws in the kernel, heads cut where a step forgets
+
+**A generator whose next two draws are given** (`ct_rng_steered`,
+`replay.wgsl`). The shader's generator returns a permutation of its state,
+so the state whose next output is a wanted value is that permutation
+undone, and the increment that carries the first state to the second
+makes the second draw a wanted value too. Nothing in the generator or in
+any variation changes. Checked against the generator's arithmetic for
+200,000 values. Only two draws can be given: the generator has two words
+of state.
+
+**A step's draws are coordinates now.** In place of 3a's seed, a step of
+a ladder word has a second `u32`: the first draw's cell of 65,536 and the
+second's (`ct_rng_at`; the kernel's mode 2, `PlanGpu::endpoints_drawn`).
+The ladder samples as in 3a; what changes is that a step's first two
+draws can be read off a sample, and held to a box.
+
+**Which steps forget, and what two draws pin**
+(`which_steps_forget_and_what_pins_them`, an experiment that prints; 53
+transforms that draw, over the corpus): the same draws on two points
+(the same output: the step forgets its input), and the spread of the
+output with the first two draws held to a cell a 64th of the unit square
+on a side, over the free spread (about 1/64 = 0.016 where those two
+draws place the output).
+
+| | the kinds |
+|---|---|
+| forgets its input, pinned by two draws (0.02-0.04) | `blur`, `starblur`, `yplot2d_wf`, `yplot3d_wf` |
+| forgets, NOT pinned (0.5-0.9) | `gaussian_blur` (five draws: an angle and a sum of four), `pie3D` |
+| keeps its input, pinned (0.00-0.03) | `chladni`, `chladni_disc`, `maurer_rose`, `glsl_squares`; and the branches drawn at random, exactly: `julia3D`, `julian3Dx`, `hypertile3D2`, `eJulia`, `cpow3_wf` |
+| keeps its input, not pinned (0.5-1.1) | `pre_blur` (the commonest in the corpus, beside `bubble`), `noise`, `radial_blur`, `cymatics3d`, `spirograph3D`, `boarders` |
+
+So two steered draws would place the output of about half the kinds --
+and make a branch drawn at random an arm with nothing declared -- and
+cannot place the gaussian family, which is most of what the corpus has.
+
+**Heads cut where a step forgets** (built). The kernel is asked, per
+flame, which transforms forget (`Starts::forgets`: the same 16 draws on
+two points). A head is cut at its newest such step: the samples whose
+newest forgetting step is `k` symbols back are one word of `k + 1`
+symbols, found by all of them, where each was a head of its own found
+once. And **a plan estimated to miss more than 1% of the view's light is
+refused** (`UNFOUND_MOST`), nor handed over on the way: before the cut,
+Square Tile's plans at one view were estimated 91% to 100% unfound and
+were returned all the same, their render 0.3% to 11% as bright as the
+plain one. (The estimate said so; nothing acted on it.)
+
+**Measured again** (the draws gate, switch on; the gate's views moved
+with the kernel's start points, so these are other views than 3a's
+table):
+
+| flame | plans | unfound | forced samples landing | speedup | planned in |
+|---|---|---|---|---|---|
+| jitter | 629-1,344 words of 8-15 | 0.012-0.017% | 0.83-0.88 | 0.3, 0.9, 2.6, 6.9 | 0.6-2.5 s |
+| pre-blur | 625-1,156 of 8-15 | 0.009-0.015% | 0.89-0.94 | 0.3, 0.9, 2.9, 7.8 | 0.6-1.3 s |
+| blob | 853-3,785 of 8-15 | 0.003-0.018% | 0.54, 0.21, 0.07, 0.01 | 0.2-0.3 | 0.5-7 s |
+| the five gaussian or Chladni presets | 1-18 words | under 0.01% | under 0.02 | 0.0-0.5 | 0.5-5 s |
+| Square Tile | refused at every zoom | | | | |
+
+The four plans worth drawing (jitter and pre-blur at 500 and 3,000) are
+the plain render: 0.9990 to 1.0014, none past 2.6 standard errors. The
+blob's plans are now complete and small, and land 54% of their samples
+at zoom 20 and 1% at 3,000: the blur's disc is that much wider than the
+view. That is the part only a box of the step's draws fixes.
+
+**Where step 3 stands.** Draws are sampled correctly, the plans are
+complete or refused, and for most flames with draws they are not worth
+drawing; so `TAKES_DRAWS` stays off. What is left, and what each would
+buy on the corpus:
+
+- *Boxes of a forgetting step's draws in the plan* (the plan above): the
+  replay steers a word's first step into a box, the word's probability
+  its symbols' times the box's area. It needs a plan word that holds a
+  box, the box table in the render's shader, and boxes found from the
+  samples without clipping the view's rim. It makes `blur`, `starblur`
+  and the plot variations land; not `gaussian_blur`. On the corpus: Square
+  Tile, and three or four local files.
+- *Arms for the branches drawn at random* (`julia3D` and the others): a
+  count per variation in `bound::arms_for`, as the armed ones have; or
+  the same boxes at any step of a word, which is a larger search.
+- *The gaussian family and jitters*: no plan of words lands them at
+  depth. Below a jitter's width there is nothing to zoom into.
