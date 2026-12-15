@@ -1385,7 +1385,7 @@ pub struct GpuPlanner {
     /// last, and the start points it made with it: a flame the proving
     /// planners refuse has no walk, so no sample of the walk's.
     #[cfg(not(target_arch = "wasm32"))]
-    ladder: Option<(u64, PlanGpu, Arc<Vec<[f64; 2]>>)>,
+    ladder: Option<(u64, PlanGpu, Arc<crate::scene::ladder::Starts>)>,
 }
 
 impl GpuPlanner {
@@ -1409,8 +1409,8 @@ impl GpuPlanner {
     pub fn for_ladder(
         &mut self,
         flame: &Flame,
-        make: impl FnOnce(&wgpu::Device, &wgpu::Queue) -> Option<(PlanGpu, Vec<[f64; 2]>)>,
-    ) -> Option<(&mut PlanGpu, Arc<Vec<[f64; 2]>>)> {
+        make: impl FnOnce(&wgpu::Device, &wgpu::Queue) -> Option<(PlanGpu, crate::scene::ladder::Starts)>,
+    ) -> Option<(&mut PlanGpu, Arc<crate::scene::ladder::Starts>)> {
         let key = Backward::flame_key(flame);
         if !self.ladder.as_ref().is_some_and(|(k, _, _)| *k == key) {
             self.ladder = None;

@@ -16,6 +16,29 @@
 // The forced arm and `ct_apply_symbol` come from `replay.wgsl`,
 // appended to the definitions -- shared with the planner's GPU kernel
 // so the two apply a word identically.
+{{#if XAOS_ENABLED}}
+// **What a forced sample deposits under xaos** (`scene::chain`,
+// docs/projects/general-deep-zoom.md step 2). A plan gives a word the
+// probability it has with its first symbol `a` drawn by weight; the free
+// orbit it is forced on last took transform `s`, after which the game
+// draws `a` by `weight * xaos[s][a]` over the row's sum. The ratio of the
+// two, `P(a | s) / u(a)`: `xaos[s][a] * (the weights' sum) / (the row's
+// sum)` -- and a row of nothing goes to transform 0, as
+// `select_transform_xaos` falls through to it.
+fn ct_xaos_ratio(s: u32, a: u32) -> f32 {
+    let base = s * NUM_TRANSFORMS;
+    var total = 0.0;
+    var row = 0.0;
+    for (var i = 0u; i < NUM_TRANSFORMS; i++) {
+        total += transforms[i].weight;
+        row += transforms[i].weight * xaos_weights[base + i];
+    }
+    if (!(row > 0.0)) {
+        return select(0.0, total / max(transforms[0u].weight, 1.0e-30), a == 0u);
+    }
+    return xaos_weights[base + a] * total / row;
+}
+{{/if}}
 {{/if}}
 @compute @workgroup_size(64, 1, 1)
 fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
@@ -606,6 +629,11 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                     current = vec2<f32>(cylinders[o + 1u], cylinders[o + 2u]) + ct_d;
                     ct_k0 = 1u;
                 }
+{{/if}}
+{{#if XAOS_ENABLED}}
+                // Under xaos the word's first symbol follows the free
+                // orbit's last transform, not the weights the plan gave it.
+                ct_weight = ct_weight * ct_xaos_ratio(xform_idx, u32(cylinders[ct_b + 4u]) & 255u);
 {{/if}}
                 for (var ct_k = ct_k0; ct_k < ct_m; ct_k = ct_k + 1u) {
                     // The transform in the low byte; the arm, if the
@@ -1327,7 +1355,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 let b_u32 = u32(clamp(final_color.b, 0.0, 1.0) * is_scale);
                 let density_u32 = u32(is_scale);
 {{else}}
-                let weighted_scale = color_scale * density_weight;
+                let weighted_scale = {{#if CYLINDER_TARGETING}}ct_scale(color_scale * density_weight, ct_weight, &ct_rng){{else}}color_scale * density_weight{{/if}};
                 let r_u32 = u32(clamp(final_color.r, 0.0, 1.0) * weighted_scale);
                 let g_u32 = u32(clamp(final_color.g, 0.0, 1.0) * weighted_scale);
                 let b_u32 = u32(clamp(final_color.b, 0.0, 1.0) * weighted_scale);
@@ -1365,9 +1393,9 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
 {{#if SOLID}}
                         // Camera-space depth in the first spare slot — the
                         // tile scatter pass gates against its depth region.
-                        density_weight, solid_d, 0.0
+                        {{#if CYLINDER_TARGETING}}ct_emit(density_weight, ct_weight, &ct_rng){{else}}density_weight{{/if}}, solid_d, 0.0
 {{else}}
-                        density_weight, 0.0, 0.0
+                        {{#if CYLINDER_TARGETING}}ct_emit(density_weight, ct_weight, &ct_rng){{else}}density_weight{{/if}}, 0.0, 0.0
 {{/if}}
                     );
                 }

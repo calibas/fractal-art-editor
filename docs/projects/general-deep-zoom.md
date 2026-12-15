@@ -803,3 +803,148 @@ text it was (the dumps did not move).
 - **Not done:** a word whose first symbol is a blur drawn where it lands
   (`Cylinder::cond`) skips that symbol's colour step; the walk makes such
   words, and refuses colour-writing flames for their maps today.
+
+### Xaos, as built (2026-12-14)
+
+**The scheme.** With xaos the game draws a transform by the one before
+it: `P(t | s)` is `weight_t * xaos[s][t]` over the row's sum
+(`select_transform_xaos`). `scene::chain::Chain` is that chain. A forced
+word's chance then depends on the transform `s` the free orbit last took,
+which a plan's table of words cannot carry. So a plan gives a word the
+probability it has with its first symbol drawn by weight alone,
+
+```text
+P_u(a) = u(a_1) * P(a_2 | a_1) * ... * P(a_n | a_{n-1}),   u(t) = weight_t / total
+```
+
+draws words by it as before, and each forced sample deposits
+`P(a_1 | s) / u(a_1)`, which the kernel computes from the weights and the
+xaos matrix it already holds (`ct_xaos_ratio`, `main_template.wgsl`). The
+expectation is the game's own next `n` steps, whatever the chain's
+long-run law: no stationary distribution is solved for, and a chain that
+cycles through groups of transforms needs nothing more.
+
+- **`Cylinders::plannable`** no longer refuses xaos. `NoCylinders::Xaos`
+  is now only a transform xaos lets nothing follow (the shader then takes
+  transform 0 whatever its weight, which is no chance a plan can give).
+- **The forward planner** gives a child the chain's probability
+  (`Chain::before`); a word with a step xaos forbids is no word. An xaos
+  plan is never composed -- the deposit reads the word's first symbol,
+  which a composed record does not hold -- so an affine flame with xaos is
+  replayed.
+- **The inverse walk and family M** do not follow the chain. An armed
+  flame with xaos is refused by the walk, by name, and is the ladder's
+  where its maps allow.
+- **The ladder's prior is the chain.** Each start point remembers the
+  transform its own word ended with (`ladder::Starts`); a word is drawn by
+  the chain from it; and a move that keeps a word's newest `d` symbols is
+  taken with chance `P(h | new) / P(h | old)`, `h` the first kept symbol
+  and `new`, `old` the transforms before it (Metropolis-Hastings with the
+  prior as the proposal). Under xaos the start points' words are 48 to 95
+  symbols by turns, so a chain that cycles has its start points in each
+  group as often as an orbit plotted at every step is.
+
+**What the gate found: the histogram truncated a forced sample's weight.**
+On its first run 14 of the 16 comparisons agreed and the affine flame's
+did not: its planned render 0.75% dim over one view, and 2.5% to 3.7% dim
+in a handful of blocks of another. The chaos game run on the CPU (2e9
+steps at that view) agreed with the plain GPU render, block by block, and
+the plan's arithmetic agreed with the game too (the CPU test below). The
+fault was the deposit: the histogram is u32 hundredths, written
+`u32(100 * weight)`, so a sample weighing 0.2258 was stored as 0.22 (2.6%
+dim) and one weighing 1.129 as 1.12 (0.8%). It never showed while every
+forced sample weighed 1.
+
+The fix: a forced sample whose weight is not one deposits a whole number
+of hundredths **drawn by chance**, its fraction the chance of the next one
+up (`ct_scale`; `ct_emit` on the tiled export's path), from the forced
+stream. A weight of one draws nothing and deposits what it always did, and
+an untargeted shader's text is unchanged (the dumps did not move). After
+it the same three-way comparison read -0.006% over the view with no block
+off. The words the walk draws off their probability (`Cylinder::draw`, a
+blur's conditional draw) go through the same line, so their `1 / draw`
+weights are no longer truncated either; that was under 1% and is not
+measured separately.
+
+**The gates.**
+
+- `a_plans_deposits_under_xaos_are_the_games` (CPU, in the suite): the
+  game of an affine flame with xaos run as the shader runs it, each of
+  the plan's words forced on every point with the deposit above, against
+  the game's own points in the view: +0.03% to +0.13% over 0.5 to 0.8
+  million points at three views, every block within 5 standard errors.
+- `a_planned_render_under_xaos_is_the_untargeted_render` (GPU, ignored):
+  an affine flame (the forward planner's) and the nonlinear flame (the
+  ladder's), each with a xaos that forbids one step and makes another
+  rare, and with one that cycles (transform 0, then one of the others,
+  then 0), at zooms 20, 100, 500 and 3,000; planned against plain by
+  density in 8 replicates:
+
+  | flame | words, length | the whole view, plan over plain | planned in |
+  |---|---|---|---|
+  | affine, mixed xaos | 3-4, 3-10 | 0.9998-1.0038 | under 10 ms |
+  | affine, cycle | 1-2, 3-10 | 0.9996-1.0001 | under 10 ms |
+  | nonlinear, mixed xaos | 233-844, 7-14 | 0.9998-1.0002 | 0.32-1.02 s |
+  | nonlinear, cycle | 5-8, 7-13 | 0.9999-1.0001 | 0.14-0.35 s |
+
+  (1.0038 is at zoom 500, 1.2 of its standard errors; over three runs of
+  the gate no whole-view ratio was past 2.8.) Before the deposit fix this
+  gate failed on the affine flame, which is how the truncation was found:
+  it is sensitive to the weight at the 1% level.
+- `scene::chain`'s two tests (the chain is the shader's selection; a
+  plan's probabilities built a symbol at a time are the chain's), and
+  `a_flame_that_cannot_be_targeted_says_so`, which now asks that an xaos
+  flame is planned with the chain's probabilities and no forbidden step,
+  and that a dead-end row is still refused.
+- The earlier gates again, since the ladder's draws changed order: the
+  step 1 gate (ratios 0.9976 to 1.0008), the colour gate, the app-loop
+  gate. The library's tests: 2,499 pass. The web build compiles (the
+  chain and the forward planner are in it; the ladder is not).
+
+**Two rules of the ladder's own gates changed.**
+
+- *The refusal of a flame that does not contract.* With the new draw
+  order the flame of one expanding linear map got its useless one-word
+  plan again at one zoom: every head reaches alike there, so the pilot's
+  best head is the word's length but for noise, and a margin of four
+  symbols let 88 of 96 through. The rule is now three quarters of the
+  word (`ladder::pins`); the flame is refused at every zoom again.
+  Julian-disc, the one flame measured that needs 96-symbol words, has not
+  been run against the new rule.
+- *Blocks far off.* A block the plain render lit in no replicate, where
+  the plan's light is under ten of the plain render's samples in all, is
+  not counted (zero against something it could not have seen), and one
+  block past 5 standard errors is allowed: of 8 replicates about one
+  block in six hundred reads so by chance.
+
+**One slow run, not explained.** Once, the app-loop gate's plan for zoom
+3,000 landed 6.5 s after the change and the state read `NotWorthIt`
+(speedup 0.67). Three further runs of the same code landed it at 1.15 to
+1.23 s as `Active` (speedup 6.3), as step 1 did. A plan is the same for
+the same view, so the difference was in the machine or the GPU that
+minute; what plan a cut-short search leaves, and whether the app should
+plan again after one, is not looked into.
+
+**What it opened, counted.** Of the corpus's 128 flames 64 are planned by
+a proving planner, 5 by the ladder, 59 by none; none is refused for xaos
+any more. The nine xaos flames in it (local JWildfire random flames) are
+refused for the next reason in line: no bound, and maps with draws the
+ladder does not take. Of the 59, post-symmetry refuses 16 and the other
+43 are step 3's (draws, state) or have finals.
+
+**Limits, and not done.**
+
+- A forced sample whose word's first symbol cannot follow the free
+  orbit's transform deposits nothing: words are drawn by `P_u`, not by
+  the row. Drawing them by the row would waste none; not built.
+- `mass`, `lost` and the speedup a plan reports are in `P_u`, which is
+  the game's long-run law only without xaos: approximate figures.
+- Where the forced weight is not one, the whole deposit is rounded by
+  chance, the other factors of a sample's weight with it (a multi-emit
+  variation's); the plain render truncates those. A difference of under
+  half a hundredth a sample, on a combination not measured.
+- The Paths panel and PathMap on an xaos plan, and importance sampling
+  beside it, are not exercised. The web's forward planner has not been
+  run in a browser with xaos. Not seen in the app:
+  `output/ladder/nonlinear-xaos.fae` is the nonlinear flame with the
+  gate's mixed xaos (`write_the_nonlinear_flame_to_try`).

@@ -6,6 +6,7 @@ pub mod ifs_estimate;
 pub mod forward_delta;
 pub mod ifs_real;
 pub mod importance;
+pub mod chain;
 pub mod cylinder;
 pub mod backward;
 pub mod final_map;

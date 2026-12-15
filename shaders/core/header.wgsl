@@ -405,6 +405,42 @@ const ORBIT_WORDS: u32 = 16u + ORBIT_SLOTS;
 
 {{/if}}
 {{#if CYLINDER_TARGETING}}
+// `v` rounded to a whole number by chance, `u` in [0, 1): down, or up
+// with the chance of its fraction, so the mean is `v`.
+fn ct_deposit(v: f32, u: f32) -> u32 {
+    let fl = floor(max(v, 0.0));
+    return u32(fl + select(0.0, 1.0, u < (v - fl)));
+}
+
+// **A forced sample whose weight is not one deposits a whole number of
+// hundredths, by chance.** `scale` is what the plot is about to write
+// (the histogram's 100 times the sample's weight), `forced` the forced
+// sample's own weight (`ct_weight`). The histogram is u32, and truncating
+// the scale loses up to a hundredth of every deposit: nothing where the
+// weight is 1 and the scale 100 on the nose, but under xaos a sample
+// weighs `P(first | s) / u(first)` (`ct_xaos_ratio`), and one weighing
+// 0.2258 was stored as 0.22 -- measured, the blocks such samples light
+// 2.5% dim against the plain render (general-deep-zoom.md, step 2). One
+// draw for all four channels, from the forced stream; a weight of one
+// draws nothing and deposits what it always did.
+fn ct_scale(scale: f32, forced: f32, rng: ptr<function, RngState>) -> f32 {
+    if (forced == 1.0) {
+        return scale;
+    }
+    return f32(ct_deposit(scale, rng_nextf(rng)));
+}
+
+// The same for a sample sent to the tile scatter (`accumulate_samples`),
+// which truncates `scale * weight` as the direct path does: the weight as
+// a whole number of hundredths drawn by chance -- and a shade over, so
+// the scatter's own product cannot land under it.
+fn ct_emit(weight: f32, forced: f32, rng: ptr<function, RngState>) -> f32 {
+    if (forced == 1.0) {
+        return weight;
+    }
+    return (f32(ct_deposit(100.0 * weight, rng_nextf(rng))) + 0.01) / 100.0;
+}
+
 // The enumerated cylinders -- stage 2 of
 // docs/archive/deep-zoom/flame-deep-zoom.md. Twelve floats a word, packed by
 // `scene::cylinder::pack`:

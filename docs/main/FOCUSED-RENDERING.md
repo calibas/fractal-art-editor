@@ -138,6 +138,22 @@ shrinks.
    The forced prefix draws from its own RNG stream (`ct_rng`), so it
    never disturbs the free orbit.
 
+**Under xaos** the game draws a transform by the one before it, so a
+word's chance depends on the transform `s` the free orbit last took. A
+plan gives a word the probability it has with its first symbol drawn by
+weight alone ([chain.rs](../../src/scene/chain.rs)), and each forced
+sample deposits `P(first | s) / u(first)` (`ct_xaos_ratio`): the ratio of
+the first symbol's chance after `s` to its chance by weight. An xaos plan
+is always replayed. The inverse walk and family M do not plan xaos flames;
+the forward planner and the ladder do.
+
+**A forced sample's weight is not always one**: a word drawn off its
+probability deposits `1 / draw`, and under xaos the ratio above. The
+histogram is u32 hundredths, so such a sample deposits a whole number of
+hundredths drawn by chance (`ct_scale`, and `ct_emit` on the tiled
+export's path); truncating instead dimmed a sample weighing 0.2258 by
+2.6%. A weight of one draws nothing and deposits exactly 100.
+
 ---
 
 ## Brightness
@@ -188,7 +204,7 @@ status line prints it.
 | `NoCylinders` | Why |
 | --- | --- |
 | `Empty` | No transforms, or every weight is zero |
-| `Xaos` | The first symbol's probability would depend on the burn-in's last transform, which the table does not carry |
+| `Xaos` | Xaos lets nothing follow one of the flame's transforms (the game then takes transform 0 whatever its weight). Any other xaos is planned (below) |
 | `PostSymmetry` | Its copies of a forced sample land outside the view the plan was made for |
 
 **Not planned at all:** 3D. The planners ask whether a word's image
@@ -615,6 +631,8 @@ accumulator instead:
 | `a_ladder_planned_render_is_the_untargeted_render` | A render through the ladder's plan against the plain render, by density |
 | `a_planned_render_keeps_a_colour_its_variations_write` | A colour-writing flame through a plan against the plain render, by each channel's light |
 | `the_app_plans_a_sampled_flame_in_the_background` | A sampled flame's plan lands without a frame waiting on it |
+| `a_planned_render_under_xaos_is_the_untargeted_render` | Xaos flames (the forward planner's and the ladder's, one with a chain that cycles) through a plan against the plain render, by density |
+| `a_plans_deposits_under_xaos_are_the_games` | On the CPU: a plan's words forced on the game's points with the xaos deposit, against the game itself (not ignored) |
 
 Most are GPU tests marked `#[ignore]`, so run them deliberately. Many
 read their flames from `output/flame-zoom/`, which is under the
@@ -650,6 +668,10 @@ ones a user can meet:
   and the climb in offsets are the next steps of
   [general-deep-zoom.md](../projects/general-deep-zoom.md). Its plans are
   estimated complete, not proven.
+- **Xaos** wastes the forced samples whose first symbol cannot follow
+  the free orbit's transform (they deposit nothing), and a plan's `mass`,
+  `lost` and speedup are figured with the first symbol drawn by weight,
+  so they are approximate there.
 - **3D** is not planned (E2, an idea).
 - **Other platforms.** The planner's kernel has not been run on Metal,
   where fast-math has broken shaders before, nor in Firefox (O1).

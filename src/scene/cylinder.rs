@@ -280,9 +280,9 @@ pub enum NoCylinders {
     /// two coefficients the kernel applies, and forcing a prefix
     /// would plot the right point in the wrong colour.
     ColourNotAffine,
-    /// The flame carries a non-trivial xaos matrix: the first
-    /// symbol's probability is conditional on the burn-in's last
-    /// transform, which this table does not carry.
+    /// The flame's xaos lets nothing follow one of its transforms: the
+    /// game then takes transform 0 whatever its weight, which is no chance
+    /// a plan can give a word. (Any other xaos is planned: `scene::chain`.)
     Xaos,
     /// A transform expands (σ_max ≥ 1), so a word's image does not
     /// shrink and the enumeration has no stopping rule.
@@ -860,7 +860,12 @@ impl Cylinders {
         if flame.transforms.is_empty() {
             return Err(NoCylinders::Empty);
         }
-        if flame.has_xaos() {
+        // Xaos used to be refused here: a word's chance then depends on
+        // the transform before it. A plan gives a word the probability it
+        // has with its first symbol drawn by weight, and each forced
+        // sample deposits the ratio (`scene::chain`). What is still
+        // refused is a transform xaos lets nothing follow.
+        if flame.has_xaos() && crate::scene::chain::Chain::of(flame).dead_end() {
             return Err(NoCylinders::Xaos);
         }
         if flame.post_symmetry.ty != crate::scene::transforms::PostSymmetryType::None {
@@ -1054,6 +1059,14 @@ impl Cylinders {
         // where the forward bound below is structurally loose -- see
         // `docs/archive/deep-zoom/inversive-targeting.md` §24. A flame it
         // refuses falls through to the forward machinery.
+        // **Xaos** (`scene::chain`): the forward planner below and the
+        // ladder give their words the chain's probabilities. The inverse
+        // walk's bookkeeping draws every symbol by weight, so it refuses a
+        // flame with xaos, by name; the ladder may take it.
+        let chain = flame.has_xaos().then(|| crate::scene::chain::Chain::of(flame));
+        if armed && chain.is_some() {
+            return Err(Self::walk_refused(flame, "it has xaos, which the walk's probabilities do not follow"));
+        }
         if armed {
             // The inverse walk is the ONLY planner for an armed flame.
             // The forward cover/bag walk it replaced (§23) is
@@ -1079,7 +1092,7 @@ impl Cylinders {
         // The module stays fully exercised by its own tests; this is
         // the one place that decides whether a real render may wait on
         // it, and today it may not.
-        let mobius = crate::scene::mobius::ENABLED
+        let mobius = (crate::scene::mobius::ENABLED && chain.is_none())
             .then(|| {
                 crate::scene::mobius::MobiusFlame::read(
                     flame,
@@ -1130,8 +1143,10 @@ impl Cylinders {
         if !(total_w > 0.0) {
             return Err(NoCylinders::Empty);
         }
-        // One matrix a word carries no colour a variation writes.
-        composable = composable && !Self::carries_colour(flame, registry);
+        // One matrix a word carries no colour a variation writes; and its
+        // record has no first symbol, which a forced sample's deposit
+        // under xaos is read from (`ct_xaos_ratio`).
+        composable = composable && !Self::carries_colour(flame, registry) && chain.is_none();
         // Deferring the probe is for the cover root's benefit alone.
         // Without it the answer is what it always was, returned where
         // it always was, so no flame outside family J sees a
@@ -1435,8 +1450,18 @@ impl Cylinders {
                     };
                     // Computed before the bound is attempted, because
                     // a bound that fails still has to say how much
-                    // measure went with it.
-                    let prob = node.prob * (w / total_w);
+                    // measure went with it. Under xaos the new symbol is
+                    // drawn by weight and the word's old first symbol
+                    // after it (`Chain::before`), the transform's chance
+                    // over its arms as `w` has it; a word the chain never
+                    // takes is no word.
+                    let prob = match &chain {
+                        Some(c) => node.prob * c.before(i, node.word.first().map(|s| sym_transform(*s) as usize)) * (w / weights[i]),
+                        None => node.prob * (w / total_w),
+                    };
+                    if chain.is_some() && !(prob > 0.0) {
+                        continue;
+                    }
                     // **The view test has to see the COVER, not the
                     // disc around it.**
                     //
@@ -10643,14 +10668,32 @@ mod tests {
         }
         assert!(!Cylinders::carries_colour(&gasket(), &reg));
 
-        // Xaos: the first symbol's probability is conditional.
+        // Xaos was refused (a word's chance depends on the transform
+        // before it); a plan's words now have the chain's probabilities
+        // (`scene::chain`), replayed, never composed, and no word takes a
+        // step xaos forbids.
         let mut x = gasket();
         x.xaos = Some(vec![
             vec![1.0, 0.0, 1.0],
             vec![1.0, 1.0, 1.0],
             vec![1.0, 1.0, 1.0],
         ]);
-        assert_eq!(Cylinders::plan(&x, &reg, view), Err(NoCylinders::Xaos));
+        let deep = View::of(200.0, [0.0, 0.0], 96, 96);
+        let plan = Cylinders::plan(&x, &reg, deep).expect("an xaos flame is planned");
+        assert!(!plan.composable, "an xaos plan is replayed: the deposit reads a word's first symbol");
+        let chain = crate::scene::chain::Chain::of(&x);
+        assert!(plan.words.len() > 1 && plan.depth > 2, "a plan of {} words of {}", plan.words.len(), plan.depth);
+        for w in &plan.words {
+            let want = chain.word(&w.word, |_| 1.0);
+            assert!(want > 0.0 && (w.prob - want).abs() <= 1e-12 * want, "{:?}: {} against the chain's {want}", w.word, w.prob);
+            assert!(!w.word.windows(2).any(|p| p == [0, 1]), "{:?} takes the step xaos forbids", w.word);
+        }
+        // The same view without xaos has the words that take that step too.
+        let free = Cylinders::plan(&gasket(), &reg, deep).expect("planned");
+        assert!(free.words.len() > plan.words.len() || free.words.iter().all(|w| !w.word.windows(2).any(|p| p == [0, 1])));
+        // A transform nothing may follow is still refused.
+        x.xaos = Some(vec![vec![0.0, 0.0, 0.0], vec![1.0, 1.0, 1.0], vec![1.0, 1.0, 1.0]]);
+        assert_eq!(Cylinders::plan(&x, &reg, deep), Err(NoCylinders::Xaos));
 
         // Post-symmetry: its copies of a forced sample leave the view the
         // plan was made for. Before this refusal an affine flame was
@@ -10675,6 +10718,85 @@ mod tests {
         // A view nowhere near the attractor.
         let far = View::of(8.0, [40.0, 40.0], 96, 96);
         assert_eq!(Cylinders::plan(&gasket(), &reg, far), Err(NoCylinders::ViewIsEmpty));
+    }
+
+    /// **What a plan's forced samples deposit under xaos is what the game
+    /// plots** (general-deep-zoom.md, step 2), on the CPU, with no
+    /// renderer: the chaos game of an affine flame with xaos run as the
+    /// shader runs it (`select_transform_xaos`), and at every step each of
+    /// the plan's words forced on the game's point, depositing its
+    /// probability times `P(first | the game's transform) / u(first)`
+    /// where it lands. Block by block of the view the two are one picture.
+    /// (What the kernel then does with a weight that is no whole number of
+    /// hundredths is the GPU gate's:
+    /// `a_planned_render_under_xaos_is_the_untargeted_render`.)
+    #[test]
+    fn a_plans_deposits_under_xaos_are_the_games() {
+        let reg = global_registry();
+        let to = [[0.0f64, 0.0], [0.5, 0.0], [0.25, 0.5]];
+        let mut x = flame_of(vec![
+            affine(0.5, 0.0, 0.0, 0.5, 0.0, 0.0, 2.0),
+            affine(0.5, 0.0, 0.0, 0.5, 0.5, 0.0, 1.0),
+            affine(0.5, 0.0, 0.0, 0.5, 0.25, 0.5, 0.5),
+        ]);
+        x.xaos = Some(vec![vec![1.0, 0.0, 1.0], vec![1.0, 1.0, 0.2], vec![0.5, 1.0, 1.0]]);
+        let chain = crate::scene::chain::Chain::of(&x);
+        let step = |p: [f64; 2], t: usize| [0.5 * p[0] + to[t][0], 0.5 * p[1] + to[t][1]];
+        let mut state = 0x5EED_CAFEu64;
+        let mut unit = move || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 11) as f64) / ((1u64 << 53) as f64)
+        };
+        let (mut p, mut s) = ([0.3, 0.3], 0usize);
+        for _ in 0..1000 {
+            s = chain.draw(Some(s), unit());
+            p = step(p, s);
+        }
+        // Three views, each about a point of the attractor.
+        for zoom in [20.0, 20.0, 30.0] {
+            for _ in 0..37 {
+                s = chain.draw(Some(s), unit());
+                p = step(p, s);
+            }
+            let centre = p;
+            let view = View::of(zoom, centre, 96, 96);
+            let plan = Cylinders::plan(&x, &reg, view).expect("planned");
+            const G: usize = 16;
+            let half = 2.0 / zoom;
+            let block = |q: [f64; 2]| {
+                let (u, v) = ((q[0] - centre[0] + half) / (2.0 * half), (q[1] - centre[1] + half) / (2.0 * half));
+                (u >= 0.0 && u < 1.0 && v >= 0.0 && v < 1.0).then(|| (v * G as f64) as usize * G + (u * G as f64) as usize)
+            };
+            let (mut game, mut forced) = (vec![0.0f64; G * G], vec![0.0f64; G * G]);
+            let n = 12_000_000usize;
+            for _ in 0..n {
+                s = chain.draw(Some(s), unit());
+                p = step(p, s);
+                if let Some(b) = block(p) {
+                    game[b] += 1.0;
+                }
+                for w in &plan.words {
+                    let first = sym_transform(w.word[0]) as usize;
+                    let ratio = chain.step(s, first) / chain.by_weight(first);
+                    if !(ratio > 0.0) {
+                        continue;
+                    }
+                    let q = w.word.iter().fold(p, |q, sym| step(q, sym_transform(*sym) as usize));
+                    if let Some(b) = block(q) {
+                        forced[b] += w.prob * ratio;
+                    }
+                }
+            }
+            let (g, f): (f64, f64) = (game.iter().sum(), forced.iter().sum());
+            println!("zoom {zoom}: {} words of {}; the game plots {g:.0}, the plan deposits {f:.1} ({:+.3}%)", plan.words.len(), plan.depth, (f / g - 1.0) * 100.0);
+            assert!(g > 2.0e4, "the view holds {g} of the game's points");
+            assert!((f / g - 1.0).abs() < 5.0 / g.sqrt(), "the whole view: {f} deposited against {g} plotted");
+            for b in 0..G * G {
+                if game[b] > 2000.0 {
+                    assert!((forced[b] / game[b] - 1.0).abs() < 5.0 / game[b].sqrt(), "block {b}: {} deposited against {} plotted", forced[b], game[b]);
+                }
+            }
+        }
     }
 }
 

@@ -356,9 +356,10 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 **In progress (2026-12-14): a general planner**, the ladder
 ([general-deep-zoom.md](general-deep-zoom.md), branch
 `general-deep-zoom`): step 1 built (the third planner, desktop, f32,
-deterministic maps); next, in the agreed order: colour through the
-replay arm and xaos; draws as coordinates; the climb in offsets; the
-inverses for the Flame Attractor only.
+deterministic maps) and step 2 (colour carried through the replay; xaos
+planned, by the forward planner and the ladder); next, in the agreed
+order: draws as coordinates; the climb in offsets; the inverses for the
+Flame Attractor only. Post-symmetry is in no step yet.
 
 Opt-in, the older coverage work paused. Agreed order: **C14, then C13, C15**;
 C16 unplaced. Detail: [deep-zoom-tracker.md](../archive/deep-zoom/deep-zoom-tracker.md).
