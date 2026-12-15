@@ -602,3 +602,19 @@ second or two, and the moves a wide plan covers cost none.
 never rests. The machine had gone to sleep under it; run awake it is 25
 seconds and every move rests. The measurement now says so itself where
 planning does not rest within its hold.)
+
+### Switches, for telling a glitch's cause apart (2026-12-15)
+
+Sections were still seen to disappear in the app after the rates fix, not
+yet reproducibly. Two environment variables, read when the desktop app
+starts, switch this branch's two changes to what is drawn off one at a
+time:
+
+- `FAE_NO_RATE_LEARNING=1`: every plan is drawn as it was made (part D
+  off).
+- `FAE_PLAN_RESTARTS=1`: the picture restarts at every plan applied, as
+  it did before part A.
+
+A glitch that survives both is older than this branch, or is in when
+plans are made (part B), which has no switch. In Git Bash:
+`FAE_NO_RATE_LEARNING=1 cargo run --release`.

@@ -903,7 +903,12 @@ impl App {
         // The desktop's for now: it takes the frame-coverage buffer's
         // binding, one more storage buffer than a browser may allow.
         #[cfg(not(target_arch = "wasm32"))]
-        flame_renderer.set_rate_learning(true);
+        flame_renderer.set_rate_learning(std::env::var_os("FAE_NO_RATE_LEARNING").is_none());
+        // For telling a glitch's cause apart: `FAE_NO_RATE_LEARNING=1`
+        // draws every plan as it was made, `FAE_PLAN_RESTARTS=1` restarts
+        // the picture at every plan applied (plan-reuse.md, "Switches").
+        #[cfg(not(target_arch = "wasm32"))]
+        flame_renderer.set_keeps_picture(std::env::var_os("FAE_PLAN_RESTARTS").is_none());
 
         // ConfigManager loads SystemSettings automatically
         let config_manager = ConfigManager::new(initial_config.clone());
@@ -1386,7 +1391,10 @@ impl App {
                                         if let Some(r) = app.flame_renderer.as_mut() {
                                             r.set_background_planning(true);
                                             #[cfg(not(target_arch = "wasm32"))]
-                                            r.set_rate_learning(true);
+                                            {
+                                                r.set_rate_learning(std::env::var_os("FAE_NO_RATE_LEARNING").is_none());
+                                                r.set_keeps_picture(std::env::var_os("FAE_PLAN_RESTARTS").is_none());
+                                            }
                                         }
                                         app.effect_chain = crate::renderer::effect_chain::EffectChainRunner::new(
                                             &app.gpu.device,

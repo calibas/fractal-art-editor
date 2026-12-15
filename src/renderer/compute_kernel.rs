@@ -886,6 +886,11 @@ pub struct FlameRenderer {
     /// A plan was applied that the picture cannot be kept under
     /// (`plan_replaced`): the app's cue to start it again.
     picture_restart: bool,
+    /// Whether a whole plan replacing a whole plan keeps the picture
+    /// (`plan_replaced`); off, every plan applied restarts it, as before
+    /// docs/projects/plan-reuse.md. For telling a glitch's cause apart
+    /// (`FAE_PLAN_RESTARTS`).
+    keeps_picture: bool,
     /// Whether a replayed plan's draw rates are learned from the render
     /// (`Rates`; docs/projects/plan-reuse.md, part D).
     rate_learning: bool,
@@ -1190,6 +1195,7 @@ impl FlameRenderer {
             plan_job: None,
             plan_arrived: false,
             picture_restart: false,
+            keeps_picture: true,
             rate_learning: false,
             cylinder_rated: false,
             rates: None,
@@ -5373,7 +5379,8 @@ impl FlameRenderer {
     /// drawn now; under PathMap, whose per-pixel paths are a plan's; and
     /// under auto exposure, whose measured coverage is of one plan.
     fn plan_replaced(&mut self, config: &FractalConfig, reload: bool) {
-        let keeps = self.picture_complete
+        let keeps = self.keeps_picture
+            && self.picture_complete
             && !reload
             && self.cylinders.is_some()
             && !self.drawing_part_of_a_plan()
@@ -5783,6 +5790,12 @@ impl FlameRenderer {
             (Some(r), Some(_)) => r.scale,
             (_, c) => c.as_ref().map_or(1.0, |c| c.iteration_scale()),
         }
+    }
+
+    /// Keep the picture where a whole plan replaces a whole plan (the
+    /// default), or restart it at every plan applied.
+    pub fn set_keeps_picture(&mut self, on: bool) {
+        self.keeps_picture = on;
     }
 
     /// Learn a replayed plan's draw rates from the render
