@@ -88,7 +88,18 @@ fn plan_eval(@builtin(global_invocation_id) gid: vec3<u32>) {
     var p = plan_points[plan_data[plan_view.idx_base + e]];
     var rng = rng_init(e, 0x9E3779B9u);
     for (var k = 0u; k < word_len; k = k + 1u) {
-        p = ct_apply_symbol(p, plan_data[word_offset + k], &rng, 0.0);
+        // **A step may carry a seed**, in the upper half of its word
+        // (`scene::ladder`, general-deep-zoom.md step 3): the step's
+        // draws are then that seed's, whatever the steps before it drew
+        // and whichever entry this is -- so a sample whose newest steps
+        // are kept is the same sample through them. A transform is the
+        // word's low byte and an arm the next; no other planner's words
+        // have anything above, and they are applied as they were.
+        let w = plan_data[word_offset + k];
+        if ((w >> 16u) != 0u) {
+            rng = rng_init(w >> 16u, 0x7F4A7C15u);
+        }
+        p = ct_apply_symbol(p, w & 0xFFFFu, &rng, 0.0);
     }
     ct_forced_arm = -1;
 

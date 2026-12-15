@@ -59,6 +59,24 @@ pub(crate) struct Prior {
     chain: Chain,
     /// Whether a draw depends on the transform before it.
     xaos: bool,
+    /// Whether some map draws (`draws`): each step then carries a seed.
+    seeded: bool,
+}
+
+/// A step's symbol, without its seed: the transform and its arm.
+const SYMBOL: u32 = 0xFFFF;
+
+/// **Whether some live map of `flame` draws** beyond its arm: an active
+/// variation with `NeedsRng` that is not armed. A step of such a flame's
+/// word carries a seed (general-deep-zoom.md, step 3): the kernel draws
+/// that step's randomness from it, so a move that keeps the step keeps
+/// its draws.
+fn draws(flame: &Flame, registry: &VariationRegistry) -> bool {
+    flame.transforms.iter().filter(|t| t.weight > 0.0).any(|t| {
+        t.variations.iter().filter(|(_, w)| **w != 0.0).any(|(name, _)| {
+            registry.get(name).is_some_and(|info| info.has_feature(crate::variations::Feature::NeedsRng)) && crate::variations::bound::arms_for(name).is_none()
+        })
+    })
 }
 
 impl Prior {
@@ -68,7 +86,7 @@ impl Prior {
         for (sym, _) in &alphabet {
             arms[sym_transform(*sym) as usize].push(*sym);
         }
-        Prior { syms: alphabet.iter().map(|l| l.0).collect(), arms, chain: Chain::of(flame), xaos: flame.has_xaos() }
+        Prior { syms: alphabet.iter().map(|l| l.0).collect(), arms, chain: Chain::of(flame), xaos: flame.has_xaos(), seeded: draws(flame, registry) }
     }
 
     /// A word's probability in a plan: its first symbol drawn by weight,
@@ -78,13 +96,20 @@ impl Prior {
         self.chain.word(w, |t| self.arms.get(t).map_or(1.0, |a| a.len() as f64))
     }
 
-    /// A symbol drawn after transform `prev` (by weight alone, after none).
+    /// A symbol drawn after transform `prev` (by weight alone, after
+    /// none); and, where the flame's maps draw, a seed for the step above
+    /// it (1 to 65,535: none is how the kernel reads zero).
     fn draw(&self, prev: Option<usize>, rng: &mut Lcg) -> u32 {
         let t = self.chain.draw(prev, rng.unit());
-        match self.arms[t].len() {
+        let sym = match self.arms[t].len() {
             0 => t as u32,
             1 => self.arms[t][0],
             k => self.arms[t][rng.below(k)],
+        };
+        if self.seeded {
+            sym | ((1 + rng.below(65_535) as u32) << 16)
+        } else {
+            sym
         }
     }
 
@@ -241,9 +266,11 @@ fn run_with(gpu: &mut PlanGpu, prior: &Prior, lasts: &[u32], centre: [f64; 2], s
         distinct: Vec::new(),
         stopped: false,
     };
+    // A head is its symbols: the seeds its steps were drawn with are the
+    // sample's, not the word's.
     let remember = |found: &mut HashMap<Vec<u32>, u32>, words: &[u32]| {
         for w in words.chunks_exact(l) {
-            *found.entry(w[l - head..].to_vec()).or_insert(0) += 1;
+            *found.entry(w[l - head..].iter().map(|s| s & SYMBOL).collect()).or_insert(0) += 1;
         }
     };
     for k in 0..levels {
@@ -415,21 +442,31 @@ const UNFOUND_DONE: f64 = 0.0002;
 /// Runs, the pilot among them, past which the search stops.
 const MAX_RUNS: usize = 24;
 
-/// **Whether the ladder takes `flame`**, as far as step 1 goes
-/// (general-deep-zoom.md, section 9): every map deterministic given its
-/// symbol -- each active variation draws nothing, or draws only its arm
-/// (`bound::ARMED`, which a replay forces) and keeps no state between
-/// iterations -- and no final or linked transforms.
+/// **Whether flames whose maps draw are the ladder's.** Off. With a seed
+/// for every step the ladder samples such a flame and its plan's render is
+/// the plain render (measured, general-deep-zoom.md section 11); but a
+/// word of symbols alone leaves the draws to chance, most of a plan's
+/// forced samples miss the view, and for most such flames the plan is
+/// worth less than the plain render and takes seconds to make. On in the
+/// gate that measures it, until a step's draws are steered (step 3b).
+pub(crate) static TAKES_DRAWS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// **Whether the ladder takes `flame`** (general-deep-zoom.md, sections 9
+/// and 11): no active variation keeps state between iterations, no final
+/// or linked transforms, and -- while `TAKES_DRAWS` is off -- every map
+/// deterministic given its symbol: each active variation draws nothing,
+/// or draws only its arm (`bound::ARMED`, which a replay forces). Where a
+/// variation may draw, a step of the ladder's words carries a seed
+/// (`draws`) and the plan's words are replayed with draws of their own.
 pub fn takes(flame: &Flame, registry: &VariationRegistry) -> bool {
     if flame.has_attachments() {
         return false;
     }
+    if !TAKES_DRAWS.load(std::sync::atomic::Ordering::Relaxed) && draws(flame, registry) {
+        return false;
+    }
     flame.transforms.iter().filter(|t| t.weight > 0.0).all(|t| {
-        t.variations.iter().filter(|(_, w)| **w != 0.0).all(|(name, _)| {
-            let Some(info) = registry.get(name) else { return false };
-            let draws = info.has_feature(crate::variations::Feature::NeedsRng);
-            info.state_count == 0 && (!draws || crate::variations::bound::arms_for(name).is_some())
-        })
+        t.variations.iter().filter(|(_, w)| **w != 0.0).all(|(name, _)| registry.get(name).is_some_and(|info| info.state_count == 0))
     })
 }
 
@@ -1539,7 +1576,32 @@ mod gates {
                 Err(why) if answers(&why) && takes(&flame, &reg) => {
                     sampled.push(format!("{name} ({why:?}{})", if Cylinders::carries_colour(&flame, &reg) { "; colour carried" } else { "" }).chars().take(130).collect::<String>())
                 }
-                Err(why) => refused.push(format!("{name}: {} (the ladder takes its maps: {})", format!("{why:?}").chars().take(70).collect::<String>(), takes(&flame, &reg))),
+                Err(why) => {
+                    // What of its maps the ladder does not take: the
+                    // variations that draw (and are not armed), those that
+                    // keep state, and finals or linked transforms.
+                    let mut blocks: Vec<String> = Vec::new();
+                    for t in flame.transforms.iter().filter(|t| t.weight > 0.0) {
+                        for (v, _) in t.variations.iter().filter(|(_, w)| **w != 0.0) {
+                            let Some(info) = reg.get(v) else { continue };
+                            let draws = info.has_feature(crate::variations::Feature::NeedsRng) && crate::variations::bound::arms_for(v).is_none();
+                            let tag = match (draws, info.state_count > 0) {
+                                (true, true) => format!("{v} (draws, state)"),
+                                (true, false) => format!("{v} (draws)"),
+                                (false, true) => format!("{v} (state)"),
+                                _ => continue,
+                            };
+                            if !blocks.contains(&tag) {
+                                blocks.push(tag);
+                            }
+                        }
+                    }
+                    if flame.has_attachments() {
+                        blocks.push("finals or linked".to_string());
+                    }
+                    blocks.sort();
+                    refused.push(format!("{name}: {} | not taken for: {}", format!("{why:?}").chars().take(48).collect::<String>(), if blocks.is_empty() { "nothing".to_string() } else { blocks.join(", ") }))
+                }
             }
         }
         println!("{} planned by a proving planner; {} by the ladder; {} by none:", proven, sampled.len(), refused.len());
@@ -1572,7 +1634,7 @@ mod gates {
         for (name, flame) in &flames {
             // The ladder may refuse a flame of the corpus (one that does
             // not contract); never the flame the experiments drew.
-            judged += judge(&device, &queue, &planner, name, flame, name == "nonlinear", &mut failures);
+            judged += judge(&device, &queue, &planner, name, flame, if name == "nonlinear" { Must::Plan } else { Must::Nothing }, &mut failures);
         }
         assert!(judged > 0, "nothing was judged");
         assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -1623,17 +1685,81 @@ mod gates {
         let mut failures = Vec::new();
         let mut judged = 0;
         for (name, flame) in &flames {
-            judged += judge(&device, &queue, &planner, name, flame, true, &mut failures);
+            judged += judge(&device, &queue, &planner, name, flame, Must::Plan, &mut failures);
         }
         assert_eq!(judged, 16, "every flame at every zoom");
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
+    /// **A planned render of a flame whose maps draw is the untargeted
+    /// render** (general-deep-zoom.md, step 3). The ladder samples such a
+    /// flame with a seed for every step; its plan is words of symbols,
+    /// replayed with draws of their own. Judged as step 1 is: the
+    /// nonlinear flame with a jitter (`gaussian_blur` beside its maps),
+    /// with a noise before its maps (`pre_blur`), and with a transform
+    /// that is a blur alone; and the corpus's flames with draws that the
+    /// ladder is what plans.
+    #[test]
+    #[ignore = "needs a GPU; reads output/*.flame where there are any"]
+    fn a_planned_render_with_draws_is_the_untargeted_render() {
+        TAKES_DRAWS.store(true, std::sync::atomic::Ordering::Relaxed);
+        let (device, queue) = device();
+        let planner = std::sync::Mutex::new(GpuPlanner::new(&device, &queue));
+        let mut jitter = nonlinear();
+        jitter.transforms[1].set_variation("gaussian_blur", 0.05);
+        let mut before = nonlinear();
+        before.transforms[2].set_variation("pre_blur", 0.05);
+        let mut blob = nonlinear();
+        let mut t = Transform::default();
+        (t.a, t.b, t.c, t.d, t.e, t.f, t.weight) = (0.3, 0.0, 0.0, 0.3, 0.2, 0.1, 0.4);
+        t.variations.clear();
+        t.variation_order.clear();
+        t.set_variation("blur", 1.0);
+        blob.transforms.push(t);
+        let mut flames = vec![("jitter".to_string(), jitter), ("pre-blur".to_string(), before), ("blob".to_string(), blob)];
+        let synthetic = flames.len();
+        {
+            let reg = global_registry();
+            for (_, f) in &flames {
+                assert!(draws(f, &reg) && Cylinders::sampled(f, &reg), "a flame with draws is the ladder's");
+            }
+            let only = std::env::var("DRAWS_ONLY").ok();
+            flames.extend(corpus().into_iter().filter(|(n, f)| draws(f, &reg) && Cylinders::sampled(f, &reg) && only.as_ref().is_none_or(|o| n.contains(o.as_str()))).take(6));
+        }
+        let mut failures = Vec::new();
+        let mut judged = 0;
+        let _ = synthetic;
+        for (name, flame) in &flames {
+            // A view may have no plan (a blur alone lights it), and a plan
+            // may be worth less than the plain render, which the app then
+            // draws: neither is judged.
+            judged += judge(&device, &queue, &planner, name, flame, Must::BeWorthIt, &mut failures);
+        }
+        assert!(judged > 0, "nothing was judged");
+        assert!(failures.is_empty(), "{}", failures.join("
+"));
+    }
+
+    /// What `judge` asks of a flame at each zoom.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Must {
+        /// A zoom with no plan is a failure.
+        Plan,
+        /// A zoom with no plan is skipped.
+        Nothing,
+        /// A zoom with no plan is skipped, and so is a plan the app would
+        /// not draw (`TargetingState::NotWorthIt`: a speedup of one or
+        /// less) -- so few of its samples land that 8 replicates of it say
+        /// nothing block by block.
+        BeWorthIt,
+    }
+
     /// `flame` planned as the app plans it and drawn through the plan,
     /// against the plain render by density, at four zooms about a point of
     /// its attractor; what differs goes to `failures`. Returns how many
-    /// zooms were judged. `must_plan`: a zoom with no plan is a failure.
-    fn judge(device: &wgpu::Device, queue: &wgpu::Queue, planner: &std::sync::Mutex<GpuPlanner>, name: &str, flame: &Flame, must_plan: bool, failures: &mut Vec<String>) -> usize {
+    /// zooms were judged.
+    fn judge(device: &wgpu::Device, queue: &wgpu::Queue, planner: &std::sync::Mutex<GpuPlanner>, name: &str, flame: &Flame, must: Must, failures: &mut Vec<String>) -> usize {
+        let must_plan = must == Must::Plan;
         const N: u32 = 256;
         let mut judged = 0;
         {
@@ -1677,6 +1803,10 @@ mod gates {
                     plan.speedup(),
                     t0.elapsed().as_secs_f64()
                 );
+                if must == Must::BeWorthIt && plan.speedup() <= 1.0 {
+                    println!("  not worth it: the app draws the plain render");
+                    continue;
+                }
                 // Matched roughly on samples in the view: the plain render
                 // lands its share of them.
                 let frames_ref = ((2.0e5 / (plan.mass * plan.efficiency).max(1e-9) / 1.6e7).ceil() as usize).clamp(8, 96);

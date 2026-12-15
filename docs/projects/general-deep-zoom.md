@@ -948,3 +948,144 @@ ladder does not take. Of the 59, post-symmetry refuses 16 and the other
   run in a browser with xaos. Not seen in the app:
   `output/ladder/nonlinear-xaos.fae` is the nonlinear flame with the
   gate's mixed xaos (`write_the_nonlinear_flame_to_try`).
+
+## 11. Step 3: draws inside variations
+
+### What stands in the way, counted (2026-12-14)
+
+Of the 59 flames of the corpus no planner takes, post-symmetry refuses
+16. The other 43, by what of their maps the ladder does not take
+(`which_flames_the_ladder_plans` prints it per flame):
+
+| what | flames | the variations |
+|---|---|---|
+| a draw, no state | 19 | blurs (`blur`, `gaussian_blur`, `pre_blur`, `blur3D`, `zblur`); curves and surfaces drawn at random (`chladni`, `chladni_disc`, `cymatics3d`, `maurer_rose`, `spirograph3D`, `yplot3d_wf`, `seashell3D`, `rays`); a branch drawn at random and not declared as arms (`julia3D`, `julia3Dz`, `juliac`, `julian3Dx`, `hypertile3D2`) |
+| a draw and state kept between iterations | 14 | `subflame_wf` (7), `sphere_packing` (3), `von_dyck` (2), `honeycomb`, `su_mobius` |
+| nothing listed | 10 | the Moran and Halayka presets and two local files: their variations are Rhai, which the census does not register; not looked at yet |
+| finals or linked transforms (7 of the above have them too) | | |
+
+### The plan
+
+**3a. A seed for every step, so the ladder can sample such a flame.**
+The ladder's moves hold a sample's newest symbols fixed and redraw the
+rest; that is only a move of the sample if the kept symbols' maps are the
+same maps afterwards. The planner's kernel seeds its generator once per
+entry, so a kept step's draws change with how many draws the redrawn
+steps used. A step of a ladder word becomes a symbol AND a 16-bit seed
+(the upper half of the word's `u32`, which nothing uses: a transform is
+8 bits, an arm 8); the kernel reseeds its generator at each step that
+carries one, and a word without seeds -- every other planner's -- is
+evaluated exactly as before. A move keeps a head's seeds with its
+symbols.
+
+**The plan stays words of symbols.** The seeds are dropped when the heads
+are cut: a plan's word is its symbols, its probability the product of
+their chances as before, and the render's replay draws afresh from its
+own stream as it already does. That is unbiased whatever the draws do --
+a forced sample is the game's own next steps -- and what the draws cost
+is efficiency: the share of a word's forced samples that land in the
+view, which the ladder already measures (`eff`: the light through the
+word over its probability) and `Cylinders::speedup` already counts.
+
+What to expect, before measuring: a blur many steps back is contracted
+to under the view by the maps after it, and costs nothing. A blur in a
+word's newest steps spreads the word's samples wider than the view; such
+words are many (every older symbol makes another, though nothing before
+a blur matters) and each lands rarely. A branch drawn at random lands a
+word's sample in the view only when every branch that matters is drawn
+again: about one in (branches) to the (such steps).
+
+**3b, after 3a is measured.** In the order the numbers ask for:
+- *A word cut at a step that forgets its input* (a blur: the same output
+  whatever came before). Everything older is no part of the word, so one
+  word stands for all of them and is found at once. Which steps forget
+  can be asked of the kernel (the same seed on two points), with nothing
+  written per variation.
+- *Low-landing words drawn less* (`Cylinder::draw`, which the walk's plans
+  use already), or left out and counted as unfound, where they carry
+  little of the view's light.
+- *Draws as coordinates in the plan too*: a word naming a box of a step's
+  draws, the replay drawing inside it. That would make a random branch an
+  arm without a declaration; it needs the generator's first draws of a
+  step steered in the shader, and is the larger change. Only if 3a's
+  efficiency on the branch-drawing flames says it is needed.
+
+**3c. State** (`subflame_wf` and the group walks): the forced replay must
+run on a copy of the thread's state, and a start point must carry one.
+After 3a and 3b.
+
+**The gate** is step 1's: a flame with draws planned as the app plans it,
+drawn through the plan, against the plain render by density; with the
+efficiency and the estimate of unfound light read beside it.
+
+### 3a, as built and measured (2026-12-14): right, and mostly not worth it
+
+**Built.** A step of a ladder word carries a 16-bit seed above its symbol
+where the flame's maps draw (`ladder::draws`); `plan_eval.wgsl` reseeds
+its generator at a step that carries one and applies the symbol below it,
+and a word without seeds is evaluated as before. A move keeps a head's
+seeds; a head is remembered by its symbols alone. `ladder::takes` admits a
+variation that draws -- **behind `ladder::TAKES_DRAWS`, which is off**:
+in the app such a flame is refused as it was.
+
+**Measured** (`a_planned_render_with_draws_is_the_untargeted_render`,
+with the switch on): the nonlinear flame with a jitter (`gaussian_blur`
+0.05 beside one transform's maps), with a noise before one transform's
+maps (`pre_blur` 0.05), and with a fourth transform that is a `blur`
+alone; and the six presets with draws the ladder then takes (Square Tile,
+the Chladni and Cymatics presets); zooms 20 to 3,000.
+
+| flame | plans worth drawing (speedup over 1) | their speedup | the whole view, plan over plain | planned in |
+|---|---|---|---|---|
+| jitter | 3 of 4 zooms | 3.4, 4.8, 5.5 | 0.9998-1.0036 | 5.7-8.9 s |
+| pre-blur | 3 of 4 | 1.3, 2.3, 3.4 | 0.9964-1.0019 | 5.3-10.3 s |
+| blob | 1 of 4 (and no plan at 3,000) | 1.3 | 1.0033 | 2.9 s |
+| the six presets | none (19 plans; 5 views with no plan) | 0.0-0.8 | not judged | 0.7-23 s |
+
+- **It is right.** Every plan the app would draw is the plain render,
+  none past 2.4 of its standard errors; and in the first run, which
+  judged every plan, the whole view's ratio was within noise for all of
+  them. A word of symbols replayed with fresh draws is the game's own
+  next steps, as expected.
+- **It is mostly not worth it.** Where a deterministic flame's plan at
+  3,000 is hundreds to thousands of times the plain render, these are 1
+  to 5 times, and under 1 on every preset. A jitter of 0.05 is fifty
+  views wide at zoom 3,000: a word pins its sample to the jitter's
+  width, not the view's, so the plan's mass stops falling (0.014 at 500
+  and at 3,000) while the view's light keeps falling. On the presets a
+  transform that is a curve or a blur drawn at random lights the view by
+  itself; words that hold it in their newest steps land almost never and
+  are most of the plan's mass (0.4 to 1.0).
+- **The search does not settle.** The heads are many and each found once
+  (every older symbol makes another head, though nothing before a blur
+  matters), so the unfound estimate stays up, the head is cut short (2
+  to 5 symbols on the presets) and planning runs to its last run: seconds,
+  23 s on Square Tile.
+- **The gate judges only plans the app would draw** (`Must::BeWorthIt`):
+  a plan whose samples nearly all miss gives 8 replicates too few samples
+  in a block to compare.
+
+**What the numbers ask for.** Not a better search over symbols: the
+light is there, and a word of symbols cannot say where its draws must
+fall. Two cases differ:
+
+- *A step that forgets its input* (a blur or a curve drawn at random,
+  alone in its transform: by their variations' kind, about 12 of the
+  corpus's 19 flames with draws and no state have one; not yet asked of
+  the kernel). Everything before it is no part of the sample, so the
+  words that matter are short -- that step and the few after it -- and
+  what lands them is where the step's own draws fall. A word that names a
+  **box of that step's draws**, the replay drawing inside it, lands; its
+  probability is its symbols' times the box's size, exactly, with nothing
+  written per variation. This is the walk's "a blur drawn where it
+  lands" (`Cylinder::cond`), for any such step.
+- *A jitter on a map that keeps its input.* Where the jitter must fall
+  depends on everything before it, to the view's precision; the pairs of
+  (history, box) that reach a view are too many to list (tens of
+  millions at zoom 3,000, by a rough count of the boxes). A plan of words stays
+  at the jitter's width there, which is what was measured. Below a
+  jitter's width a flame has no structure to zoom into, so this is the
+  smaller loss.
+
+So step 3b is the first: forgetting steps found by asking the kernel,
+their draws steered into boxes, the words cut at them.
