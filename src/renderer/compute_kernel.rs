@@ -4642,7 +4642,7 @@ impl FlameRenderer {
         // or a whole plan whose disc holds the view), or part of it --
         // and a picture with part of a view in it is partial from here,
         // whether or not the dispatch is folded in.
-        self.drawing_complete = self.cylinders.is_none() || (!self.showing_on_the_way && self.on_screen_covers(config));
+        self.drawing_complete = self.cylinders.is_none() || (self.on_screen_covers(config) && !self.drawing_part_of_a_plan());
         self.picture_complete &= self.drawing_complete;
         reload
     }
@@ -5363,12 +5363,21 @@ impl FlameRenderer {
         let keeps = self.picture_complete
             && !reload
             && self.cylinders.is_some()
+            && !self.drawing_part_of_a_plan()
             && !self.auto_exposure
             && config.color_mode != ColorMode::PathMap;
         self.plan_arrived = true;
         if !keeps {
             self.picture_restart = true;
         }
+    }
+
+    /// Whether what is drawn is a plan on the way that is not the whole
+    /// of its view: a sampled planner's (the ladder's), which says what
+    /// share it is estimated to miss. A proving planner's plan on the way
+    /// is whole, only coarser.
+    fn drawing_part_of_a_plan(&self) -> bool {
+        self.showing_on_the_way && self.cylinders.as_ref().is_some_and(|c| c.unfound > 0.0)
     }
 
     /// Whether a whole plan made for a disc a little wider than the view
@@ -5439,10 +5448,13 @@ impl FlameRenderer {
                     self.showing_on_the_way = self.cylinders.is_some();
                     self.applied_flame_key = Some(job_flame);
                     self.applied_view = self.cylinders.is_some().then_some(job_view);
-                    // Part of the view's light: what was drawn is not kept
-                    // under it, nor it under the plan that follows.
-                    self.plan_arrived = true;
-                    self.picture_restart = true;
+                    // A proving planner's plan on the way is a whole plan
+                    // of the view, coarser (tracker P8;
+                    // `a_plan_on_the_way_draws_the_same_picture`): the
+                    // picture is kept under it as under any whole plan,
+                    // and under the plans that follow. A sampled plan on
+                    // the way says how much it misses, and restarts.
+                    self.plan_replaced(config, before != after);
                     log::info!("plan on the way after {:.2} s: {words} words", started.elapsed().as_secs_f64());
                     if buffers_changed {
                         self.compute_bind_group = self.pipelines.create_compute_bind_group(device, &self.buffers);

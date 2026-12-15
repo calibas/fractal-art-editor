@@ -683,3 +683,79 @@ fn a_moved_view_starts_its_rates_again() {
     println!("{lowered} of {} words lowered at the first view; {differ} words lowered at one view and not the other", learned.len());
     assert!(differ > 0, "the two views learned the same rates: the move changed nothing");
 }
+
+/// **A plan on the way keeps the picture, and so does the plan that
+/// follows it** (plan-reuse.md, part A, extended to arriving at a view).
+/// The walk hands over whole, coarser plans while it works; each used to
+/// restart the picture, four or five times on the way to a view. Here the
+/// first of them the app would draw, and the last, each for four frames
+/// and then the plan the walk lands for four, nothing restarted, against
+/// the landed plan for eight: one picture, by density.
+#[test]
+#[ignore = "needs a GPU"]
+fn a_plan_on_the_way_keeps_the_picture() {
+    use crate::renderer::density_gates::{compare_blocks, print_compared, render_blocks, Run};
+    use crate::scene::backward::PlanOptions;
+    use crate::scene::cylinder::{Cylinders, View};
+    const N: u32 = 256;
+    let (device, queue) = device();
+    let planner = std::sync::Mutex::new(crate::scene::plan_gpu::GpuPlanner::new(&device, &queue));
+    let mut judged = 0;
+    let mut failures = Vec::new();
+    for (name, zoom) in [("Julian Disc", 1000.0f32), ("Grand Julian", 1000.0)] {
+        let Some(mut cfg) = preset(name) else { continue };
+        cfg.render_mode = RenderMode::TwoD;
+        cfg.zoom = zoom;
+        cfg.levels_enabled = false;
+        let reg = crate::variations::global_registry();
+        let at = crate::scene::backward::Backward::read(&cfg.flame, &reg).expect("walked").sample_point(0.75);
+        (cfg.pan_x, cfg.pan_y) = (at[0], at[1]);
+        let got: std::cell::RefCell<Vec<Cylinders>> = Default::default();
+        let keep = |p: Cylinders| got.borrow_mut().push(p);
+        let landed = Cylinders::plan_opts(
+            &cfg.flame,
+            &reg,
+            View::of(zoom as f64, at, N, N),
+            PlanOptions { gpu: Some(&planner), deliver: Some(&keep), deliver_after: Duration::ZERO, ..Default::default() },
+        )
+        .expect("a plan");
+        drop(reg);
+        let got: Vec<Cylinders> = got.into_inner().into_iter().filter(|p| p.speedup() > 1.0).collect();
+        if got.is_empty() {
+            println!("{name} at {zoom}: no plan on the way the app would draw");
+            continue;
+        }
+        let throughout = render_blocks(&device, &queue, &cfg, N, &Run { plan: Some(&landed), frames: 8, ..Default::default() });
+        for (tag, p) in [("the first drawn", &got[0]), ("the last", &got[got.len() - 1])] {
+            assert_eq!(p.unfound, 0.0, "a proving planner's plan on the way is whole");
+            // A plan that draws with another shader than the landed one
+            // (with reference orbits, or without) is a reload in the app,
+            // which clears the picture: nothing is kept across it.
+            if (p.composable, p.refs.is_empty()) != (landed.composable, landed.refs.is_empty()) {
+                println!("{name} at {zoom}, {tag}: drawn with another shader than the landed plan; the app restarts there");
+                continue;
+            }
+            let replaced = render_blocks(&device, &queue, &cfg, N, &Run { plan: Some(p), frames: 8, then: Some((&landed, 4)), ..Default::default() });
+            let c = compare_blocks(&replaced.density, &throughout.density, &throughout.density);
+            print_compared(&format!("{name} at {zoom}, {tag} of {} on the way ({} words of {}) then the landed plan ({} words)", got.len(), p.words.len(), p.depth, landed.words.len()), &c);
+            judged += 1;
+            for tier in &c.pooled[..2] {
+                let (tier_name, blocks, x, sx, y, sy, _) = *tier;
+                if blocks == 0 {
+                    continue;
+                }
+                let ratio = x / y.max(f64::MIN_POSITIVE);
+                let noise = sx / x.max(1e-300) + sy / y.max(1e-300);
+                if (ratio - 1.0).abs() > 0.005 + 3.0 * noise {
+                    failures.push(format!("{name} at {zoom}, {tag}: {tier_name} ratio {ratio:.4}"));
+                }
+            }
+            if c.over_5 > (c.judged / 50).max(1) {
+                failures.push(format!("{name} at {zoom}, {tag}: {} of {} blocks over 5", c.over_5, c.judged));
+            }
+        }
+    }
+    assert!(judged > 0, "nothing was judged");
+    assert!(failures.is_empty(), "{}", failures.join("
+"));
+}
