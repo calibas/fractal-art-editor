@@ -37,6 +37,8 @@ pub struct Sample {
     /// Solid rendering: camera-space depth (positive = in front). Only
     /// meaningful when the iterate shader was built with SOLID; 0 otherwise.
     pub depth: f32,
+    /// A forced sample's own share of `weight` (Focused Rendering's
+    /// `ct_weight`), which the scatter rounds by; 0 from the plain render.
     pub _pad3: f32,
 }
 
@@ -2231,11 +2233,20 @@ impl HighResExporter {
                                     // f64 here instead made the series export
                                     // subtly brighter / more saturated than the
                                     // (truncating) GPU paths.
+                                    //
+                                    // A forced sample whose weight is not
+                                    // one (Focused Rendering; the scatter's
+                                    // `s.forced`) is that weight times what
+                                    // a plain sample writes, each channel
+                                    // truncated first: the scatter rounds
+                                    // that by chance, and its mean is this.
                                     let ws = color_scale_f * sample.weight;
-                                    pixel.r += (sample.r.clamp(0.0, 1.0) * ws).floor() as f64 / cs;
-                                    pixel.g += (sample.g.clamp(0.0, 1.0) * ws).floor() as f64 / cs;
-                                    pixel.b += (sample.b.clamp(0.0, 1.0) * ws).floor() as f64 / cs;
-                                    pixel.count += ws.floor() as f64 / cs;
+                                    let forced = sample._pad3;
+                                    let (plain, k) = if forced > 0.0 && forced != 1.0 { (ws / forced, forced as f64) } else { (ws, 1.0) };
+                                    pixel.r += (sample.r.clamp(0.0, 1.0) * plain).floor() as f64 * k / cs;
+                                    pixel.g += (sample.g.clamp(0.0, 1.0) * plain).floor() as f64 * k / cs;
+                                    pixel.b += (sample.b.clamp(0.0, 1.0) * plain).floor() as f64 * k / cs;
+                                    pixel.count += plain.floor() as f64 * k / cs;
                                 }
                             }
                         });

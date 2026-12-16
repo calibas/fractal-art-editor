@@ -858,7 +858,8 @@ forced sample weighed 1.
 The fix: a forced sample whose weight is not one deposits a whole number
 of hundredths **drawn by chance**, its fraction the chance of the next one
 up (`ct_scale`; `ct_emit` on the tiled export's path), from the forced
-stream. A weight of one draws nothing and deposits what it always did, and
+stream. (Rounding the scale made the COLOUR depend on the weight; since
+section 14 each channel is rounded, `ct_round`.) A weight of one draws nothing and deposits what it always did, and
 an untargeted shader's text is unchanged (the dumps did not move). After
 it the same three-way comparison read -0.006% over the view with no block
 off. The words the walk draws off their probability (`Cylinder::draw`, a
@@ -1704,3 +1705,70 @@ one chain.
 - The edge block above.
 - Flames that are not carried keep `SampledTooDeep`: a draw, an arm, the
   colour (item 5), finals, post-symmetry.
+
+## 14. A word's weight changed its colour (reported and fixed 2026-12-15)
+
+**Reported**: a Grand Julian at 4e8 (`output/gj-deepzoom-wrong-colors.fae`)
+drew distinct blue sections in a teal picture.
+
+**Reproduced** through the app's loop (`what_colours_a_deep_view_has`):
+with the plan's learned rates the picture was teal with blue wedges,
+without them blue with teal patches. The hue followed what a word
+deposits.
+
+**The cause** was step 2's fix for the truncated deposit (section 10):
+it rounded a forced sample's SCALE to a whole number by chance and
+truncated the colour channels under it. The light was right; the colour
+then depended on the weight. This view's palette is dark -- its colour
+is (0.034, 0.040, 0.111) as the histogram has it:
+
+| a sample weighing | stores, of its scale | green over blue |
+|---|---|---|
+| 1 (most words) | 3, 3, 11 of 100 | 0.27 |
+| 20 (a word drawn a twentieth as often) | 68, 79, 222 of 2000 | 0.36 |
+
+The plan's words here deposit 1 to 20, and a learned rate moves most of
+them off 1 -- so the rates turned most of the picture teal and left the
+words that land every sample blue.
+
+**The fix** (`ct_draw`, `ct_round` in `header.wgsl`): a forced sample
+writes its weight times what the PLAIN render writes -- each channel
+truncated to the histogram's units first, as the plain render truncates
+it -- and that is rounded by chance, one draw for all four channels. Each
+channel's mean is then exactly the weight times the plain render's: the
+light as before, and the colour the plain render's whatever the sample
+weighs. The tile scatter does the same from the sample's forced weight,
+carried in its spare slot (`accumulate_samples.wgsl`, and the CPU's copy
+of it in `high_res.rs`); `ct_emit` is gone. An untargeted shader's text
+is unchanged (the dumps did not move).
+
+**The gate**, `what_a_word_deposits_does_not_change_the_picture`: the
+nonlinear flame on a dark palette, its plan with every other word
+depositing 20, 0.05 and 3, against the plain render and against the plan
+drawn at its probabilities. The view's light within 0.1%, the view's
+colour the plain render's to four digits, a dense block's colour within
+0.3% of a channel. On the code before (run on the default palette, a
+dense block's red against the plain render's): off by 0.030 at a deposit
+of 0.05, by 0.007 at 20 and 3, by nothing at 1. The reported view reads
+(0.0300, 0.0300, 0.1100) in every block, with rates and without.
+
+Not exercised by a gate: the tile scatter's copy and the CPU's. No test
+draws a plan through a tiled export; the scatter's text passes the
+shader lints and a plain sample (forced weight 0) takes the lines it
+always took.
+
+**What this does not settle: the plain render's own colour.** The truer
+colour of that view is the teal: rounding every channel by chance with
+no truncation gives (0.0342, 0.0399, 0.1113) and a uniformly teal
+picture (`output/colours-exact-rates.png`). The plain render stores
+every sample's channels in whole hundredths, truncated, so on a dark
+palette it loses a share of each channel that depends on the colour --
+measured on the gate's palette, (0.0272, 0.0330, 0.1006) stored as
+(0.0200, 0.0300, 0.1000): a quarter of the red, a tenth of the green.
+That is every untargeted render, not Focused Rendering's; a forced
+sample was made to match it so that a targeted picture is the untargeted
+one (a colour gate compares them to half a percent, and Focused Rendering
+engaging should not change a flame's hue). Storing the colour without
+that loss -- rounding every deposit by chance, or a finer unit -- changes
+every flame's picture a little and dark palettes visibly: the user's
+decision (BACKLOG, decisions).

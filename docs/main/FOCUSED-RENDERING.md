@@ -186,10 +186,15 @@ times the samples landing for a tight plan and six for a wide one.
 **A forced sample's weight is not always one**: a word drawn off its
 probability deposits `1 / draw`, a word at a learned rate one over the
 rate, and under xaos the ratio above. The
-histogram is u32 hundredths, so such a sample deposits a whole number of
-hundredths drawn by chance (`ct_scale`, and `ct_emit` on the tiled
-export's path); truncating instead dimmed a sample weighing 0.2258 by
-2.6%. A weight of one draws nothing and deposits exactly 100.
+histogram is u32 hundredths, so such a sample deposits whole numbers
+drawn by chance, a channel at a time: its weight times what the plain
+render writes, each channel truncated as the plain render truncates it
+(`ct_round`; the tile scatter rounds the same way from the sample's
+forced weight). Truncating the product dimmed a sample weighing 0.2258 by
+2.6%; rounding the scale and truncating the channels under it made the
+colour depend on the weight (a dark palette drew teal under heavy words
+and blue under the others). A weight of one draws nothing and deposits
+exactly what the plain render does.
 
 ---
 
@@ -692,6 +697,7 @@ accumulator instead:
 | `a_moved_view_starts_its_rates_again` | Rates learned of one view are not drawn with at another |
 | `a_covered_move_waits_to_tighten` | A pan the standby covers is lit, restarts nothing and starts no plan; held still, the tight plan replaces it |
 | `what_a_move_of_the_view_costs` | A measurement that prints: the app's loop through pans and zooms, what was on screen when and what was thrown away |
+| `what_a_word_deposits_does_not_change_the_picture` | A plan with every other word depositing 20, 0.05 and 3, on a dark palette: light and colour against the plain render |
 | `a_derived_offset_replay_holds_per_sample` | A forward-planned or ladder plan's words in offsets through derived differences, on the GPU, against f64 per sample |
 | `deep_the_ladders_plan_holds_a_proven_plans_light` | Past f32, the ladder made to plan an affine flame: the share of a proven plan's light its words hold |
 | `a_climb_in_offsets_is_the_untargeted_render` | The ladder's levels forced into offsets at zooms the plain render reaches, judged by density |

@@ -1364,11 +1364,11 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 let b_u32 = u32(clamp(final_color.b, 0.0, 1.0) * is_scale);
                 let density_u32 = u32(is_scale);
 {{else}}
-                let weighted_scale = {{#if CYLINDER_TARGETING}}ct_scale(color_scale * density_weight, ct_weight, &ct_rng){{else}}color_scale * density_weight{{/if}};
-                let r_u32 = u32(clamp(final_color.r, 0.0, 1.0) * weighted_scale);
-                let g_u32 = u32(clamp(final_color.g, 0.0, 1.0) * weighted_scale);
-                let b_u32 = u32(clamp(final_color.b, 0.0, 1.0) * weighted_scale);
-                let density_u32 = u32(weighted_scale);  // Density includes scale (u32 prevents overflow)
+                let weighted_scale = color_scale * density_weight;{{#if CYLINDER_TARGETING}} let ct_u = ct_draw(ct_weight, &ct_rng);{{/if}}
+                let r_u32 = {{#if CYLINDER_TARGETING}}ct_round(clamp(final_color.r, 0.0, 1.0) * weighted_scale, ct_weight, ct_u){{else}}u32(clamp(final_color.r, 0.0, 1.0) * weighted_scale){{/if}};
+                let g_u32 = {{#if CYLINDER_TARGETING}}ct_round(clamp(final_color.g, 0.0, 1.0) * weighted_scale, ct_weight, ct_u){{else}}u32(clamp(final_color.g, 0.0, 1.0) * weighted_scale){{/if}};
+                let b_u32 = {{#if CYLINDER_TARGETING}}ct_round(clamp(final_color.b, 0.0, 1.0) * weighted_scale, ct_weight, ct_u){{else}}u32(clamp(final_color.b, 0.0, 1.0) * weighted_scale){{/if}};
+                let density_u32 = {{#if CYLINDER_TARGETING}}ct_round(weighted_scale, ct_weight, ct_u){{else}}u32(weighted_scale){{/if}};  // Density includes scale (u32 prevents overflow)
 {{/if}}
 
                 // Atomic add to histogram (4 separate u32 words)
@@ -1402,9 +1402,9 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
 {{#if SOLID}}
                         // Camera-space depth in the first spare slot — the
                         // tile scatter pass gates against its depth region.
-                        {{#if CYLINDER_TARGETING}}ct_emit(density_weight, ct_weight, &ct_rng){{else}}density_weight{{/if}}, solid_d, 0.0
+                        density_weight, solid_d, {{#if CYLINDER_TARGETING}}ct_weight{{else}}0.0{{/if}}
 {{else}}
-                        {{#if CYLINDER_TARGETING}}ct_emit(density_weight, ct_weight, &ct_rng){{else}}density_weight{{/if}}, 0.0, 0.0
+                        density_weight, 0.0, {{#if CYLINDER_TARGETING}}ct_weight{{else}}0.0{{/if}}
 {{/if}}
                     );
                 }

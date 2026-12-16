@@ -83,6 +83,14 @@ Each blocks the items it names; most carry a recommendation in their doc.
     twins: possible later work. [rhai-plugins.md](../archive/projects/rhai-plugins.md) §"P7".
 18. **pyfae's copied code**: the review the user will detail
     (six copies). [pyfflame.md](../archive/projects/pyfflame.md) §"4".
+19. **What the histogram stores of a colour**: every sample's channels
+    are truncated to whole hundredths, so a dark palette loses a share of
+    each channel (measured: a quarter of a red of 0.027, a tenth of a
+    green of 0.033) and its hue shifts -- in every flame render, by
+    Apophysis's float accumulation wrong. Rounding each deposit by chance
+    or a finer unit fixes it and changes every flame's picture a little
+    (the visual baselines, the bit-exact gates). Found on a deep view.
+    [general-deep-zoom.md](general-deep-zoom.md) §14.
 
 The API's own decisions (variation slot cap, `simulation` in
 `render_modes`, which effect WGSL the API holds) belong to the API plan

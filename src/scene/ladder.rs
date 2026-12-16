@@ -2209,6 +2209,113 @@ mod gates {
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
+    /// **What a word deposits does not change the picture.** A plan's
+    /// words may be drawn off their probabilities, each depositing one
+    /// over its draw rate (`Cylinder::draw`; the rates a plan learns from
+    /// the render are such): the picture is the same whatever the rates.
+    /// The nonlinear flame's plan with every other word drawn a twentieth
+    /// as often (depositing 20), twenty times as often (0.05), and a third
+    /// (3): the view's light and each dense block's against the plain
+    /// render, and each dense block's COLOUR, a channel at a time, against
+    /// the same plan drawn at its probabilities and against the plain
+    /// render -- on a dark palette, where a channel is a few hundredths and
+    /// a truncated one shows.
+    ///
+    /// The colour is what a deposit rounded as a whole made depend on the
+    /// word's weight: a view of a Grand Julian at 4e8 drew teal where its
+    /// words weighed more and blue where they weighed one (reported
+    /// 2026-12-15). A forced sample now writes its weight times what the
+    /// plain render writes, truncated as the plain render truncates
+    /// (`ct_round`).
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn what_a_word_deposits_does_not_change_the_picture() {
+        use crate::renderer::density_gates::{render_blocks, Run};
+        const N: u32 = 256;
+        let (device, queue) = device();
+        let planner = std::sync::Mutex::new(GpuPlanner::new(&device, &queue));
+        let mut flame = nonlinear();
+        for (t, colour) in flame.transforms.iter_mut().zip([0.1f32, 0.5, 0.9]) {
+            t.color = colour;
+        }
+        // The reported view's palette: its colours a few hundredths a
+        // channel, as the histogram has them.
+        let stop = |position: f32, color: [f32; 3]| crate::scene::palette::ColorStop { position, color };
+        let dark = crate::scene::palette::Palette {
+            name: "Dark".to_string(),
+            stops: vec![stop(0.0, [0.19, 0.21, 0.35]), stop(0.5, [0.21, 0.22, 0.36]), stop(1.0, [0.17, 0.23, 0.33])],
+            locked: false,
+            built_in: false,
+            description: String::new(),
+        };
+        let on = on_attractor(&device, &queue, &flame, 0.52).expect("start points");
+        let mut failures = Vec::new();
+        for zoom in [100.0f64, 500.0] {
+            let px = View::of(zoom, on, N, N).radius / (N as f64 * std::f64::consts::SQRT_2 / 2.0);
+            let centre = [on[0] + 0.37 * px, on[1] + 0.29 * px];
+            let mut cfg = FractalConfig::default();
+            cfg.flame = flame.clone();
+            cfg.render_mode = RenderMode::TwoD;
+            cfg.zoom = zoom as f32;
+            (cfg.pan_x, cfg.pan_y) = (centre[0], centre[1]);
+            cfg.levels_enabled = false;
+            cfg.palette = dark.clone();
+            let view = View::of(zoom, centre, N, N);
+            let plan = {
+                let reg = global_registry();
+                Cylinders::plan_opts(&flame, &reg, view, PlanOptions { gpu: Some(&planner), ..Default::default() }).expect("a plan")
+            };
+            // Each block: its light, and its mean colour a channel.
+            let read = |plan: Option<&Cylinders>, frames: usize| {
+                let b = render_blocks(&device, &queue, &cfg, N, &Run { plan, frames, ..Default::default() });
+                let reps = b.density.len() as f64;
+                let mean = |v: &[Vec<f64>], k: usize| v.iter().map(|r| r[k]).sum::<f64>() / reps;
+                (0..256).map(|k| [mean(&b.density, k), mean(&b.light[0], k), mean(&b.light[1], k), mean(&b.light[2], k)]).collect::<Vec<[f64; 4]>>()
+            };
+            let plain = read(None, 8);
+            let total = |v: &[[f64; 4]]| v.iter().map(|b| b[0]).sum::<f64>();
+            let dense: Vec<usize> = (0..256).filter(|&k| plain[k][0] > 0.2 * total(&plain) / 256.0).collect();
+            let whole = |v: &[[f64; 4]]| -> [f64; 3] { std::array::from_fn(|c| v.iter().map(|b| b[c + 1]).sum::<f64>() / total(v)) };
+            let even = read(Some(&plan), 4);
+            let (cp, ce) = (whole(&plain), whole(&even));
+            println!("zoom {zoom}: {} words, {} dense blocks; the view's colour: the plain render ({:.4}, {:.4}, {:.4}), the plan ({:.4}, {:.4}, {:.4})", plan.words.len(), dense.len(), cp[0], cp[1], cp[2], ce[0], ce[1], ce[2]);
+            println!("  every other word deposits   the view's light   a dense block's light, worst   a dense block's colour against the plan's own, worst (r, g, b), as a share of the channel");
+            for deposit in [1.0f64, 20.0, 0.05, 3.0] {
+                let mut p = plan.clone();
+                for w in p.words.iter_mut().step_by(2) {
+                    w.draw = 1.0 / deposit;
+                }
+                assert!(p.weights_fit(), "the plan's weights fit its table");
+                let got = read(Some(&p), 4);
+                let light = total(&got) / total(&plain);
+                let (mut worst, mut colour) = (0.0f64, [0.0f64; 3]);
+                for &k in &dense {
+                    worst = worst.max((got[k][0] / plain[k][0] - 1.0).abs());
+                    for c in 0..3 {
+                        let own = even[k][c + 1] / even[k][0];
+                        colour[c] = colour[c].max(((got[k][c + 1] / got[k][0] - own) / own).abs());
+                    }
+                }
+                println!("  {deposit:>25}   {light:>16.4}   {worst:>27.4}   {:.4}, {:.4}, {:.4}", colour[0], colour[1], colour[2]);
+                if (light - 1.0).abs() > 0.01 {
+                    failures.push(format!("zoom {zoom}, deposit {deposit}: the view's light is {light:.4} of the plain render's"));
+                }
+                if worst > 0.08 {
+                    failures.push(format!("zoom {zoom}, deposit {deposit}: a dense block's light is {worst:.3} off"));
+                }
+                if colour.iter().any(|c| *c > 0.03) {
+                    failures.push(format!("zoom {zoom}, deposit {deposit}: a dense block's colour is off by {colour:?}"));
+                }
+                let cg = whole(&got);
+                if (0..3).any(|c| (cg[c] - cp[c]).abs() > 0.03 * cp[c]) {
+                    failures.push(format!("zoom {zoom}, deposit {deposit}: the view's colour {cg:?} is not the plain render's {cp:?}"));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("
+"));
+    }
+
     /// **Deep pictures to look at** (section 13): the nonlinear flame
     /// through the ladder's plan at 1e5, 1e8 and 1e10, tone-mapped, written
     /// to `output/ladder/`. The gates say the samples land where f64 puts
