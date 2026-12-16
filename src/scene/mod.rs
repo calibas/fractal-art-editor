@@ -13,6 +13,7 @@ pub mod cylinder;
 pub mod backward;
 pub mod final_map;
 pub mod plan_gpu;
+pub mod runs;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ladder;
 pub mod slice;

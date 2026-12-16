@@ -1,6 +1,6 @@
 # Focused Rendering in a video: one plan for a run of frames
 
-**Status 2026-12-16:** planned, nothing built. On `deep-zoom-symmetry`.
+**Status 2026-12-16:** stage 1 built (section 9); the rest planned. On `deep-zoom-symmetry`.
 Asked by the user: plan reuse for video exports, "something similar to
 escape-zooms and the reference orbit".
 
@@ -126,3 +126,33 @@ Not in the first stages.
 Motion blur under Focused Rendering. A flame that changes from frame to
 frame. Composed plans. The high-resolution still's plan
 (`compute_kernel::plan_view`), which is one view already.
+
+## 9. As built
+
+### Stage 1: the schedule (2026-12-16)
+
+`scene::runs`: `schedule(frames, k)` over `Frame { key, view }` gives the
+`Run { first, frames, disc }`s in order, every frame in exactly one. A
+run is extended while the next frame has its key and the disc about the
+run's views and the next stays within `k` of the smallest of them. A
+frame without a key (no plan drawn) is a run of one. Nothing in it is
+drawn or timed.
+
+The disc about two views is the smallest that holds both, **and a few
+ulps of the centres more**: found by the pan's test, where a disc that
+held its views in exact arithmetic missed one by the rounding of a
+coordinate. Deep that is no small part of a radius (1e-4 of it at 1e12).
+
+Counted (CPU tests, `scene::runs::tests`):
+
+| frames | `k` = 1.25 | 2 | 4 |
+|---|---|---|---|
+| a zoom about a point to 1e8, 2,000 frames (in or out) | 80 plans | 27 | 14 |
+| a pan of ten view radii at 1e6, 1,000 frames | | 5 (200 frames each) | |
+| a still, 50 frames | | 1 | |
+| a flame that moves every frame, 50 frames | | 50 | |
+
+Each test holds every schedule to: the runs are the frames in order;
+a run's frames share a key, lie in its disc, and the disc is within `k`
+of each. `k` under 1 or no number shares only frames of the very same
+view; a view that is no view shares nothing.
