@@ -1521,3 +1521,75 @@ Where the light lands, to a tenth of a pixel, is the per-sample gate's.
   lands; the arm changes then, and the picture starts again.
 - The forward planner gives up on `spherical` and `schottky2` at the
   gate's views (`TimedOut`, its node cap): its own limit, met here.
+
+### Item 6, the plan: the ladder's own climb in offsets (2026-12-15)
+
+**Where it stops today.** The ladder tests a sample `x = f_w(s)` against
+a level's disc by its end point, which the kernel forms in absolute f32:
+off by about 4e-7 of the plane's scale. So a level's radius cannot go
+far under that, and `plan` refuses a view of radius under 2e-6
+(`SampledTooDeep`).
+
+**The idea.** The same as the render's: a sample's last steps as an
+offset from a reference orbit run in f64. A level's test is then of
+`(the reference's end - the centre) + the offset`, every term the size of
+the level's radius.
+
+- **A reference belongs to a suffix.** It is an orbit in f64 through a
+  word's newest `h` symbols, with its bases before each of those steps
+  and its end less the view's centre -- the block the render's table
+  holds (`WordRefs`). Any sample whose word ends in those `h` symbols and
+  which is near one of its bases at step `l - h` can be carried by it.
+- **A sample carries the reference it was last tested by.** A move keeps
+  the newest `d` symbols and redraws the rest; with `d >= h` the proposal
+  ends in the same suffix and is tested by its parent's reference. A
+  move that keeps fewer is not made at a level in offsets (a move that is
+  never taken leaves the population's law alone; the moves that reach at
+  a level keep more than `h`, measured below before it is relied on).
+- **References are made from the population**, at the first level in
+  offsets and again as the levels shrink (every few halvings, for the
+  radius they will serve): samples grouped by suffix; for a group, one
+  live sample's whole word run in f64 from its start point
+  (`scene::carried`), `m` chosen by the walk's rule, `h = l - m`. A
+  sample far from every base of its group's reference at step `m` is
+  another piece: it gives the reference another chain (16 at most, the
+  shader's bound). A proposal that lands far from every base is refused:
+  its offset would be as wrong as f32.
+- **The kernel** (a new pass beside `plan_offsets`): a job is a word, a
+  start point, and its reference's record and block in a table that holds
+  the rows (`Carried::rows`) and the references -- written once a level,
+  not once a batch. It runs the word absolutely to `m`, then
+  `ct_offsets`, the render's own, and returns the end relative to the
+  centre and how far the sample was from the nearest base.
+
+**What stays as it is**: the levels, the schedule, the pilot, the heads
+remembered, the plan read off the runs (`assemble`), a word's exact
+probability, the estimate of what is unfound. The plan made is then
+carried for the render by items 2 to 4.
+
+**Which flames**: those `scene::carried` takes (the rows and the f64
+maps are its). The others keep `SampledTooDeep`.
+
+**Not exact, and why that is accepted here.** Refusing a proposal for
+being far from a base, or for keeping fewer than `h` symbols, changes
+which moves are made, so the ladder's own estimate of the view's share
+is no longer the unbiased one. A plan does not rest on it: a word's
+probability is the prior's, exact, and the render is unbiased for
+whatever words the plan holds. What the moves must still do is FIND the
+words, which the held-out estimate (`unfound`) and the gates below
+measure.
+
+**Steps, each with its gate.**
+
+1. The pass, alone: words and start points with references made for
+   them, on the GPU, against f64 per sample.
+2. The climb: `run_with` in offsets under a radius, and `plan` deeper
+   than 2e6. Gates: (a) at a zoom f32 still resolves, the climb forced
+   into offsets early, its plan against the plain render by density, as
+   every ladder gate; (b) deep (1e8, 1e10), on an affine flame the
+   forward planner proves, the ladder's plan against the proven one: the
+   share of the proven plan's light its words hold; (c) the plan's words
+   per sample against f64 through the render's replay (items 2 to 4's
+   gate, at those depths).
+3. Counted: how long a deep plan takes, and which keeps the deep levels'
+   moves use against `h`.
