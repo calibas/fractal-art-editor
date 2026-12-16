@@ -407,6 +407,62 @@ impl Runs<'_> {
     }
 }
 
+/// **The references a ladder's samples are carried by, as its kernel
+/// reads them** (`ladder_offsets.wgsl`; section 13, item 6): the render's
+/// table in little -- a header, the rows, and a reference after another,
+/// each a word's record (only the symbols its offset steps read, from `m`
+/// on) and its block of chains.
+pub struct RefTable {
+    pub floats: Vec<f32>,
+    /// Each reference's record and block, as a job names them.
+    pub at: Vec<[u32; 2]>,
+}
+
+impl RefTable {
+    /// The table for `rows` ([`Carried::rows`]) and `refs`: each a word's
+    /// newest symbols (those from its `m` on) and its chains, for words of
+    /// `l` symbols.
+    pub fn of(rows: &[f32], l: usize, refs: &[(&[u32], &WordRefs)]) -> RefTable {
+        // The header the offset steps read: where the rows are (slot 2),
+        // no shift (4, 5) and no finals (7).
+        const HEADER: usize = 8;
+        let even = |v: &mut Vec<f32>| {
+            if v.len() % 2 == 1 {
+                v.push(0.0);
+            }
+            v.len()
+        };
+        let mut floats = vec![0.0f32; HEADER];
+        floats[0] = (4 + l) as f32;
+        floats[1] = refs.len() as f32;
+        floats[2] = HEADER as f32;
+        floats.extend_from_slice(rows);
+        let mut at = Vec::with_capacity(refs.len());
+        for (suffix, r) in refs {
+            debug_assert_eq!(suffix.len(), l - r.m, "a reference's symbols are its offset steps'");
+            let record = even(&mut floats);
+            floats.resize(record + 4 + l, 0.0);
+            floats[record + 3] = l as f32;
+            for (k, &sym) in suffix.iter().enumerate() {
+                floats[record + 4 + r.m + k] = sym as f32;
+            }
+            let block = even(&mut floats);
+            floats.push(r.m as f32);
+            floats.push(r.chains.len() as f32);
+            for ch in &r.chains {
+                for z in &ch.bases {
+                    floats.push(z[0] as f32);
+                    floats.push(z[1] as f32);
+                }
+                floats.push(ch.end[0] as f32);
+                floats.push(ch.end[1] as f32);
+            }
+            at.push([record as u32, block as u32]);
+        }
+        RefTable { floats, at }
+    }
+}
+
 /// **A plan with its references**, where it had none and the view is deep
 /// enough to need them: `plan`'s words replayed in offsets through
 /// `flame`'s derived differences. A plan that composes (it needs none),
@@ -557,6 +613,88 @@ mod tests {
         sym.post_symmetry.ty = PostSymmetryType::Point;
         sym.post_symmetry.order = 3;
         assert!(Carried::of(&sym, &reg).is_none(), "post-symmetry is plotted in the world's coordinates");
+    }
+
+    /// **The ladder's pass in offsets is f64's, per sample** (section 13,
+    /// item 6, step 1). Words with references -- a plan's, made as the
+    /// render's are -- packed as the ladder's kernel reads them
+    /// (`RefTable`), each run on the GPU from points of the attractor
+    /// (`PlanGpu::ladder_offsets`): its end less the centre against f64
+    /// from the same f32-rounded point, in pixels of a 1280 x 720 frame,
+    /// for samples landing in the view. And the distance it reports from
+    /// the sample at `m` to the nearest base, against the CPU's.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn the_ladders_pass_in_offsets_is_f64s() {
+        let (device, queue) = device();
+        let planner = std::sync::Mutex::new(GpuPlanner::new(&device, &queue));
+        let mut failures = Vec::new();
+        for (name, flame) in [("nonlinear", nonlinear()), ("bounded", bounded())] {
+            let reg = global_registry();
+            let carried = Carried::of(&flame, &reg).expect("carried");
+            let seeds = carried.seeds(64);
+            let mut gpu = PlanGpu::new(&device, &queue, &flame, &seeds);
+            let mut runs = carried.runs();
+            for zoom in [1e4f64, 1e6] {
+                let view = View::of(zoom, seeds[seeds.len() * 3 / 4], 1280, 720);
+                let px = view.radius / (1280f64.hypot(720.0) / 2.0);
+                let plan = Cylinders::plan_opts(&flame, &reg, view, PlanOptions { gpu: Some(&planner), ..Default::default() }).expect("a plan");
+                let step = (plan.words.len() / 200).max(1);
+                let picked: Vec<usize> = (0..plan.words.len()).step_by(step).filter(|w| plan.refs[*w].is_some()).collect();
+                let l = plan.words.iter().map(|w| w.word.len()).max().expect("words");
+                // Words of one length, as the ladder's are: the shorter
+                // padded in front with a symbol (its steps are absolute,
+                // whatever they are).
+                let padded: Vec<Vec<u32>> = picked.iter().map(|&w| [vec![0u32; l - plan.words[w].word.len()], plan.words[w].word.clone()].concat()).collect();
+                let refs: Vec<WordRefs> = picked.iter().zip(&padded).map(|(&w, _)| {
+                    let mut r = plan.refs[w].clone().expect("picked for its references");
+                    r.m += l - plan.words[w].word.len();
+                    r
+                }).collect();
+                let pairs: Vec<(&[u32], &WordRefs)> = padded.iter().zip(&refs).map(|(w, r)| (&w[r.m..], r)).collect();
+                let table = RefTable::of(&carried.rows(), l, &pairs);
+                gpu.set_ladder_table(&table.floats);
+                let (mut words, mut meta, mut which) = (Vec::new(), Vec::new(), Vec::new());
+                for (k, w) in padded.iter().enumerate() {
+                    for i in (0..seeds.len()).step_by(2) {
+                        words.extend_from_slice(w);
+                        meta.push([table.at[k][0], table.at[k][1], i as u32, 0]);
+                        which.push((k, i));
+                    }
+                }
+                let got = gpu.ladder_offsets(&flame, &words, l, &meta);
+                let (mut errs, mut near_off) = (Vec::new(), 0.0f64);
+                for ((k, i), g) in which.iter().zip(&got) {
+                    let mut x = Some([seeds[*i][0] as f32 as f64, seeds[*i][1] as f32 as f64]);
+                    let mut at_m = None;
+                    for (s, &sym) in padded[*k].iter().enumerate() {
+                        if s == refs[*k].m {
+                            at_m = x;
+                        }
+                        x = x.and_then(|x| runs.forward(sym_transform(sym), x));
+                    }
+                    let (Some(x), Some(mid)) = (x, at_m) else { continue };
+                    let want = [x[0] - view.centre[0], x[1] - view.centre[1]];
+                    if !(want[0].hypot(want[1]) <= 2.0 * view.radius) {
+                        continue;
+                    }
+                    errs.push((g[0] as f64 - want[0]).hypot(g[1] as f64 - want[1]) / px);
+                    let near = refs[*k].chains.iter().map(|c| (mid[0] - c.bases[0][0]).hypot(mid[1] - c.bases[0][1])).fold(f64::INFINITY, f64::min);
+                    near_off = near_off.max(((g[2] as f64).sqrt() - near).abs());
+                }
+                errs.sort_by(f64::total_cmp);
+                let p99 = errs.get((errs.len() * 99 / 100).min(errs.len().saturating_sub(1))).copied().unwrap_or(f64::NAN);
+                println!("  {name} {zoom:.0e}: {} words of {l}, {} samples in view: p99 {p99:.4} px, worst {:.4} px; the distance to a base off by {near_off:.1e} at most", picked.len(), errs.len(), errs.last().copied().unwrap_or(f64::NAN));
+                if errs.len() < 50 || !(p99 <= 0.1) {
+                    failures.push(format!("{name} {zoom:.0e}: {} samples, p99 {p99:.4} px", errs.len()));
+                }
+                // The absolute steps before `m` are f32's: so is this.
+                if !(near_off <= 1e-4) {
+                    failures.push(format!("{name} {zoom:.0e}: the distance to a base is off by {near_off:.1e}"));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
     /// **The offset replay holds per sample** (section 13, item 4; the
