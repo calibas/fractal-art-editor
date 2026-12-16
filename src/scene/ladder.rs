@@ -2209,6 +2209,46 @@ mod gates {
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
+    /// **Deep pictures to look at** (section 13): the nonlinear flame
+    /// through the ladder's plan at 1e5, 1e8 and 1e10, tone-mapped, written
+    /// to `output/ladder/`. The gates say the samples land where f64 puts
+    /// them; this is for seeing that what they draw is a picture.
+    #[test]
+    #[ignore = "needs a GPU; writes pictures to output/ladder"]
+    fn deep_pictures_to_look_at() {
+        const N: u32 = 512;
+        let (device, queue) = device();
+        let planner = std::sync::Mutex::new(GpuPlanner::new(&device, &queue));
+        let mut flame = nonlinear();
+        for (t, colour) in flame.transforms.iter_mut().zip([0.1f32, 0.5, 0.9]) {
+            t.color = colour;
+        }
+        // A point of the attractor to f64's digits (the kernel's start
+        // points are f32's: at 1e10 a view about one is beside the set).
+        let on = {
+            let carried = crate::scene::carried::Carried::of(&flame, &global_registry()).expect("carried");
+            let seeds = carried.seeds(64);
+            seeds[seeds.len() * 3 / 4]
+        };
+        std::fs::create_dir_all("output/ladder").expect("output dir");
+        for zoom in [1e5f64, 1e8, 1e10] {
+            let mut cfg = FractalConfig::default();
+            cfg.flame = flame.clone();
+            cfg.render_mode = RenderMode::TwoD;
+            cfg.zoom = zoom as f32;
+            (cfg.pan_x, cfg.pan_y) = (on[0], on[1]);
+            let view = View::of(zoom, on, N, N);
+            let plan = {
+                let reg = global_registry();
+                Cylinders::plan_opts(&flame, &reg, view, PlanOptions { gpu: Some(&planner), ..Default::default() }).expect("a plan")
+            };
+            let (_, image) = replicated_blocks(&device, &queue, &cfg, Some(&plan), N, 1024, 16, 1);
+            let path = format!("output/ladder/nonlinear-{zoom:.0e}.png");
+            image::save_buffer(&path, &image, N, N, image::ColorType::Rgba8).expect("written");
+            println!("  wrote {path}: {} words of {}, {} with references", plan.words.len(), plan.depth, plan.refs.iter().flatten().count());
+        }
+    }
+
     /// **Deep, the ladder's plan holds a proven plan's light** (section 13,
     /// item 6, gate b). An affine flame, which the forward planner proves
     /// at any depth and f64 plays exactly; the ladder made to plan it
