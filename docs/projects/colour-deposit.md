@@ -1,0 +1,219 @@
+# What the histogram stores of a colour
+
+**Status 2026-12-15:** planned, nothing built. For 0.7.0
+([v0.7.0-release.md](v0.7.0-release.md)). The measurements below were made
+on the branch `deep-zoom-symmetry`, where the fault was found; the code
+references are `main`'s.
+
+## 1. What is wrong
+
+Every flame sample the kernel plots adds four whole numbers to its
+pixel's u32 histogram: each colour channel times 100, truncated, and 100
+for the density (`shaders/core/main_template.wgsl`, the direct path:
+`u32(clamp(final_color.r, 0.0, 1.0) * weighted_scale)`). The accumulate
+pass divides the colour sums by the density sum
+(`shaders/accumulate.wgsl`), so a pixel's colour is a float -- but **each
+sample's colour was cut to a whole hundredth before it was added**, always
+downwards.
+
+- Where the samples on a pixel differ in colour the cut averages to a
+  loss of about 0.005 a channel: 1% of a channel of 0.5. Nobody sees it.
+- The colour is LINEAR when it is stored (the palette is decoded from
+  sRGB first), which puts dark colours far down: sRGB (0.05, 0.14, 0.26)
+  is linear (0.004, 0.017, 0.056) -- 0, 1 and 5 units. And where a region
+  is one palette colour every sample is cut the same way: the loss is
+  systematic, a share of the channel that differs by channel, so the HUE
+  moves.
+
+Measured:
+
+| | true colour (linear) | stored | lost |
+|---|---|---|---|
+| a test palette, the plain render | 0.0272, 0.0330, 0.1006 | 0.0200, 0.0300, 0.1000 | 26% of the red, 9% of the green |
+| a Grand Julian at 4e8 (the report) | 0.0342, 0.0399, 0.1113 | 0.0300, 0.0300, 0.1100 | 12% of the red, 25% of the green |
+
+On the second the picture is blue where the palette is teal (its tone map
+has a saturation of 1.8). Roughly: a channel under 0.1 linear -- sRGB
+under 0.35 -- loses a share that shows.
+
+**The density is cut the same way** where a sample's weight is not one:
+`u32(100 * weight)`. A weight under 0.01 deposits nothing, 0.015 deposits
+1. The weights that are not one: depth-density compensation (clamped to
+0.0156 .. 64), the far-density fade (`exp(-z^2 * fade)`, which so ends in
+a hard edge where it passes 0.01), the analytic blur's strength, and
+importance sampling, which already rounds by chance (`is_deposit`) for
+this reason. Read from the code, not measured.
+
+**It has been seen before and matched rather than fixed.** The CPU's copy
+of the tile scatter truncates on purpose (`src/export/high_res.rs`:
+"Binning exact f64 here instead made the series export subtly brighter /
+more saturated than the (truncating) GPU paths"), and a fog test notes
+that "the histogram truncates each deposit to 1/100, so the decoded
+0.2176 reads back as 0.21". The colour scale was once a slider, removed
+because "the value cancels in the color-recovery math": it does, but for
+the truncation.
+
+Apophysis and JWildfire accumulate floats. Ours is the one that is wrong.
+
+## 2. What right is
+
+The mean of what a sample deposits is what the sample is: each channel
+`c * 100 * weight`, the density `100 * weight`. Then a pixel's colour is
+the mean of its samples' colours, and its light the sum of their weights,
+whatever the palette and whatever the weights.
+
+## 3. Ways to get there
+
+**A. Round each deposit by chance** (proposed). Each of the four numbers
+is rounded down, or up with the chance of its fraction, on one draw for
+the four. The mean is exact at any colour and any weight. Nothing about
+the histogram changes: the unit stays 100, so do the wrap limits and the
+export's folds (`export::fold`).
+
+- Its cost is a draw a plot. Not the orbit's stream: a hash of what the
+  plot already has, so the chaos game is not touched -- the same samples
+  land on the same pixels, and only the units differ.
+- Its noise: a channel is off by at most a unit a sample, so a pixel of
+  `N` samples of one colour has its channel within about `0.005 /
+  sqrt(N)` (one standard deviation, at the worst fraction). Against the
+  channel that is `0.005 / (c sqrt(N))`; the density's own shot noise is
+  `1 / sqrt(N)`. So **for any channel above 0.005 linear the dither is
+  under the shot noise that is already there**, and it falls with it.
+
+**B. A finer unit** (100 to, say, 4096). Still a truncation, forty times
+smaller. But the u32 headroom falls by the same factor: at 100 a pixel
+wraps past 43 million hits between folds, at 4096 past a million -- in
+ONE dispatch for the viewport, whose histogram is cleared each batch, and
+a dispatch is up to tens of millions of plots. A flame that gathers on a
+point would wrap. Not proposed alone.
+
+**C. Both**: A at a unit of 1000, for a third of the dither. Only if A's
+noise is seen where the argument above says it is not; it needs the wrap
+review B needs.
+
+**D. Carry the remainder** from one of a thread's samples to its next, in
+place of a draw. No hash, and exact over a thread -- but the remainder is
+light moved from one pixel to another, and statistically it is no better
+than A. Not proposed.
+
+**E. A float histogram.** WGSL has no atomic floats.
+
+## 4. The design (A)
+
+One helper, in `header.wgsl`, and every deposit through it:
+
+```wgsl
+// `v` rounded to a whole number by chance, `u` in [0, 1): down, or up
+// with the chance of its fraction, so the mean is `v`.
+fn deposit(v: f32, u: f32) -> u32 {
+    let fl = floor(max(v, 0.0));
+    return u32(fl + select(0.0, 1.0, u < (v - fl)));
+}
+```
+
+(`is_deposit` is this already; it becomes the one.)
+
+**The draw.** A hash of the thread, the iteration and the frame's seed
+(`pcg_hash`, which the kernel has), one a plot, shared by the four
+channels so the ratio colour recovery reads rounds one way in numerator
+and denominator. To be decided by the measurement in section 5: a cheaper
+draw from bits the plot already has (the orbit's generator state,
+multiplied and shifted, without advancing it) if a `pcg_hash` a plot
+shows.
+
+**Where a colour is truncated today**, each to change:
+
+| where | what |
+|---|---|
+| `main_template.wgsl`, the direct path | the plain deposit, and importance sampling's (which rounds the scale and truncates the channels: the same fault in little) |
+| `main_template.wgsl`, the analytic blur | the mean's deposit and the residual's, into the blur's histograms |
+| `accumulate_samples.wgsl` | the tile scatter (high-resolution exports); its draw a hash of the sample's slot and where it landed |
+| `src/export/high_res.rs`, twice | the CPU's copy of the scatter: exact in f64, the `floor` gone -- which is what it was before it was made to match |
+
+Focused Rendering (the deep-zoom branches) has its own rounding,
+`ct_round`, which today multiplies the plain render's TRUNCATED value by a
+forced sample's weight so that a targeted picture is the untargeted one.
+With the plain render exact it is `deposit` and nothing else.
+
+**What does not change**: escape-time and simulation pictures (they hand
+the tail a float image), the tone map, the accumulator, the histogram's
+layout, the wrap limits, the exact 64-bit count (the density word of a
+sample of weight one is 100 on the nose, rounded or not).
+
+Shader rules that apply: parenthesised bit operations (`mixed_operators`),
+no self-compare (the comparison above is the fast-math-safe one), and the
+untargeted shader's text changes, so the dumps are regenerated on purpose.
+
+## 5. Performance
+
+Asked: no effect. Expected: none to see -- a plot is four atomic adds to
+memory, beside which a multiply and a few shifts are small -- but **not
+measured yet**, and it is the first step.
+
+- How: `time_ordinary_flames` (`src/renderer/flame_timing.rs`), before
+  and after on one renderer, with an A/A run for the noise, at eight
+  buffer placements (a change of shader moves placements, and placement
+  alone moves a flame's speed by a quarter).
+- The bar: within the A/A spread on every flame of the set. If a
+  `pcg_hash` a plot shows: the cheaper draw above; if that shows too, the
+  plan comes back here before anything merges.
+
+## 6. What moves
+
+- **Every flame picture, a little**: dark channels come up by at most
+  0.01 linear (0.005 on average). Dark palettes change visibly, as on
+  the report; bright ones not to the eye.
+- **The visual suite's baselines** (tolerance compare): those that move
+  past it are re-made with `--update-baseline` and looked at, each one.
+  The WASM suite's exact hashes are re-made.
+- **Gates that say "exactly"**: importance sampling's neutral bias
+  (bit-identical to the feature off: still so if both go through one
+  `deposit` with one draw); the folded export (sums of whole words: still
+  bit-identical); the CPU against the GPU scatter (now equal in the mean,
+  no longer word for word: its gate becomes a tolerance); the fog test's
+  0.21.
+- **The shader dumps**, regenerated. The engine contract, if its
+  fingerprint reads the template (to check).
+- A picture rendered from a saved config differs slightly from 0.6's of
+  the same config, as with any change to the renderer.
+
+## 7. Gates to add
+
+1. **Colour against the game in f64**: an affine flame on a dark palette,
+   its game played on the CPU in f64 with the palette's exact colours;
+   each block's mean colour against the render's, a channel at a time.
+   Fails on `main` today by a quarter of the red.
+2. **Light under a fractional weight**: the far-density fade and
+   depth-density compensation against the same sum on the CPU.
+3. **The paths agree**: the direct path, the tile scatter and the CPU's
+   copy, one flame, colour and light.
+4. **A word's weight** (on the deep-zoom branch,
+   `what_a_word_deposits_does_not_change_the_picture`): unchanged in what
+   it asks.
+
+## 8. Order
+
+1. Measure the draw's cost (section 5). Nothing else until it is within
+   the bar.
+2. Gate 1, failing.
+3. `deposit` in the direct path; gate 1 passes; importance sampling
+   through it.
+4. The analytic blur's deposits; the tile scatter; the CPU's copy; gates
+   2 and 3.
+5. The baselines, each looked at; the dumps; the lints; the library's
+   tests; the visual suite.
+6. Seen in the app on a dark palette and a bright one.
+
+**When.** The deep-zoom branches (`general-deep-zoom`, `plan-reuse`,
+`deep-zoom-symmetry`) rewrite the same deposit lines. This goes on a
+branch of its own after they merge, or on top of them -- not from `main`
+as it stands, which would conflict line for line.
+
+## 9. For the user to decide
+
+1. **When**: after the deep-zoom branches merge (recommended), or first.
+2. **The unit**: stay at 100 (recommended; section 3's argument), or C.
+3. **The far fade's edge**: with the density rounded by chance the fade
+   no longer ends where its weight passes 0.01 -- it goes on, fainter.
+   That is the formula as written; if the hard edge was liked, it is a
+   threshold to add on purpose.
