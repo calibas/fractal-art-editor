@@ -545,7 +545,7 @@ impl PlanBench {
         let flame = self.config.flame.clone();
         let removals = crate::scene::word_tree::parse_removals(&self.config.word_removals);
         // Which planner, and what the plan may take: the config's.
-        let ask = (self.config.cylinder_planner, crate::scene::cylinder::Work::of(self.config.cylinder_completeness), 1.0);
+        let ask = (self.config.cylinder_planner, crate::scene::cylinder::Work::of(self.config.cylinder_completeness), crate::scene::cylinder::HEAVIEST);
         let gpu = self.gpu.clone();
         self.task = Some(Box::pin(async move {
             let registry = crate::variations::global_registry().clone();

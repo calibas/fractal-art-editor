@@ -629,7 +629,33 @@ pub struct Cylinders {
     /// made, carried past f32. False for the walk's, whose rows are its
     /// own kernels'.
     pub derived: bool,
+    /// **No sample of the plan deposits more than this** (`evened`; the
+    /// packed deposit is `1 / draw` held to it). After `evened` a word
+    /// still drawn under one over it is one whose light is none that was
+    /// measured, or among the least of the plan's (`NEGLIGIBLE_LIGHT`):
+    /// its samples, should they land, are held to this weight, and what
+    /// they would have put in the frame beyond it is withheld. Infinite
+    /// for a plan not evened.
+    pub heaviest: f64,
 }
+
+/// **The share of a plan's light that may be drawn under its weight**:
+/// words drawn too rarely for their samples to weigh `heaviest` or less,
+/// whose light measured together is under this share of the plan's, keep
+/// their rate and have their deposits held to `heaviest`
+/// (`Cylinders::evened`, and the renderer's learned rates). The rest are
+/// drawn more often, at their weight in full. Two thousandths: the walk
+/// drops words whose BOUNDS come to a hundredth; this is of light
+/// measured.
+pub const NEGLIGIBLE_LIGHT: f64 = 0.002;
+
+/// **The heaviest a hit may be from a word that lands, unless asked for
+/// less** (`Cylinders::evened`, `FocusedSettings::heaviest`): the
+/// heaviest any planner makes one -- the walk draws a word a blur starts
+/// at no less than a twentieth of its probability (the square root of one
+/// landing in its `backward::VERIFY` = 400 replays). So at this value a
+/// plan's draw rates are as its planner made them.
+pub const HEAVIEST: f64 = 20.0;
 
 impl Cylinders {
     /// **No hit from a word that lands weighs more than `heaviest`.** A
@@ -646,13 +672,38 @@ impl Cylinders {
     /// its probability: every hit in the frame weighs the same. A word
     /// not seen to land keeps its rate: it draws no part of the picture
     /// to be grainy.
+    ///
+    /// At [`HEAVIEST`], the default, nothing is changed: the planners'
+    /// own rates stand (the user's choice, 2026-12-16: more iterations is
+    /// the usual cure for grain, and the weight is lowered where a view
+    /// needs it).
     pub fn evened(mut self, heaviest: f64) -> Self {
-        let least = 1.0 / heaviest.max(1.0);
-        for c in &mut self.words {
-            if c.cond.is_none() && c.eff > 0.0 && c.draw < least {
-                c.draw = least;
+        let heaviest = heaviest.max(1.0);
+        let least = 1.0 / heaviest;
+        // **Unless its light is negligible.** A word a long probe
+        // measured (`backward::rate_of`: up to a million replays) can be
+        // drawn at a thousandth of its probability and hold most of the
+        // plan's: drawn at a twentieth it would take nearly every draw.
+        // The words under `least` whose measured light comes to under
+        // `NEGLIGIBLE_LIGHT` of the plan's keep their rate, the least of
+        // them first, and their deposits are held to `heaviest` where
+        // they are packed (reported 2026-12-16 on a Grand Julian at 4.5
+        // million: four words, nearly all of the plan's probability, none
+        // of a million replays landing, a hit from one depositing 1,448
+        // -- a white pixel).
+        let total: f64 = self.words.iter().map(|c| c.prob * c.eff).sum();
+        let mut low: Vec<usize> = (0..self.words.len()).filter(|&i| self.words[i].cond.is_none() && self.words[i].eff > 0.0 && self.words[i].draw < least).collect();
+        low.sort_by(|&a, &b| (self.words[a].prob * self.words[a].eff).total_cmp(&(self.words[b].prob * self.words[b].eff)));
+        let mut room = NEGLIGIBLE_LIGHT * total;
+        for i in low {
+            let light = self.words[i].prob * self.words[i].eff;
+            if light <= room {
+                room -= light;
+            } else {
+                self.words[i].draw = least;
             }
         }
+        self.heaviest = heaviest;
         self
     }
 
@@ -991,6 +1042,7 @@ impl Cylinders {
             offset_rows: Vec::new(),
             final_rows: Vec::new(),
             derived: false,
+            heaviest: f64::INFINITY,
         })
     }
 
@@ -1960,6 +2012,7 @@ impl Cylinders {
             offset_rows: Vec::new(),
             final_rows: Vec::new(),
             derived: false,
+            heaviest: f64::INFINITY,
         })
     }
 }
@@ -2746,7 +2799,8 @@ pub fn pack_words_with(cyl: &Cylinders, flame: &Flame, carried: bool, rated: boo
         }
         let at = at_even(&mut out) as usize;
         out[6] = at as f32;
-        out.extend(cyl.words.iter().map(|c| (1.0 / c.draw.max(f64::MIN_POSITIVE)) as f32));
+        // Held to the plan's heaviest (`Cylinders::evened`).
+        out.extend(cyl.words.iter().map(|c| (1.0 / c.draw.max(f64::MIN_POSITIVE)).min(cyl.heaviest) as f32));
         for (w, c) in cyl.words.iter().enumerate() {
             let Some(k) = &c.cond else { continue };
             out[at + w] = -at_even(&mut out);
@@ -6729,6 +6783,7 @@ mod tests {
             offset_rows: Vec::new(),
             final_rows: Vec::new(),
             derived: false,
+            heaviest: f64::INFINITY,
         };
         assert!(plan.weights_fit());
         assert!((plan.draw_scale() - 0.625).abs() < 1e-12);
@@ -10930,7 +10985,10 @@ mod tests {
         (plan.words[0].draw, plan.words[0].eff) = (0.05, 0.0025);
         (plan.words[1].draw, plan.words[1].eff) = (0.05, 0.0);
         let draws = |p: &Cylinders| p.words.iter().map(|w| w.draw).collect::<Vec<_>>();
+        // (Its light the plan's all but for the words that follow: not
+        // negligible.)
         let even = plan.clone().evened(1.0);
+        assert_eq!(even.heaviest, 1.0);
         assert_eq!(even.words[0].draw, 1.0, "what lands is drawn at its probability");
         assert_eq!(even.words[1].draw, 0.05, "what was not seen to land keeps its rate");
         assert!(draws(&even)[2..].iter().all(|d| *d == 1.0));
@@ -10938,6 +10996,17 @@ mod tests {
         assert_eq!((four.words[0].draw, four.words[1].draw), (0.25, 0.05));
         plan.words[0].draw = 0.5;
         assert_eq!(plan.clone().evened(4.0).words[0].draw, 0.5, "a rate over the floor stands");
+        // A word whose light is negligible beside the plan's keeps its
+        // rate -- drawn at a twentieth it could take most of the draws --
+        // and the plan's heaviest is what its deposit is held to.
+        let mut deep = plan.clone();
+        (deep.words[1].draw, deep.words[1].eff) = (1.0, 1.0);
+        (deep.words[0].draw, deep.words[0].eff) = (0.001, 1e-6);
+        let held = deep.clone().evened(20.0);
+        assert_eq!((held.words[0].draw, held.heaviest), (0.001, 20.0));
+        // Its light the plan's own, it is drawn up.
+        deep.words[1].eff = 0.0;
+        assert_eq!(deep.evened(20.0).words[0].draw, 0.05);
         // Under one, or no number, is one: even.
         assert_eq!(plan.clone().evened(0.0).words[0].draw, 1.0);
         assert_eq!(plan.clone().evened(f64::NAN).words[0].draw, 1.0);

@@ -741,3 +741,80 @@ Both by density against the plan as made: 144 blocks judged, none over
 - Such a word's blur drawn only where it lands (`Cylinder::cond`,
   tracker C2b) would make it cheap AND even. None of this view's words
   is drawn so (0 of 6,169); why not has not been looked at.
+
+## The default is the planners' own rates again, and no sample weighs more than the setting (2026-12-16)
+
+**The user's choice**, on the costs above: the heaviest sample is back
+at what it was (20: `cylinder::HEAVIEST`, the heaviest the walk's 400
+replays make a hit), more iterations being the usual cure for grain; it
+is lowered where a view needs it. `evened` at 20 changes no draw rate.
+
+**Reported the same day**: bright white pixels ("fireflies") and dark
+seams on a Grand Julian at 4.5 million
+(`output/grand-julian-seam-fireflies-glitch.fae`).
+
+**The fireflies were the fix of 2026-12-15 above.** This view's plan has
+four words holding 99.99% of its probability that land nothing: none of
+a million replays in the walk's long probe, which draws them at a
+1,448th of their probability (`backward::rate_of`), and none of 5
+billion draws in the render. "The learned rate stands in the plan's
+place" put them at the rates' floor, a tenth: 145 times as often. They
+took nearly every draw, the picture all but stopped (under 0.05% of the
+samples landing, where the plan as made lands 1.1 to 1.7%), and what
+did land on the near-empty picture showed as specks.
+
+**The rule now** (`Rates::learn`), a word by what the render has
+measured of it:
+
+| the word | drawn, against its probability | its deposit |
+|---|---|---|
+| lands, and its light matters | the root of its landing share, no less than one over the heaviest sample (and the floor, a tenth) | one over that: whole |
+| has landed nothing yet | no more often than the plan drew it, nor than that least rate | one over it, held to the heaviest sample |
+| its light is negligible | the root of what its draws have shown -- half a hit, where none has landed, over the draws it has had: ever less often as it lands nothing | held to the heaviest sample |
+
+Negligible: the words drawn under the least rate by their shares whose
+light comes to under two thousandths of the picture's
+(`cylinder::NEGLIGIBLE_LIGHT`), the least first, each counted at its
+upper bound -- three hits more than it has had -- so a word is not
+written off for want of draws.
+
+**So the heaviest sample is a cap on every deposit**
+(`Cylinders::heaviest`, where a plan is packed and where the rates are
+written). A word seen to land whose light matters is drawn often enough
+to need none; a word whose light is negligible or unmeasured has what
+its samples would deposit beyond the cap withheld. The plan applies the
+same rule to the words its own probes measured (`Cylinders::evened`).
+**That is a bias, bounded and reported** (`FlameRenderer::rate_held`):
+on the reported view the cap withholds 0.0008% of the picture's light.
+Where no rates are learned (an export), a word the planner's replays did
+not see land is held on the planner's evidence alone -- its bound, not a
+measure.
+
+Measured on the reported view, 20 to 25 s of the app's loop:
+
+| | samples landing |
+|---|---|
+| the build of 2026-12-15, learned rates | under 0.0005 |
+| the plan as made, no learned rates | 0.011 to 0.017 |
+| now, learned rates | 0.17 to 0.21 |
+
+The gain is the negligible words drawn ever less: the four take 97.5% of
+the plan's draws as made.
+
+`a_plan_learns_its_rates_from_the_render`, as before by density (144
+blocks, none over 5):
+
+| Julian Disc at 3000 | as made | a hit held to 10 | even |
+|---|---|---|---|
+| tight plan: samples landing | 0.238 | 0.697 (2.9 times) | 0.271 (1.1 times) |
+| wide plan | 0.060 | 0.355 (6.0 times) | 0.063 (1.1 times) |
+
+(Even, a word that has landed nothing is drawn at its probability until
+its bound shows it negligible; the wide plan's gain of 2.0 went with
+that.)
+
+**The seams are not explained.** A dark line a pixel wide along the
+image of each julian's branch cut (a diameter of each disc), in the
+plan's picture with learned rates and without. Reproduced
+(`what_colours_a_deep_view_has`); the offsets' kernels count the turn
+across the cut (`fd_turns`), so it is not simply that. Open.

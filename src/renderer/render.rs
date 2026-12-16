@@ -81,6 +81,16 @@ pub struct RenderJob<'a> {
     /// (docs/archive/projects/quality-governor.md, *Exports*).
     pub pixel_scale: f32,
 
+    /// **What a frame drawn through its run's plan draws for one drawn
+    /// through its own** (docs/projects/video-plans.md, stage 3): the
+    /// target is multiplied by this where the renderer shares a run's
+    /// plan (`FlameRenderer::draws_run_plan`), and only there. A plan for
+    /// a disc lands its samples in a view inside it by their areas, near
+    /// enough (measured 3.95 at twice the radius), so the square of the
+    /// disc's radius over the view's lands a frame what its own plan
+    /// would have. 1 by default.
+    pub run_budget: f64,
+
     /// Where the picture is in an animation, for the effects that read
     /// it and a temporal effect's history (`EffectClock`; a still by
     /// default). A history carries over only with `engines`, whose effect
@@ -137,6 +147,7 @@ impl<'a> RenderJob<'a> {
             premultiplied: false,
             engines: None,
             pixel_scale: 1.0,
+            run_budget: 1.0,
             effect_clock: EffectClock::STILL,
             moments: &[],
             raw: false,
@@ -179,6 +190,12 @@ impl<'a> RenderJob<'a> {
 
     /// Measure sizes in pixels at `s` render pixels an output pixel (an
     /// export at a render scale).
+    /// See [`Self::run_budget`].
+    pub fn with_run_budget(mut self, times: f64) -> Self {
+        self.run_budget = if times.is_finite() { times.max(1.0) } else { 1.0 };
+        self
+    }
+
     pub fn with_pixel_scale(mut self, s: f32) -> Self {
         self.pixel_scale = if s.is_finite() && s > 0.0 { s } else { 1.0 };
         self
@@ -625,6 +642,10 @@ pub async fn render_with(
     );
 
     queue.submit(std::iter::once(encoder.finish()));
+
+    // A frame drawn through its run's plan draws more, to land what its
+    // own plan would have (`RenderJob::run_budget`).
+    let target = if renderer.draws_run_plan() { (target as f64 * job.run_budget) as u64 } else { target };
 
     // Shadow-fit warmup: the shadow-map fit needs the flame's real
     // bounds, which only the chaos game can reveal. Run a few batches,

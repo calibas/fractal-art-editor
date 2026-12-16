@@ -307,17 +307,27 @@ pub struct FocusedSettings {
     /// A whole plan replacing a whole plan keeps the picture.
     pub keep_picture: bool,
     /// The most a sample may weigh from a path that lands in the frame
-    /// (1 to 20). 1 is even: every such path is drawn at its
-    /// probability, so no part of the picture is grainier than another
-    /// while it renders. More lands more of the samples in the frame, and
-    /// the paths drawn less often are as much grainier until they have
-    /// had that many times the samples.
+    /// (1 to 20). 20, the default, is the planners' own rates: the most
+    /// samples land, and a path drawn less often is as much grainier
+    /// until it has had that many times the samples -- more iterations
+    /// is the usual cure. Lower evens the grain and lands fewer; at 1
+    /// every such path is drawn at its probability, and no part of the
+    /// picture is grainier than another while it renders.
     pub heaviest: f32,
+    /// A video's frames share a plan a run of them
+    /// (docs/projects/video-plans.md), the run reaching `margin` of a
+    /// view. Off, every frame is planned for itself.
+    pub video_shared: bool,
+    /// A frame drawn through a shared plan draws more samples, so it
+    /// lands what its own plan would have: even grain, longer frames.
+    /// Off, every frame draws the same and the grain breathes once a
+    /// run.
+    pub video_even: bool,
 }
 
 impl Default for FocusedSettings {
     fn default() -> Self {
-        Self { margin: 2.0, wide_plans: true, tighten_after: 3.0, yields: true, learn_rates: true, keep_picture: true, heaviest: 1.0 }
+        Self { margin: 2.0, wide_plans: true, tighten_after: 3.0, yields: true, learn_rates: true, keep_picture: true, heaviest: crate::scene::cylinder::HEAVIEST as f32, video_shared: true, video_even: true }
     }
 }
 
@@ -328,7 +338,7 @@ impl FocusedSettings {
         Self {
             margin: finite(self.margin, 2.0).clamp(1.25, 4.0),
             tighten_after: finite(self.tighten_after, 3.0).clamp(1.0, 30.0),
-            heaviest: finite(self.heaviest, 1.0).clamp(1.0, 20.0),
+            heaviest: finite(self.heaviest, crate::scene::cylinder::HEAVIEST as f32).clamp(1.0, crate::scene::cylinder::HEAVIEST as f32),
             ..self
         }
     }
@@ -1009,9 +1019,11 @@ mod tests {
         assert_eq!(back.focused, s.focused);
         assert_eq!(back.focused.clamped().tighten_after, 1.0);
         assert_eq!(FocusedSettings { margin: f32::NAN, ..Default::default() }.clamped().margin, 2.0);
-        // The heaviest sample: even unless asked, and within 1 to 20.
-        assert_eq!(FocusedSettings::default().heaviest, 1.0);
+        // The heaviest sample: the planners' own unless asked, and within
+        // 1 to 20.
+        assert_eq!(FocusedSettings::default().heaviest, 20.0);
         assert_eq!(FocusedSettings { heaviest: 0.0, ..Default::default() }.clamped().heaviest, 1.0);
+        assert_eq!(FocusedSettings { heaviest: f32::NAN, ..Default::default() }.clamped().heaviest, 20.0);
         assert_eq!(FocusedSettings { heaviest: 99.0, ..Default::default() }.clamped().heaviest, 20.0);
     }
 

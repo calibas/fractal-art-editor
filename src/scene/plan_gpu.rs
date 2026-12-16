@@ -1431,6 +1431,7 @@ impl Evaluate for OffsetReplays<'_> {
             offset_rows: b.forward_rows(),
             final_rows: Vec::new(),
             derived: false,
+            heaviest: f64::INFINITY,
         };
         let table = pack_words(&cyl, self.flame);
         let (stride, blocks) = (table[0] as usize, table[3] as usize);

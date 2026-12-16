@@ -1,8 +1,7 @@
 # Focused Rendering in a video: one plan for a run of frames
 
-**Status 2026-12-16:** stage 1 and the renderer's half of stage 2 built
-(section 9); the export does not use them yet (it waits for decision 2
-of section 7). On `deep-zoom-symmetry`.
+**Status 2026-12-16:** stages 1 to 3 built and on in the export
+(section 9); stage 4 (rates through a run) not. On `deep-zoom-symmetry`.
 Asked by the user: plan reuse for video exports, "something similar to
 escape-zooms and the reference orbit".
 
@@ -209,3 +208,68 @@ samples and the grain would breathe once a run: a worse video than
 today's, faster. So the export's half waits for decision 2 of section 7
 -- with stage 3 (a frame's budget counted in what lands), or with the
 breathing accepted.
+
+### Decided (2026-12-16)
+
+The user took the recommendations: `K` = 2, as the app's plan margin
+(the export reads the machine's "plan beyond the view" setting); a
+frame's budget counted so it lands what its own plan would (stage 3);
+and the export turned on, to try a video and see what the grain does.
+
+### Stage 2, the export's half, and stage 3: a frame's budget (2026-12-16)
+
+`AnimationExportConfig::plans` (`VideoPlans { shared, even, margin }`,
+all on by default; the app fills it from Rendering > Focused Rendering:
+"Video: share plans between frames", "Video: even grain through a shared
+plan", and the plan margin). `export_animation` reads every frame's view
+and plan key before it draws (`FrameSource::fresh`), makes the schedule,
+and tells the renderer each run's disc; a run of one frame is planned as
+before. `AnimationExportResult::plans_made` and the export's summary say
+how many plans were made.
+
+**Stage 3 is not a count of what lands; it is the areas.** A plan for a
+disc lands its samples in a view inside it by their areas, near enough:
+measured 3.95 at twice the radius. So a frame drawn through its run's
+plan draws `(disc radius / view radius)^2` times its iterations
+(`RenderJob::run_budget`, applied only where the renderer does draw
+through a run's plan: `draws_run_plan`). That is decided before anything
+is drawn, like the schedule: the same video on any machine, and no
+readback in the frame's loop. Where the picture's light is far from even
+across the disc it is approximate.
+
+**Gates.**
+
+- `a_shared_plans_frame_lands_what_its_own_would` (GPU): the last frame
+  of a zoom in by two on Julian Disc through `render_with`, 40 million
+  iterations.
+
+  | | drawn | landed | of its own plan's |
+  |---|---|---|---|
+  | its own plan | 41.8 million | 9.84 million | 1.00 |
+  | the run's plan, the same samples | 41.8 million | 2.47 million | 0.25 |
+  | the run's plan, the frame's budget | 161.3 million | 9.50 million | 0.97 |
+
+- `a_zoom_exports_with_a_plan_a_run` (GPU and ffmpeg): Julian Disc from
+  1,500 to 6,000 in 24 frames of 512 by 288 at 8 million iterations,
+  written to `output/video-plans-*.mp4`.
+
+  | | plans | time |
+  |---|---|---|
+  | a plan a frame | 24 | about 30 s |
+  | shared, the same samples a frame | 2 | 5.3 s |
+  | shared, the frame's budget | 2 | 6.2 s |
+
+**To look at**: `output/video-plans-shared-same-samples.mp4` is the
+grain that breathes; `-shared-even.mp4` is the same frames with the
+budget; `-a-plan-a-frame.mp4` is the export as it was.
+
+**Not done.**
+
+- Stage 4, rates through a run: a shared plan drawn with learned rates
+  would land several times more (6.0 times for a wide plan in the app),
+  and the budget would then have to be what lands, measured. Exports
+  learn no rates today.
+- Motion blur's moments under Focused Rendering (as before).
+- The command line's `export-animation` shares plans with the defaults;
+  it has no flags for them.
+- Not seen in the app: the two menu rows were compiled, not looked at.

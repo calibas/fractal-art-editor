@@ -358,7 +358,8 @@ pub struct PlanOptions<'a> {
     /// **The heaviest a hit may be from a word that lands**
     /// (`Cylinders::evened`): such a word is drawn at no less than one
     /// over this of its probability. 1 is even -- every word seen to land
-    /// drawn at its probability.
+    /// drawn at its probability; `cylinder::HEAVIEST`, the default, leaves
+    /// the planner's rates as they are.
     pub heaviest: f64,
 }
 
@@ -381,7 +382,7 @@ impl Default for PlanOptions<'_> {
             min_len: 0,
             deliver: None,
             deliver_after: std::time::Duration::ZERO,
-            heaviest: 1.0,
+            heaviest: crate::scene::cylinder::HEAVIEST,
         }
     }
 }
@@ -4956,6 +4957,7 @@ impl Backward {
             offset_rows: Vec::new(),
             final_rows: Vec::new(),
             derived: false,
+            heaviest: f64::INFINITY,
         };
         Ok(plan)
     }

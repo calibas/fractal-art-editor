@@ -2367,7 +2367,9 @@ impl App {
                 // exporter rounds an odd side down.
                 let (width, height) = export_settings.size_override.unwrap_or(config.image_size);
 
+                let focused = self.config_manager.system_settings().focused.clamped();
                 let export_config = AnimationExportConfig {
+                    plans: crate::animation::export::VideoPlans { shared: focused.video_shared, even: focused.video_even, margin: focused.margin as f64 },
                     config,
                     animation: animation.clone(),
                     output_path: export_settings.output_path.clone(),
@@ -2438,6 +2440,9 @@ impl App {
                         Ok(result) => {
                             println!("\nAnimation export complete!");
                             println!("  {} frames in {:.1}s", result.total_frames, result.total_time_ms / 1000.0);
+                            if result.plans_made > 0 {
+                                println!("  Focused Rendering plans: {} for {} frames", result.plans_made, result.total_frames);
+                            }
                             println!("  Output: {}", result.output_path.display());
 
                             if let Ok(mut s) = status_arc.lock() {

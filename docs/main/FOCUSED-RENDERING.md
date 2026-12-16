@@ -176,17 +176,21 @@ Focused Rendering): how far beyond the view a plan in reserve reaches
 (2 radii), whether a wide plan is kept ahead of the view, how long the
 view rests before its exact plan is made (3 s), whether the render gives
 way to planning, whether a plan learns its draw rates from the render,
-the heaviest a sample may be from a word that lands (1: even), and
-whether a plan replaced keeps the picture. None changes a finished
-picture.
+the heaviest a sample may be (20: the planners' own rates; 1: even),
+whether a plan replaced keeps the picture, and whether a video's frames
+share a plan and draw to even grain through it. None changes a finished
+picture but the heaviest sample's cap, by what it withholds.
 
-**A run of a video's frames can share a plan**
-([video-plans.md](../projects/video-plans.md); the mechanism, which no
-export uses yet). `scene::runs::schedule` groups consecutive frames
-whose views one disc holds within `k` of the smallest, from the views
+**A run of a video's frames shares a plan**
+([video-plans.md](../projects/video-plans.md); `VideoPlans`, on by
+default). `scene::runs::schedule` groups consecutive frames whose views
+one disc holds within the plan margin of the smallest, from the views
 alone; `FlameRenderer::set_plan_disc` makes `load_config` plan for that
 disc once and draw every frame of the run through it. A composed plan is
-each frame's own.
+each frame's own. A frame through a shared plan lands fewer of its
+samples, by the area of its view in the plan's disc, so it draws that
+many times more (`RenderJob::run_budget`): it lands what its own plan
+would have, and the grain does not breathe through a run.
 
 **Past f32, a plan the walk did not make** is carried as the walk's are,
 by references ([carried.rs](../../src/scene/carried.rs)): a transform as
@@ -228,23 +232,41 @@ plan holds every word that reaches the view's disc, and most of what it
 draws misses the frame: measured on Julian Disc, a tight plan landed 11%
 to 24% of its samples and a wide one 3% to 6%, over half the probability
 in words that landed nothing. Under `CYLINDER_RATES` the kernel counts
-each word's landings; the renderer reads the counts, and draws a word
-that has landed nothing at a tenth of its probability, its samples
-depositing ten (`Rates`; in place of any draw rate the plan set itself,
-never multiplied with it).
+each word's landings; the renderer reads the counts and draws each word
+by what they show (`Rates::learn`), in place of any draw rate the plan
+set itself, never multiplied with it:
 
-**No word that lands is drawn under its probability**, by default
-(`Cylinders::evened`, `Rates::learn`; `FocusedSettings::heaviest` = 1).
-A word drawn at a rate under one deposits one over it, and the part of
-the picture it carries is made of fewer, heavier hits: the same light,
-grainier until it has had that many times the samples, and a picture
-stopped at its iteration limit shows it as a patch of another shade
-(reported twice on a Grand Julian; [plan-reuse.md](../projects/plan-reuse.md),
-*The wedge again*). With `heaviest` above 1 a word that lands is drawn
-at the root of its landing share, no lower than one over it, and the
-walk's own rates for a word a blur starts stand down to the same: more
-of the samples land (on Julian Disc 2.9 times for a tight plan and 5.9
-for a wide one at 10, against 1.1 and 2.0 even), unevenly.
+- a word that lands, whose light matters: at the root of its landing
+  share, no less than one over the heaviest sample;
+- a word that has landed nothing yet: no more often than the plan drew
+  it;
+- a word whose light is negligible (those under two thousandths of the
+  picture's together, each counted at its upper bound;
+  `cylinder::NEGLIGIBLE_LIGHT`): at the root of what its draws have
+  shown, ever less often as it lands nothing.
+
+On Julian Disc at 3,000 that lands 2.9 times the samples for a tight
+plan and 6.0 for a wide one; on a Grand Julian at 4.5 million, whose
+plan has four words with nearly all of its probability that land
+nothing, 0.17 to 0.21 of the samples where the plan as made lands
+0.017.
+
+**The heaviest sample** (`FocusedSettings::heaviest`, 20 by default: the
+planners' own rates; `Cylinders::evened`). A word drawn at a rate under
+one deposits one over it, and the part of the picture it carries is made
+of fewer, heavier hits: the same light, grainier until it has had that
+many times the samples -- a picture stopped at its iteration limit shows
+it as a patch of another shade
+([plan-reuse.md](../projects/plan-reuse.md), *The wedge again*). Lower,
+a word that lands is drawn at no less than one over it: at 1, its
+probability, the grain even and fewer samples landing (1.1 times the
+plan as made on Julian Disc, against 2.9 and 6.0).
+
+**It is also the most any sample deposits** (`Cylinders::heaviest`): a
+word whose light is negligible or not measured is drawn rarely and its
+deposit is HELD to the setting, where a long probe's word once deposited
+1,448. That withholds light, by a bound and reported
+(`FlameRenderer::rate_held`: 0.0008% on the view it was reported on).
 
 **A forced sample's weight is not always one**: a word drawn off its
 probability deposits `1 / draw`, a word at a learned rate one over the
@@ -761,6 +783,8 @@ accumulator instead:
 | `a_moved_view_starts_its_rates_again` | Rates learned of one view are not drawn with at another |
 | `a_runs_frame_is_its_own_plans_frame` | A frame drawn through its run's plan (`set_plan_disc`) against the frame through its own, by density; one plan a run; a composed plan each frame's own |
 | `what_a_run_saves_a_zoom` | The plans a zoom's frames make with a schedule and without, and their time |
+| `a_shared_plans_frame_lands_what_its_own_would` | A frame through its run's plan with the frame's budget lands what its own plan lands; without it, a quarter |
+| `a_zoom_exports_with_a_plan_a_run` (`animation::export`) | A zoom exported to `output/` with a plan a frame, a plan a run, and the frame's budget; plans and time. Needs ffmpeg |
 | `a_covered_move_waits_to_tighten` | A pan the standby covers is lit, restarts nothing and starts no plan; held still, the tight plan replaces it |
 | `what_a_move_of_the_view_costs` | A measurement that prints: the app's loop through pans and zooms, what was on screen when and what was thrown away |
 | `what_a_word_deposits_does_not_change_the_picture` | A plan with every other word depositing 20, 0.05 and 3, on a dark palette: light and colour against the plain render |

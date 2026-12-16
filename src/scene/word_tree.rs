@@ -471,6 +471,7 @@ pub fn subset(plan: &Cylinders, keep: &[usize]) -> Cylinders {
         offset_rows: plan.offset_rows.clone(),
         final_rows: plan.final_rows.clone(),
         derived: plan.derived,
+        heaviest: plan.heaviest,
     }
 }
 
@@ -500,6 +501,7 @@ mod tests {
             offset_rows: Vec::new(),
             final_rows: Vec::new(),
             derived: false,
+            heaviest: f64::INFINITY,
         }
     }
 

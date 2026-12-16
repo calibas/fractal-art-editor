@@ -979,6 +979,7 @@ fn assemble(founds: &[Found], prior: &Prior, view: View, top: usize, head: usize
             offset_rows: Vec::new(),
             final_rows: Vec::new(),
             derived: false,
+            heaviest: f64::INFINITY,
         },
         r.d,
     ))

@@ -549,6 +549,31 @@ pub struct AnimationExportConfig {
     pub signals: std::collections::HashMap<String, Signal>,
     /// The speed-ups this export renders with (`ExportRung`).
     pub rung: ExportRung,
+    /// How Focused Rendering's plans are shared between frames.
+    pub plans: VideoPlans,
+}
+
+/// **One plan for a run of frames** (docs/projects/video-plans.md): a
+/// video whose frames draw through Focused Rendering's plans makes a plan
+/// a run of them (`scene::runs::schedule`), not a plan a frame.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VideoPlans {
+    /// Off: every frame is planned for its own view, as before.
+    pub shared: bool,
+    /// A frame drawn through its run's plan draws more samples, by the
+    /// area of the run's disc over its view's, so it lands what its own
+    /// plan would have: the grain is the same through a run, and a frame
+    /// near a run's end takes up to `margin` squared as long. Off, every
+    /// frame draws the same and the grain breathes once a run.
+    pub even: bool,
+    /// The most a run's disc is of its smallest view, in radii.
+    pub margin: f64,
+}
+
+impl Default for VideoPlans {
+    fn default() -> Self {
+        Self { shared: true, even: true, margin: 2.0 }
+    }
 }
 
 impl AnimationExportConfig {
@@ -637,6 +662,9 @@ pub struct AnimationExportResult {
     pub avg_frame_time_ms: f64,
     /// Output video file path
     pub output_path: PathBuf,
+    /// Focused Rendering plans made for the frames (`VideoPlans`): none
+    /// for a video that draws through no plan.
+    pub plans_made: u64,
 }
 
 /// Errors that can occur during animation export
@@ -1328,6 +1356,36 @@ pub async fn export_animation(
     // temporal effect keeps its history.
     let mut engines = crate::renderer::RenderEngines::default();
 
+    // **Which frames share a plan** (docs/projects/video-plans.md): from
+    // the frames' views and what their plans are made from, before
+    // anything is drawn -- the same schedule on any machine.
+    let plans = export_config.plans;
+    let margin = if plans.margin.is_finite() { plans.margin.clamp(1.0, 4.0) } else { 2.0 };
+    let (runs, views) = if plans.shared {
+        let mut probe = source.fresh();
+        let frames: Vec<crate::scene::runs::Frame> = (0..total_frames)
+            .map(|frame| {
+                let mut c = probe.config(frame);
+                rung.apply(&mut c);
+                FlameRenderer::run_frame(&c, render_w, render_h)
+            })
+            .collect();
+        let runs = crate::scene::runs::schedule(&frames, margin);
+        let planned = frames.iter().filter(|f| f.key.is_some()).count();
+        if planned > 0 {
+            log::info!(
+                "Video export: {} of {total_frames} frames draw through a plan, in {} runs of up to {margin} times a view{}",
+                planned,
+                runs.iter().filter(|r| frames[r.first].key.is_some()).count(),
+                if plans.even { "; a frame lands what its own plan would" } else { "; every frame draws the same" },
+            );
+        }
+        (runs, frames)
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    let mut run_at = 0usize;
+
     let mut cancelled = false;
     for frame in 0..total_frames {
         if reporter.is_cancelled() {
@@ -1348,6 +1406,23 @@ pub async fn export_animation(
             rung.apply(m);
         }
 
+        // The frame's run: its plan's disc, and what the frame draws for
+        // being drawn through it.
+        let mut run_budget = 1.0;
+        while runs.get(run_at).is_some_and(|r| !r.holds(frame as usize)) {
+            run_at += 1;
+        }
+        match runs.get(run_at) {
+            Some(run) if run.frames > 1 => {
+                renderer.set_plan_disc(Some(run.disc));
+                if plans.even {
+                    let own = views[frame as usize].view.radius;
+                    run_budget = (run.disc.radius / own).powi(2).clamp(1.0, margin * margin);
+                }
+            }
+            _ => renderer.set_plan_disc(None),
+        }
+
         let render_start = Instant::now();
         let output = {
             let mut progress = FrameProgress {
@@ -1366,7 +1441,8 @@ pub async fn export_animation(
                 // A temporal effect's history carries frame to frame in
                 // `engines`' effect chain (docs/archive/projects/multipass-effects.md).
                 .with_effect_clock(crate::renderer::effect_chain::EffectClock::video(frame as u64, export_config.fps))
-                .with_pixel_scale(render_h as f32 / height.max(1) as f32);
+                .with_pixel_scale(render_h as f32 / height.max(1) as f32)
+                .with_run_budget(run_budget);
             match crate::renderer::render_with(&mut renderer, &device, &queue, job, &mut progress).await {
                 // Drawn up to the video's size (`ExportRung`).
                 Ok(mut o) if drawn_up => {
@@ -1449,6 +1525,7 @@ pub async fn export_animation(
         total_time_ms,
         avg_frame_time_ms,
         output_path: export_config.output_path,
+        plans_made: renderer.plans_made(),
     })
 }
 
@@ -1805,6 +1882,56 @@ mod tests {
     use super::*;
     use crate::config::{ConfigPath, ConfigValue};
     use crate::scene::transforms::{Flame, Transform};
+
+    /// **A zoom exported with a plan a run, and with a plan a frame**
+    /// (docs/projects/video-plans.md): Julian Disc from 1,500 to 6,000 in
+    /// 24 frames, written to `output/` both ways. The plans made, and the
+    /// time. Needs a GPU and ffmpeg.
+    #[test]
+    #[ignore = "needs a GPU and ffmpeg"]
+    fn a_zoom_exports_with_a_plan_a_run() {
+        struct Quiet;
+        impl crate::export::ExportReporter for Quiet {
+            fn progress(&mut self, _fraction: f32, _detail: &str) {}
+        }
+        let mut cfg = crate::renderer::plan_gates::preset("Julian Disc").expect("the preset");
+        cfg.render_mode = crate::scene::transforms::RenderMode::TwoD;
+        cfg.cylinder_targeting = true;
+        cfg.max_iterations = 8_000_000;
+        let at = {
+            let reg = crate::variations::global_registry();
+            crate::scene::backward::Backward::read(&cfg.flame, &reg).expect("walked").sample_point(0.75)
+        };
+        (cfg.pan_x, cfg.pan_y) = (at[0], at[1]);
+        cfg.zoom = 1500.0;
+        let mut anim = Animation::new("Zoom".into(), 1.0);
+        anim.add_track(crate::animation::Track::linear("Zoom".into(), serde_json::json!(1500.0), serde_json::json!(6000.0), 1.0));
+        let export = |name: &str, plans: VideoPlans| {
+            let config = AnimationExportConfig {
+                config: cfg.clone(),
+                animation: anim.clone(),
+                output_path: format!("output/video-plans-{name}.mp4").into(),
+                width: 512,
+                height: 288,
+                fps: 24,
+                iterations_per_thread: 256,
+                video_settings: VideoEncodingSettings::default(),
+                audio: None,
+                signals: Default::default(),
+                rung: ExportRung::default(),
+                plans,
+            };
+            let out = pollster::block_on(export_animation(config, &mut Quiet)).expect("the export");
+            println!("  {name}: {} frames, {} plans, {:.1} s", out.total_frames, out.plans_made, out.total_time_ms / 1000.0);
+            out
+        };
+        println!("Julian Disc, 1500 to 6000 in a second at 24 frames, 8 million iterations a frame:");
+        let each = export("a-plan-a-frame", VideoPlans { shared: false, ..Default::default() });
+        let same = export("shared-same-samples", VideoPlans { even: false, ..Default::default() });
+        let even = export("shared-even", VideoPlans::default());
+        assert_eq!(each.plans_made, each.total_frames as u64);
+        assert!(same.plans_made <= 3 && even.plans_made == same.plans_made, "{} and {} plans", same.plans_made, even.plans_made);
+    }
 
     /// A frame's motion-blur moments are its base config with the tracks
     /// applied at each moment of the shutter; none while blur is off.

@@ -740,7 +740,7 @@ fn a_runs_frame_is_its_own_plans_frame() {
     use crate::scene::cylinder::View;
     let (device, queue) = device();
     let mut failures = Vec::new();
-    let mut judge = |what: &str, run: &RunDrawn, own: &RunDrawn, failures: &mut Vec<String>| {
+    let judge = |what: &str, run: &RunDrawn, own: &RunDrawn, failures: &mut Vec<String>| {
         println!("{what}: {} plan(s) for the run's frames, {} for the frame alone; samples landing {:.3} through the run's plan, {:.3} through its own\n  the run's: {}\n  its own:   {}", run.plans, own.plans, run.landing, own.landing, run.state, own.state);
         let c = compare_blocks(&run.blocks, &own.blocks, &own.blocks);
         print_compared(&format!("{what}, the run's plan against the frame's own"), &c);
@@ -887,6 +887,60 @@ fn what_a_run_saves_a_zoom() {
     println!("  the schedule: {:?}", runs.iter().map(|r| (r.first, r.frames)).collect::<Vec<_>>());
     assert_eq!(plans[0], n as u64, "a plan a frame, without a schedule");
     assert_eq!(plans[1], runs.len() as u64, "a plan a run");
+}
+
+/// **A frame drawn through its run's plan lands what its own plan would
+/// have** (docs/projects/video-plans.md, stage 3): the last frame of a
+/// zoom in by two on Julian Disc, rendered as a video export renders a
+/// frame (`render_with`) -- alone; through the run's plan with the same
+/// target (a quarter of the samples land: the grain that breathes); and
+/// through the run's plan with the frame's budget, the square of the
+/// disc's radius over the view's. The samples landed with the budget are
+/// the frame's own within a tenth, and four times the samples are drawn.
+#[test]
+#[ignore = "needs a GPU"]
+fn a_shared_plans_frame_lands_what_its_own_would() {
+    use crate::renderer::render::NoProgress;
+    use crate::renderer::{render_with, RenderJob};
+    use crate::scene::cylinder::View;
+    const W: u32 = 512;
+    const H: u32 = 288;
+    let (device, queue) = device();
+    let mut cfg = preset("Julian Disc").expect("the preset");
+    cfg.render_mode = RenderMode::TwoD;
+    cfg.cylinder_targeting = true;
+    cfg.zoom = 3000.0;
+    cfg.max_iterations = 40_000_000;
+    let at = {
+        let reg = crate::variations::global_registry();
+        crate::scene::backward::Backward::read(&cfg.flame, &reg).expect("walked").sample_point(0.75)
+    };
+    (cfg.pan_x, cfg.pan_y) = (at[0], at[1]);
+    let view = View::of(cfg.zoom as f64, at, W, H);
+    let disc = View::of(1500.0, at, W, H);
+    let budget = (disc.radius / view.radius).powi(2);
+    // (drawn, landed, through a run's plan)
+    let frame = |disc: Option<View>, budget: f64| {
+        let mut r = FlameRenderer::with_palette_size(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, W, H, &cfg.flame, cfg.palette_size);
+        r.set_plan_disc(disc);
+        let job = RenderJob::new(&cfg, W, H).with_iterations_per_thread(256).with_run_budget(budget);
+        let out = pollster::block_on(render_with(&mut r, &device, &queue, job, &mut NoProgress)).expect("the frame");
+        let landed = r.read_density_blocking(&device, &queue).iter().sum::<f64>() * r.equivalent_in_buffer();
+        (out.total_iterations, landed, r.draws_run_plan())
+    };
+    let own = frame(None, budget);
+    let same = frame(Some(disc), 1.0);
+    let even = frame(Some(disc), budget);
+    println!("Julian Disc at 3000, the last frame of a zoom in by two, target {}:", cfg.max_iterations);
+    for (what, f) in [("its own plan", own), ("the run's plan, the same samples", same), ("the run's plan, the frame's budget", even)] {
+        println!("  {what}: {} drawn, {:.3e} landed ({:.3} of them; {:.2} of its own plan's){}", f.0, f.1, f.1 / f.0 as f64, f.1 / own.1, if f.2 { ", through a run's plan" } else { "" });
+    }
+    assert!(!own.2 && same.2 && even.2, "which frames draw through a run's plan");
+    // A frame alone is not given the budget, whatever its job says.
+    assert!((own.0 as f64) < 1.1 * cfg.max_iterations as f64, "a frame alone drew {}", own.0);
+    assert!((even.0 as f64 / own.0 as f64 - budget).abs() < 0.1 * budget, "the budget is {budget:.2} times, {} drawn against {}", even.0, own.0);
+    assert!((even.1 / own.1 - 1.0).abs() < 0.1, "with its budget the frame lands {:.3} of its own plan's", even.1 / own.1);
+    assert!(same.1 / own.1 < 0.4, "without it, a quarter or so: {:.3}", same.1 / own.1);
 }
 
 /// **Rates learned of one view are not drawn with at another**
@@ -1112,6 +1166,25 @@ fn what_colours_a_deep_view_has() {
                     plan.words.len(),
                     even.words.iter().filter(|c| c.draw < 1.0).count()
                 );
+                // The words drawn under a twentieth of their probability
+                // (a long probe's: `backward::rate_of`): those seen to
+                // land and those not, their share of the plan's
+                // probability and draws, and of its light -- measured, or
+                // for one that landed nothing its bound, `prob * 3 / k`
+                // (`draw` is the root of a half over `k`).
+                {
+                    let mass: f64 = plan.words.iter().map(|c| c.prob).sum();
+                    let draws: f64 = plan.words.iter().map(|c| c.prob * c.draw).sum();
+                    let light: f64 = plan.words.iter().map(|c| c.prob * c.eff).sum();
+                    for (what, seen) in [("seen to land", true), ("not seen to land", false)] {
+                        let ws: Vec<&crate::scene::cylinder::Cylinder> = plan.words.iter().filter(|c| c.cond.is_none() && c.draw < 0.05 - 1e-9 && (c.eff > 0.0) == seen).collect();
+                        let p: f64 = ws.iter().map(|c| c.prob).sum();
+                        let d: f64 = ws.iter().map(|c| c.prob * c.draw).sum();
+                        let l: f64 = ws.iter().map(|c| if seen { c.prob * c.eff } else { c.prob * 6.0 * c.draw * c.draw }).sum();
+                        let heaviest = ws.iter().map(|c| 1.0 / c.draw).fold(0.0f64, f64::max);
+                        println!("  words drawn under a twentieth, {what}: {} of them, {:.2}% of the probability, {:.2}% of the draws, {} {:.4}% of the plan's light; the heaviest deposits {heaviest:.0}", ws.len(), 100.0 * p / mass, 100.0 * d / draws, if seen { "carrying" } else { "bounded at" }, 100.0 * l / light);
+                    }
+                }
                 let mut w: Vec<f64> = plan.words.iter().filter(|c| c.cond.is_none()).map(|c| 1.0 / c.draw.max(f64::MIN_POSITIVE)).collect();
                 w.sort_by(f64::total_cmp);
                 let q = |f: f64| w.get(((w.len() as f64 * f) as usize).min(w.len().saturating_sub(1))).copied().unwrap_or(f64::NAN);
@@ -1141,8 +1214,14 @@ fn what_colours_a_deep_view_has() {
     let variants: Vec<(&str, bool, f32, bool)> = if std::env::var_os("COLOURS_RATES").is_some() {
         vec![("as-it-was", true, 10.0, true), ("heaviest-10", true, 10.0, false), ("heaviest-4", true, 4.0, false), ("even", true, 1.0, false), ("even-no-rates", false, 1.0, false), ("no-rates-as-made", false, 20.0, false)]
     } else {
-        vec![("rates", true, 1.0, false), ("no-rates", false, 1.0, false)]
+        // `COLOURS_HEAVIEST`: the machine's setting (the planners' own, 20).
+        let heaviest: f32 = std::env::var("COLOURS_HEAVIEST").ok().and_then(|v| v.parse().ok()).unwrap_or(20.0);
+        vec![("rates", true, heaviest, false), ("no-rates", false, heaviest, false)]
     };
+    // `COLOURS_PLAN_ONLY=1`: the plan's account above, and no render.
+    if std::env::var_os("COLOURS_PLAN_ONLY").is_some() {
+        return;
+    }
     for (label, rates, heaviest, compound) in variants {
         crate::renderer::compute_kernel::RATES_COMPOUND.with(|c| c.set(compound));
         let mut r = renderer(&device, &queue, &cfg);
@@ -1205,6 +1284,9 @@ fn what_colours_a_deep_view_has() {
         grain.sort_by(f64::total_cmp);
         let at = |f: f64| grain.get(((grain.len() as f64 * f) as usize).min(grain.len().saturating_sub(1))).copied().unwrap_or(f64::NAN);
         println!("  grain (a pixel's variance over its mean, by block): median {:.1}, 95% {:.1}, most {:.1}; landing {:?}", at(0.5), at(0.95), at(1.0), r.rate_landing().map(|l| (l.0 * 1000.0).round() / 1000.0));
+        if let Some((hits, draws, withheld)) = r.rate_held() {
+            println!("  words held to the heaviest sample: {hits:.0} hits of {draws:.3e} draws; the cap withholds {:.5}% of the picture's light", 100.0 * withheld);
+        }
         let total: f64 = sum.iter().map(|s| s[3]).sum();
         let whole = sum.iter().fold([0.0f64; 3], |a, s| [a[0] + s[0], a[1] + s[1], a[2] + s[2]]);
         println!("  the view's mean colour: {:.5}, {:.5}, {:.5}", whole[0] / total, whole[1] / total, whole[2] / total);

@@ -297,6 +297,11 @@ pub fn render_menu_bar(
                     ui.checkbox(&mut f.learn_rates, t!("menu.focused_learn_rates")).on_hover_text(t!("menu.tooltip_focused_learn_rates"));
                     ui.add(egui::Slider::new(&mut f.heaviest, 1.0..=20.0).logarithmic(true).text(t!("menu.focused_heaviest"))).on_hover_text(t!("menu.tooltip_focused_heaviest"));
                     ui.checkbox(&mut f.keep_picture, t!("menu.focused_keep_picture")).on_hover_text(t!("menu.tooltip_focused_keep_picture"));
+                    ui.separator();
+                    ui.checkbox(&mut f.video_shared, t!("menu.focused_video_shared")).on_hover_text(t!("menu.tooltip_focused_video_shared"));
+                    ui.add_enabled_ui(f.video_shared, |ui| {
+                        ui.checkbox(&mut f.video_even, t!("menu.focused_video_even")).on_hover_text(t!("menu.tooltip_focused_video_even"));
+                    });
                     if f != was {
                         menu_actions.rendering.set_focused = Some(f);
                     }

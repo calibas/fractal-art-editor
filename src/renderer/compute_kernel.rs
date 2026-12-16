@@ -415,6 +415,15 @@ struct Rates {
     /// (`FlameRenderer::set_plan_pacing`): 1 draws every such word at its
     /// probability.
     heaviest: f32,
+    /// Each word's probability and the plan's own draw rate for it, and
+    /// the weight no deposit passes (`Cylinders::heaviest`).
+    prob: Vec<f64>,
+    draw: Vec<f64>,
+    cap: f32,
+    /// Of the words whose deposits the cap holds, at the last read: the
+    /// hits they have landed, the draws they have had, and the share of
+    /// the picture's measured light the cap withholds.
+    held: (f64, f64, f64),
 }
 
 /// The rate a word NOT SEEN TO LAND is drawn at, against its probability
@@ -465,6 +474,10 @@ impl Rates {
             view: [0; 4],
             base,
             heaviest: heaviest.max(1.0),
+            prob: plan.words.iter().map(|w| w.prob).collect(),
+            draw: plan.words.iter().map(|w| w.draw.max(f64::MIN_POSITIVE)).collect(),
+            cap: plan.heaviest as f32,
+            held: (0.0, 0.0, 0.0),
         }
     }
 
@@ -496,43 +509,106 @@ impl Rates {
     /// force by more than a twentieth for some word.
     fn learn(&mut self, hits: &[u32], expected: &[f64]) {
         let mut rate = self.rate.clone();
+        let n = rate.len().min(hits.len());
         let (mut landed, mut drawn) = (0.0f64, 0.0f64);
-        for i in 0..rate.len().min(hits.len()) {
+        // Each measured word's landing share.
+        let mut share: Vec<Option<f64>> = vec![None; n];
+        for i in 0..n {
             landed += hits[i] as f64;
             drawn += expected[i];
-            if self.deposits[i] < 0.0 || expected[i] < RATE_AFTER {
-                continue;
+            if self.deposits[i] >= 0.0 && expected[i] >= RATE_AFTER {
+                share[i] = Some((hits[i] as f64 / expected[i]).min(1.0));
             }
-            let share = (hits[i] as f64 / expected[i]).min(1.0);
-            // **How often the word is drawn, against its probability**:
-            // the square root of its landing share, floored. The plan may
-            // have set a draw rate of its own (the walk draws a word at
-            // the square root of the share its replays measured, and the
-            // word deposits one over it, `deposits`): the learned rate
-            // STANDS IN ITS PLACE. Multiplying the two drew a word at its
-            // share outright -- a twentieth times a tenth -- and a hit
-            // from it weighed two hundred: the part of the picture it
-            // carries then needs two hundred times the samples to be as
-            // smooth as the rest, and a view stopped at its iteration
-            // limit showed it as a dark, grainy wedge (reported
-            // 2026-12-15, a Grand Julian at 342).
-            //
-            // **And a word that lands is drawn at no less than one over
-            // `heaviest` of its probability** -- at 1, its probability,
-            // whatever its share. A word's hits weigh one over its rate,
-            // and the part of the picture it carries is that much grainier
-            // until it has had that many times the samples: held to ten
-            // and to four the wedge was subtler and still seen. What the
-            // rates then learn is which words land AT ALL: one that has
-            // not, in the draws it has had, is drawn at the floor, and it
-            // draws no part of the picture to be grainy.
-            let against = if hits[i] == 0 { rate_floor() } else { (share.sqrt() as f32).clamp((1.0 / self.heaviest).max(rate_floor()), 1.0) };
+        }
+        // **How often a word is drawn, against its probability**: the
+        // square root of its landing share, between bounds. The plan may
+        // have set a draw rate of its own (the walk draws a word at the
+        // square root of the share its replays measured): the learned
+        // rate STANDS IN ITS PLACE. Multiplying the two drew a word at
+        // its share outright, and a hit from it weighed two hundred
+        // (reported 2026-12-15, a Grand Julian at 342: a dark, grainy
+        // wedge at the view's iteration limit).
+        //
+        // **A word whose light matters is drawn at no less than one over
+        // `heaviest` of its probability** (and no less than the floor),
+        // so its hits weigh that at most, in full. A word's hits weigh
+        // one over its rate, and the part of the picture it carries is
+        // that much grainier until it has had that many times the
+        // samples.
+        //
+        // **A word that has landed nothing is drawn no more often than the
+        // plan drew it** (nor than that least rate): the planner's reason
+        // stands until the render has better. (Standing in the plan's
+        // place alone, the floor RAISED such a word: a Grand Julian at 4.5
+        // million has four words with nearly all of its plan's probability
+        // that land nothing in a million replays, drawn by the plan at a
+        // 1,448th; at a tenth they took all but a five-thousandth of the
+        // draws, and the picture all but stopped.)
+        //
+        // **A word whose light is negligible is drawn at the square root
+        // of what its draws have shown** -- half a hit, where none has
+        // landed, in the draws it has had: less often as it goes on
+        // landing nothing -- and its deposit is held to the plan's
+        // heaviest (`runs`), so what it would put in the frame beyond that
+        // weight is withheld. Negligible: the words drawn under that
+        // least rate by their shares whose light comes to under
+        // `NEGLIGIBLE_LIGHT` of the picture's, the least first -- each
+        // counted at its upper bound, three hits more than it has had, so
+        // a word is not written off for want of draws.
+        let least = (1.0 / self.heaviest).max(rate_floor());
+        let total: f64 = (0..n).map(|i| self.prob[i] * share[i].unwrap_or(0.0)).sum();
+        let bound = |i: usize| self.prob[i] * ((hits[i] as f64 + 3.0) / expected[i]).min(1.0);
+        let mut low: Vec<usize> = (0..n).filter(|&i| share[i].is_some_and(|s| (s.sqrt() as f32) < least)).collect();
+        low.sort_by(|&a, &b| bound(a).total_cmp(&bound(b)));
+        let mut negligible = vec![false; n];
+        let mut room = crate::scene::cylinder::NEGLIGIBLE_LIGHT * total;
+        for i in low {
+            if bound(i) > room {
+                break;
+            }
+            room -= bound(i);
+            negligible[i] = true;
+        }
+        let mut held = (0.0f64, 0.0f64, 0.0f64);
+        for i in 0..n {
+            let Some(s) = share[i] else { continue };
+            let own = self.draw[i] as f32;
+            let against = if negligible[i] {
+                (((hits[i] as f64).max(0.5) / expected[i]).sqrt() as f32).clamp(1e-6, 1.0)
+            } else if hits[i] == 0 {
+                own.min(least)
+            } else {
+                (s.sqrt() as f32).clamp(least, 1.0)
+            };
             #[cfg(test)]
             if RATES_COMPOUND.with(|c| c.get()) {
                 rate[i] = against;
                 continue;
             }
-            rate[i] = against * self.deposits[i];
+            rate[i] = against / own;
+            if 1.0 / against > self.cap {
+                held.0 += hits[i] as f64;
+                held.1 += expected[i];
+                held.2 += self.prob[i] * s * (1.0 - (self.cap * against) as f64);
+            }
+        }
+        self.held = (held.0, held.1, held.2 / total.max(f64::MIN_POSITIVE));
+        #[cfg(test)]
+        if std::env::var_os("RATE_DEBUG").is_some() {
+            let mass: f64 = self.prob.iter().sum();
+            let own_low: Vec<usize> = (0..n).filter(|&i| self.draw[i] < 0.05).collect();
+            let measured = share.iter().filter(|s| s.is_some()).count();
+            println!(
+                "    rates read {}: {} words, {} measured, mass {:.4e}, total light {:.4e}; negligible {} (bounds {:.3e}); the plan's rare words: {:?}",
+                self.reads,
+                n,
+                measured,
+                mass,
+                total,
+                negligible.iter().filter(|x| **x).count(),
+                (0..n).filter(|&i| negligible[i]).map(bound).sum::<f64>(),
+                own_low.iter().map(|&i| (i, self.prob[i] / mass, self.draw[i], hits[i], expected[i], rate[i], negligible[i])).collect::<Vec<_>>()
+            );
         }
         self.landing = if drawn > 0.0 { landed / drawn } else { 0.0 };
         self.reads += 1;
@@ -563,7 +639,9 @@ impl Rates {
             out.push(if i + 1 == n { 1.0 } else { acc as f32 });
         }
         out.resize(self.deposits_at - self.chances_at, 1.0);
-        out.extend(self.deposits.iter().zip(rate).map(|(d, r)| if *d < 0.0 { *d } else { *d / *r }));
+        // One over the rate the word is drawn at against its probability,
+        // held to the plan's heaviest.
+        out.extend((0..n).map(|i| if self.deposits[i] < 0.0 { self.deposits[i] } else { ((1.0 / (self.draw[i] * rate[i] as f64)) as f32).min(self.cap) }));
         out
     }
 }
@@ -1253,7 +1331,7 @@ impl FlameRenderer {
             plan_margin: STANDBY_MARGIN,
             wide_plans: true,
             tighten_after: TIGHTEN_AFTER,
-            heaviest: 1.0,
+            heaviest: crate::scene::cylinder::HEAVIEST as f32,
             cylinder_relative: false,
             cylinder_offsets: false,
             persistent_orbits: true,
@@ -5055,6 +5133,12 @@ impl FlameRenderer {
         }
     }
 
+    /// Whether the frame loaded last is drawn through its run's plan --
+    /// one made for a disc that is not its own view's.
+    pub fn draws_run_plan(&self) -> bool {
+        self.cylinders.is_some() && self.run_disc.is_some_and(|d| matches!(self.applied_run, Some((_, a, true)) if a == d))
+    }
+
     /// Plans asked of a planner inline since the renderer was made.
     pub fn plans_made(&self) -> u64 {
         self.plans_made
@@ -5667,7 +5751,8 @@ impl FlameRenderer {
     /// until it is finished.
     pub fn set_plan_pacing(&mut self, margin: f64, wide_plans: bool, tighten_after: std::time::Duration, yields: bool, heaviest: f32) {
         let margin = if margin.is_finite() { margin.clamp(1.25, 4.0) } else { STANDBY_MARGIN };
-        let heaviest = if heaviest.is_finite() { heaviest.clamp(1.0, 20.0) } else { 1.0 };
+        let most = crate::scene::cylinder::HEAVIEST as f32;
+        let heaviest = if heaviest.is_finite() { heaviest.clamp(1.0, most) } else { most };
         if !wide_plans && self.wide_plans {
             self.standby = None;
         }
@@ -6054,6 +6139,14 @@ impl FlameRenderer {
     /// does not learn its rates.
     pub fn rate_landing(&self) -> Option<(f64, u32)> {
         self.rates.as_ref().map(|r| (r.landing, r.reads))
+    }
+
+    /// **What the weight cap holds** (`Cylinders::heaviest`), by the last
+    /// read of the words' counters: the hits landed by the words whose
+    /// deposits it holds, the draws they have had, and the share of the
+    /// picture's measured light it withholds.
+    pub fn rate_held(&self) -> Option<(f64, f64, f64)> {
+        self.rates.as_ref().map(|r| r.held)
     }
 
     /// The rates in force, a word each. For the gates.
