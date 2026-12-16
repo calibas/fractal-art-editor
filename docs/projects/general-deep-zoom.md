@@ -1247,3 +1247,104 @@ xaos deposit. It refuses there too now, and post-symmetry with it.
 **Not done:** the walk under post-symmetry (pulling back each of the
 view's discs, and one antichain over them); a plan past f32 under it.
 Not seen in the app.
+
+## 13. Step 4: past f32 (the plan, 2026-12-15; nothing built)
+
+### Where f32 stops what was built
+
+- **Drawing.** A plan that is replayed in the world's coordinates -- the
+  ladder's, and since steps 2 and section 12 any plan that carries
+  colour, has xaos or post-symmetry -- plots positions formed in f32.
+  From about 6e4 the picture shows the stripes any plan without
+  references has (tracker C1): a pixel is then under an f32 step.
+- **Planning.** The ladder's kernel lands its samples in absolute f32
+  and stops where the walk's GPU planner does: a view of radius under
+  2e-6 (`GPU_PLAN_RADIUS`), a zoom of about 2e6 (`SampledTooDeep`).
+
+The walk's plans pass both by **references**: a word's forced samples are
+carried as offsets from an orbit the CPU ran through the word in f64,
+each map applied as its forward difference `F(Z + d) - F(Z)` formed
+without the subtraction (`replay_delta.wgsl`, `scene::forward_delta`).
+Those differences are written by hand, for nine kernels (the root, the
+spherical, bubble, hemisphere, disc, blob, elliptic, splits, cylinder),
+each alone in its transform or summed with an affine. Carrying an offset
+by a Jacobian instead was measured and dropped (P9).
+
+### What is already there for a general form
+
+Found by reading, not built here (`rhai-planners`, C3, for Rhai
+variations that declare an inverse):
+
+- `lang::delta::variation_difference`: a variation's forward difference
+  **derived from its own source**, by the rules the escape engine's
+  perturbation uses (a product, a quotient, a power, exp, log, sqrt, the
+  trigonometric functions, each by its difference form).
+- `lang::wgsl::difference_kernel`: that difference as a function the
+  offset replay calls (`fd_user_dif`).
+- The interpreter runs both the variation and its difference in f64, for
+  a reference orbit (`user_inverse::UserKernel::forward_difference`).
+- The offset replay has a kernel kind for it (`Kernel::User`), as one
+  kernel of a transform.
+
+Every built-in has a Rhai twin (640 of 647).
+
+### Counted: how many differences derive
+
+`which_variations_derive_a_difference`, over the registry's twins:
+
+| | variations |
+|---|---|
+| a difference derives, and lowers to WGSL that validates | **377** |
+| the difference does not derive (a branch on the point, a floor or a modulus, a value carried) | 263 |
+| no twin | 7 |
+
+Of 32 of flam3's own checked by name, 27 derive (linear, sinusoidal,
+swirl, horseshoe, spherical, julia, julian, bubble, disc, handkerchief,
+heart, polar, curl, exponential, bent, fisheye, eyefish, cylinder,
+tangent, cosine, blob, pdj, cross, ex, diamond, hyperbolic, spiral); not
+waves, popcorn, power, rings, fan. So references need not be the nine
+kernels': for 58% of the registry the form is there to be derived, with
+nothing written per variation.
+
+### What is to build, in order
+
+1. **A built-in's derived kernel, forward only.** Today a derived
+   difference comes with a declared inverse (`user_inverse`). The same
+   pair -- the twin's transformation and its difference, as programs for
+   the interpreter and as WGSL -- for any variation whose twin derives,
+   with no inverse. Gate, on the CPU: for every such variation the
+   difference at small `d` is `F(Z + d) - F(Z)` taken in big floats.
+2. **A transform as a sum of them.** The replay's row is an affine, one
+   kernel, or one kernel summed with an affine. A general transform is
+   its pre-affine, a weighted sum of variations, its post-affine; the
+   difference of a sum is the sum of the differences. A row kind for
+   that: a generated function a transform, in the shader the flame is
+   built with. A transform with a variation that does not derive keeps
+   its steps absolute, as a user kernel without a form does now.
+3. **References for words no walk made.** `Backward::word_refs` runs a
+   word's orbits in f64 through the walk's own maps and picks where the
+   absolute steps stop. The same for a flame the walk does not read:
+   the maps the interpreter runs, the start points the ladder's samples
+   give (each head has the points it was found at).
+4. **Drawing a ladder plan through them**: the first thing to see --
+   the nonlinear flame at 1e5 to 2e6 without stripes. Gate: the offset
+   replay against f64 per sample, as the walk's has
+   (`the_offset_replay_holds_per_sample`), and the picture against a
+   long plain render where one can still be made.
+5. **The colour beside the offsets** (step 2's left-over): a word that
+   carries colour runs its colour flow on a second, absolute pass.
+6. **The climb itself in offsets**, past 2e6: a sample is its head
+   applied in offsets from the head's reference, its older symbols
+   absolute before it; a level's test is of the reference's end plus the
+   offset, in f64.
+
+Items 1 to 4 are one deliverable (deeper pictures of what the ladder
+already plans); 6 is the larger half. Each of the corpus's ladder flames
+would need its variations among the 377: to be counted with item 1.
+
+### What this does not reach
+
+The 263 variations with no derived difference (among them every one that
+draws by a branch on its point), state, and the flames nothing plans at
+all. The corpus's 59 unplanned flames are not what this step is for: it
+deepens the flames already planned.

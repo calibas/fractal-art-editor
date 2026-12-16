@@ -1713,6 +1713,56 @@ mod gates {
         }
     }
 
+    /// **How many variations have a forward difference derived from their
+    /// own Rhai** (general-deep-zoom.md, section 13; a census that
+    /// prints). The offset replay carries a sample past f32 through each
+    /// map's `F(Z + d) - F(Z)`; `lang::delta::variation_difference` derives
+    /// that from a variation's source, and every built-in has a Rhai twin.
+    /// Per twin: whether it compiles as a transformation, whether its
+    /// difference derives, and whether that lowers to a kernel the replay
+    /// could call.
+    #[test]
+    #[ignore = "a census that prints"]
+    fn which_variations_derive_a_difference() {
+        let names: Vec<String> = {
+            let reg = global_registry();
+            let mut names: Vec<String> = reg.names().to_vec();
+            names.sort();
+            names
+        };
+        let (mut no_twin, mut not_2d, mut underived, mut unlowered, mut ok): (Vec<String>, Vec<String>, Vec<String>, Vec<String>, Vec<String>) = Default::default();
+        for name in &names {
+            let Some(source) = crate::variations::twins::source(name) else {
+                no_twin.push(name.clone());
+                continue;
+            };
+            let Ok(forward) = crate::lang::rhai::transformation(source) else {
+                not_2d.push(name.clone());
+                continue;
+            };
+            let Some(diff) = crate::lang::delta::variation_difference(&forward) else {
+                underived.push(name.clone());
+                continue;
+            };
+            match crate::lang::wgsl::difference_kernel(&diff, "fd_census_dif").and_then(|w| crate::lang::wgsl::validate_inverse_kernel(&w).map(|_| ())) {
+                Ok(()) => ok.push(name.clone()),
+                Err(_) => unlowered.push(name.clone()),
+            }
+        }
+        println!("{} variations: {} with a difference the replay could call", names.len(), ok.len());
+        println!("  no twin: {}; no 2D transformation in the twin: {}; the difference does not derive: {}; it derives and does not lower: {}", no_twin.len(), not_2d.len(), underived.len(), unlowered.len());
+        let show = |what: &str, v: &[String]| println!("  {what}: {}", v.iter().take(60).cloned().collect::<Vec<_>>().join(", "));
+        show("derive", &ok);
+        show("do not derive", &underived);
+        show("do not lower", &unlowered);
+        // The corpus's flames the ladder plans, and the experiments': are
+        // their variations among them?
+        for want in ["linear", "sinusoidal", "swirl", "horseshoe", "spherical", "julia", "julian", "bubble", "disc", "waves", "popcorn", "handkerchief", "heart", "polar", "curl", "exponential", "bent", "fisheye", "eyefish", "cylinder", "tangent", "power", "cosine", "rings", "fan", "blob", "pdj", "cross", "ex", "diamond", "hyperbolic", "spiral"] {
+            let state = if ok.iter().any(|n| n == want) { "derives" } else if underived.iter().any(|n| n == want) { "does not derive" } else if unlowered.iter().any(|n| n == want) { "does not lower" } else { "no twin / not 2D" };
+            println!("    {want}: {state}");
+        }
+    }
+
     /// **What post-symmetry hides** (general-deep-zoom.md, section 12; a
     /// census that prints): the corpus's flames refused for post-symmetry,
     /// each with its symmetry and what would plan it without -- which
