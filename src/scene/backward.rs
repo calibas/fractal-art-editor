@@ -9168,6 +9168,392 @@ mod tests {
         let (lo, hi) = plans.iter().fold((f64::INFINITY, 0.0f64), |(lo, hi), &m| (lo.min(m), hi.max(m)));
         assert!(hi / lo < 1.05, "the plans either side of the graze disagree: they put {lo:.3e} to {hi:.3e} in the view");
     }
+
+    /// **What lands beside a root's seam** (a measurement that prints): a
+    /// config of `output/` (`SEAM_OF`) planned as the app plans it, and
+    /// the words that light a disc of its picture (`SEAM_DISC=x,y,r`, in
+    /// pixels of a 1280x720 frame) replayed from every sample point by the
+    /// render's own code (`PlanGpu::offset_endpoints`, run with
+    /// `DZ_OUT_P=1`). Each sample that lands by the seam
+    /// (`SEAM_LINE=x0,y0,x1,y1`) three ways: the GPU's offset replay; f64
+    /// from the GPU's point after its absolute steps (the offset steps
+    /// alone); f64 through the whole word. Across the seam, in pixels.
+    #[test]
+    #[ignore = "needs a GPU; reads a config of output/; a measurement that prints"]
+    fn what_lands_beside_a_seam() {
+        use rayon::prelude::*;
+        assert!(std::env::var_os("DZ_OUT_P").is_some(), "run with DZ_OUT_P=1");
+        let name = std::env::var("SEAM_OF").unwrap_or_else(|_| "grand-julian-seam-fireflies-glitch".into());
+        let Ok(text) = std::fs::read_to_string(format!("output/{name}.fae")) else { return };
+        let mut cfg: crate::config::FractalConfig = serde_json::from_str(&text).expect("config");
+        let nums = |key: &str, default: &[f64]| -> Vec<f64> {
+            let v: Vec<f64> = std::env::var(key).ok().map(|s| s.split(',').filter_map(|x| x.trim().parse().ok()).collect()).unwrap_or_default();
+            if v.len() == default.len() {
+                v
+            } else {
+                default.to_vec()
+            }
+        };
+        // `SEAM_VIEW=zoom,pan_x,pan_y`: another view of the config.
+        let at = nums("SEAM_VIEW", &[cfg.zoom as f64, cfg.pan_x, cfg.pan_y]);
+        cfg.zoom = at[0] as f32;
+        (cfg.pan_x, cfg.pan_y) = (at[1], at[2]);
+        let line = nums("SEAM_LINE", &[521.5, 124.5, 552.5, 184.5]);
+        let disc = nums("SEAM_DISC", &[545.0, 165.0, 90.0]);
+        let most: usize = std::env::var("SEAM_WORDS").ok().and_then(|v| v.parse().ok()).unwrap_or(160);
+        let (device, queue) = test_device();
+        let planner = std::sync::Mutex::new(crate::scene::plan_gpu::GpuPlanner::new(&device, &queue));
+        let view = View::of(cfg.zoom as f64, [cfg.pan_x, cfg.pan_y], 1280, 720);
+        let guard = crate::variations::global_registry();
+        let plan = Cylinders::plan_opts(&cfg.flame, &guard, view, PlanOptions { gpu: Some(&planner), heaviest: 20.0, ..Default::default() }).expect("a plan");
+        let b = Backward::read(&cfg.flame, &guard).expect("walked");
+        drop(guard);
+        let gpu = crate::scene::plan_gpu::PlanGpu::new(&device, &queue, &cfg.flame, b.sample());
+        let table = crate::scene::cylinder::pack_words(&plan, &cfg.flame);
+        let stride = table[0] as usize;
+        let blocks = table[3] as usize;
+        assert!(blocks != 0, "the references do not fit the table");
+        let (zoom, rot) = (cfg.zoom as f64, cfg.rotation as f64);
+        let (cr, sr) = (rot.cos(), rot.sin());
+        let pixel = move |rel: [f64; 2]| [640.0 + (rel[0] * cr - rel[1] * sr) * zoom * 180.0, 360.0 + (rel[0] * sr + rel[1] * cr) * zoom * 180.0];
+        let len_l = (line[2] - line[0]).hypot(line[3] - line[1]);
+        let t = [(line[2] - line[0]) / len_l, (line[3] - line[1]) / len_l];
+        let (l0, l1) = (line[0], line[1]);
+        // A pixel as (along the seam, across it).
+        let seam = move |p: [f64; 2]| [(p[0] - l0) * t[0] + (p[1] - l1) * t[1], -(p[0] - l0) * t[1] + (p[1] - l1) * t[0]];
+        let blurred = |w: usize| plan.words[w].word.iter().any(|&s| b.alphabet.iter().any(|a| a.sym == s && a.renewal.is_some()));
+        // Not a word drawn conditionally: its sample is an offset from its
+        // piece, which `ct_offsets` (what the endpoints run) does not make.
+        let with: Vec<usize> = (0..plan.words.len()).filter(|&w| plan.refs[w].is_some() && plan.words[w].cond.is_none()).collect();
+        println!(
+            "{name}: {} words, {} with references and no conditional draw, {} of those through a blur; mass {:.3e}, lost {:.3e}",
+            plan.words.len(),
+            with.len(),
+            with.iter().filter(|&&w| blurred(w)).count(),
+            plan.mass,
+            plan.lost
+        );
+        let sample = b.sample();
+        let run = |ws: &[usize], pts: &[usize]| -> Vec<[f32; 4]> {
+            let mut out = Vec::with_capacity(ws.len() * pts.len());
+            for chunk in ws.chunks((4_000_000 / pts.len()).max(1)) {
+                let jobs: Vec<[f32; 4]> = chunk
+                    .iter()
+                    .flat_map(|&w| {
+                        let rec = (crate::scene::cylinder::HEADER_FLOATS + w * stride) as f32;
+                        let blk = table[blocks + w];
+                        pts.iter().map(move |&i| [rec, blk, sample[i][0] as f32, sample[i][1] as f32])
+                    })
+                    .collect();
+                out.extend(gpu.offset_endpoints(&cfg.flame, &table, &jobs));
+            }
+            out
+        };
+        // The words that light the disc, by what they put in it.
+        let pts1: Vec<usize> = (0..sample.len()).step_by((sample.len() / 256).max(1)).collect();
+        let got = run(&with, &pts1);
+        let mut lit: Vec<(usize, f64)> = with
+            .iter()
+            .enumerate()
+            .map(|(k, &w)| {
+                let n = got[k * pts1.len()..(k + 1) * pts1.len()]
+                    .iter()
+                    .filter(|g| {
+                        let p = pixel([g[2] as f64, g[3] as f64]);
+                        (p[0] - disc[0]).hypot(p[1] - disc[1]) <= disc[2]
+                    })
+                    .count();
+                (w, plan.words[w].prob * n as f64 / pts1.len() as f64)
+            })
+            .filter(|x| x.1 > 0.0)
+            .collect();
+        lit.sort_by(|a, b| b.1.total_cmp(&a.1));
+        // **The words with no reference** (no seed of theirs landed, so
+        // the render replays them in absolute f32 whatever the depth): the
+        // frame's light they carry by f64, and how far the GPU's plain
+        // replay puts it from f64, in pixels.
+        {
+            let framed = |p: [f64; 2]| p[0] >= 0.0 && p[0] < 1280.0 && p[1] >= 0.0 && p[1] < 720.0;
+            let with_light: f64 = with
+                .iter()
+                .enumerate()
+                .map(|(k, &w)| plan.words[w].prob * got[k * pts1.len()..(k + 1) * pts1.len()].iter().filter(|g| framed(pixel([g[2] as f64, g[3] as f64]))).count() as f64)
+                .sum();
+            let bare: Vec<usize> = (0..plan.words.len()).filter(|&w| plan.refs[w].is_none()).collect();
+            let followed: Vec<usize> = bare.iter().copied().filter(|&w| !blurred(w)).collect();
+            let mut jobs: Vec<[f32; 4]> = Vec::new();
+            for &w in &followed {
+                let rec = (crate::scene::cylinder::HEADER_FLOATS + w * stride) as f32;
+                jobs.extend(pts1.iter().map(|&i| [rec, 0.0, sample[i][0] as f32, sample[i][1] as f32]));
+            }
+            let (mut light, mut gpu_light, mut errs) = (0.0f64, 0.0f64, Vec::new());
+            if !jobs.is_empty() {
+                let plain = gpu.offset_endpoints(&cfg.flame, &table, &jobs);
+                for (k, &w) in followed.iter().enumerate() {
+                    let syms: Vec<(&IfsMap<Map2>, u32)> = plan.words[w].word.iter().map(|&s| b.sym_map(s).expect("symbol")).collect();
+                    for (j, &i) in pts1.iter().enumerate() {
+                        let g = plain[k * pts1.len() + j];
+                        let mut x = [sample[i][0] as f32 as f64, sample[i][1] as f32 as f64];
+                        for (map, arm) in &syms {
+                            x = forward(map, x, *arm);
+                        }
+                        let want = pixel([x[0] - view.centre[0], x[1] - view.centre[1]]);
+                        let have = pixel([g[0] as f64 - view.centre[0], g[1] as f64 - view.centre[1]]);
+                        if framed(have) {
+                            gpu_light += plan.words[w].prob;
+                        }
+                        if framed(want) {
+                            light += plan.words[w].prob;
+                            errs.push((have[0] - want[0]).hypot(have[1] - want[1]));
+                        }
+                    }
+                }
+            }
+            errs.sort_by(f64::total_cmp);
+            let q = |f: f64| errs.get(((errs.len() as f64 * f) as usize).min(errs.len().saturating_sub(1))).copied().unwrap_or(f64::NAN);
+            println!(
+                "  {} words carry no reference ({} through a blur, not followed here; lengths {:?}): by f64 they put {:.4}% of the referenced words' light in the frame (the GPU's plain replay {:.4}%); {} samples in frame, the plain replay off by a median of {:.1} px, 90% {:.1}, most {:.1}",
+                bare.len(),
+                bare.len() - followed.len(),
+                {
+                    let mut l: Vec<usize> = bare.iter().map(|&w| plan.words[w].word.len()).collect();
+                    l.sort_unstable();
+                    l.dedup();
+                    l
+                },
+                100.0 * light / with_light.max(1e-300),
+                100.0 * gpu_light / with_light.max(1e-300),
+                errs.len(),
+                q(0.5),
+                q(0.9),
+                q(1.0)
+            );
+        }
+        let all: f64 = lit.iter().map(|x| x.1).sum();
+        let chosen: Vec<usize> = lit.iter().take(most).map(|x| x.0).collect();
+        let held: f64 = lit.iter().take(most).map(|x| x.1).sum();
+        println!("  {} words light the disc; the {} taken hold {:.1}% of its light", lit.len(), chosen.len(), 100.0 * held / all.max(1e-300));
+        struct Rec {
+            w: usize,
+            i: usize,
+            /// The GPU's point after its absolute steps.
+            p: [f64; 2],
+            g: [f64; 2],
+            a: [f64; 2],
+            b: Option<[f64; 2]>,
+        }
+        let c = view.centre;
+        let info: Vec<(Vec<(&IfsMap<Map2>, u32)>, usize, bool)> = chosen
+            .iter()
+            .map(|&w| {
+                let syms = plan.words[w].word.iter().map(|&s| b.sym_map(s).expect("symbol")).collect();
+                (syms, plan.refs[w].as_ref().expect("references").m, blurred(w))
+            })
+            .collect();
+        {
+            let mut ms = std::collections::BTreeMap::new();
+            for (k, (syms, m, bl)) in info.iter().enumerate() {
+                *ms.entry((syms.len(), *m, plan.refs[chosen[k]].as_ref().map_or(0, |r| r.chains.len()), *bl)).or_insert(0usize) += 1;
+            }
+            println!("  (length, m, chains, through a blur): words -- {ms:?}");
+        }
+        let pts2: Vec<usize> = (0..sample.len()).collect();
+        let near = |s: [f64; 2]| s[0] >= 0.0 && s[0] <= len_l && s[1].abs() <= 6.0;
+        let mut recs: Vec<Rec> = Vec::new();
+        for (ck, chunk) in chosen.chunks(32).enumerate() {
+            let got = run(chunk, &pts2);
+            let info = &info[ck * 32..];
+            recs.par_extend(got.par_iter().enumerate().filter_map(|(k, g)| {
+                let wk = k / pts2.len();
+                let i = pts2[k % pts2.len()];
+                let (syms, m, bl) = &info[wk];
+                let end = |from: usize, mut x: [f64; 2]| {
+                    for (map, arm) in &syms[from..] {
+                        x = forward(map, x, *arm);
+                    }
+                    seam(pixel([x[0] - c[0], x[1] - c[1]]))
+                };
+                let gs = seam(pixel([g[2] as f64, g[3] as f64]));
+                let a = end(*m, [g[0] as f64, g[1] as f64]);
+                let whole = (!*bl).then(|| end(0, [sample[i][0] as f32 as f64, sample[i][1] as f32 as f64]));
+                (near(gs) || near(a) || whole.is_some_and(near)).then_some(Rec { w: chunk[wk], i, p: [g[0] as f64, g[1] as f64], g: gs, a, b: whole })
+            }));
+        }
+        println!("  {} samples by the seam ({:.0} px of it, 6 px either side)", recs.len(), len_l);
+        // The light across the seam, a quarter pixel a bin, each sample its
+        // word's probability.
+        let bin = |x: f64| ((x + 4.0) / 0.25).floor();
+        let mut hist = vec![[0.0f64; 4]; 32];
+        let mut put = |s: [f64; 2], col: usize, p: f64| {
+            if s[0] >= 0.0 && s[0] <= len_l && s[1] >= -4.0 && s[1] < 4.0 {
+                hist[bin(s[1]) as usize][col] += p;
+            }
+        };
+        for r in &recs {
+            let p = plan.words[r.w].prob;
+            put(r.g, 0, p);
+            put(r.a, 1, p);
+            if let Some(whole) = r.b {
+                put(whole, 2, p);
+                put(r.g, 3, p);
+            }
+        }
+        let level = |col: usize| (hist[..6].iter().chain(&hist[26..]).map(|h| h[col]).sum::<f64>() / 12.0).max(1e-300);
+        let lv = [level(0), level(1), level(2), level(3)];
+        println!("  across (px) | GPU offsets | f64 from the absolute point | f64 whole word | GPU, the words f64 follows whole   (each over its level 2.5 px out)");
+        for (k, h) in hist.iter().enumerate() {
+            println!("  {:+6.2} | {:6.3} | {:6.3} | {:6.3} | {:6.3}", -4.0 + 0.25 * k as f64 + 0.125, h[0] / lv[0], h[1] / lv[1], h[2] / lv[2], h[3] / lv[3]);
+        }
+        // How far the GPU is from f64, sample by sample, by where f64 lands.
+        // The offset steps are judged: with each reference formed in f32
+        // in the shader, 283 of the reported view's 2,024 samples within
+        // 3 px of its seam were sent an arm away.
+        let mut wild = (0usize, 0usize);
+        for (what, of) in [("the offset steps (GPU against f64 from the absolute point)", 0usize), ("the whole word (GPU against f64)", 1), ("the absolute steps (f64 from the GPU's absolute point against f64 whole)", 2)] {
+            println!("  {what}:");
+            for lo in -3..3 {
+                let (mut n, mut across, mut dist, mut over, mut far) = (0usize, 0.0f64, 0.0f64, 0usize, 0usize);
+                for r in &recs {
+                    let (got, want) = match of {
+                        0 => (r.g, Some(r.a)),
+                        1 => (r.g, r.b),
+                        _ => (r.a, r.b),
+                    };
+                    let Some(want) = want else { continue };
+                    if !(want[0] >= 0.0 && want[0] <= len_l && want[1] >= lo as f64 && want[1] < lo as f64 + 1.0) {
+                        continue;
+                    }
+                    let d = [got[0] - want[0], got[1] - want[1]];
+                    let h = d[0].hypot(d[1]);
+                    n += 1;
+                    if h.is_finite() && h <= 1.0 {
+                        across += d[1];
+                        dist += h;
+                    }
+                    over += (h > 0.25) as usize;
+                    far += !(h <= 1.0) as usize;
+                }
+                if of == 0 {
+                    wild = (wild.0 + over, wild.1 + n);
+                }
+                let near_n = (n - far).max(1) as f64;
+                println!("    f64 at {lo:+} to {:+} px: {n} samples; of those within a pixel, mean across {:+.4} px, mean distance {:.4} px; {over} off by over a quarter pixel, {far} by over one", lo + 1, across / near_n, dist / near_n);
+            }
+        }
+        // **Word by word, at its last step**: where the sample and its
+        // reference stand in the last kernel's frame (`y`, the distance
+        // from the root's cut along -x), in f64 and as the shader forms the
+        // reference there (the row's f32 pre-affine of the f32 base, with
+        // and without a fused multiply-add). A sample is LOST where f64's
+        // offset steps land it by the seam and the GPU over a pixel away;
+        // GAINED where the GPU lands it by the seam and f64 does not.
+        {
+            use crate::scene::forward_delta::forward_row;
+            let at: std::collections::HashMap<usize, usize> = chosen.iter().enumerate().map(|(k, &w)| (w, k)).collect();
+            let by = |s: [f64; 2]| s[0] >= 0.0 && s[0] <= len_l && s[1].abs() <= 3.0;
+            let mut words: std::collections::BTreeMap<usize, Vec<&Rec>> = Default::default();
+            for r in &recs {
+                if by(r.a) || by(r.g) {
+                    words.entry(r.w).or_default().push(r);
+                }
+            }
+            println!("  word | last symbols | prob | reference y (f64) | shader's y less f64's (plain, fused) | kept -side +side | lost -side +side | gained | lost samples' y from..to | kept samples' least |y| | px per unit y");
+            for (w, rs) in &words {
+                if rs.len() < 5 {
+                    continue;
+                }
+                let (syms, m, _) = &info[at[w]];
+                let n = syms.len();
+                let (last, _arm) = syms[n - 1];
+                let pre = match &last.forward {
+                    Map2::Nonlinear(k) => k.pre,
+                    Map2::Sum(s) => s.pre,
+                    _ => continue,
+                };
+                let row = forward_row(&last.forward);
+                let refs = plan.refs[*w].as_ref().expect("references");
+                let base = *refs.chains[0].bases.last().expect("a base");
+                let v64 = pre.apply(base);
+                let (zx, zy) = (base[0] as f32, base[1] as f32);
+                let plain = row[8] * zx + row[9] * zy + row[11];
+                let fused = row[8].mul_add(zx, row[9].mul_add(zy, row[11]));
+                let frame = |r: &Rec| {
+                    let mut x = r.p;
+                    for (map, arm) in &syms[*m..n - 1] {
+                        x = forward(map, x, *arm);
+                    }
+                    pre.apply(x)
+                };
+                let (mut kept, mut lost, mut gained) = ([0usize; 2], [0usize; 2], 0usize);
+                let (mut lo, mut hi, mut least) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY);
+                // Pixels across the seam per unit of y, from the kept samples.
+                let (mut sy, mut sa, mut syy, mut sya, mut sn) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64);
+                for r in rs {
+                    let d = (r.g[0] - r.a[0]).hypot(r.g[1] - r.a[1]);
+                    let side = (r.a[1] >= 0.0) as usize;
+                    if !by(r.a) {
+                        gained += 1;
+                        continue;
+                    }
+                    let y = frame(r)[1];
+                    if d <= 1.0 {
+                        kept[side] += 1;
+                        least = least.min(y.abs());
+                        sy += y;
+                        sa += r.a[1];
+                        syy += y * y;
+                        sya += y * r.a[1];
+                        sn += 1.0;
+                    } else {
+                        lost[side] += 1;
+                        lo = lo.min(y);
+                        hi = hi.max(y);
+                    }
+                }
+                let slope = (sn * sya - sy * sa) / (sn * syy - sy * sy);
+                let word = &plan.words[*w].word;
+                println!(
+                    "  {w:5} | {:?} | {:.2e} | {:+.3e} | {:+.3e} {:+.3e} | {} {} | {} {} | {gained} | {:+.3e}..{:+.3e} | {:.3e} | {:.3e}",
+                    &word[n.saturating_sub(3)..],
+                    plan.words[*w].prob,
+                    v64[1],
+                    plain as f64 - v64[1],
+                    fused as f64 - v64[1],
+                    kept[0],
+                    kept[1],
+                    lost[0],
+                    lost[1],
+                    lo,
+                    hi,
+                    least,
+                    slope
+                );
+            }
+        }
+        let mut shown = 0;
+        for r in &recs {
+            let d = (r.g[0] - r.a[0]).hypot(r.g[1] - r.a[1]);
+            if r.a[0] >= 0.0 && r.a[0] <= len_l && r.a[1].abs() <= 1.5 && !(d <= 0.3) && shown < 6 {
+                shown += 1;
+                let refs = plan.refs[r.w].as_ref().expect("references");
+                println!(
+                    "    word {} (len {}, m {}, {} chains) point {}: f64 offsets at ({:.2}, {:+.3}), GPU at ({:.2}, {:+.3}), whole {:?}; word {:?}",
+                    r.w,
+                    plan.words[r.w].word.len(),
+                    refs.m,
+                    refs.chains.len(),
+                    r.i,
+                    r.a[0],
+                    r.a[1],
+                    r.g[0],
+                    r.g[1],
+                    r.b.map(|x| [(x[0] * 100.0).round() / 100.0, (x[1] * 1000.0).round() / 1000.0]),
+                    plan.words[r.w].word
+                );
+            }
+        }
+        assert!(wild.0 * 1000 <= wild.1, "{} of {} samples by the seam are over a quarter pixel from f64 in their offset steps", wild.0, wild.1);
+    }
 }
 
 

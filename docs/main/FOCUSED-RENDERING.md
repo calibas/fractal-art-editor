@@ -593,7 +593,15 @@ pixel columns get unequal shares of it: stripes.
   pixel on a 4K frame) -- then carries the sample as an offset from a
   reference through each map's forward difference form. The forms are `replay_delta.wgsl`, held to
   the CPU's (`forward_delta.rs`) by
-  `the_shader_forward_forms_are_the_cpu_ones`. Final transforms run in
+  `the_shader_forward_forms_are_the_cpu_ones`. A chain holds its
+  first reference as the world's point, which the sample's offset is
+  taken from, and every later one **in its step's kernel frame**
+  (`cylinder::framed`: `pre · z + t`, formed in f64). Formed in the
+  shader from an f32 base, that point's distance from a root's branch
+  cut was wrong by an f32 ulp of the point, differently for every word,
+  and the samples within it of the cut were sent an arm away: a dark
+  line along the cut's image, a pixel wide at 4.5e6
+  (`what_lands_beside_a_seam` measures it). Final transforms run in
   offsets too (`FinalMap::rows`). The table's shift -- the plan's
   centre less the view's, formed in f64 -- is rewritten every frame, so
   a plan still drawing after a pan stays where it belongs.

@@ -310,13 +310,32 @@ fn fd_lin(o: u32, d: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(cylinders[o] * d.x + cylinders[o + 1u] * d.y, cylinders[o + 2u] * d.x + cylinders[o + 3u] * d.y);
 }
 
-// F(z + δ) − F(z) for the map in the row at `o`, along `arm`.
-fn ct_fwd_diff(o: u32, z: vec2<f32>, d: vec2<f32>, arm: u32) -> vec2<f32> {
+// F(z + δ) − F(z) for the map in the row at `o`, along `arm`. `z` is the
+// reference in the world's frame, or, where `framed`, already in the
+// kernel's: `pre · z + t` as the CPU formed it in f64
+// (`scene::cylinder::framed`).
+//
+// **Why a chain holds its references framed.** Formed here, in f32, `v`
+// is two products the size of the point that cancel to the reference's
+// distance from the kernel's cut, so it is wrong by an ulp of the POINT
+// (3e-8 at unit scale), differently for every word. A root reads which
+// side of its cut the sample is on off `v + e`: samples within that error
+// of the cut were sent an arm away by one word and not picked up by the
+// next, a dark line along the image of the cut, a pixel wide at 4.5e6 and
+// wider with the zoom. Framed in f64, `v` is good to an ulp of itself and
+// every word reads the same cut. Only a chain's first step frames its own
+// (`ct_offsets_from`): the sample's offset there is taken from the
+// world's point, and `m` is where an f32 ulp of the point no longer
+// reaches the picture.
+fn ct_fwd_diff_in(o: u32, z: vec2<f32>, d: vec2<f32>, arm: u32, framed: bool) -> vec2<f32> {
     let kind = u32(cylinders[o]);
     if (kind == 0u) {
         return fd_lin(o + 16u, d);
     }
-    let v = fd_lin(o + 6u, z) + vec2<f32>(cylinders[o + 10u], cylinders[o + 11u]);
+    var v = z;
+    if (!framed) {
+        v = fd_lin(o + 6u, z) + vec2<f32>(cylinders[o + 10u], cylinders[o + 11u]);
+    }
     let e = fd_lin(o + 6u, d);
     let kp = vec3<f32>(cylinders[o + 2u], cylinders[o + 3u], cylinders[o + 4u]);
     let kq = vec4<f32>(cylinders[o + 20u], cylinders[o + 21u], cylinders[o + 22u], cylinders[o + 23u]);
@@ -326,6 +345,11 @@ fn ct_fwd_diff(o: u32, z: vec2<f32>, d: vec2<f32>, arm: u32) -> vec2<f32> {
         mid = fd_lin(o + 12u, e) + mid;
     }
     return fd_lin(o + 16u, mid);
+}
+
+// The same from a reference in the world's frame.
+fn ct_fwd_diff(o: u32, z: vec2<f32>, d: vec2<f32>, arm: u32) -> vec2<f32> {
+    return ct_fwd_diff_in(o, z, d, arm, false);
 }
 
 // **The final transforms, in offsets** (`scene::final_map`): a section
@@ -412,22 +436,25 @@ fn ct_offsets(p: vec2<f32>, b: u32, blk: u32, m: u32, len: u32) -> vec2<f32> {
             best = o;
         }
     }
-    return ct_offsets_from(b, best, p - vec2<f32>(cylinders[best], cylinders[best + 1u]), m, len);
+    return ct_offsets_from(b, best, p - vec2<f32>(cylinders[best], cylinders[best + 1u]), m, len, false);
 }
 
 // The same from chain `j` of the word's block, with the offset `d` from
 // its base: a conditional draw's sample, formed from its piece's centre
-// (`ct_conditional`), whose chain is its piece's.
+// (`ct_conditional`), whose chain is its piece's. Nothing is taken from
+// the chain's first base, so it too is in its kernel's frame.
 fn ct_offsets_chain(b: u32, blk: u32, j: u32, d: vec2<f32>, m: u32, len: u32) -> vec2<f32> {
     let fin = u32(cylinders[7]);
     let finals = select(0u, min(u32(cylinders[fin]), 4u), fin != 0u);
     let per = 2u * (len - m) + 2u * finals + 2u;
     let chains = min(u32(cylinders[blk + 1u]), 16u);
-    return ct_offsets_from(b, blk + 2u + min(j, chains - 1u) * per, d, m, len);
+    return ct_offsets_from(b, blk + 2u + min(j, chains - 1u) * per, d, m, len, true);
 }
 
 // Chain `best`'s offset steps from `d0`: the word's, then the finals'.
-fn ct_offsets_from(b: u32, best: u32, d0: vec2<f32>, m: u32, len: u32) -> vec2<f32> {
+// Every base past the first is the reference in its step's kernel frame
+// (`ct_fwd_diff_in`); the first is too where `framed0`.
+fn ct_offsets_from(b: u32, best: u32, d0: vec2<f32>, m: u32, len: u32, framed0: bool) -> vec2<f32> {
     let fin = u32(cylinders[7]);
     let finals = select(0u, min(u32(cylinders[fin]), 4u), fin != 0u);
     var d = d0;
@@ -435,7 +462,7 @@ fn ct_offsets_from(b: u32, best: u32, d0: vec2<f32>, m: u32, len: u32) -> vec2<f
     for (var k = m; k < len; k = k + 1u) {
         let at = best + 2u * (k - m);
         let sym = u32(cylinders[b + 4u + k]);
-        d = ct_fwd_diff(rows + (sym & 255u) * CT_ROW, vec2<f32>(cylinders[at], cylinders[at + 1u]), d, sym >> 8u);
+        d = ct_fwd_diff_in(rows + (sym & 255u) * CT_ROW, vec2<f32>(cylinders[at], cylinders[at + 1u]), d, sym >> 8u, framed0 || (k > m));
     }
     for (var j = 0u; j < finals; j = j + 1u) {
         let at = best + 2u * (len - m) + 2u * j;

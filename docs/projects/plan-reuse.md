@@ -813,8 +813,44 @@ blocks, none over 5):
 its bound shows it negligible; the wide plan's gain of 2.0 went with
 that.)
 
-**The seams are not explained.** A dark line a pixel wide along the
-image of each julian's branch cut (a diameter of each disc), in the
-plan's picture with learned rates and without. Reproduced
-(`what_colours_a_deep_view_has`); the offsets' kernels count the turn
-across the cut (`fd_turns`), so it is not simply that. Open.
+**The seams were the references' frame, formed in f32** (found by a
+subagent, checked and re-rendered here). An offset step reads which side
+of a root's branch cut a sample is on off `v + e`, `v` the reference in
+the kernel's frame. The shader formed `v = pre * z + t` in f32 from the
+f32 base: two products the size of the point that cancel to the
+reference's distance from the cut, so that distance was wrong by an f32
+ulp of the POINT (3e-8 at unit scale), differently for every word.
+Samples within it of the cut were sent an arm away by one word and not
+picked up by its neighbour: a dark line (or a bright one) along the
+cut's image, made at the last step, so a pixel or so wide whatever the
+zoom -- 0.75 px at 4.5 million.
+
+Measured (`backward::what_lands_beside_a_seam`, the plan's words through
+the render's own offset steps against f64, on the reported seam):
+
+| | before | after |
+|---|---|---|
+| samples f64 lands within 3 px of the seam, the GPU over a quarter pixel off | 283 of 2,024 | 0 of 2,060 |
+| density on the seam's column, of its row's median | 0.45 | 0.99 |
+| the same at four times the zoom | 0.56 | 1.04 |
+
+**The fix**: a replay table's chains hold every reference past the first
+in its step's kernel frame, formed in f64 where the table is packed
+(`cylinder::framed`; `pack_words_with`, and `carried::RefTable` for the
+ladder's). The table's size and layout are the same. The planner's own
+offset replays read the same table, so plans change a little (11,568
+words to 11,273 on that view).
+
+Eliminated on the way: a strip of the world's (it stayed a pixel at four
+times the zoom); f32 `atan2` near the cut and the absolute steps (0 of
+422 off); the planner dropping words (`lost` 0; C16 is not in it).
+
+**Not verified**: a conditional draw's chain (its first base is framed
+too; this plan has none); Metal and the web.
+
+**Seen and not chased**: at this view, a render through a plan the GPU
+planner made and one the CPU made differ by over half in 59 of 10,080
+lit blocks of 8 by 8 (3 to 4 between repeats of one plan), the total
+light equal to 0.04%; with learned rates the patch looked at is whole,
+so it reads as the plan's own draw rates (rarely drawn words), not
+geometry. Not established.

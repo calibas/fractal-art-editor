@@ -2676,6 +2676,33 @@ pub fn pack_words(cyl: &Cylinders, flame: &Flame) -> Vec<f32> {
     pack_words_carried(cyl, flame, false)
 }
 
+/// **A reference in its step's kernel frame**: `pre · z + t` by the
+/// pre-affine of `sym`'s row in `rows` (`replay_delta.wgsl`'s layout),
+/// formed here in f64 -- what a replay table holds for every offset step
+/// past a chain's first. `z` itself for an affine row, which reads none.
+///
+/// The shader used to form it, in f32, from the base rounded to f32: two
+/// products of the size of the point that cancel to the reference's
+/// distance from a root's branch cut, so that distance was wrong by an f32
+/// ulp of the POINT -- 3e-8 at unit scale -- a different amount for every
+/// word. Which side of the cut a sample falls is read off `v + e`; samples
+/// within that error of it were sent an arm away by one word and not
+/// picked up by its neighbour (or drawn by both): a dark (or bright) line
+/// along the image of the cut, 0.75 px wide on the reported Grand Julian
+/// at 4.5e6 and wider with the zoom. Formed in f64, `v`'s error is an ulp
+/// of ITSELF, and every word reads the same cut.
+pub fn framed(rows: &[f32], sym: u32, z: [f64; 2]) -> [f64; 2] {
+    use crate::scene::forward_delta::ROW_FLOATS;
+    let o = sym_transform(sym) as usize * ROW_FLOATS;
+    match rows.get(o..o + ROW_FLOATS) {
+        Some(r) if r[0] != 0.0 => {
+            let f = |k: usize| r[k] as f64;
+            [f(6) * z[0] + f(7) * z[1] + f(10), f(8) * z[0] + f(9) * z[1] + f(11)]
+        }
+        _ => z,
+    }
+}
+
 /// [`pack_words`], and where the replay carries the colour (`carried`:
 /// `Cylinders::carries_colour`) each word's fold packed as the identity,
 /// `H = 1, G = 0`: the kernel's `c H + G` then leaves the colour the
@@ -2766,8 +2793,25 @@ pub fn pack_words_with(cyl: &Cylinders, flame: &Flame, carried: bool, rated: boo
             out[offsets_at + w] = at_even(&mut out);
             out.push(r.m as f32);
             out.push(r.chains.len() as f32);
+            // A chain's first base is the world's point the sample's offset
+            // is taken from; each later one is the reference in its step's
+            // kernel frame (`framed`). A conditional draw's sample is an
+            // offset already, so its first is framed too
+            // (`ct_offsets_chain`) -- where the draw is packed at all: with
+            // no room for the weights (`weights_fit`) such a word is
+            // replayed as any other, from the world's point.
+            let word = &cyl.words[w];
+            let conditional = weighted && word.cond.is_some();
             for ch in &r.chains {
-                for z in ch.bases.iter().chain(&ch.finals) {
+                for (j, z) in ch.bases.iter().enumerate() {
+                    let v = match word.word.get(r.m + j) {
+                        Some(&sym) if j > 0 || conditional => framed(&cyl.offset_rows, sym, *z),
+                        _ => *z,
+                    };
+                    out.push(v[0] as f32);
+                    out.push(v[1] as f32);
+                }
+                for z in &ch.finals {
                     out.push(z[0] as f32);
                     out.push(z[1] as f32);
                 }
@@ -11326,6 +11370,44 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// **A reference framed in f64 keeps its distance from a root's cut;
+    /// formed in f32 it does not.** The Grand Julian's pre-affine (a turn
+    /// of 45 degrees) and references a few 1e-9 from the cut `y = 0` of
+    /// the kernel's frame, at unit distance: `framed` is the frame's point
+    /// to an ulp of itself, where the shader's own arithmetic on the f32
+    /// base (what a chain held before) is off by more than the distance,
+    /// so for some of them on the wrong side.
+    #[test]
+    fn a_framed_reference_keeps_its_side_of_the_cut() {
+        use crate::scene::forward_delta::ROW_FLOATS;
+        let c = 0.707107f32;
+        let mut rows = vec![0.0f32; 2 * ROW_FLOATS];
+        // Row 0 an affine (it reads no reference); row 1 a kernel's.
+        let o = ROW_FLOATS;
+        rows[o] = 1.0;
+        (rows[o + 6], rows[o + 7], rows[o + 8], rows[o + 9]) = (c, c, -c, c);
+        (rows[o + 10], rows[o + 11]) = (0.0, -0.3);
+        let (c64, mut wrong, mut worst) = (c as f64, 0, 0.0f64);
+        for k in 0..64 {
+            // The frame's point: just off the cut, at -1.3 along it.
+            let v = [-1.3 - 0.01 * k as f64, (k as f64 - 31.5) * 1e-9];
+            // Back through the pre-affine, in f64.
+            let (a, b) = (v[0], v[1] + 0.3f32 as f64);
+            let n = 2.0 * c64 * c64;
+            let z = [(c64 * a - c64 * b) / n, (c64 * a + c64 * b) / n];
+            let got = framed(&rows, 1, z);
+            assert!((got[1] - v[1]).abs() < 1e-14 && (got[0] - v[0]).abs() < 1e-14, "framed {got:?} for {v:?}");
+            assert_eq!((got[1] as f32 > 0.0), v[1] > 0.0, "the framed reference changed sides, rounded to f32");
+            let (zx, zy) = (z[0] as f32, z[1] as f32);
+            let shader = (-c * zx + c * zy - 0.3f32) as f64;
+            worst = worst.max((shader - v[1]).abs());
+            wrong += ((shader > 0.0) != (v[1] > 0.0)) as usize;
+        }
+        assert!(worst > 5e-9 && wrong > 0, "f32 was expected to lose these: worst {worst:e}, {wrong} on the wrong side");
+        assert_eq!(framed(&rows, 0, [0.25, -0.5]), [0.25, -0.5], "an affine row reads no reference");
+        assert_eq!(framed(&rows, 7, [0.25, -0.5]), [0.25, -0.5], "a symbol past the rows (a plan of another flame)");
     }
 }
 

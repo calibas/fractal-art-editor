@@ -535,9 +535,15 @@ impl RefTable {
             floats.push(r.m as f32);
             floats.push(r.chains.len() as f32);
             for ch in &r.chains {
-                for z in &ch.bases {
-                    floats.push(z[0] as f32);
-                    floats.push(z[1] as f32);
+                // The first in the world's frame, the rest in their
+                // kernels' (`cylinder::framed`), as the render's table.
+                for (j, z) in ch.bases.iter().enumerate() {
+                    let v = match suffix.get(j) {
+                        Some(&sym) if j > 0 => crate::scene::cylinder::framed(rows, sym, *z),
+                        _ => *z,
+                    };
+                    floats.push(v[0] as f32);
+                    floats.push(v[1] as f32);
                 }
                 floats.push(ch.end[0] as f32);
                 floats.push(ch.end[1] as f32);

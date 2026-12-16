@@ -265,6 +265,9 @@ fn dz_endpoints(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 "#
         );
+        // `DZ_OUT_P=1` (a measurement's): the point after the absolute
+        // steps in place of the plain replay's end.
+        let src = if std::env::var_os("DZ_OUT_P").is_some() { src.replace("vec4<f32>(q, rel)", "vec4<f32>(p, rel)") } else { src };
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("offset endpoints"),
             source: wgpu::ShaderSource::Wgsl(src.into()),

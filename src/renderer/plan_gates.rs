@@ -1095,6 +1095,12 @@ fn a_plan_on_the_way_keeps_the_picture() {
 /// its plans rest and `COLOURS_SECS` more, with the plan learning its
 /// rates and without. Each picture's mean colour by block of 80 pixels,
 /// and the picture, to `output/colours-*.png`.
+///
+/// For looking at one feature of a view: `COLOURS_VIEW=zoom,pan_x,pan_y`
+/// (another view of the config), `COLOURS_TAG` (its pictures' name),
+/// `COLOURS_ONLY=rates|no-rates` (one variant), `COLOURS_NO_ACCOUNT=1`
+/// (no account of the plan's words), `COLOURS_UNTARGETED=1` (Focused
+/// Rendering off) and `COLOURS_DUMP=1` (each pixel's density to a file).
 #[test]
 #[ignore = "needs a GPU; reads a config of output/; writes pictures"]
 fn what_colours_a_deep_view_has() {
@@ -1102,8 +1108,21 @@ fn what_colours_a_deep_view_has() {
     let name = std::env::var("COLOURS_OF").unwrap_or_else(|_| "gj-deepzoom-wrong-colors".into());
     let secs: u64 = std::env::var("COLOURS_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(8);
     let text = std::fs::read_to_string(format!("output/{name}.fae")).expect("the config");
-    let cfg: FractalConfig = serde_json::from_str(&text).expect("a config");
+    let mut cfg: FractalConfig = serde_json::from_str(&text).expect("a config");
     crate::variations::custom::ensure(&cfg.flame);
+    // `COLOURS_VIEW=zoom,pan_x,pan_y`: another view of the config, and
+    // `COLOURS_TAG` its pictures' name.
+    if let Some(v) = std::env::var("COLOURS_VIEW").ok() {
+        let n: Vec<f64> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        if n.len() == 3 {
+            cfg.zoom = n[0] as f32;
+            (cfg.pan_x, cfg.pan_y) = (n[1], n[2]);
+        }
+    }
+    if std::env::var_os("COLOURS_UNTARGETED").is_some() {
+        cfg.cylinder_targeting = false;
+    }
+    let tag = std::env::var("COLOURS_TAG").map(|t| format!("-{t}")).unwrap_or_default();
     // `COLOURS_BATCH=128x1024`: a frame's workgroups and iterations a
     // thread, as the app's governor dispatches them at full batch.
     let batch: (u32, u32) = std::env::var("COLOURS_BATCH")
@@ -1144,7 +1163,8 @@ fn what_colours_a_deep_view_has() {
     };
     // What the plan's words weigh: a word deposits one over its draw rate
     // (over its learned rate too), a conditional draw its box's density.
-    {
+    // `COLOURS_NO_ACCOUNT=1` skips it (and its plan).
+    if std::env::var_os("COLOURS_NO_ACCOUNT").is_none() {
         let planner = std::sync::Mutex::new(crate::scene::plan_gpu::GpuPlanner::new(&device, &queue));
         let view = crate::scene::cylinder::View::of(cfg.zoom as f64, [cfg.pan_x, cfg.pan_y], 1280, 720);
         let reg = crate::variations::global_registry();
@@ -1222,7 +1242,12 @@ fn what_colours_a_deep_view_has() {
     if std::env::var_os("COLOURS_PLAN_ONLY").is_some() {
         return;
     }
+    // `COLOURS_ONLY=no-rates`: that variant alone.
+    let only = std::env::var("COLOURS_ONLY").ok();
     for (label, rates, heaviest, compound) in variants {
+        if only.as_deref().is_some_and(|o| o != label) {
+            continue;
+        }
         crate::renderer::compute_kernel::RATES_COMPOUND.with(|c| c.set(compound));
         let mut r = renderer(&device, &queue, &cfg);
         r.set_plan_pacing(2.0, true, Duration::from_secs(3), true, heaviest);
@@ -1249,6 +1274,15 @@ fn what_colours_a_deep_view_has() {
             }
         }
         let acc = r.read_accumulator_blocking(&device, &queue);
+        // `COLOURS_DUMP=1`: every pixel's density (`read_density_blocking`),
+        // f64 little-endian by row, beside the picture -- for a profile
+        // across a feature.
+        if std::env::var_os("COLOURS_DUMP").is_some() {
+            let bytes: Vec<u8> = acc.iter().flat_map(|px| px[3].to_le_bytes()).collect();
+            let path = format!("output/colours-{name}{tag}-{label}.density.f64");
+            std::fs::write(&path, bytes).expect("written");
+            println!("  wrote {path} ({} iterations)", r.total_iterations());
+        }
         const B: usize = 80;
         let (w, h) = (1280usize, 720usize);
         let (bw, bh) = (w / B, h / B);
@@ -1309,7 +1343,7 @@ fn what_colours_a_deep_view_has() {
         r.tonemap_pass(&queue, &mut enc);
         queue.submit(Some(enc.finish()));
         let image = pollster::block_on(r.read_fractal_pixels(&device, &queue, false, [0.0, 0.0, 0.0])).expect("pixels").2;
-        let path = format!("output/colours-{name}-{label}.png");
+        let path = format!("output/colours-{name}{tag}-{label}.png");
         image::save_buffer(&path, &image, w as u32, h as u32, image::ColorType::Rgba8).expect("written");
         println!("  wrote {path}");
     }

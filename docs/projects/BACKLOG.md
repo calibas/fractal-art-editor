@@ -411,6 +411,15 @@ tracker's P9 has the table).
   references' cost on the web; colour (DC/RGB) for forward bounds; 9
   `Unbounded` flames need hand bounds; julian-disc's cover leaks 34% at
   256 discs; branch hover highlight in the word editor.
+- **Seen 2026-12-16, not chased**: on a Grand Julian at 4.5 million a
+  render through a GPU-made plan and a CPU-made one (`FAE_PLAN_CPU=1`)
+  differ by over half in 59 of 10,080 lit 8x8 blocks, total light equal
+  ([plan-reuse.md](plan-reuse.md), the last section). And the heaviest
+  sample's cap withholds light by a bound where no rates are learned (an
+  export): the bound could be reported in the Paths panel.
+- **Video** ([video-plans.md](video-plans.md)): learned rates through a
+  run of frames (stage 4); motion blur under Focused Rendering; flags
+  for `export-animation`.
 - **Small**: Metal and Firefox never run; new strings English only;
   flaky timing tests
   `a_standby_plan_covers_a_move`, `the_web_plan_job_plans_a_slice_a_frame`;
