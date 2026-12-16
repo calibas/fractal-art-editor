@@ -303,10 +303,11 @@ pub enum NoCylinders {
     /// The enumeration hit [`MAX_WORDS`] — the viewport straddles too
     /// many pieces for targeting to be worth it.
     TooManyWords(usize),
-    /// The flame has post-symmetry. Its copies of a forced sample are
-    /// rotated or mirrored about the origin, out of the view the plan
-    /// was made for, and the copies of words the plan left out -- those
-    /// landing elsewhere -- would have landed in it.
+    /// The flame has post-symmetry and is the inverse walk's to plan: the
+    /// walk pulls ONE disc back through the flame's inverses, and under
+    /// post-symmetry a view is every disc whose copy is the view's. (The
+    /// forward planner and the ladder plan such a flame:
+    /// `scene::copies`.)
     PostSymmetry,
     /// **The ladder reached the view with nothing** (`scene::ladder`): no
     /// sample of its population was left at some level on the way down.
@@ -868,9 +869,10 @@ impl Cylinders {
         if flame.has_xaos() && crate::scene::chain::Chain::of(flame).dead_end() {
             return Err(NoCylinders::Xaos);
         }
-        if flame.post_symmetry.ty != crate::scene::transforms::PostSymmetryType::None {
-            return Err(NoCylinders::PostSymmetry);
-        }
+        // Post-symmetry used to be refused here. A plan holds the words
+        // some COPY of whose image reaches the view, and the kernel plots
+        // a forced sample through every copy as it plots any sample
+        // (`scene::copies`); the inverse walk alone still declines it.
 
         // A `WritesColor` or `WritesRgb` variation used to be refused
         // here: a word's colour is then no fold of two coefficients. The
@@ -909,7 +911,7 @@ impl Cylinders {
     /// every pixel). The walk pulls the view back through a final
     /// (`scene::final_map`) and refuses a linked transform, with its
     /// reason.
-    fn walked(flame: &Flame) -> bool {
+    pub(crate) fn walked(flame: &Flame) -> bool {
         Self::armed(flame) || flame.has_attachments()
     }
 
@@ -958,6 +960,15 @@ impl Cylinders {
             return Self::plan(flame, registry, view).map(|p| crate::scene::word_tree::remove(&p, removals));
         }
         Self::plannable(flame, registry)?;
+        // What the walk does not follow, as `plan_proven` says it: xaos
+        // (its bookkeeping draws every symbol by weight) and
+        // post-symmetry (it pulls one disc back).
+        if flame.has_xaos() {
+            return Err(Self::walk_refused(flame, "it has xaos, which the walk's probabilities do not follow"));
+        }
+        if crate::scene::copies::Copies::of(flame).is_some() {
+            return Err(NoCylinders::PostSymmetry);
+        }
         let b = match Backward::cached_sliced(flame, registry, slicer).await {
             Ok(b) => b,
             Err(why) => return Err(Self::walk_refused(flame, &why)),
@@ -1067,6 +1078,14 @@ impl Cylinders {
         if armed && chain.is_some() {
             return Err(Self::walk_refused(flame, "it has xaos, which the walk's probabilities do not follow"));
         }
+        // **Post-symmetry** (`scene::copies`): a word reaches the view
+        // where some copy of its image does. The forward planner below
+        // and the ladder test that; the walk pulls one disc back, and
+        // declines.
+        let copies = crate::scene::copies::Copies::of(flame);
+        if armed && copies.is_some() {
+            return Err(NoCylinders::PostSymmetry);
+        }
         if armed {
             // The inverse walk is the ONLY planner for an armed flame.
             // The forward cover/bag walk it replaced (§23) is
@@ -1092,7 +1111,7 @@ impl Cylinders {
         // The module stays fully exercised by its own tests; this is
         // the one place that decides whether a real render may wait on
         // it, and today it may not.
-        let mobius = (crate::scene::mobius::ENABLED && chain.is_none())
+        let mobius = (crate::scene::mobius::ENABLED && chain.is_none() && copies.is_none())
             .then(|| {
                 crate::scene::mobius::MobiusFlame::read(
                     flame,
@@ -1146,7 +1165,11 @@ impl Cylinders {
         // One matrix a word carries no colour a variation writes; and its
         // record has no first symbol, which a forced sample's deposit
         // under xaos is read from (`ct_xaos_ratio`).
-        composable = composable && !Self::carries_colour(flame, registry) && chain.is_none();
+        // Nor is a flame with post-symmetry composed: its words are
+        // replayed in the world's coordinates, each sample then plotted
+        // through every copy (the composed arm packs a word about the
+        // view, which the copies turn about another point).
+        composable = composable && !Self::carries_colour(flame, registry) && chain.is_none() && copies.is_none();
         // Deferring the probe is for the cover root's benefit alone.
         // Without it the answer is what it always was, returned where
         // it always was, so no flame outside family J sees a
@@ -1512,10 +1535,10 @@ impl Cylinders {
                     // the antichain complete -- the word is still a
                     // member of `A`, it simply contributes nothing to
                     // `V` and so is never sampled.
-                    let hits = |c: [f64; 2], r: f64| {
-                        ((c[0] - view.centre[0]).powi(2) + (c[1] - view.centre[1]).powi(2)).sqrt()
-                            <= r + view.radius
-                    };
+                    // Under post-symmetry, where the nearest of its copies
+                    // does (`scene::copies`): a copy of a disc is the disc
+                    // about its centre's copy.
+                    let hits = |c: [f64; 2], r: f64| crate::scene::copies::nearest(copies.as_ref(), c, view.centre) <= r + view.radius;
                     let meets = match (&cover, &bag) {
                         (Some(c), _) => c.meets_disc(view.centre, view.radius),
                         // Same question as below, asked where the
@@ -10716,14 +10739,41 @@ mod tests {
         x.xaos = Some(vec![vec![0.0, 0.0, 0.0], vec![1.0, 1.0, 1.0], vec![1.0, 1.0, 1.0]]);
         assert_eq!(Cylinders::plan(&x, &reg, deep), Err(NoCylinders::Xaos));
 
-        // Post-symmetry: its copies of a forced sample leave the view the
-        // plan was made for. Before this refusal an affine flame was
+        // Post-symmetry was refused (its copies of a forced sample leave
+        // the view the plan was made for; before that an affine flame was
         // planned, packed relative to the view, and plotted with the pan
-        // taken off a second time (tracker, 2026-09-29).
+        // taken off a second time: tracker, 2026-09-29). A plan now holds
+        // the words some copy of whose image reaches the view
+        // (`scene::copies`), replayed in the world's coordinates: at a
+        // view off the centre, the words of the view and of each disc a
+        // copy of which is the view -- the union of the plans the flame
+        // without its symmetry has for those discs.
         let mut sym = gasket();
-        sym.post_symmetry.ty = crate::scene::transforms::PostSymmetryType::Point;
-        sym.post_symmetry.order = 3;
-        assert_eq!(Cylinders::plan(&sym, &reg, view), Err(NoCylinders::PostSymmetry));
+        sym.post_symmetry = crate::scene::transforms::PostSymmetry {
+            ty: crate::scene::transforms::PostSymmetryType::Point,
+            order: 3,
+            center_x: 0.5,
+            center_y: 0.3,
+            distance: 0.0,
+            rotation_deg: 0.0,
+        };
+        let off = View::of(60.0, [0.25, 0.1], 96, 96);
+        let plan = Cylinders::plan(&sym, &reg, off).expect("a flame with post-symmetry is planned");
+        assert!(!plan.composable, "a plan under post-symmetry is replayed");
+        let copies = crate::scene::copies::Copies::of(&sym).expect("its symmetry");
+        let mut want: std::collections::BTreeSet<Vec<u32>> = Default::default();
+        for k in 0..3 {
+            // The disc copy `k` of which is the view: the view turned back,
+            // which for a point symmetry is its copy `3 - k`.
+            let back = View { centre: copies.copy(off.centre, (3 - k) % 3), ..off };
+            if let Ok(p) = Cylinders::plan(&gasket(), &reg, back) {
+                want.extend(p.words.into_iter().map(|w| w.word));
+            }
+        }
+        let got: std::collections::BTreeSet<Vec<u32>> = plan.words.iter().map(|w| w.word.clone()).collect();
+        assert!(got.len() > 1 && got == want, "the symmetric plan's {} words are not the {} of its three discs", got.len(), want.len());
+        let alone: std::collections::BTreeSet<Vec<u32>> = Cylinders::plan(&gasket(), &reg, off).map(|p| p.words.into_iter().map(|w| w.word).collect()).unwrap_or_default();
+        assert!(got.len() > alone.len(), "the copies brought no words the view alone does not have");
 
         // Expanding: a word's image does not shrink, so there is no
         // stopping rule.

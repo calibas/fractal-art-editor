@@ -4579,11 +4579,15 @@ impl FlameRenderer {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         config.flame.has_xaos().hash(&mut h);
-        // Post-symmetry: the planner declines it (`NoCylinders::PostSymmetry`),
-        // so toggling it must replan. Unhashed, a live plan kept drawing
-        // after symmetry was turned on -- its copies turned about the
-        // view, not the world -- and a decline outlived turning it off.
-        (config.flame.post_symmetry.ty != crate::scene::transforms::PostSymmetryType::None).hash(&mut h);
+        // Post-symmetry, all of it: a plan holds the words some copy of
+        // whose image reaches the view (`scene::copies`), so its kind,
+        // order, centre, shift and turn are each a different plan.
+        // (Unhashed, a live plan kept drawing after symmetry was turned
+        // on, and a decline outlived turning it off.)
+        if let Some(copies) = crate::scene::copies::Copies::of(&config.flame) {
+            let s = &config.flame.post_symmetry;
+            (s.ty.as_u32(), copies.count(), s.center_x.to_bits(), s.center_y.to_bits(), s.distance.to_bits(), s.rotation_deg.to_bits()).hash(&mut h);
+        }
         // The finals and linked transforms too: the walk pulls the view
         // back through the finals, and refuses a linked transform.
         let pools = [&config.flame.transforms, &config.flame.final_transforms, &config.flame.linked_transforms];

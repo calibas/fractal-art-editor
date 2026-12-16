@@ -357,9 +357,12 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 ([general-deep-zoom.md](general-deep-zoom.md), branch
 `general-deep-zoom`): step 1 built (the third planner, desktop, f32,
 deterministic maps) and step 2 (colour carried through the replay; xaos
-planned, by the forward planner and the ladder); next, in the agreed
-order: draws as coordinates; the climb in offsets; the inverses for the
-Flame Attractor only. Post-symmetry is in no step yet.
+planned, by the forward planner and the ladder), step 3 (draws inside
+variations: built, right, mostly not worth drawing, switched off; its
+remaining part parked) and post-symmetry (the forward planner and the
+ladder). Next: the climb past 1e5; then the inverses for the Flame
+Attractor only. Before these, plans that follow the view
+([plan-reuse.md](plan-reuse.md)).
 
 Opt-in, the older coverage work paused. Agreed order: **C14, then C13, C15**;
 C16 unplaced. Detail: [deep-zoom-tracker.md](../archive/deep-zoom/deep-zoom-tracker.md).

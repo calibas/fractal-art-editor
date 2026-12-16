@@ -138,6 +138,12 @@ shrinks.
    The forced prefix draws from its own RNG stream (`ct_rng`), so it
    never disturbs the free orbit.
 
+**Under post-symmetry** each sample is plotted several times, turned or
+mirrored ([copies.rs](../../src/scene/copies.rs)). A plan holds the words
+some copy of whose image reaches the view, and the kernel plots a forced
+sample through every copy as it plots any. Such a plan is always
+replayed, in the world's coordinates (so to f32).
+
 **Under xaos** the game draws a transform by the one before it, so a
 word's chance depends on the transform `s` the free orbit last took. A
 plan gives a word the probability it has with its first symbol drawn by
@@ -224,7 +230,7 @@ status line prints it.
 | --- | --- |
 | `Empty` | No transforms, or every weight is zero |
 | `Xaos` | Xaos lets nothing follow one of the flame's transforms (the game then takes transform 0 whatever its weight). Any other xaos is planned (below) |
-| `PostSymmetry` | Its copies of a forced sample land outside the view the plan was made for |
+| `PostSymmetry` | The flame has post-symmetry and is the inverse walk's, which pulls one disc back; the forward planner and the ladder plan such a flame (below) |
 
 **Not planned at all:** 3D. The planners ask whether a word's image
 meets a disc in the plane; in 3D what reaches the frame depends on the
@@ -667,6 +673,7 @@ accumulator instead:
 | `a_moved_view_starts_its_rates_again` | Rates learned of one view are not drawn with at another |
 | `a_covered_move_waits_to_tighten` | A pan the standby covers is lit, restarts nothing and starts no plan; held still, the tight plan replaces it |
 | `what_a_move_of_the_view_costs` | A measurement that prints: the app's loop through pans and zooms, what was on screen when and what was thrown away |
+| `a_planned_render_under_post_symmetry_is_the_untargeted_render` | Flames turned about a point and mirrored in an axis (the forward planner's and the ladder's) through a plan against the plain render, by density |
 | `a_planned_render_under_xaos_is_the_untargeted_render` | Xaos flames (the forward planner's and the ladder's, one with a chain that cycles) through a plan against the plain render, by density |
 | `a_plans_deposits_under_xaos_are_the_games` | On the CPU: a plan's words forced on the game's points with the xaos deposit, against the game itself (not ignored) |
 

@@ -246,6 +246,9 @@ pub(crate) struct Climb {
     stay: usize,
     /// How many of a word's newest symbols are remembered as its head.
     head: usize,
+    /// The flame's post-symmetry, where it has one: a sample is in a disc
+    /// where some copy of it is.
+    copies: Option<crate::scene::copies::Copies>,
 }
 
 /// **One run.** A population of `n` samples held to each level of `sched`
@@ -271,7 +274,13 @@ pub(crate) struct Climb {
 fn run_with(gpu: &mut PlanGpu, prior: &Prior, starts: &Starts, centre: [f64; 2], sched: &Schedule, climb: Climb, stop: &dyn Fn() -> bool, rng: &mut Lcg, cost: &mut Cost) -> Run {
     let lasts = &starts.last[..];
     let forgets = |sym: u32| starts.forgets.get(sym_transform(sym) as usize).copied().unwrap_or(false);
-    let Climb { n, l, sweeps, stay, head } = climb;
+    let Climb { n, l, sweeps, stay, head, copies } = climb;
+    // Under post-symmetry a sample is in a disc where some copy of it is
+    // plotted there (`scene::copies`).
+    let inside = |p: &Option<[f32; 2]>, centre: [f64; 2], radius: f64| match copies {
+        None => inside(p, centre, radius),
+        Some(c) => p.is_some_and(|p| c.nearest([p[0] as f64, p[1] as f64], centre) <= radius),
+    };
     let head = head.min(l);
     let levels = sched.radii.len();
     let m = lasts.len();
@@ -528,7 +537,8 @@ pub fn takes(flame: &Flame, registry: &VariationRegistry) -> bool {
 /// refuses every planner (`Cylinders::plannable`) and what is about the
 /// view (too many words, nothing there) stay as they are.
 pub fn answers(why: &NoCylinders) -> bool {
-    matches!(why, NoCylinders::Unbounded { .. } | NoCylinders::NoInvariantBall | NoCylinders::NotContractive(_))
+    // ...and post-symmetry, which is the walk's refusal alone.
+    matches!(why, NoCylinders::Unbounded { .. } | NoCylinders::NoInvariantBall | NoCylinders::NotContractive(_) | NoCylinders::PostSymmetry)
 }
 
 /// The kernel for `flame` with its start points uploaded: `STARTS`
@@ -749,7 +759,10 @@ pub fn plan(
     let nothing = |refused: NoCylinders| NoCylinders::SampledNothing { refused: Box::new(refused) };
     // The kernel's arithmetic is the planner's, absolute f32
     // (`backward::GPU_PLAN_RADIUS`).
-    let reach = view.centre[0].hypot(view.centre[1]).max(1.0);
+    // Under post-symmetry the samples that reach the view lie about every
+    // disc a copy of which is the view's.
+    let copies = crate::scene::copies::Copies::of(flame);
+    let reach = copies.map_or(view.centre[0].hypot(view.centre[1]), |c| c.reach(view.centre, view.radius)).max(1.0);
     if view.plotted || view.radius < crate::scene::backward::GPU_PLAN_RADIUS * reach {
         return Err(NoCylinders::SampledTooDeep { refused: Box::new(refused) });
     }
@@ -766,7 +779,7 @@ pub fn plan(
     let m = starts.points.len();
     // The first disc: under what holds 99% of the start points (an
     // unbounded attractor's far tail is not a level worth a sweep).
-    let mut far: Vec<f64> = starts.points.iter().map(|p| (p[0] - view.centre[0]).hypot(p[1] - view.centre[1])).collect();
+    let mut far: Vec<f64> = starts.points.iter().map(|p| crate::scene::copies::nearest(copies.as_ref(), *p, view.centre)).collect();
     far.sort_by(f64::total_cmp);
     let extent = far[(m * 99) / 100];
 
@@ -782,7 +795,7 @@ pub fn plan(
     let mut l = WORD;
     let (pilot, sched) = loop {
         let every = Schedule::halving(view.radius, extent, l);
-        let pilot = run_with(pg, &prior, &starts, view.centre, &every, Climb { n: POPULATION, l, sweeps: PILOT_SWEEPS, stay: 0, head: l }, &stop, &mut rng, &mut cost);
+        let pilot = run_with(pg, &prior, &starts, view.centre, &every, Climb { n: POPULATION, l, sweeps: PILOT_SWEEPS, stay: 0, head: l, copies }, &stop, &mut rng, &mut cost);
         if pilot.stopped {
             return Err(NoCylinders::TimedOut { nodes: 0 });
         }
@@ -816,7 +829,7 @@ pub fn plan(
     let mut best: Option<(Cylinders, usize)> = None;
     let mut timed_out = false;
     while founds.len() < MAX_RUNS {
-        let r = run_with(pg, &prior, &starts, view.centre, &sched, Climb { n: POPULATION, l, sweeps: SWEEPS, stay: STAY, head }, &stop, &mut rng, &mut cost);
+        let r = run_with(pg, &prior, &starts, view.centre, &sched, Climb { n: POPULATION, l, sweeps: SWEEPS, stay: STAY, head, copies }, &stop, &mut rng, &mut cost);
         if r.stopped {
             timed_out = !cancelled();
             break;
@@ -876,7 +889,7 @@ mod tests {
     /// A run as the experiments make one: `HEAD` remembered, never stopped.
     #[allow(clippy::too_many_arguments)]
     fn run(gpu: &mut PlanGpu, prior: &Prior, m: usize, centre: [f64; 2], sched: &Schedule, n: usize, l: usize, sweeps: usize, stay: usize, rng: &mut Lcg, cost: &mut Cost) -> Run {
-        run_with(gpu, prior, &Starts { points: Vec::new(), last: vec![0; m], forgets: Vec::new() }, centre, sched, Climb { n, l, sweeps, stay, head: HEAD }, &|| false, rng, cost)
+        run_with(gpu, prior, &Starts { points: Vec::new(), last: vec![0; m], forgets: Vec::new() }, centre, sched, Climb { n, l, sweeps, stay, head: HEAD, copies: None }, &|| false, rng, cost)
     }
 
     /// Apply word `i` of `words` (each its own length, oldest symbol first)
@@ -1700,6 +1713,41 @@ mod gates {
         }
     }
 
+    /// **What post-symmetry hides** (general-deep-zoom.md, section 12; a
+    /// census that prints): the corpus's flames refused for post-symmetry,
+    /// each with its symmetry and what would plan it without -- which
+    /// planner post-symmetry has to be taught first.
+    #[test]
+    #[ignore = "reads output/*.flame; a census that prints"]
+    fn what_post_symmetry_hides() {
+        use crate::scene::transforms::PostSymmetryType;
+        let reg = global_registry();
+        let mut by: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+        for (name, flame) in corpus() {
+            if flame.post_symmetry.ty == PostSymmetryType::None {
+                continue;
+            }
+            let mut plain = flame.clone();
+            plain.post_symmetry.ty = PostSymmetryType::None;
+            let everything = View { centre: [0.0, 0.0], radius: 1e9, plotted: false };
+            let opts = PlanOptions { budget: std::time::Duration::from_millis(200), ..Default::default() };
+            let how = match Cylinders::plan_opts(&plain, &reg, everything, opts) {
+                Ok(p) if Cylinders::walked(&plain) => format!("the walk ({})", if p.composable { "composed" } else { "replayed" }),
+                Ok(p) => format!("the forward planner ({})", if p.composable { "composed" } else { "replayed" }),
+                Err(why) if answers(&why) && takes(&plain, &reg) => "the ladder".to_string(),
+                Err(why) => format!("none: {}", format!("{why:?}").chars().take(40).collect::<String>()),
+            };
+            let s = &flame.post_symmetry;
+            by.entry(how).or_default().push(format!("{name} ({:?}, order {}, centre ({:.2}, {:.2}), distance {:.2}, rotation {:.0})", s.ty, s.order, s.center_x, s.center_y, s.distance, s.rotation_deg));
+        }
+        for (how, names) in &by {
+            println!("{}: {how}", names.len());
+            for n in names {
+                println!("    {n}");
+            }
+        }
+    }
+
     /// **The gate of step 1** (general-deep-zoom.md, section 9): a flame no
     /// proving planner takes, planned by the ladder through
     /// `Cylinders::plan_opts` as the app plans it, and drawn through that
@@ -1897,6 +1945,59 @@ mod gates {
         }
     }
 
+    /// **A planned render under post-symmetry is the untargeted render**
+    /// (general-deep-zoom.md, section 12). Post-symmetry was refused by
+    /// every planner: its copies of a forced sample leave the view the
+    /// plan was made for. A plan now holds the words some COPY of whose
+    /// image reaches the view (`scene::copies`), and the kernel plots each
+    /// forced sample through every copy as it plots any sample. An affine
+    /// flame (the forward planner's) and the nonlinear one (the ladder's),
+    /// each turned about a point and mirrored in an axis with a shift and
+    /// a turn, judged as step 1 is -- about where the first copy of a
+    /// point of the attractor is plotted.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_planned_render_under_post_symmetry_is_the_untargeted_render() {
+        use crate::scene::transforms::{PostSymmetry, PostSymmetryType};
+        let (device, queue) = device();
+        let planner = std::sync::Mutex::new(GpuPlanner::new(&device, &queue));
+        let affine = || {
+            let mut flame = nonlinear();
+            for (t, to) in flame.transforms.iter_mut().zip([[0.0f32, 0.0], [0.5, 0.0], [0.25, 0.5]]) {
+                (t.a, t.b, t.c, t.d, t.e, t.f) = (0.5, 0.0, 0.0, 0.5, to[0], to[1]);
+                t.variations.clear();
+                t.variation_order.clear();
+                t.set_variation("linear", 1.0);
+            }
+            flame
+        };
+        let turned = PostSymmetry { ty: PostSymmetryType::Point, order: 3, center_x: 0.3, center_y: 0.25, distance: 0.0, rotation_deg: 0.0 };
+        let mirrored = PostSymmetry { ty: PostSymmetryType::XAxis, order: 3, center_x: 0.2, center_y: 0.3, distance: 0.4, rotation_deg: 20.0 };
+        let mirrored_y = PostSymmetry { ty: PostSymmetryType::YAxis, order: 3, center_x: -0.1, center_y: 0.1, distance: -0.3, rotation_deg: -15.0 };
+        let mut flames = Vec::new();
+        for (kind, base) in [("affine", affine()), ("nonlinear", nonlinear())] {
+            for (how, sym) in [("point", &turned), ("x axis", &mirrored), ("y axis", &mirrored_y)] {
+                let mut flame = base.clone();
+                flame.post_symmetry = sym.clone();
+                flames.push((format!("{kind}, {how}"), flame));
+            }
+        }
+        {
+            let reg = global_registry();
+            assert!(!Cylinders::sampled(&flames[0].1, &reg), "the affine flame is the forward planner's");
+            assert!(Cylinders::sampled(&flames[3].1, &reg), "the nonlinear flame is the ladder's, with post-symmetry as without");
+        }
+        let mut failures = Vec::new();
+        let mut judged = 0;
+        for (name, flame) in &flames {
+            let copies = crate::scene::copies::Copies::of(flame).expect("its symmetry");
+            judged += judge_about(&device, &queue, &planner, name, flame, Must::Plan, &mut failures, &|p| copies.copy(p, 0));
+        }
+        assert_eq!(judged, 24, "every flame at every zoom");
+        assert!(failures.is_empty(), "{}", failures.join("
+"));
+    }
+
     /// What `judge` asks of a flame at each zoom.
     #[derive(Clone, Copy, PartialEq)]
     enum Must {
@@ -1916,11 +2017,18 @@ mod gates {
     /// its attractor; what differs goes to `failures`. Returns how many
     /// zooms were judged.
     fn judge(device: &wgpu::Device, queue: &wgpu::Queue, planner: &std::sync::Mutex<GpuPlanner>, name: &str, flame: &Flame, must: Must, failures: &mut Vec<String>) -> usize {
+        judge_about(device, queue, planner, name, flame, must, failures, &|p| p)
+    }
+
+    /// [`judge`], the views about `about` of a point of the attractor:
+    /// where a flame plots its points elsewhere than they are.
+    #[allow(clippy::too_many_arguments)]
+    fn judge_about(device: &wgpu::Device, queue: &wgpu::Queue, planner: &std::sync::Mutex<GpuPlanner>, name: &str, flame: &Flame, must: Must, failures: &mut Vec<String>, about: &dyn Fn([f64; 2]) -> [f64; 2]) -> usize {
         let must_plan = must == Must::Plan;
         const N: u32 = 256;
         let mut judged = 0;
         {
-            let Some(centre) = on_attractor(device, queue, flame, 0.52) else {
+            let Some(centre) = on_attractor(device, queue, flame, 0.52).map(about) else {
                 println!("{name}: no start points");
                 if must_plan {
                     failures.push(format!("{name}: no start points"));

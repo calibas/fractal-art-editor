@@ -1170,3 +1170,80 @@ buy on the corpus:
   the same boxes at any step of a word, which is a larger search.
 - *The gaussian family and jitters*: no plan of words lands them at
   depth. Below a jitter's width there is nothing to zoom into.
+
+## 12. Post-symmetry (2026-12-15)
+
+The order changed on 2026-12-14: the rest of step 3 (boxes of a step's
+draws) is parked, plans that follow the view came first
+([plan-reuse.md](plan-reuse.md)), and then post-symmetry and the climb
+past 1e5.
+
+### What it hides, counted first
+
+`what_post_symmetry_hides`: the corpus's 16 flames refused for
+post-symmetry, each planned as if it had none. **None would be planned**:
+9 are the walk's and it refuses them, 3 have no invariant ball, 4 no
+bound, and the ladder takes none of them (draws, state, finals). As with
+colour and xaos, the refusal stood in front of other reasons; lifting it
+opens no flame of the corpus by itself. What it opens is a flame with a
+symmetry on maps a planner takes -- an affine flame turned about a point,
+which is a common thing to make.
+
+### As built
+
+Post-symmetry is not part of the dynamics: each sample is plotted
+several times, turned about a centre or shifted, turned and mirrored
+(`post_symmetry_copy`). Every copy is an isometry, so a disc's copy is
+the disc about its centre's copy.
+
+- **`scene::copies::Copies`**: the copies on the CPU, in f64, step for
+  step as the shader makes them.
+- **A plan holds the words some copy of whose image reaches the view.**
+  The forward planner's test of a word's disc against the view, and the
+  ladder's test of a sample against a level's disc, ask it of the nearest
+  copy (`copies::nearest`). The kernel plots a forced sample through
+  every copy, as it plots any sample; nothing in the shader changes.
+- **Such a plan is replayed in the world's coordinates**, never composed
+  and never in offsets (the composed arm packs a word about the view,
+  which the copies turn about another point). So it resolves to f32, as
+  the ladder's and the colour-carrying plans do.
+- **The inverse walk declines it** (`NoCylinders::PostSymmetry` is now
+  the walk's refusal alone): it pulls one disc back through the flame's
+  inverses, and a view is then every disc a copy of which is the view's.
+  The ladder may take such a flame instead.
+- The renderer's plan key holds the symmetry's kind, order, centre, shift
+  and turn: each is another plan.
+
+**Found on the way: the walk planned xaos on the web's path.** Step 2
+made the walk refuse xaos in `plan_proven`; `plan_sliced` -- the walk as
+a task, the web's way and the desktop's under `set_plan_in_task` -- went
+on to it, with the walk's by-weight probabilities under the kernel's
+xaos deposit. It refuses there too now, and post-symmetry with it.
+
+**The gates.**
+
+- `scene::copies`: every copy keeps distances; a point symmetry's copies
+  close after `order` turns; an axis's two copies mirror in its line.
+- `a_flame_that_cannot_be_targeted_says_so`: the gasket turned in three
+  about a point, at a view off the centre -- its plan's words are exactly
+  the union of the plans the gasket alone has for the three discs a copy
+  of which is the view, and more than the view's own.
+- `a_planned_render_under_post_symmetry_is_the_untargeted_render` (GPU):
+  an affine flame (the forward planner's) and the nonlinear one (the
+  ladder's), each turned in three about a point, mirrored in the X axis
+  with a shift and a turn, and in the Y axis; zooms 20 to 3,000 about
+  where the first copy of a point of the attractor is plotted:
+
+  | flame | the whole view, plan over plain |
+  |---|---|
+  | affine: point, x axis, y axis | 0.9976-1.0008 |
+  | nonlinear: point, x axis, y axis | 0.9990-1.0006 |
+
+  All 24 judged, none past 3.5 standard errors (0.9976, the affine flame
+  mirrored in the Y axis at 3,000).
+- The library's tests (2,500 pass), the ladder's and the xaos gates, the
+  web build.
+
+**Not done:** the walk under post-symmetry (pulling back each of the
+view's discs, and one antichain over them); a plan past f32 under it.
+Not seen in the app.
