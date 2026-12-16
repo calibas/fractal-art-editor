@@ -19,8 +19,9 @@ downwards.
 - Where the samples on a pixel differ in colour the cut averages to a
   loss of about 0.005 a channel: 1% of a channel of 0.5. Nobody sees it.
 - The colour is LINEAR when it is stored (the palette is decoded from
-  sRGB first), which puts dark colours far down: sRGB (0.05, 0.14, 0.26)
-  is linear (0.004, 0.017, 0.056) -- 0, 1 and 5 units. And where a region
+  sRGB first, `srgb_to_linear`, a power of 2.2), which puts dark colours
+  far down: sRGB (0.05, 0.14, 0.26) is linear (0.001, 0.013, 0.052) -- 0,
+  1 and 5 units. And where a region
   is one palette colour every sample is cut the same way: the loss is
   systematic, a share of the channel that differs by channel, so the HUE
   moves.
@@ -165,7 +166,7 @@ measured yet**, and it is the first step.
   the report; bright ones not to the eye.
 - **The visual suite's baselines** (tolerance compare): those that move
   past it are re-made with `--update-baseline` and looked at, each one.
-  The WASM suite's exact hashes are re-made.
+  The WASM suite compares exact hashes: its seven baselines are re-made.
 - **Gates that say "exactly"**: importance sampling's neutral bias
   (bit-identical to the feature off: still so if both go through one
   `deposit` with one draw); the folded export (sums of whole words: still
