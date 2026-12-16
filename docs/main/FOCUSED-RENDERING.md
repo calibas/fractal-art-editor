@@ -64,7 +64,7 @@ coverage items are in the tracker.
   (the plan), `NoCylinders` (why not), the forward planner, `pack` /
   `pack_words` (the shader's table), `iteration_scale`
 - [src/scene/backward.rs](../../src/scene/backward.rs) — the inverse
-  walk; `PlanOptions`, `TIME_BUDGET`, reference orbits for offsets
+  walk; `PlanOptions`, reference orbits for offsets
 - [src/scene/plan_gpu.rs](../../src/scene/plan_gpu.rs) — the walk's
   questions answered on the GPU
 - [src/scene/word_tree.rs](../../src/scene/word_tree.rs) — trim,
@@ -137,6 +137,47 @@ shrinks.
 5. The free orbit's point and colour are restored, and it carries on.
    The forced prefix draws from its own RNG stream (`ct_rng`), so it
    never disturbs the free orbit.
+
+### Choosing the planner, and what a plan may take
+
+Both are the flame's, saved with it and set in the Paths panel
+([plan-controls.md](../projects/plan-controls.md)).
+
+**`cylinder_planner`** (`PlanChoice`): Auto is the planners in their
+order. Forward, Inverse walk and Sampling are that planner or its
+refusal with the choice named (`NoCylinders::Chosen`) -- never another
+in its place. The forward search refuses a flame with arms or finals;
+the walk, chosen, also reads a flame without arms (the analysis leaves
+those to the forward search otherwise) and still refuses xaos and
+post-symmetry; sampling refuses a flame the ladder does not take, and
+where there is no GPU planner (the web).
+
+**`cylinder_completeness`** (Draft, Normal, Thorough) sets what a plan
+may take, **counted in what the planner does** (`cylinder::Work`):
+
+| | Draft | Normal | Thorough |
+|---|---|---|---|
+| the walk: points pulled back | 4.2 million | 67 million | 268 million |
+| the forward search: nodes expanded | 65,536 | 1,048,576 | 4,194,304 |
+| sampling: runs | 8 | 24 | 96 |
+| sampling stops when it estimates it misses under | 0.2% | 0.02% | 0.002% |
+| sampling refuses a plan estimated to miss over | 2% | 1% | 0.2% |
+
+It was a time (20 s), which made a plan the machine's -- and for the
+ladder the picture too, since its plan lacked words by how slow the
+machine was. Counted, the same flame and view give the same plan
+anywhere; the clock only cancels a plan when the view moves on. A plan
+stopped at its limit is marked (`capped`) and the panel says so. The
+walk's largest plan in the corpus pulls back 10.5 million points
+(`what_plans_take_in_nodes`), so Normal is a net, not a cut.
+
+**On this machine** (`SystemSettings::focused`, the Rendering menu's
+Focused Rendering): how far beyond the view a plan in reserve reaches
+(2 radii), whether a wide plan is kept ahead of the view, how long the
+view rests before its exact plan is made (3 s), whether the render gives
+way to planning, whether a plan learns its draw rates from the render,
+and whether a plan replaced keeps the picture. None changes a finished
+picture.
 
 **Past f32, a plan the walk did not make** is carried as the walk's are,
 by references ([carried.rs](../../src/scene/carried.rs)): a transform as
@@ -285,17 +326,19 @@ keeps the words whose image meets the view, breadth first. It needs:
   kept as it is, which is sound;
 - some word to reach the view (`ViewIsEmpty`).
 
-**The forward search has the inverse walk's time budget**
-(`PlanOptions::budget`: 20 s on the desktop, 1.5 s on the web, where
-it plans on the page's thread). Past it, every word not yet expanded is kept as
-it stands, as the depth cap keeps its frontier: the plan is complete and
-says so (`Cylinders::timed_out`), its unexpanded words larger than the
-view and so less efficient. It is checked between words and not before
-the first level; a frontier the table cannot hold is still
-`TooManyWords`; a cancel (the view has moved on) stops it. Measured on
-`jac_asn`, whose bound is a loop: it used to search 47 s to refuse with
-too many words, and now plans in the budget
-([rhai-one-form.md](../archive/projects/rhai-one-form.md), the time budget).
+**The forward search has a limit of work, as the inverse walk has**
+(`PlanOptions::work`: nodes expanded, counted -- see *Choosing the
+planner, and what a plan may take* below; on the web, where it plans on
+the page's thread, it is also cut after 1.5 s). Past it, every word not
+yet expanded is kept as it stands, as the depth cap keeps its frontier:
+the plan is complete and says so (`Cylinders::capped`), its unexpanded
+words larger than the view and so less efficient. It is checked between
+words and not before the first level; a frontier the table cannot hold
+is still `TooManyWords`; a cancel (the view has moved on) stops it.
+Measured on `jac_asn`, whose bound is a loop: it used to search 47 s to
+refuse with too many words, and now plans inside its limit
+([rhai-one-form.md](../archive/projects/rhai-one-form.md), where the
+limit was a time).
 
 Forward bounds come from three places (`ifs_ball::derived`). Five are
 written by hand (`bound::BOUNDS`: `spherical`, `bubble`, `julian`,
@@ -399,16 +442,15 @@ for opacity and Speed colour mode.
 | `sampling_leak` | Attractor a sampled cover never covered (family M) |
 | `unfound` | The share of the VIEW's light a sampled plan's words are estimated to miss (the ladder). Zero from the planners that prove their plans; non-zero, the status line says how much |
 | `efficiency` | Probability-weighted share of forced samples landing in frame. Below 1 is waste, not error |
-| `timed_out` | The walk hit its budget and forced its frontier |
+| `capped` | The plan stopped at its limit of work (`PlanOptions::work`): the walk forced its frontier and the forward search kept its own -- complete, less efficient; the ladder stopped at its runs short of what it was looking for (`unfound` says by how much) |
 | `composable` | Every map affine: one matrix a word |
 | `view_centre` | The view it was made for; packing is relative to it |
 | `refs`, `offset_rows`, `final_rows` | Reference orbits and map rows for the replay in offsets |
 
-**Budgets.** The walk stops at `backward::TIME_BUDGET` (20 s, a safety
-net now that the app plans in the background) or at `INLINE_BUDGET`
-(1.5 s) where a plan must block on the web's UI thread. Hitting either
-**forces the frontier as it stands**: the plan is complete, only less
-efficient. Its words are replayed into a table of at most
+**Budgets.** A plan's limit is work, not time (below). The walk stops
+when it has pulled back `Work::points` points; hitting it **forces the
+frontier as it stands**: the plan is complete, only less efficient. Its
+words are replayed into a table of at most
 `TABLE_FLOATS` (2^25 floats, 128 MiB, one storage binding); the walk
 forces its frontier early rather than make words no table could hold
 (`FRONTIER_FLOATS`).
@@ -698,6 +740,8 @@ accumulator instead:
 | `a_covered_move_waits_to_tighten` | A pan the standby covers is lit, restarts nothing and starts no plan; held still, the tight plan replaces it |
 | `what_a_move_of_the_view_costs` | A measurement that prints: the app's loop through pans and zooms, what was on screen when and what was thrown away |
 | `what_a_word_deposits_does_not_change_the_picture` | A plan with every other word depositing 20, 0.05 and 3, on a dark palette: light and colour against the plain render |
+| `a_chosen_planners_render_is_the_untargeted_render` | An affine flame planned by the walk, by sampling and by the forward search because each was chosen, by density against the plain render; the refusals by name |
+| `a_plan_stopped_at_its_work_is_the_same_twice` | The forward search stopped at a count of nodes: marked, complete, and the same plan made again |
 | `a_derived_offset_replay_holds_per_sample` | A forward-planned or ladder plan's words in offsets through derived differences, on the GPU, against f64 per sample |
 | `deep_the_ladders_plan_holds_a_proven_plans_light` | Past f32, the ladder made to plan an affine flame: the share of a proven plan's light its words hold |
 | `a_climb_in_offsets_is_the_untargeted_render` | The ladder's levels forced into offsets at zooms the plain render reaches, judged by density |

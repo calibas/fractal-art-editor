@@ -1668,6 +1668,7 @@ impl EguiLayer {
             is_paused: *paused,
             governor: config_manager.system_settings().governor,
             manual_workgroups: config_manager.system_settings().manual_workgroups,
+            focused: config_manager.system_settings().focused.clamped(),
             reset_orbits: config_manager.active_config().reset_orbits,
             reset_orbits_forced_by: {
                 let registry = crate::variations::global_registry();
@@ -2672,6 +2673,12 @@ impl EguiLayer {
         if let Some(response) = menu_actions.rendering.set_governor {
             let settings = config_manager.system_settings_mut();
             settings.governor = response;
+            let _ = settings.save();
+        }
+
+        if let Some(focused) = menu_actions.rendering.set_focused {
+            let settings = config_manager.system_settings_mut();
+            settings.focused = focused.clamped();
             let _ = settings.save();
         }
 

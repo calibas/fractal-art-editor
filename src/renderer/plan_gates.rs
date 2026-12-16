@@ -918,3 +918,69 @@ fn what_colours_a_deep_view_has() {
         println!("  wrote {path}");
     }
 }
+
+/// **What plans take, counted** (docs/projects/plan-controls.md, section
+/// 5; a census that prints): the nodes the inverse walk takes up and the
+/// forward search expands, for the flames of `output/flame-zoom` and the
+/// presets the reports were about, at a point of each and zooms from 1e3
+/// to 1e10, with the limit lifted. What `WORK_NODES` is set past.
+#[test]
+#[ignore = "needs a GPU; reads output/flame-zoom; a census that prints"]
+fn what_plans_take_in_nodes() {
+    use crate::scene::backward::PlanOptions;
+    use crate::scene::cylinder::{Cylinders, View, Work, WORK_TAKEN};
+    let (device, queue) = device();
+    let planner = std::sync::Mutex::new(crate::scene::plan_gpu::GpuPlanner::new(&device, &queue));
+    let mut flames: Vec<(String, crate::scene::transforms::Flame)> = Vec::new();
+    for name in ["Julian Disc", "Grand Julian"] {
+        if let Some(c) = preset(name) {
+            flames.push((format!("preset/{name}"), c.flame));
+        }
+    }
+    let mut files: Vec<std::path::PathBuf> = std::fs::read_dir("output/flame-zoom").into_iter().flatten().flatten().map(|e| e.path()).collect();
+    files.sort();
+    for path in files {
+        if !crate::config::is_config_path(&path) {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&path) else { continue };
+        let Ok(cfg) = serde_json::from_str::<FractalConfig>(&text) else { continue };
+        flames.push((path.file_stem().unwrap_or_default().to_string_lossy().into_owned(), cfg.flame));
+    }
+    let only = std::env::var("NODES_ONLY").ok();
+    println!("  flame                              zoom   planner   nodes     points     words  capped  seconds  points/s");
+    let mut most = (0usize, 0usize);
+    for (name, flame) in &flames {
+        if only.as_ref().is_some_and(|o| !name.contains(o.as_str())) {
+            continue;
+        }
+        let reg = crate::variations::global_registry();
+        // A point of the attractor: the game's, played plainly in f32.
+        let walked = Cylinders::walked(flame);
+        let at = match crate::scene::backward::Backward::read(flame, &reg) {
+            Ok(b) => b.sample_point(0.75),
+            Err(_) => [0.3, 0.2],
+        };
+        for zoom in [1e3f64, 1e5, 1e7, 1e10] {
+            let view = View::of(zoom, at, 1280, 720);
+            WORK_TAKEN.with(|w| w.set((0, 0)));
+            let t0 = Instant::now();
+            let lifted = Work { nodes: usize::MAX, points: usize::MAX, ..Work::default() };
+            let out = Cylinders::plan_opts(flame, &reg, view, PlanOptions { gpu: Some(&planner), work: lifted, ..Default::default() });
+            let took = t0.elapsed().as_secs_f64();
+            let (nodes, points) = WORK_TAKEN.with(|w| w.get());
+            match out {
+                Ok(p) => {
+                    // The ladder counts runs, not nodes: not this census's.
+                    if nodes == 0 {
+                        continue;
+                    }
+                    most = if walked { (most.0, most.1.max(points)) } else { (most.0.max(nodes), most.1) };
+                    println!("  {name:<32} {zoom:>7.0e}   {:<8} {nodes:>8} {points:>10}  {:>7}  {:<6}  {took:>6.2}  {:.1e}", if walked { "walk" } else { "forward" }, p.words.len(), p.capped, points as f64 / took.max(1e-9));
+                }
+                Err(why) => println!("  {name:<32} {zoom:>7.0e}   no plan after {nodes} nodes, {took:.2} s: {}", format!("{why:?}").chars().take(70).collect::<String>()),
+            }
+        }
+    }
+    println!("  the most a plan took: the forward search {} nodes (limit at Normal {}), the walk {} points (limit {})", most.0, crate::scene::cylinder::WORK_NODES, most.1, crate::scene::cylinder::WORK_POINTS);
+}

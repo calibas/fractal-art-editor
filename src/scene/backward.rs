@@ -302,20 +302,28 @@ pub const PROBE: usize = 8;
 /// thinly represented region is not cut off at its cell walls.
 pub const NEIGHBOURS_BELOW: usize = 24;
 
-/// How long a plan may take before the walk stops and FORCES what is
-/// still on its frontier -- complete, less efficient.
-///
-/// A safety net rather than a limit, now that the app plans on a
-/// background thread: it was 1.5 s while planning froze the UI, and a
-/// plan cut short there came out complete but wasteful. The caller can
-/// ask for a shorter one ([`PlanOptions`]) where it must block.
-pub const TIME_BUDGET: std::time::Duration = std::time::Duration::from_secs(20);
-
 /// What a caller can ask of one plan beyond the view.
+///
+/// **No budget that is a time** (docs/projects/plan-controls.md). A plan
+/// used to stop after 20 s (`TIME_BUDGET`), which made it the machine's:
+/// the walk and the forward search came out complete but as efficient as
+/// the machine was fast, and the ladder's plan lacked words by how slow it
+/// was. A plan's limit is now [`PlanOptions::work`], counted.
 #[derive(Clone, Copy)]
 pub struct PlanOptions<'a> {
-    /// See [`TIME_BUDGET`].
-    pub budget: std::time::Duration,
+    /// What the plan may take, in what the planner does: the same on
+    /// every machine. At the limit the walk forces its frontier and the
+    /// forward search keeps its own -- complete, less efficient, marked
+    /// (`Cylinders::capped`).
+    pub work: crate::scene::cylinder::Work,
+    /// Which planner (`PlanChoice`); `Auto` is each in its turn.
+    pub planner: crate::scene::cylinder::PlanChoice,
+    /// **The one clock left**: where the forward search blocks the page
+    /// (the web, which has no thread to plan on) it also stops after this
+    /// long. It keeps its frontier, so the plan is complete and the
+    /// picture the same; its efficiency is then the machine's. `None`
+    /// everywhere a plan does not block.
+    pub inline: Option<std::time::Duration>,
     /// Set by the caller when the view has moved on and this plan will
     /// never be used: the walk stops at its next check and the result
     /// is meaningless. Checked between a level's batches.
@@ -349,18 +357,17 @@ pub struct PlanOptions<'a> {
     pub deliver_after: std::time::Duration,
 }
 
-/// The budget where a plan must block: the web, which has no threads and
-/// plans on the UI thread. Raising [`TIME_BUDGET`] to 20 s for the
-/// background thread would otherwise have let a single-core web plan
-/// freeze the page that long. Hitting it forces the frontier, so the
+/// How long a plan may block: the web, which has no threads and plans on
+/// the UI thread. Hitting it keeps the forward search's frontier, so the
 /// plan is complete and less efficient, never incomplete.
 pub const INLINE_BUDGET: std::time::Duration = std::time::Duration::from_millis(1500);
 
 impl Default for PlanOptions<'_> {
     fn default() -> Self {
-        let budget = if cfg!(target_arch = "wasm32") { INLINE_BUDGET } else { TIME_BUDGET };
         Self {
-            budget,
+            work: crate::scene::cylinder::Work::default(),
+            planner: crate::scene::cylinder::PlanChoice::Auto,
+            inline: cfg!(target_arch = "wasm32").then_some(INLINE_BUDGET),
             cancel: None,
             #[cfg(not(target_arch = "wasm32"))]
             gpu: None,
@@ -1669,6 +1676,13 @@ impl Backward {
         drive(Self::cached_sliced(flame, registry, &Slicer::never()))
     }
 
+    /// [`Self::cached`] for a flame the walk was CHOSEN to plan
+    /// (`PlanChoice::Walk`): one without a many-valued variation is read
+    /// too, where the analysis otherwise leaves it to the forward search.
+    pub fn cached_chosen(flame: &Flame, registry: &VariationRegistry) -> Result<Arc<Self>, String> {
+        drive(Self::cached_sliced_as(flame, registry, &Slicer::never(), true))
+    }
+
     /// Forget the cached analysis, so the next plan builds it again. For the
     /// tests that time the build.
     pub fn forget_cached() {
@@ -1685,7 +1699,19 @@ impl Backward {
         registry: &VariationRegistry,
         slicer: &Slicer,
     ) -> Result<Arc<Self>, String> {
-        let key = Self::flame_key(flame);
+        Self::cached_sliced_as(flame, registry, slicer, false).await
+    }
+
+    /// [`Self::cached_sliced`]; `chosen` as [`Self::cached_chosen`]. A
+    /// chosen analysis is kept under a key of its own: what it reads of a
+    /// flame without arms is no answer to a caller that did not choose it.
+    pub async fn cached_sliced_as(
+        flame: &Flame,
+        registry: &VariationRegistry,
+        slicer: &Slicer,
+        chosen: bool,
+    ) -> Result<Arc<Self>, String> {
+        let key = Self::flame_key(flame) ^ if chosen { 0xC405_E4_0000_0001 } else { 0 };
         if let Some(b) = CACHE
             .lock()
             .ok()
@@ -1696,7 +1722,7 @@ impl Backward {
         // Built outside the lock: a second thread asking for the same
         // flame meanwhile builds its own rather than waiting, which
         // costs a duplicate build once and never a deadlock.
-        let b = Arc::new(Self::read_sliced(flame, registry, slicer).await?);
+        let b = Arc::new(Self::read_sliced_as(flame, registry, slicer, chosen).await?);
         if let Ok(mut c) = CACHE.lock() {
             *c = Some((key, b.clone()));
         }
@@ -1739,6 +1765,11 @@ impl Backward {
 
     /// [`Self::read`], yielding at `slicer`'s ticks.
     pub async fn read_sliced(flame: &Flame, registry: &VariationRegistry, slicer: &Slicer) -> Result<Self, String> {
+        Self::read_sliced_as(flame, registry, slicer, false).await
+    }
+
+    /// [`Self::read_sliced`]; `chosen` as [`Self::cached_chosen`].
+    pub async fn read_sliced_as(flame: &Flame, registry: &VariationRegistry, slicer: &Slicer, chosen: bool) -> Result<Self, String> {
         slicer.tick().await;
         // **The finals are the plot's, not the orbit's** (C2c): the walk
         // follows them to pull the view back, and analyses the orbit's
@@ -1805,8 +1836,10 @@ impl Backward {
         }
         if transforms.iter().all(|t| t.arms == 1) {
             // Unless it has finals, which the forward planner cannot
-            // follow (`Cylinders::walked`).
-            if finals.is_none() {
+            // follow (`Cylinders::walked`) -- or the walk was chosen
+            // (`PlanChoice::Walk`): it plans such a flame as it plans one
+            // with finals, every transform one arm.
+            if finals.is_none() && !chosen {
                 return Err("no many-valued variation; the forward planner is exact here".into());
             }
         }
@@ -4444,8 +4477,14 @@ impl Backward {
         let mut kept: Vec<(Cylinder, f64)> = Vec::new();
         let mut kept_mass = 0.0f64;
         let mut lost = 0.0f64;
-        let mut timed_out = false;
+        let mut capped = false;
         let started = web_time::Instant::now();
+        // The frontier's points pulled back so far: the plan's work
+        // (`PlanOptions::work`, `Work::points`), counted so that the same
+        // view gives the same plan on any machine. (And its nodes, for the
+        // census.)
+        let mut taken = 0usize;
+        let mut pulled = 0usize;
         // What a level made of the frontier it expanded, for `FRONTIER_FLOATS`.
         let mut growth = 1.0f64;
         // When the next plan on the way is due (`PlanOptions::deliver`).
@@ -4459,14 +4498,24 @@ impl Backward {
             if cancelled() {
                 return Err(NoCylinders::ViewIsEmpty);
             }
-            // Out of time, or about to carry more words than the replay
-            // table holds references for (`FRONTIER_FLOATS`): what is
-            // still on the frontier is FORCED as it stands. Dropping it
-            // was a hole; forcing it is waste.
+            // At the plan's limit of work, or about to carry more words
+            // than the replay table holds references for
+            // (`FRONTIER_FLOATS`): what is still on the frontier is FORCED
+            // as it stands. Dropping it was a hole; forcing it is waste.
             let projected = (frontier.len() as f64 * growth).ceil() as usize;
             let too_big = projected.saturating_mul(word_floats(depth)) > FRONTIER_FLOATS;
-            if started.elapsed() > opts.budget || too_big {
-                timed_out = !too_big;
+            let level: usize = frontier
+                .iter()
+                .map(|n| match &n.pts {
+                    Pts::Cloud(v) => v.len(),
+                    Pts::Index(v) => v.len(),
+                })
+                .sum();
+            let over = pulled.saturating_add(level) > opts.work.points;
+            pulled = pulled.saturating_add(level);
+            taken = taken.saturating_add(frontier.len());
+            if over || too_big {
+                capped = !too_big;
                 for n in frontier.drain(..) {
                     // Zero hits is not zero measure; forced all the same.
                     if n.word.is_empty() {
@@ -4613,7 +4662,9 @@ impl Backward {
             frontier = next;
             slicer.tick().await;
         }
-        self.assemble(kept, view, lost, timed_out, tr, slicer, true).await
+        #[cfg(test)]
+        crate::scene::cylinder::WORK_TAKEN.with(|w| w.set((taken, pulled)));
+        self.assemble(kept, view, lost, capped, tr, slicer, true).await
     }
 
     /// **The walk's words, made a plan**: each word once, a blur's word
@@ -4628,7 +4679,7 @@ impl Backward {
         mut kept: Vec<(Cylinder, f64)>,
         view: View,
         lost: f64,
-        timed_out: bool,
+        capped: bool,
         tr: &mut Trace,
         slicer: &Slicer,
         whole: bool,
@@ -4890,7 +4941,7 @@ impl Backward {
             lost,
             sampling_leak: 0.0,
             unfound: 0.0,
-            timed_out,
+            capped,
             efficiency: if mass > 0.0 { delivered / mass } else { 0.0 },
             depth,
             composable: false,
@@ -6145,10 +6196,10 @@ mod tests {
                 "  x{z:.0e} at {frac}: built-in {} words, lost {:.2e}, {sb:.1} s{} | twin {} words, lost {:.2e}, {st:.1} s{}",
                 pb.words.len(),
                 pb.lost,
-                if pb.timed_out { ", timed out" } else { "" },
+                if pb.capped { ", timed out" } else { "" },
                 pt.words.len(),
                 pt.lost,
-                if pt.timed_out { ", timed out" } else { "" }
+                if pt.capped { ", timed out" } else { "" }
             );
             let (xb, _) = replicated_blocks(&device, &queue, &c, Some(&pb), N, 1024, 8, REPS);
             let (xt, img) = replicated_blocks(&device, &queue, &ct, Some(&pt), N, 1024, 8, REPS);
@@ -6643,7 +6694,7 @@ mod tests {
                 // (C11) -- and that is reported, not judged.
                 if blocks == 0 {
                     let with = plan.refs.iter().flatten().count();
-                    assert!(plan.timed_out, "{name} {z:.0e}: {with} words' references do not fit their table");
+                    assert!(plan.capped, "{name} {z:.0e}: {with} words' references do not fit their table");
                     println!("  {name} {z:.0e} at {frac}: out of time, {} words, and their references do not fit the table -- not judged", plan.words.len());
                     continue;
                 }
@@ -7354,7 +7405,7 @@ mod tests {
                 let (cc, oc) = (coverage(&b, &cpu_again, view, 1000), coverage(&b, &off_plan, view, 1000));
                 println!(
                     "      CPU {cpu_ms:>6.0} ms, {:>6} words, eff {:.3}, timed out {}, coverage {cc:?} | offsets {off_ms:>6.0} ms, {:>6} words, eff {:.3}, timed out {}, coverage {oc:?} | {:.1}x",
-                    cpu_again.words.len(), cpu_again.efficiency, cpu_again.timed_out, off_plan.words.len(), off_plan.efficiency, off_plan.timed_out, cpu_ms / off_ms
+                    cpu_again.words.len(), cpu_again.efficiency, cpu_again.capped, off_plan.words.len(), off_plan.efficiency, off_plan.capped, cpu_ms / off_ms
                 );
                 let _ = cpu_plan;
                 if let (Some(cc), Some(oc)) = (cc, oc) {
@@ -7434,7 +7485,7 @@ mod tests {
             let conds = plan.words.iter().filter(|w| w.cond.is_some()).count();
             println!(
                 "  {name} {z:.0e} at {frac} [{how}]: {secs:.1} s, {} words ({conds} conditional), mass {:.3e}, light {light:.3e}, draws landing {:.4}, variance per draw / light^2 {:.3}, timed out {}; replayed at length {} ({:.1}M steps), dropped {} ({:.3} of the mass)",
-                plan.words.len(), plan.mass, lands / drawn, drawn * second / (light * light).max(1e-300), plan.timed_out,
+                plan.words.len(), plan.mass, lands / drawn, drawn * second / (light * light).max(1e-300), plan.capped,
                 tr.probed, tr.probe_steps as f64 / 1e6, tr.negligible, tr.negligible_mass / (plan.mass + tr.negligible_mass)
             );
         }
@@ -7528,7 +7579,7 @@ mod tests {
             let plan = b.plan_eval(view, PlanOptions::default(), &mut both).expect("a plan");
             println!(
                 "  {name} {z:.0e} at {frac}: {} points, {} differ, {} over a pixel from the edge ({} landing on the CPU alone; worst {:.1} px); {} of {} jobs land on the CPU and none on the GPU; plan {} words, timed out {} [{:.1} s]",
-                both.points, both.differ, both.wide, both.wide_cpu_only, both.worst_px, both.jobs_lost, both.jobs, plan.words.len(), plan.timed_out, t0.elapsed().as_secs_f64()
+                both.points, both.differ, both.wide, both.wide_cpu_only, both.worst_px, both.jobs_lost, both.jobs, plan.words.len(), plan.capped, t0.elapsed().as_secs_f64()
             );
         }
     }
@@ -7804,7 +7855,7 @@ mod tests {
             let mut polls: Vec<f64> = Vec::new();
             let mut compiled = 0.0f64;
             let got = {
-                let fut = crate::scene::cylinder::Cylinders::plan_sliced(&gj.flame, reg, view, Some(&mut web_planner), &[], &[], 0, None, &slicer);
+                let fut = crate::scene::cylinder::Cylinders::plan_sliced(&gj.flame, reg, view, Some(&mut web_planner), &[], &[], 0, None, Default::default(), &slicer);
                 let mut fut = std::pin::pin!(fut);
                 let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
                 loop {

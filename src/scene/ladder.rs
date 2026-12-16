@@ -726,25 +726,24 @@ const LONG_WORD: usize = 96;
 const WORDS: [usize; 4] = [WORD, 48, 64, LONG_WORD];
 /// The most words a plan is given.
 const WORD_CAP: usize = 12_000;
-/// The share of the view's light a plan may be estimated to miss and its
-/// head still be lengthened; and the share under which, two symbols past
-/// the pilot's best head, the search stops.
-///
-/// The light not found is not spread thin: it is whole words, each a
-/// sliver of the picture, so the search goes on well past where the
-/// whole view's brightness is right; plans on the way are what the wait
-/// is drawn with. (At these the gate's plans took 0.3 to 1 s.)
-const UNFOUND_OK: f64 = 0.002;
-const UNFOUND_DONE: f64 = 0.0002;
-/// Runs, the pilot among them, past which the search stops.
-const MAX_RUNS: usize = 24;
-/// The share of the view's light past which a plan estimated to miss it is
-/// no plan: drawn, it is a picture with that much of its light gone, and
-/// the estimate is of the words found once, so past a few percent it says
-/// only that most are not found. (A flame whose heads are many, each
-/// landing rarely: measured on Square Tile, 91% to 100% unfound and the
-/// render 0.3% to 11% as bright.)
-const UNFOUND_MOST: f64 = 0.01;
+// **What stops the search is the plan's work** (`cylinder::Work`, from
+// the flame's completeness; docs/projects/plan-controls.md), where it
+// was four constants and a clock:
+//
+// - `unfound_done` (0.02% at Normal): the share of the view's light under
+//   which, two symbols past the pilot's best head, the search stops. A
+//   head is lengthened while its words miss under ten times that. The
+//   light not found is not spread thin: it is whole words, each a sliver
+//   of the picture, so the search goes on well past where the whole
+//   view's brightness is right; plans on the way are what the wait is
+//   drawn with.
+// - `runs` (24): the pilot among them.
+// - `unfound_most` (1%): past it a plan is no plan. Drawn, it is a picture
+//   with that much of its light gone, and the estimate is of the words
+//   found once, so past a few percent it says only that most are not
+//   found. (A flame whose heads are many, each landing rarely: measured
+//   on Square Tile, 91% to 100% unfound and the render 0.3% to 11% as
+//   bright.)
 
 /// **Whether flames whose maps draw are the ladder's.** Off. With a seed
 /// for every step the ladder samples such a flame and its plan's render is
@@ -911,12 +910,12 @@ fn read(founds: &[Found], d: usize) -> Reading<'_> {
 
 /// **The plan the runs so far make**: their heads cut to the longest
 /// length whose words fit the cap and are estimated to miss under
-/// `UNFOUND_OK` of the view's light -- a longer head wastes fewer of its
+/// `ok` of the view's light -- a longer head wastes fewer of its
 /// samples, a shorter one is found sooner -- or, where no length passes,
 /// the one that misses least. `top` is the pilot's best-reaching head at
 /// the view, `head` the longest remembered. Returns the plan and its head
 /// length; `None` from fewer than two runs, which cannot be held out.
-fn assemble(founds: &[Found], prior: &Prior, view: View, top: usize, head: usize, min_len: usize) -> Option<(Cylinders, usize)> {
+fn assemble(founds: &[Found], prior: &Prior, view: View, top: usize, head: usize, min_len: usize, ok: f64) -> Option<(Cylinders, usize)> {
     if founds.len() < 2 {
         return None;
     }
@@ -928,7 +927,7 @@ fn assemble(founds: &[Found], prior: &Prior, view: View, top: usize, head: usize
         if r.words.is_empty() || r.words.len() > WORD_CAP {
             continue;
         }
-        if r.unfound <= UNFOUND_OK {
+        if r.unfound <= ok {
             chosen = Some(r);
             break;
         }
@@ -971,7 +970,7 @@ fn assemble(founds: &[Found], prior: &Prior, view: View, top: usize, head: usize
             lost: 0.0,
             sampling_leak: 0.0,
             unfound: r.unfound.max(0.0),
-            timed_out: false,
+            capped: false,
             efficiency: (light / mass).clamp(0.0, 1.0),
             depth: r.d,
             composable: false,
@@ -988,9 +987,14 @@ fn assemble(founds: &[Found], prior: &Prior, view: View, top: usize, head: usize
 /// **Plan `view` by sampling** (general-deep-zoom.md, section 9), for a
 /// flame the proving planners refused with `refused`. A pilot run that
 /// tries every head length and sets the schedule, then runs with it until
-/// the plan's head is two past the pilot's best with under `UNFOUND_DONE`
-/// of the view's light unfound, or `MAX_RUNS`, or the budget; plans on the
-/// way are handed to `opts.deliver` as the walk's are.
+/// the plan's head is two past the pilot's best with under
+/// `opts.work.unfound_done` of the view's light unfound, or
+/// `opts.work.runs` -- never a time, so the same view draws the same plan
+/// on any machine. Plans on the way are handed to `opts.deliver` as the
+/// walk's are. A plan that stopped at its runs is marked
+/// (`Cylinders::capped`); one still missing more than
+/// `opts.work.unfound_most` is refused with what it missed
+/// (`NoCylinders::SampledIncomplete`).
 pub fn plan(
     gpu: &std::sync::Mutex<GpuPlanner>,
     flame: &Flame,
@@ -1034,7 +1038,14 @@ pub fn plan(
 
     let t0 = web_time::Instant::now();
     let cancelled = || opts.cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed));
-    let stop = || cancelled() || t0.elapsed() > opts.budget;
+    // Only a cancel stops a run: the plan's limit is its runs
+    // (`PlanOptions::work`), not a time, so the same view of the same
+    // flame draws the same plan on a slow machine as on a fast one.
+    let stop = || cancelled();
+    let work = opts.work;
+    // A head length is taken where its words miss under ten of what the
+    // plan stops looking at (0.2% and 0.02%, as they were).
+    let ok = 10.0 * work.unfound_done;
     // The same view of the same flame draws the same plan.
     let mut rng = Lcg(key ^ view.centre[0].to_bits().rotate_left(17) ^ view.centre[1].to_bits().rotate_left(41) ^ view.radius.to_bits());
     let mut cost = Cost::default();
@@ -1076,11 +1087,10 @@ pub fn plan(
     };
     let mut founds = vec![cut(pilot)];
     let mut best: Option<(Cylinders, usize)> = None;
-    let mut timed_out = false;
-    while founds.len() < MAX_RUNS {
+    let mut done = false;
+    while founds.len() < work.runs.max(2) {
         let r = run_with(pg, &prior, &starts, view.centre, &sched, Climb { n: POPULATION, l, sweeps: SWEEPS, stay: STAY, head, copies, deep }, &stop, &mut rng, &mut cost);
         if r.stopped {
-            timed_out = !cancelled();
             break;
         }
         if r.share > 0.0 {
@@ -1088,12 +1098,12 @@ pub fn plan(
         }
         // Read at the doublings: a reading goes through every head found.
         let k = founds.len();
-        if !(k.is_power_of_two() || k == 3 || k == 6 || k == 12 || k == 20 || k == MAX_RUNS) {
+        if !(k.is_power_of_two() || k == 3 || k == 6 || k == 12 || k == 20 || k >= work.runs) {
             continue;
         }
-        let Some((plan, d)) = assemble(&founds, &prior, view, top, head, opts.min_len) else { continue };
-        let done = d >= (top + 2).min(head) && plan.unfound <= UNFOUND_DONE;
-        if !done && plan.unfound <= UNFOUND_MOST && t0.elapsed() >= opts.deliver_after {
+        let Some((plan, d)) = assemble(&founds, &prior, view, top, head, opts.min_len, ok) else { continue };
+        done = d >= (top + 2).min(head) && plan.unfound <= work.unfound_done;
+        if !done && plan.unfound <= work.unfound_most && t0.elapsed() >= opts.deliver_after {
             if let Some(deliver) = opts.deliver {
                 deliver(plan.clone());
             }
@@ -1125,18 +1135,24 @@ pub fn plan(
     if std::env::var_os("LADDER_COST").is_some() {
         println!("    {spent}");
     }
+    if cancelled() {
+        return Err(NoCylinders::TimedOut { nodes: 0 });
+    }
     // Whatever the last reading missed of the runs since.
-    let last = assemble(&founds, &prior, view, top, head, opts.min_len).or(best);
+    let last = assemble(&founds, &prior, view, top, head, opts.min_len, ok).or(best);
     match last {
-        Some((plan, _)) if plan.unfound > UNFOUND_MOST => {
+        // Its runs made, and still missing more than it may: refused,
+        // with what it missed.
+        Some((plan, _)) if plan.unfound > work.unfound_most => {
             log::debug!("the ladder's plan is estimated to miss {:.1}% of the view's light: no plan", plan.unfound * 100.0);
-            Err(nothing(refused))
+            Err(NoCylinders::SampledIncomplete { unfound: plan.unfound, runs: founds.len(), refused: Box::new(refused) })
         }
+        // A plan that stopped at its runs short of what it was looking
+        // for says so (`Cylinders::capped`), beside what it misses.
         Some((mut plan, _)) => {
-            plan.timed_out = timed_out;
+            plan.capped = !done;
             Ok(plan)
         }
-        None if timed_out => Err(NoCylinders::TimedOut { nodes: 0 }),
         None => Err(nothing(refused)),
     }
 }
@@ -1929,7 +1945,7 @@ mod gates {
         let (mut sampled, mut proven, mut refused) = (Vec::new(), 0usize, Vec::new());
         for (name, flame) in corpus() {
             let everything = View { centre: [0.0, 0.0], radius: 1e9, plotted: false };
-            let opts = PlanOptions { budget: std::time::Duration::from_millis(200), ..Default::default() };
+            let opts = PlanOptions { work: crate::scene::cylinder::Work::nodes(4096), ..Default::default() };
             match Cylinders::plan_opts(&flame, &reg, everything, opts) {
                 Ok(_) => {
                     proven += 1;
@@ -2046,7 +2062,7 @@ mod gates {
         let mut blockers: std::collections::BTreeMap<String, usize> = Default::default();
         for (name, flame) in corpus() {
             let everything = View { centre: [0.0, 0.0], radius: 1e9, plotted: false };
-            let opts = PlanOptions { budget: std::time::Duration::from_millis(200), ..Default::default() };
+            let opts = PlanOptions { work: crate::scene::cylinder::Work::nodes(4096), ..Default::default() };
             let how = match Cylinders::plan_opts(&flame, &reg, everything, opts) {
                 Ok(p) if Cylinders::walked(&flame) => format!("the walk ({})", if p.composable { "composed" } else { "replayed" }),
                 Ok(p) => format!("the forward planner ({})", if p.composable { "composed" } else { "replayed" }),
@@ -2113,7 +2129,7 @@ mod gates {
             let mut plain = flame.clone();
             plain.post_symmetry.ty = PostSymmetryType::None;
             let everything = View { centre: [0.0, 0.0], radius: 1e9, plotted: false };
-            let opts = PlanOptions { budget: std::time::Duration::from_millis(200), ..Default::default() };
+            let opts = PlanOptions { work: crate::scene::cylinder::Work::nodes(4096), ..Default::default() };
             let how = match Cylinders::plan_opts(&plain, &reg, everything, opts) {
                 Ok(p) if Cylinders::walked(&plain) => format!("the walk ({})", if p.composable { "composed" } else { "replayed" }),
                 Ok(p) => format!("the forward planner ({})", if p.composable { "composed" } else { "replayed" }),
@@ -2312,6 +2328,59 @@ mod gates {
                 }
             }
         }
+        assert!(failures.is_empty(), "{}", failures.join("
+"));
+    }
+
+    thread_local! {
+        /// The planner `judge` asks for on this thread (`PlanChoice`).
+        static JUDGED_AS: std::cell::Cell<crate::scene::cylinder::PlanChoice> = const { std::cell::Cell::new(crate::scene::cylinder::PlanChoice::Auto) };
+    }
+
+    /// **A chosen planner's render is the untargeted render**
+    /// (docs/projects/plan-controls.md). An affine flame, which Auto
+    /// gives the forward search, planned by the inverse walk and by
+    /// sampling because they were chosen; the nonlinear flame by sampling,
+    /// chosen (what Auto does for it); each judged as every plan is, by
+    /// density against the plain render. And sampling refuses, by name, a
+    /// flame it does not take.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_chosen_planners_render_is_the_untargeted_render() {
+        use crate::scene::cylinder::PlanChoice;
+        let (device, queue) = device();
+        let planner = std::sync::Mutex::new(GpuPlanner::new(&device, &queue));
+        let mut affine = nonlinear();
+        for (t, to) in affine.transforms.iter_mut().zip([[0.0f32, 0.0], [0.5, 0.0], [0.25, 0.5]]) {
+            (t.a, t.b, t.c, t.d, t.e, t.f) = (0.5, 0.0, 0.0, 0.5, to[0], to[1]);
+            t.variations.clear();
+            t.variation_order.clear();
+            t.set_variation("linear", 1.0);
+        }
+        let mut failures = Vec::new();
+        let mut judged = 0;
+        for (name, flame, choice) in [
+            ("affine, the walk chosen", affine.clone(), PlanChoice::Walk),
+            ("affine, sampling chosen", affine.clone(), PlanChoice::Sampling),
+            ("affine, the forward search chosen", affine.clone(), PlanChoice::Forward),
+            ("nonlinear, sampling chosen", nonlinear(), PlanChoice::Sampling),
+        ] {
+            JUDGED_AS.with(|p| p.set(choice));
+            judged += judge(&device, &queue, &planner, name, &flame, Must::Plan, &mut failures);
+        }
+        JUDGED_AS.with(|p| p.set(PlanChoice::Auto));
+        assert_eq!(judged, 16, "every flame at every zoom");
+        // A blur draws: sampling does not take it, and says so.
+        let mut blurred = affine.clone();
+        blurred.transforms[0].set_variation("blur", 0.3);
+        let reg = global_registry();
+        let view = View::of(100.0, [0.3, 0.2], 256, 256);
+        let refused = Cylinders::plan_opts(&blurred, &reg, view, PlanOptions { gpu: Some(&planner), planner: PlanChoice::Sampling, ..Default::default() });
+        assert_eq!(refused, Err(NoCylinders::Chosen { planner: PlanChoice::Sampling, why: Some(Box::new(NoCylinders::NotSampled)) }));
+        // The nonlinear flame has no bound: the forward search, chosen,
+        // refuses it and nothing plans in its place.
+        let none = Cylinders::plan_opts(&nonlinear(), &reg, view, PlanOptions { gpu: Some(&planner), planner: PlanChoice::Forward, ..Default::default() });
+        assert!(matches!(none, Err(NoCylinders::Chosen { planner: PlanChoice::Forward, why: Some(_) })), "{none:?}");
         assert!(failures.is_empty(), "{}", failures.join("
 "));
     }
@@ -2912,7 +2981,7 @@ mod gates {
                 let t0 = std::time::Instant::now();
                 let plan = {
                     let reg = global_registry();
-                    Cylinders::plan_opts(flame, &reg, view, PlanOptions { gpu: Some(planner), ..Default::default() })
+                    Cylinders::plan_opts(flame, &reg, view, PlanOptions { gpu: Some(planner), planner: JUDGED_AS.with(|p| p.get()), ..Default::default() })
                 };
                 let plan = match plan {
                     Ok(p) => p,

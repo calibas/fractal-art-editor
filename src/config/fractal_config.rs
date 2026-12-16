@@ -603,6 +603,20 @@ pub struct FractalConfig {
     #[serde(default, skip_serializing_if = "is_false")]
     pub cylinder_always: bool,
 
+    /// **Which planner plans the flame** (docs/projects/plan-controls.md):
+    /// `Auto` is the planners in their order, any other that planner or
+    /// its refusal. With the flame because it can change the picture: a
+    /// plan found by sampling is estimated complete, one a proving planner
+    /// makes is complete.
+    #[serde(default, skip_serializing_if = "is_default_plan_choice")]
+    pub cylinder_planner: crate::scene::cylinder::PlanChoice,
+
+    /// **How complete a plan must be**, and so what it may take: the
+    /// limits a planner counts its work against
+    /// (`scene::cylinder::Work::of`). With the flame for the same reason.
+    #[serde(default, skip_serializing_if = "is_default_completeness")]
+    pub cylinder_completeness: crate::scene::cylinder::Completeness,
+
     /// **Trim** (docs/archive/deep-zoom/word-editing.md §4): drop the branches of
     /// the plan's word tree, within `cylinder_trim_levels` levels of the
     /// view, whose share of the view is under this times their largest
@@ -820,6 +834,14 @@ fn default_trim_levels() -> u32 {
 
 fn is_default_trim_levels(v: &u32) -> bool {
     *v == default_trim_levels()
+}
+
+fn is_default_plan_choice(v: &crate::scene::cylinder::PlanChoice) -> bool {
+    *v == crate::scene::cylinder::PlanChoice::Auto
+}
+
+fn is_default_completeness(v: &crate::scene::cylinder::Completeness) -> bool {
+    *v == crate::scene::cylinder::Completeness::Normal
 }
 
 fn is_one_f32(v: &f32) -> bool {
@@ -1444,6 +1466,8 @@ impl Default for FractalConfig {
             importance: ImportanceSettings::default(),
             cylinder_targeting: false,
             cylinder_always: false,
+            cylinder_planner: crate::scene::cylinder::PlanChoice::Auto,
+            cylinder_completeness: crate::scene::cylinder::Completeness::Normal,
             cylinder_trim: 0.0,
             cylinder_trim_levels: default_trim_levels(),
             word_removals: Vec::new(),
@@ -2203,6 +2227,33 @@ fn fixup_flame_ids(flame: &mut Flame) {
 
 #[cfg(test)]
 mod tests {
+    /// **Which planner and how complete are the flame's**
+    /// (docs/projects/plan-controls.md): saved with it, left out of the
+    /// file at their defaults, set through their paths as numbers, and a
+    /// number a path does not know is the default.
+    #[test]
+    fn the_planner_and_completeness_are_saved_with_the_flame() {
+        use super::FractalConfig;
+        use crate::config::{apply, ConfigPath, EditingTarget};
+        use crate::scene::cylinder::{Completeness, PlanChoice};
+        let mut c = FractalConfig::default();
+        let json = c.to_json().unwrap();
+        assert!(!json.contains("cylinder_planner") && !json.contains("cylinder_completeness"), "the defaults are not written");
+        for p in PlanChoice::ALL {
+            apply(&mut c, EditingTarget::Main, &ConfigPath::CylinderPlanner, p.code().into()).expect("set");
+            assert_eq!(c.cylinder_planner, p);
+            assert_eq!(FractalConfig::from_json(&c.to_json().unwrap()).unwrap().cylinder_planner, p);
+        }
+        for k in Completeness::ALL {
+            apply(&mut c, EditingTarget::Main, &ConfigPath::CylinderCompleteness, k.code().into()).expect("set");
+            assert_eq!(c.cylinder_completeness, k);
+            assert_eq!(FractalConfig::from_json(&c.to_json().unwrap()).unwrap().cylinder_completeness, k);
+        }
+        assert!(c.to_json().unwrap().contains("\"cylinder_planner\": \"sampling\""), "{}", c.to_json().unwrap());
+        apply(&mut c, EditingTarget::Main, &ConfigPath::CylinderPlanner, 99u32.into()).expect("set");
+        assert_eq!(c.cylinder_planner, PlanChoice::Auto);
+    }
+
     /// A picture saved with its coat and glow in a path tracer's
     /// settings keeps them (docs/archive/projects/materials.md §4.2): they are
     /// lifted beside the lights, the shown engine's first, and the

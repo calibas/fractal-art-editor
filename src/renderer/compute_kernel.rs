@@ -40,7 +40,12 @@ pub enum TargetingState {
     /// Zero for every flame that targets today; the panel says so
     /// when it is not, because a picture missing part of its
     /// attractor has to admit it.
-    Active { words: usize, depth: usize, speedup: f64, mass: f64, lost: f64, unfound: f64 },
+    ///
+    /// `capped`: the plan stopped at its limit of work
+    /// (`Cylinders::capped`; docs/projects/plan-controls.md) -- complete
+    /// and less efficient from a proving planner, short of what it was
+    /// looking for from the ladder, whose `unfound` says by how much.
+    Active { words: usize, depth: usize, speedup: f64, mass: f64, lost: f64, unfound: f64, capped: bool },
 }
 
 /// **How often a refresh restarts a thread** (`docs/projects/
@@ -104,7 +109,7 @@ impl OrbitFuses {
 impl TargetingState {
     /// The state of a plan being drawn.
     fn active(c: &crate::scene::cylinder::Cylinders) -> Self {
-        Self::Active { words: c.words.len(), depth: c.depth, speedup: c.speedup(), mass: c.mass, lost: c.lost, unfound: c.unfound }
+        Self::Active { words: c.words.len(), depth: c.depth, speedup: c.speedup(), mass: c.mass, lost: c.lost, unfound: c.unfound, capped: c.capped }
     }
 }
 
@@ -176,6 +181,8 @@ pub fn plan_view(
             gpu: Some(&gpu),
             removals: &removals,
             min_len: FlameRenderer::path_min_len(config),
+            planner: config.cylinder_planner,
+            work: crate::scene::cylinder::Work::of(config.cylinder_completeness),
             ..Default::default()
         },
     );
@@ -782,6 +789,14 @@ pub struct FlameRenderer {
     /// Whether a wide plan made ahead caps the render (the default). For
     /// the measurement that chose it.
     cap_for_plans_ahead: bool,
+    /// The machine's settings for plans about the view
+    /// (`set_plan_pacing`; docs/projects/plan-controls.md, section 4): how
+    /// many of the view's radii a plan in reserve is made for, whether a
+    /// wide plan is kept ahead of the view at all, and how long the view
+    /// rests under one before its exact plan is made.
+    plan_margin: f64,
+    wide_plans: bool,
+    tighten_after: std::time::Duration,
     /// What targeting decided for the current view — reported to the
     /// panel, never read by the render path (which asks `cylinders`).
     targeting_state: TargetingState,
@@ -1166,6 +1181,9 @@ impl FlameRenderer {
             covered_since: None,
             plan_ahead: false,
             cap_for_plans_ahead: true,
+            plan_margin: STANDBY_MARGIN,
+            wide_plans: true,
+            tighten_after: TIGHTEN_AFTER,
             cylinder_relative: false,
             cylinder_offsets: false,
             persistent_orbits: true,
@@ -2881,12 +2899,14 @@ impl FlameRenderer {
         });
         // A flame with final or linked transforms is planned by the same
         // walk (`Cylinders::walked`), affine or not.
+        // And any flame the walk was chosen for (`PlanChoice::Walk`).
         if armed
             || config.flame.has_attachments()
+            || config.cylinder_planner == crate::scene::cylinder::PlanChoice::Walk
             || crate::scene::mobius::MobiusFlame::is_family_m(&config.flame, &reg)
         {
             std::time::Duration::from_millis(250)
-        } else if Self::planned_by_sampling(&config.flame, &reg) {
+        } else if Self::planned_by_sampling(&config.flame, &reg, config.cylinder_planner) {
             // The ladder (`scene::ladder`) takes a second or so on the
             // GPU: it waits for the view to settle, and plans in the
             // background.
@@ -2901,14 +2921,14 @@ impl FlameRenderer {
 
     /// Whether the ladder is what plans this flame (`Cylinders::sampled`):
     /// the desktop's, where the planner's kernel can be read.
-    fn planned_by_sampling(flame: &crate::scene::transforms::Flame, registry: &crate::variations::VariationRegistry) -> bool {
+    fn planned_by_sampling(flame: &crate::scene::transforms::Flame, registry: &crate::variations::VariationRegistry, planner: crate::scene::cylinder::PlanChoice) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            crate::scene::cylinder::Cylinders::sampled(flame, registry)
+            crate::scene::cylinder::Cylinders::sampled_as(flame, registry, planner)
         }
         #[cfg(target_arch = "wasm32")]
         {
-            let _ = (flame, registry);
+            let _ = (flame, registry, planner);
             false
         }
     }
@@ -4587,6 +4607,9 @@ impl FlameRenderer {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         config.flame.has_xaos().hash(&mut h);
+        // Which planner and how complete (docs/projects/plan-controls.md):
+        // each is another plan.
+        (config.cylinder_planner, config.cylinder_completeness).hash(&mut h);
         // Post-symmetry, all of it: a plan holds the words some copy of
         // whose image reaches the view (`scene::copies`), so its kind,
         // order, centre, shift and turn are each a different plan.
@@ -4794,7 +4817,7 @@ impl FlameRenderer {
         // **A wide plan draws all of this view: its tight plan waits for
         // the view to be left alone** (`TIGHTEN_AFTER`), and meanwhile the
         // next wide plan is made if this one is running out of room.
-        if self.plans_in_background(config) && self.wide_plan_draws(config) {
+        if self.wide_plans && self.plans_in_background(config) && self.wide_plan_draws(config) {
             let since = match self.covered_since {
                 Some((k, since)) if k == key => since,
                 _ => {
@@ -4807,7 +4830,7 @@ impl FlameRenderer {
             // would stop the other part-made.
             let view = self.cylinder_view(config);
             let wide_coming = self.plan_job.as_ref().is_some_and(|j| j.kind == PlanKind::Standby && has_room(j.view, view));
-            if now.duration_since(since) < TIGHTEN_AFTER || wide_coming {
+            if now.duration_since(since) < self.tighten_after || wide_coming {
                 self.keep_a_wide_plan_ahead(device, queue, config, key);
                 return false;
             }
@@ -4899,6 +4922,8 @@ impl FlameRenderer {
                     removals: &removals,
                     refine: &refine,
                     min_len,
+                    planner: config.cylinder_planner,
+                    work: crate::scene::cylinder::Work::of(config.cylinder_completeness),
                     ..Default::default()
                 },
             )
@@ -5417,7 +5442,10 @@ impl FlameRenderer {
     /// little -- is what draws it.
     fn wide_plan_draws(&self, config: &FractalConfig) -> bool {
         let view = self.cylinder_view(config);
-        !self.showing_on_the_way && self.on_screen_covers(config) && self.applied_view.is_some_and(|v| v.radius <= WIDE_AT_MOST * view.radius)
+        // "A little wider": a plan in reserve's margin and a quarter
+        // (2.5 radii at the default margin of 2, `WIDE_AT_MOST`).
+        let at_most = WIDE_AT_MOST / STANDBY_MARGIN * self.plan_margin;
+        !self.showing_on_the_way && self.on_screen_covers(config) && self.applied_view.is_some_and(|v| v.radius <= at_most * view.radius)
     }
 
     /// **Keep a wide plan ahead of the view** (plan-reuse.md, part B):
@@ -5438,7 +5466,7 @@ impl FlameRenderer {
             return;
         }
         self.cancel_plan_job();
-        let wide = crate::scene::cylinder::View { radius: view.radius * STANDBY_MARGIN, ..view };
+        let wide = crate::scene::cylinder::View { radius: view.radius * self.plan_margin, ..view };
         let gpu = self.gpu_planner(device, queue);
         self.plan_job = self.spawn_plan(config, PlanKind::Standby, wide, 0, gpu).ok();
         self.plan_ahead = self.plan_job.is_some();
@@ -5458,6 +5486,25 @@ impl FlameRenderer {
     /// for.
     pub fn plan_caps_the_render(&self) -> bool {
         self.plan_job.as_ref().is_some_and(|j| j.kind == PlanKind::Tight || (self.plan_ahead && self.cap_for_plans_ahead))
+    }
+
+    /// **The machine's settings for plans about the view**
+    /// (docs/projects/plan-controls.md, section 4): `margin`, the view's
+    /// radii a plan in reserve is made for; `wide_plans`, whether one is
+    /// kept ahead of the view at all (off, every stop is planned for
+    /// exactly, and a held reserve is let go); `tighten_after`, how long
+    /// the view rests under a wide plan before its exact one is made;
+    /// `yields`, whether the render gives way to a plan made ahead. None
+    /// changes what a finished picture is.
+    pub fn set_plan_pacing(&mut self, margin: f64, wide_plans: bool, tighten_after: std::time::Duration, yields: bool) {
+        let margin = if margin.is_finite() { margin.clamp(1.25, 4.0) } else { STANDBY_MARGIN };
+        if !wide_plans && self.wide_plans {
+            self.standby = None;
+        }
+        self.plan_margin = margin;
+        self.wide_plans = wide_plans;
+        self.tighten_after = tighten_after;
+        self.cap_for_plans_ahead = yields;
     }
 
     /// For the measurement: a wide plan made ahead caps the render, or not.
@@ -5562,9 +5609,9 @@ impl FlameRenderer {
         // The tight plan is up: now the standby around it, in reserve --
         // unless one with room for this view is held already.
         let held = self.standby.as_ref().is_some_and(|s| s.flame_key == job.flame_key && has_room(s.view, job.view));
-        if self.cylinders.is_some() && !held {
+        if self.cylinders.is_some() && !held && self.wide_plans {
             let wide = crate::scene::cylinder::View {
-                radius: job.view.radius * STANDBY_MARGIN,
+                radius: job.view.radius * self.plan_margin,
                 ..job.view
             };
             let gpu = self.gpu_planner(device, queue);
@@ -5588,6 +5635,8 @@ impl FlameRenderer {
         let removals = crate::scene::word_tree::parse_removals(&config.word_removals);
         let refine = self.split_for(config).to_vec();
         let min_len = Self::path_min_len(config);
+        // Which planner, and what the plan may take: the config's.
+        let ask = (config.cylinder_planner, crate::scene::cylinder::Work::of(config.cylinder_completeness));
         let slicer = std::rc::Rc::new(crate::scene::backward::Slicer::every(WEB_PLAN_SLICE));
         let s = slicer.clone();
         let on_the_way: std::rc::Rc<std::cell::RefCell<Option<crate::scene::cylinder::Cylinders>>> = Default::default();
@@ -5607,9 +5656,9 @@ impl FlameRenderer {
                     let mut g = g.borrow_mut();
                     #[cfg(not(target_arch = "wasm32"))]
                     let mut g = g.lock().unwrap_or_else(|e| e.into_inner());
-                    crate::scene::cylinder::Cylinders::plan_sliced(&flame, &registry, view, Some(&mut g), &removals, &refine, min_len, deliver, &s).await
+                    crate::scene::cylinder::Cylinders::plan_sliced(&flame, &registry, view, Some(&mut g), &removals, &refine, min_len, deliver, ask, &s).await
                 }
-                None => crate::scene::cylinder::Cylinders::plan_sliced(&flame, &registry, view, None, &removals, &refine, min_len, deliver, &s).await,
+                None => crate::scene::cylinder::Cylinders::plan_sliced(&flame, &registry, view, None, &removals, &refine, min_len, deliver, ask, &s).await,
             }
         });
         PlanJob {
@@ -5655,6 +5704,8 @@ impl FlameRenderer {
         let removals = crate::scene::word_tree::parse_removals(&config.word_removals);
         let refine = self.split_for(config).to_vec();
         let min_len = Self::path_min_len(config);
+        // Which planner, and what the plan may take: the config's.
+        let ask = (config.cylinder_planner, crate::scene::cylinder::Work::of(config.cylinder_completeness));
         let cancel = Arc::new(AtomicBool::new(false));
         let flag = cancel.clone();
         let (tx, rx) = std::sync::mpsc::channel();
@@ -5672,7 +5723,10 @@ impl FlameRenderer {
                 &registry,
                 view,
                 crate::scene::backward::PlanOptions {
-                    budget: crate::scene::backward::TIME_BUDGET,
+                    planner: ask.0,
+                    work: ask.1,
+                    // A thread of its own: nothing blocks.
+                    inline: None,
                     cancel: Some(&flag),
                     gpu: gpu.as_deref(),
                     removals: &removals,

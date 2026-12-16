@@ -376,7 +376,10 @@ offsets, so it plans a carried flame to about 1e12 (2 to 7 s at 1e8 to
 1e12 on the test flames; up to its 20 s budget where the plan is many
 long words -- the CPU's share of a sweep is the next thing to cut). Next:
 item 5, the colour beside the offsets; an arm or a draw in a carried
-plan; then the inverses for the Flame Attractor only. Before these, plans that follow the view
+plan; then the inverses for the Flame Attractor only. **The planner by
+choice, a plan's limit counted in work instead of time, and the
+machine's settings** are built ([plan-controls.md](plan-controls.md)),
+not seen in the app. Before these, plans that follow the view
 ([plan-reuse.md](plan-reuse.md)).
 
 Opt-in, the older coverage work paused. Agreed order: **C14, then C13, C15**;

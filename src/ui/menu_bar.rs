@@ -279,6 +279,29 @@ pub fn render_menu_bar(
                     .response
                     .on_hover_text(t!("menu.tooltip_frame_governor"));
                 }
+                // Focused Rendering on this machine
+                // (docs/projects/plan-controls.md, section 4): how its
+                // plans are made about the view. Which planner and how
+                // complete are the flame's, in the Paths panel.
+                ui.menu_button(t!("menu.focused"), |ui| {
+                    rows_do_not_wrap(ui);
+                    let mut f = menu_state.focused;
+                    let was = f;
+                    ui.checkbox(&mut f.wide_plans, t!("menu.focused_wide_plans")).on_hover_text(t!("menu.tooltip_focused_wide_plans"));
+                    ui.add_enabled_ui(f.wide_plans, |ui| {
+                        ui.add(egui::Slider::new(&mut f.margin, 1.25..=4.0).text(t!("menu.focused_margin"))).on_hover_text(t!("menu.tooltip_focused_margin"));
+                        ui.add(egui::Slider::new(&mut f.tighten_after, 1.0..=30.0).suffix(" s").text(t!("menu.focused_tighten_after")))
+                            .on_hover_text(t!("menu.tooltip_focused_tighten_after"));
+                        ui.checkbox(&mut f.yields, t!("menu.focused_yields")).on_hover_text(t!("menu.tooltip_focused_yields"));
+                    });
+                    ui.checkbox(&mut f.learn_rates, t!("menu.focused_learn_rates")).on_hover_text(t!("menu.tooltip_focused_learn_rates"));
+                    ui.checkbox(&mut f.keep_picture, t!("menu.focused_keep_picture")).on_hover_text(t!("menu.tooltip_focused_keep_picture"));
+                    if f != was {
+                        menu_actions.rendering.set_focused = Some(f);
+                    }
+                })
+                .response
+                .on_hover_text(t!("menu.tooltip_focused"));
                 ui.add_enabled_ui(menu_state.governor.is_on(), |ui| {
                     use crate::storage::settings::TargetRate;
                     let label = |r: TargetRate| match r {

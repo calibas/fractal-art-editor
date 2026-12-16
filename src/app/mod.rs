@@ -898,17 +898,9 @@ impl App {
         );
         // The app plans deep-zoom cylinders off the UI thread.
         flame_renderer.set_background_planning(true);
-        // ...and a replayed plan learns from the render which of its
-        // words land in the frame (docs/projects/plan-reuse.md, part D).
-        // The desktop's for now: it takes the frame-coverage buffer's
-        // binding, one more storage buffer than a browser may allow.
-        #[cfg(not(target_arch = "wasm32"))]
-        flame_renderer.set_rate_learning(std::env::var_os("FAE_NO_RATE_LEARNING").is_none());
-        // For telling a glitch's cause apart: `FAE_NO_RATE_LEARNING=1`
-        // draws every plan as it was made, `FAE_PLAN_RESTARTS=1` restarts
-        // the picture at every plan applied (plan-reuse.md, "Switches").
-        #[cfg(not(target_arch = "wasm32"))]
-        flame_renderer.set_keeps_picture(std::env::var_os("FAE_PLAN_RESTARTS").is_none());
+        // ...as the machine's settings say (`plan_pacing`): the defaults
+        // until the first frame reads them.
+        plan_pacing(&mut flame_renderer, &Default::default());
 
         // ConfigManager loads SystemSettings automatically
         let config_manager = ConfigManager::new(initial_config.clone());
@@ -1390,11 +1382,7 @@ impl App {
                                         ));
                                         if let Some(r) = app.flame_renderer.as_mut() {
                                             r.set_background_planning(true);
-                                            #[cfg(not(target_arch = "wasm32"))]
-                                            {
-                                                r.set_rate_learning(std::env::var_os("FAE_NO_RATE_LEARNING").is_none());
-                                                r.set_keeps_picture(std::env::var_os("FAE_PLAN_RESTARTS").is_none());
-                                            }
+                                            plan_pacing(r, &app.config_manager.system_settings().focused);
                                         }
                                         app.effect_chain = crate::renderer::effect_chain::EffectChainRunner::new(
                                             &app.gpu.device,
@@ -3474,6 +3462,9 @@ impl App {
                 // little, and the governor HOLDS -- the planner's GPU work
                 // lengthens these frames, and read as the render's cost it
                 // would shed a batch that fits.
+                // The machine's settings for plans about the view, as they
+                // are now (the Rendering menu changes them).
+                plan_pacing(renderer, &self.config_manager.system_settings().focused);
                 let planning = renderer.plan_caps_the_render();
                 // The governor can be switched off (Rendering menu): every
                 // frame then dispatches the chosen workgroups, and the
@@ -5156,4 +5147,25 @@ mod governor_tests {
         assert_eq!(fill_step(3.0, 0.0, full, full, budget), 3.0);
         assert_eq!(fill_step(3.0, f64::NAN, full, full, budget), 3.0);
     }
+}
+
+/// **The machine's Focused Rendering settings, handed to the renderer**
+/// (`SystemSettings::focused`; docs/projects/plan-controls.md, section 4).
+///
+/// A replayed plan learns from the render which of its words land in the
+/// frame on the desktop only: it takes the frame-coverage buffer's
+/// binding, one more storage buffer than a browser may allow. And two
+/// switches stay for telling a glitch's cause apart, whatever the
+/// settings say: `FAE_NO_RATE_LEARNING=1` draws every plan as it was made,
+/// `FAE_PLAN_RESTARTS=1` restarts the picture at every plan applied.
+fn plan_pacing(renderer: &mut crate::renderer::compute_kernel::FlameRenderer, focused: &crate::storage::settings::FocusedSettings) {
+    let f = focused.clamped();
+    renderer.set_plan_pacing(f.margin as f64, f.wide_plans, std::time::Duration::from_secs_f32(f.tighten_after), f.yields);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        renderer.set_rate_learning(f.learn_rates && std::env::var_os("FAE_NO_RATE_LEARNING").is_none());
+        renderer.set_keeps_picture(f.keep_picture && std::env::var_os("FAE_PLAN_RESTARTS").is_none());
+    }
+    #[cfg(target_arch = "wasm32")]
+    renderer.set_keeps_picture(f.keep_picture);
 }

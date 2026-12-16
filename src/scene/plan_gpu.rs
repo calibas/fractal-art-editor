@@ -1422,7 +1422,7 @@ impl Evaluate for OffsetReplays<'_> {
             lost: 0.0,
             sampling_leak: 0.0,
             unfound: 0.0,
-            timed_out: false,
+            capped: false,
             efficiency: 1.0,
             depth,
             composable: false,

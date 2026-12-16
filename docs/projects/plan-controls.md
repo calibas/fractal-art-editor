@@ -1,6 +1,6 @@
 # Focused Rendering: a plan that does not depend on the clock, and controls
 
-**Status 2026-12-15:** planned; being built on `deep-zoom-symmetry`.
+**Status 2026-12-15:** built on `deep-zoom-symmetry` (section 7), not seen in the app.
 Asked by the user: choose the planner (Auto as today), control how far
 beyond the view a plan reaches, how complete it must be and what it may
 cost -- and no budget that is a time.
@@ -29,7 +29,7 @@ is counted in what the planner does:
 
 | planner | counted | at the limit |
 |---|---|---|
-| the inverse walk | nodes of its frontier it has taken up | forces the frontier, as it did on the clock |
+| the inverse walk | points it has pulled back (each level, every point of every word on its frontier) | forces the frontier, as it did on the clock |
 | the forward search | nodes expanded | keeps the frontier, as it did on the clock |
 | the ladder | runs | returns what it has, marked, if its estimate is under the refusal's; refuses otherwise, saying what it missed |
 
@@ -52,10 +52,12 @@ is counted in what the planner does:
 | sampling: stops looking when the plan is estimated to miss under | 0.2% | 0.02% | 0.002% |
 | sampling: refuses a plan estimated to miss over | 2% | 1% | 0.2% |
 | sampling: runs at most | 8 | 24 | 96 |
-| the walk and the forward search: nodes at most | a quarter | to be measured so that no plan that finishes in 20 s today meets it | four times |
+| the walk: points pulled back at most | 4.2 million | 67 million | 268 million |
+| the forward search: nodes at most | 65,536 | 1,048,576 | 4,194,304 |
 
-The node limits are set by counting what today's plans take (section 5),
-not guessed.
+Set by counting what today's plans take (section 7), not guessed. (The
+plan had the walk counted in nodes too; points are what its time goes
+on.)
 
 **Not exact, and said**: the ladder's samples are evaluated on the GPU in
 f32, and two GPUs can round differently, so a sampled plan can differ in
@@ -116,3 +118,68 @@ plan on the way.
 
 Controls for the offsets' precision; a per-flame margin; the walk under
 post-symmetry; sampling on the web.
+
+## 7. As built (2026-12-15)
+
+All of sections 2 to 4, on `deep-zoom-symmetry`. Not seen in the app.
+
+**The walk's work is counted in points, not nodes.** The plan said
+nodes. Counted on the corpus (`what_plans_take_in_nodes`, the limit
+lifted): one flame takes 31,000 nodes a second and another 860, because
+a node of Julian Disc holds thousands of points and one of a cylinder's
+flame a handful -- a limit in nodes was seconds on one and twenty
+minutes on the other. The points a level pulls back track the time
+within a factor of ten (0.2 to 2 million a second).
+
+| | the most a plan of the corpus took | in | Normal's limit |
+|---|---|---|---|
+| the walk | 10.5 million points (random1 at 1e10) | 7.3 s | 67 million |
+| the forward search | 185 nodes | under a millisecond | 1,048,576 |
+
+No plan of the corpus took the old 20 s; none meets Normal. Draft is a
+sixteenth (4.2 million points: it cuts the three largest), Thorough four
+times.
+
+**The walk, chosen, reads a flame without arms.** Its analysis refused
+one ("the forward planner is exact here"); chosen, it plans it as it
+plans a flame with finals, every transform one arm
+(`Backward::cached_chosen`, kept under a key of its own).
+
+**The ladder no longer reads a clock.** Its plan at 1e10 on the affine
+flame was cut at 20 s holding 99.927% of the proven plan's light; it now
+makes its runs (22.9 s here) and holds 99.940%, the same on any machine.
+Its plans that finished inside the old budget are the same plans, word
+for word in count (1,587 at 1e8; 1,867, 1,720, 685, 985 on the
+per-sample gate). A plan estimated to miss more than it may is refused
+with the figure (`NoCylinders::SampledIncomplete`), where it was
+"sampling found nothing".
+
+**The gates.**
+
+- `a_plan_stopped_at_its_work_is_the_same_twice` (CPU): the forward
+  search stopped at 0, 5, 40 and 400 nodes -- marked, complete, deeper
+  with more work, and the same plan made again.
+- `a_chosen_planner_plans_or_says_why_not` (CPU): Forward is Auto's plan
+  on an affine flame; the walk plans it when chosen; sampling without a
+  GPU planner, the forward search on a flame with arms and the walk under
+  xaos each refuse with the choice named.
+- `a_chosen_planners_render_is_the_untargeted_render` (GPU): an affine
+  flame planned by the walk, by sampling and by the forward search, and
+  the nonlinear one by sampling, zooms 20 to 3,000, by density against
+  the plain render: 16 of 16. Sampling refuses a blur by name; the
+  forward search, chosen, refuses the nonlinear flame and nothing plans
+  in its place.
+- `the_planner_and_completeness_are_saved_with_the_flame`,
+  `the_focused_settings_are_the_machines` (CPU).
+- The ladder's and the plan-reuse gates (14), the library's tests
+  (2,505), the web build.
+
+**Not done.**
+
+- The web's forward search is still cut after 1.5 s where it blocks the
+  page (section 2's stated exception).
+- The compact (phone) menu has no Focused Rendering settings.
+- A capped plan's line in the panel says it stopped; it does not say how
+  far through its limit a finished plan got.
+- Not seen in the app: the Paths panel's two rows and the Rendering
+  menu's submenu were compiled, not looked at.

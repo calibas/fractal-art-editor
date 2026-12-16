@@ -60,6 +60,40 @@ pub(super) fn focused_rendering(
     if !config.cylinder_targeting {
         return;
     }
+    // Which planner, and how complete its plan must be
+    // (docs/projects/plan-controls.md): the flame's, saved with it.
+    {
+        use crate::scene::cylinder::{Completeness as C, PlanChoice as P};
+        let planner = |p: P| match p {
+            P::Auto => (t!("view.planner_auto"), t!("view.tooltip_planner_auto")),
+            P::Forward => (t!("view.planner_forward"), t!("view.tooltip_planner_forward")),
+            P::Walk => (t!("view.planner_walk"), t!("view.tooltip_planner_walk")),
+            P::Sampling => (t!("view.planner_sampling"), t!("view.tooltip_planner_sampling")),
+        };
+        ui.horizontal(|ui| {
+            ui.label(t!("view.planner")).on_hover_text(t!("view.tooltip_planner"));
+            for p in P::ALL {
+                let (label, tip) = planner(p);
+                if ui.selectable_label(config.cylinder_planner == p, label.as_ref()).on_hover_text(tip).clicked() && config.cylinder_planner != p {
+                    let _ = config_manager.update_param(ConfigPath::CylinderPlanner, p.code().into());
+                }
+            }
+        });
+        let completeness = |c: C| match c {
+            C::Draft => (t!("view.completeness_draft"), t!("view.tooltip_completeness_draft")),
+            C::Normal => (t!("view.completeness_normal"), t!("view.tooltip_completeness_normal")),
+            C::Thorough => (t!("view.completeness_thorough"), t!("view.tooltip_completeness_thorough")),
+        };
+        ui.horizontal(|ui| {
+            ui.label(t!("view.completeness")).on_hover_text(t!("view.tooltip_completeness"));
+            for c in C::ALL {
+                let (label, tip) = completeness(c);
+                if ui.selectable_label(config.cylinder_completeness == c, label.as_ref()).on_hover_text(tip).clicked() && config.cylinder_completeness != c {
+                    let _ = config_manager.update_param(ConfigPath::CylinderCompleteness, c.code().into());
+                }
+            }
+        });
+    }
     use crate::renderer::TargetingState as TS;
     if let Some(secs) = deep_zoom.planning {
         ui.horizontal(|ui| {
@@ -75,7 +109,7 @@ pub(super) fn focused_rendering(
         TS::Off => t!("view.targeting_off").to_string(),
         TS::NotPlanar => t!("view.targeting_not_planar").to_string(),
         TS::NotWorthIt { speedup } => t!("view.targeting_not_worth_it", speedup = format!("{speedup:.2}")).to_string(),
-        TS::Active { words, depth, speedup, lost, unfound, .. } => {
+        TS::Active { words, depth, speedup, lost, unfound, capped, .. } => {
             let mut line = if *speedup >= 1.0 {
                 t!(
                     "view.targeting_active",
@@ -100,6 +134,13 @@ pub(super) fn focused_rendering(
             if *unfound > 0.0 {
                 line.push(' ');
                 line.push_str(&t!("view.targeting_unfound", percent = format!("{:.2}", unfound * 100.0)).to_string());
+            }
+            // A plan that stopped at its limit of work says so: the
+            // ladder's is short of what it was looking for, a proving
+            // planner's is whole and wastes more samples.
+            if *capped {
+                line.push(' ');
+                line.push_str(&if *unfound > 0.0 { t!("view.targeting_capped_sampled") } else { t!("view.targeting_capped") }.to_string());
             }
             line
         }
@@ -136,6 +177,25 @@ fn declined_reason(why: &crate::scene::cylinder::NoCylinders) -> String {
         NC::PostSymmetry => t!("view.no_cyl_post_symmetry").to_string(),
         NC::SampledNothing { refused } => t!("view.no_cyl_sampled_nothing", reason = declined_reason(refused)).to_string(),
         NC::SampledTooDeep { refused } => t!("view.no_cyl_sampled_too_deep", reason = declined_reason(refused)).to_string(),
+        NC::SampledIncomplete { unfound, runs, refused } => {
+            t!("view.no_cyl_sampled_incomplete", percent = format!("{:.1}", unfound * 100.0), runs = runs.to_string(), reason = declined_reason(refused)).to_string()
+        }
+        NC::Chosen { planner, why } => {
+            use crate::scene::cylinder::PlanChoice as P;
+            let name = match planner {
+                P::Auto => t!("view.planner_auto"),
+                P::Forward => t!("view.planner_forward"),
+                P::Walk => t!("view.planner_walk"),
+                P::Sampling => t!("view.planner_sampling"),
+            };
+            match why {
+                Some(why) => t!("view.no_cyl_chosen", planner = name, reason = declined_reason(why)).to_string(),
+                None => t!("view.no_cyl_chosen_only", planner = name).to_string(),
+            }
+        }
+        NC::Arms => t!("view.no_cyl_arms").to_string(),
+        NC::NoGpuPlanner => t!("view.no_cyl_no_gpu_planner").to_string(),
+        NC::NotSampled => t!("view.no_cyl_not_sampled").to_string(),
     }
 }
 

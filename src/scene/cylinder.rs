@@ -262,9 +262,154 @@ pub const ROOT_PROBE_SHRINK: f64 = 1e-2;
 /// and it costs a few hundred bound evaluations.
 pub const ROOT_PROBE_PASS: f64 = 0.5;
 
+/// **Which planner plans a flame** (docs/projects/plan-controls.md): the
+/// user's choice, saved with the flame. `Auto` is the planners in their
+/// order (`Cylinders::plan_inner`); any other is that planner or a refusal
+/// that says so (`NoCylinders::Chosen`), never another planner in its
+/// place.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlanChoice {
+    #[default]
+    Auto,
+    /// The forward search: a word's image bounded and refined.
+    Forward,
+    /// The inverse walk: the view pulled back through the maps' inverses.
+    Walk,
+    /// The ladder: the view's words found by sampling.
+    Sampling,
+}
+
+impl PlanChoice {
+    pub const ALL: [PlanChoice; 4] = [PlanChoice::Auto, PlanChoice::Forward, PlanChoice::Walk, PlanChoice::Sampling];
+
+    /// As a config value carries it.
+    pub fn code(self) -> u32 {
+        self as u32
+    }
+
+    /// From a config value; one it does not know is `Auto`.
+    pub fn from_code(code: u32) -> Self {
+        Self::ALL.get(code as usize).copied().unwrap_or_default()
+    }
+}
+
+/// **How complete a plan must be, and so how much work it may take**
+/// (docs/projects/plan-controls.md): the user's, saved with the flame.
+/// `Normal` is what every plan was before there was a choice.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Completeness {
+    Draft,
+    #[default]
+    Normal,
+    Thorough,
+}
+
+impl Completeness {
+    pub const ALL: [Completeness; 3] = [Completeness::Draft, Completeness::Normal, Completeness::Thorough];
+
+    pub fn code(self) -> u32 {
+        self as u32
+    }
+
+    /// From a config value; one it does not know is `Normal`.
+    pub fn from_code(code: u32) -> Self {
+        Self::ALL.get(code as usize).copied().unwrap_or_default()
+    }
+}
+
+/// **What a plan may take, counted in what the planner does**
+/// (docs/projects/plan-controls.md). It was a time (`TIME_BUDGET`, 20 s):
+/// a plan then depended on the machine, and for the ladder so did the
+/// picture -- a slower machine's plan held fewer of the view's words.
+/// Counted in work, the same flame and view give the same plan anywhere.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Work {
+    /// Nodes the forward search may expand before its frontier is kept as
+    /// it stands: complete, less efficient, and marked
+    /// (`Cylinders::capped`).
+    pub nodes: usize,
+    /// Points the inverse walk may pull back -- each level, every point
+    /// of every word on its frontier -- before it forces the frontier as
+    /// it stands. Points and not nodes: a node of Julian Disc holds
+    /// thousands and one of a cylinder's flame a handful, and counted in
+    /// nodes the same limit was seconds on one and minutes on the other
+    /// (860 against 31,000 nodes a second, measured).
+    pub points: usize,
+    /// The ladder's runs at most.
+    pub runs: usize,
+    /// The ladder stops looking when its plan is estimated to miss under
+    /// this share of the view's light.
+    pub unfound_done: f64,
+    /// And refuses a plan estimated to miss more than this.
+    pub unfound_most: f64,
+}
+
+/// [`Work::nodes`] and [`Work::points`] at `Normal`: past what any plan
+/// of the corpus takes that finished inside the old 20 s
+/// (docs/projects/plan-controls.md, section 5, where they were counted:
+/// `what_plans_take_in_nodes`). The walk's largest there pulled back 10.5
+/// million points, in 7 s; at 0.2 to 2 million points a second this limit
+/// is one to five minutes of planning. The forward search's largest
+/// expanded 185 nodes: its limit is a net, not a measure.
+pub const WORK_NODES: usize = 1 << 20;
+pub const WORK_POINTS: usize = 1 << 26;
+
+impl Work {
+    pub fn of(completeness: Completeness) -> Work {
+        match completeness {
+            Completeness::Draft => Work { nodes: WORK_NODES / 16, points: WORK_POINTS / 16, runs: 8, unfound_done: 2e-3, unfound_most: 2e-2 },
+            Completeness::Normal => Work { nodes: WORK_NODES, points: WORK_POINTS, runs: 24, unfound_done: 2e-4, unfound_most: 1e-2 },
+            Completeness::Thorough => Work { nodes: WORK_NODES * 4, points: WORK_POINTS * 4, runs: 96, unfound_done: 2e-5, unfound_most: 2e-3 },
+        }
+    }
+
+    /// `Normal`, but for the nodes and the points: a probe that only asks
+    /// whether a planner takes a flame, or a test of what a limit does.
+    pub fn nodes(nodes: usize) -> Work {
+        Work { nodes, points: nodes, ..Work::of(Completeness::Normal) }
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests: what the last plan made on this thread took -- nodes (the
+    /// forward search's expanded, the walk's taken up) and the walk's
+    /// points -- for counting what plans cost against [`WORK_NODES`] and
+    /// [`WORK_POINTS`].
+    pub(crate) static WORK_TAKEN: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+impl Default for Work {
+    fn default() -> Self {
+        Work::of(Completeness::Normal)
+    }
+}
+
 /// Why a flame cannot be cylinder-targeted.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NoCylinders {
+    /// **The planner chosen for the flame** (`PlanChoice`) cannot plan
+    /// it, for `why` -- or, with no `why`, only that it was chosen: what
+    /// the ladder says beside what it then found. A chosen planner is
+    /// never replaced by another.
+    Chosen { planner: PlanChoice, why: Option<Box<NoCylinders>> },
+    /// The forward search was chosen for a flame with arms or final
+    /// transforms: it has no way to say which of a map's images a word
+    /// takes, and plans in the orbit's space, before a final.
+    Arms,
+    /// Sampling was chosen where no GPU planner was given: the web, or a
+    /// plan made without one.
+    NoGpuPlanner,
+    /// Sampling was chosen for a flame the ladder does not take: its maps
+    /// draw beyond their arms or keep state, or it has final or linked
+    /// transforms (`ladder::takes`).
+    NotSampled,
+    /// The ladder ran its `runs` and its plan is still estimated to miss
+    /// `unfound` of the view's light, more than it may
+    /// (`Work::unfound_most`).
+    SampledIncomplete { unfound: f64, runs: usize, refused: Box<NoCylinders> },
     /// A transform contains something with no forward bound, so
     /// there is no way to push a disc through it. Names the transform
     /// and what inside it refused.
@@ -445,7 +590,7 @@ pub struct Cylinders {
     /// its frontier as it stood: complete, but its words are wherever the
     /// search had reached -- the inverse walk's, or the forward search's,
     /// whose unexpanded words are larger than the view.
-    pub timed_out: bool,
+    pub capped: bool,
     /// The fraction of forced samples that land in the frame, weighted
     /// by the words' probabilities. One everywhere except the inverse
     /// walk, which verifies each word by replaying it forward on a
@@ -652,7 +797,7 @@ impl Cylinders {
 
         let started = std::time::Instant::now();
         let mut regions_computed = 0usize;
-        let mut timed_out = false;
+        let mut capped = false;
         let mut pops = 0usize;
         let mut by_depth: Vec<[usize; 3]> = vec![[0; 3]; MAX_DEPTH + 2];
         while let Some((_, idx)) = heap.pop() {
@@ -669,7 +814,7 @@ impl Cylinders {
                 || (pops % 256 == 0 && started.elapsed() > MOBIUS_TIME_BUDGET)
             {
                 lost += inc;
-                timed_out = true;
+                capped = true;
                 heap.clear();
                 for p in pending.iter_mut() {
                     lost += std::mem::take(p);
@@ -799,7 +944,7 @@ impl Cylinders {
             }
         }
         if kept.is_empty() {
-            return Err(if timed_out {
+            return Err(if capped {
                 NoCylinders::TimedOut { nodes: nodes.len() }
             } else {
                 NoCylinders::ViewIsEmpty
@@ -813,7 +958,7 @@ impl Cylinders {
             lost,
             sampling_leak,
             unfound: 0.0,
-            timed_out: false,
+            capped: false,
             efficiency: 1.0,
             depth,
             composable: false,
@@ -959,31 +1104,37 @@ impl Cylinders {
         refine: &[Vec<u32>],
         min_len: usize,
         deliver: Option<(&dyn Fn(Self), std::time::Duration)>,
+        ask: (PlanChoice, Work),
         slicer: &crate::scene::backward::Slicer,
     ) -> Result<Self, NoCylinders> {
-        use crate::scene::backward::{Backward, Blocking, CpuEval, PlanOptions, Trace, TIME_BUDGET};
+        use crate::scene::backward::{Backward, Blocking, CpuEval, PlanOptions, Trace};
+        let (planner, work) = ask;
         slicer.tick().await;
-        if !(ARMS_ENABLED && Self::walked(flame)) {
-            return Self::plan(flame, registry, view).map(|p| crate::scene::word_tree::remove(&p, removals));
+        if !Self::walks(flame, planner) {
+            let opts = PlanOptions { planner, work, removals, refine, min_len, ..Default::default() };
+            return Self::plan_opts(flame, registry, view, opts);
         }
-        Self::plannable(flame, registry)?;
+        // The walk chosen says so with its refusals.
+        let named = |why: NoCylinders| if planner == PlanChoice::Auto { why } else { NoCylinders::Chosen { planner, why: Some(Box::new(why)) } };
+        Self::plannable(flame, registry).map_err(named)?;
         // What the walk does not follow, as `plan_proven` says it: xaos
         // (its bookkeeping draws every symbol by weight) and
         // post-symmetry (it pulls one disc back).
         if flame.has_xaos() {
-            return Err(Self::walk_refused(flame, "it has xaos, which the walk's probabilities do not follow"));
+            return Err(named(Self::walk_refused(flame, "it has xaos, which the walk's probabilities do not follow")));
         }
         if crate::scene::copies::Copies::of(flame).is_some() {
-            return Err(NoCylinders::PostSymmetry);
+            return Err(named(NoCylinders::PostSymmetry));
         }
-        let b = match Backward::cached_sliced(flame, registry, slicer).await {
+        let b = match Backward::cached_sliced_as(flame, registry, slicer, planner == PlanChoice::Walk).await {
             Ok(b) => b,
-            Err(why) => return Err(Self::walk_refused(flame, &why)),
+            Err(why) => return Err(named(Self::walk_refused(flame, &why))),
         };
-        // Nothing blocks, so the web's plan needs no inline budget; the
-        // desktop's safety net applies.
+        // Nothing blocks here, so no clock: the work the plan may take.
         let opts = PlanOptions {
-            budget: TIME_BUDGET,
+            planner,
+            work,
+            inline: None,
             removals,
             refine,
             min_len,
@@ -1019,21 +1170,34 @@ impl Cylinders {
         family_j: bool,
         opts: crate::scene::backward::PlanOptions,
     ) -> Result<Self, NoCylinders> {
+        // **A planner chosen** (`PlanChoice`): that one, or its refusal
+        // with the choice named -- never another in its place.
+        let chosen = |why: NoCylinders| NoCylinders::Chosen { planner: opts.planner, why: Some(Box::new(why)) };
+        match opts.planner {
+            PlanChoice::Auto => {}
+            PlanChoice::Forward if Self::walked(flame) => return Err(chosen(NoCylinders::Arms)),
+            PlanChoice::Forward | PlanChoice::Walk => {
+                return Self::plan_proven(flame, registry, view, family_j, opts).map_err(chosen).map(|p| crate::scene::carried::carry(p, flame, registry, view));
+            }
+            PlanChoice::Sampling => {
+                Self::plannable(flame, registry).map_err(chosen)?;
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    let Some(gpu) = opts.gpu else { return Err(chosen(NoCylinders::NoGpuPlanner)) };
+                    if !crate::scene::ladder::takes(flame, registry) {
+                        return Err(chosen(NoCylinders::NotSampled));
+                    }
+                    return Self::plan_sampled(gpu, flame, registry, view, opts, NoCylinders::Chosen { planner: PlanChoice::Sampling, why: None });
+                }
+                #[cfg(target_arch = "wasm32")]
+                return Err(chosen(NoCylinders::NoGpuPlanner));
+            }
+        }
         let proven = Self::plan_proven(flame, registry, view, family_j, opts);
         #[cfg(not(target_arch = "wasm32"))]
         if let (Err(why), Some(gpu)) = (&proven, opts.gpu) {
             if crate::scene::ladder::answers(why) && crate::scene::ladder::takes(flame, registry) {
-                // A plan it hands over on the way is carried as the whole
-                // one is: past f32 a plan without references draws noise,
-                // and the whole plan would land on another arm of the
-                // shader and start the picture again.
-                let carrying = |p: Self| {
-                    if let Some(deliver) = opts.deliver {
-                        deliver(crate::scene::carried::carry(p, flame, registry, view));
-                    }
-                };
-                let on_the_way = crate::scene::backward::PlanOptions { deliver: opts.deliver.map(|_| &carrying as &dyn Fn(Self)), ..opts };
-                return crate::scene::ladder::plan(gpu, flame, registry, view, on_the_way, why.clone()).map(|p| crate::scene::carried::carry(p, flame, registry, view));
+                return Self::plan_sampled(gpu, flame, registry, view, opts, why.clone());
             }
         }
         // A replayed plan without references of its own -- the forward
@@ -1041,6 +1205,50 @@ impl Cylinders {
         // carried past f32 by derived ones, where the flame's variations
         // have them (`scene::carried`).
         proven.map(|p| crate::scene::carried::carry(p, flame, registry, view))
+    }
+
+    /// The ladder's plan (`scene::ladder::plan`), carried
+    /// (`scene::carried`) -- and so is each plan it hands over on the way:
+    /// past f32 a plan without references draws noise, and the whole plan
+    /// would land on another arm of the shader and start the picture
+    /// again.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn plan_sampled(
+        gpu: &std::sync::Mutex<crate::scene::plan_gpu::GpuPlanner>,
+        flame: &Flame,
+        registry: &crate::variations::VariationRegistry,
+        view: View,
+        opts: crate::scene::backward::PlanOptions,
+        refused: NoCylinders,
+    ) -> Result<Self, NoCylinders> {
+        let carrying = |p: Self| {
+            if let Some(deliver) = opts.deliver {
+                deliver(crate::scene::carried::carry(p, flame, registry, view));
+            }
+        };
+        let on_the_way = crate::scene::backward::PlanOptions { deliver: opts.deliver.map(|_| &carrying as &dyn Fn(Self)), ..opts };
+        crate::scene::ladder::plan(gpu, flame, registry, view, on_the_way, refused).map(|p| crate::scene::carried::carry(p, flame, registry, view))
+    }
+
+    /// **Whether the inverse walk is what plans `flame`** under `planner`:
+    /// chosen, or under `Auto` a flame with arms or finals (`walked`).
+    pub fn walks(flame: &Flame, planner: PlanChoice) -> bool {
+        match planner {
+            PlanChoice::Walk => true,
+            PlanChoice::Forward | PlanChoice::Sampling => false,
+            PlanChoice::Auto => ARMS_ENABLED && Self::walked(flame),
+        }
+    }
+
+    /// [`Self::sampled`] under a choice of planner: the ladder where it is
+    /// chosen and takes the flame, never where another is chosen.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn sampled_as(flame: &Flame, registry: &crate::variations::VariationRegistry, planner: PlanChoice) -> bool {
+        match planner {
+            PlanChoice::Auto => Self::sampled(flame, registry),
+            PlanChoice::Sampling => Self::plannable(flame, registry).is_ok() && crate::scene::ladder::takes(flame, registry),
+            PlanChoice::Forward | PlanChoice::Walk => false,
+        }
     }
 
     /// **Whether the ladder is what plans `flame`**: the proving planners
@@ -1061,7 +1269,9 @@ impl Cylinders {
         }
         let v = !Self::walked(flame) && Self::plannable(flame, registry).is_ok() && crate::scene::ladder::takes(flame, registry) && {
             let everything = View { centre: [0.0, 0.0], radius: 1e9, plotted: false };
-            let opts = crate::scene::backward::PlanOptions { budget: std::time::Duration::from_millis(50), ..Default::default() };
+            // A refusal for want of a bound comes before any node; a few
+            // are enough to tell a flame the forward search takes.
+            let opts = crate::scene::backward::PlanOptions { work: Work::nodes(256), ..Default::default() };
             Self::plan_proven(flame, registry, everything, ARMS_ENABLED, opts).is_err_and(|why| crate::scene::ladder::answers(&why))
         };
         *last = Some((key, v));
@@ -1083,7 +1293,11 @@ impl Cylinders {
         // word has to say which. Everything below that is specific to
         // arms is keyed on this and not on `family_j`, so a flame
         // without arms takes exactly the path it always took.
-        let armed = family_j && Self::walked(flame);
+        let armed = match opts.planner {
+            PlanChoice::Walk => true,
+            PlanChoice::Forward => false,
+            PlanChoice::Auto | PlanChoice::Sampling => family_j && Self::walked(flame),
+        };
 
         // **The inverse walk first, for an armed flame.** A flame the
         // inverse-walk analysis accepts is planned by pulling the view
@@ -1114,7 +1328,12 @@ impl Cylinders {
             // 60 seconds a plan -- on the UI thread, on every pan -- so
             // a flame the inverse walk refuses is refused, with its
             // reason, rather than handed to it.
-            return match crate::scene::backward::Backward::cached(flame, registry) {
+            let read = if opts.planner == PlanChoice::Walk {
+                crate::scene::backward::Backward::cached_chosen(flame, registry)
+            } else {
+                crate::scene::backward::Backward::cached(flame, registry)
+            };
+            return match read {
                 Ok(b) => b.plan_for(flame, view, opts),
                 Err(why) => Err(Self::walk_refused(flame, &why)),
             };
@@ -1424,15 +1643,20 @@ impl Cylinders {
             Some(bag)
         };
 
-        // **The search's time budget** (`PlanOptions::budget`, as the
-        // inverse walk's): past it, every node not yet expanded is kept as
-        // it stands, as the depth cap keeps its frontier -- complete, less
-        // efficient. Checked between nodes, so each node is either
-        // expanded whole or kept whole; and not before the first level,
-        // whose root is the empty word. A cancel stops it outright: the
-        // view has moved on.
-        let started = std::time::Instant::now();
-        let mut timed_out = false;
+        // **The search's limit** (`PlanOptions::work`, as the inverse
+        // walk's): past that many nodes expanded, every node not yet
+        // expanded is kept as it stands, as the depth cap keeps its
+        // frontier -- complete, less efficient. Counted, not timed, so the
+        // same view gives the same plan on any machine
+        // (docs/projects/plan-controls.md); where a plan blocks the page
+        // it is cut by the clock as well (`PlanOptions::inline`), which
+        // changes its efficiency and nothing else. Checked between nodes,
+        // so each node is either expanded whole or kept whole; and not
+        // before the first level, whose root is the empty word. A cancel
+        // stops it outright: the view has moved on.
+        let started = web_time::Instant::now();
+        let mut expanded = 0usize;
+        let mut capped = false;
         let cancelled = || opts.cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed));
         for depth in 0..MAX_DEPTH {
             if frontier.is_empty() {
@@ -1445,13 +1669,14 @@ impl Cylinders {
                     if cancelled() {
                         return Err(NoCylinders::TimedOut { nodes: kept.len() + next.len() });
                     }
-                    if started.elapsed() > opts.budget {
-                        timed_out = true;
+                    if expanded >= opts.work.nodes || opts.inline.is_some_and(|t| started.elapsed() > t) {
+                        capped = true;
                         next.push(node);
                         next.extend(nodes);
                         break;
                     }
                 }
+                expanded += 1;
                 for &(sym, w) in &alphabet {
                     let i = sym_transform(sym) as usize;
                     // **The new symbol is applied FIRST, not last.**
@@ -1629,7 +1854,7 @@ impl Cylinders {
             // reaches 25981 without it, which is the branching factor
             // to the depth and the same symptom `spherical.fflame`
             // showed above.
-            if timed_out {
+            if capped {
                 frontier = next;
                 break;
             }
@@ -1661,7 +1886,7 @@ impl Cylinders {
         // so its samples spread wider than they need to, which costs
         // efficiency and not correctness. A budget's frontier can be
         // wider than the table holds, which is still `TooManyWords`.
-        if timed_out && kept.len() + frontier.len() > MAX_WORDS {
+        if capped && kept.len() + frontier.len() > MAX_WORDS {
             return Err(NoCylinders::TooManyWords(kept.len() + frontier.len()));
         }
         for node in frontier {
@@ -1680,6 +1905,8 @@ impl Cylinders {
         if kept.is_empty() {
             return Err(NoCylinders::ViewIsEmpty);
         }
+        #[cfg(test)]
+        WORK_TAKEN.with(|w| w.set((expanded, 0)));
         let mass: f64 = kept.iter().map(|c| c.prob).sum();
         let depth = kept.iter().map(|c| c.word.len()).max().unwrap_or(0);
         Ok(Self {
@@ -1688,7 +1915,7 @@ impl Cylinders {
             lost,
             sampling_leak,
             unfound: 0.0,
-            timed_out,
+            capped,
             efficiency: 1.0,
             depth,
             composable,
@@ -5531,13 +5758,9 @@ mod gpu_tests {
         let planner = std::sync::Mutex::new(crate::scene::plan_gpu::GpuPlanner::new(&device, &queue));
         let gpu = if task && !b.gpu_resolves(view) { None } else { Some(&planner) };
         let one_shot = Cylinders::plan_opts(&cfg.flame, reg, view, crate::scene::backward::PlanOptions { gpu, ..Default::default() }).expect("a plan");
-        // A plan that ran past the walk's budget forced its frontier where
-        // the time ran out, which the one-shot plan need not have.
-        if last.0 < crate::scene::backward::TIME_BUDGET.as_secs_f64() {
-            assert_eq!(last.2, one_shot.words.len(), "the plan landed is not the one-shot plan");
-        } else {
-            println!("  past the budget: {} words against the one-shot {}", last.2, one_shot.words.len());
-        }
+        // A plan's limit is its work, counted: the plan landed is the
+        // one-shot plan however long either took.
+        assert_eq!(last.2, one_shot.words.len(), "the plan landed is not the one-shot plan");
         standby(&mut r, &cfg);
 
         // A short pan: the standby covers it and is swapped in at once;
@@ -6386,10 +6609,10 @@ mod gpu_tests {
         let (full, timed) = {
             let reg = crate::variations::global_registry();
             let full = Cylinders::plan(&cfg.flame, &reg, view).expect("the gasket plans");
-            let timed = Cylinders::plan_opts(&cfg.flame, &reg, view, PlanOptions { budget: std::time::Duration::ZERO, ..Default::default() }).expect("a timed plan");
+            let timed = Cylinders::plan_opts(&cfg.flame, &reg, view, PlanOptions { work: Work::nodes(0), ..Default::default() }).expect("a timed plan");
             (full, timed)
         };
-        assert!(timed.timed_out && full.depth > timed.depth, "depth {} against {}", full.depth, timed.depth);
+        assert!(timed.capped && full.depth > timed.depth, "depth {} against {}", full.depth, timed.depth);
         let frames = 8usize;
         let more = ((frames as f64) * timed.mass / full.mass).ceil().clamp(frames as f64, 480.0) as usize;
         let ipt: u32 = std::env::var("IPT").ok().and_then(|v| v.parse().ok()).unwrap_or(1024);
@@ -6461,7 +6684,7 @@ mod tests {
             lost: 0.0,
             sampling_leak: 0.0,
             unfound: 0.0,
-            timed_out: false,
+            capped: false,
             efficiency: 1.0,
             depth: 1,
             composable: false,
@@ -10622,15 +10845,94 @@ mod tests {
     /// extends one of its words (a word's ancestors are its suffixes:
     /// the outermost map applies last), none of its words extends
     /// another, and it carries at least the full plan's measure.
+    /// **A plan's limit is work, and a plan at its limit is the same plan
+    /// twice** (docs/projects/plan-controls.md). The forward search
+    /// stopped after 0, 5, 40 and 400 nodes: marked, complete (every word
+    /// of the full plan extends one of its words, and it holds at least
+    /// the full plan's measure), deeper with more work -- and made again,
+    /// word for word what it was. No clock is asked.
+    #[test]
+    fn a_plan_stopped_at_its_work_is_the_same_twice() {
+        use crate::scene::backward::PlanOptions;
+        let reg = crate::variations::global_registry();
+        let view = View::of(1e4, ON_SET, 256, 256);
+        let full = Cylinders::plan(&gasket(), &reg, view).expect("the gasket plans");
+        assert!(!full.capped, "the full plan is inside the limit");
+        let ends_in = |w: &[u32], tail: &[u32]| w.len() >= tail.len() && w[w.len() - tail.len()..] == *tail;
+        let mut last_depth = 0;
+        for nodes in [0usize, 5, 40, 400] {
+            let at = |()| Cylinders::plan_opts(&gasket(), &reg, view, PlanOptions { work: Work::nodes(nodes), ..Default::default() }).expect("a plan stopped at its limit is still a plan");
+            let (a, b) = (at(()), at(()));
+            let words = |p: &Cylinders| p.words.iter().map(|w| (w.word.clone(), w.prob.to_bits())).collect::<Vec<_>>();
+            assert_eq!(words(&a), words(&b), "{nodes} nodes: not the same plan twice");
+            if a.capped {
+                for f in &full.words {
+                    assert!(a.words.iter().any(|t| ends_in(&f.word, &t.word)), "{nodes} nodes: {:?} extends none of its words", f.word);
+                }
+                assert!(a.mass >= full.mass * (1.0 - 1e-12), "{nodes} nodes: measure {} under the full plan's {}", a.mass, full.mass);
+            } else {
+                assert_eq!(words(&a), words(&full), "{nodes} nodes: inside the limit, the full plan");
+            }
+            assert!(a.depth >= last_depth, "{nodes} nodes: shallower than with less work");
+            last_depth = a.depth;
+        }
+        assert!(Cylinders::plan_opts(&gasket(), &reg, view, PlanOptions { work: Work::nodes(0), ..Default::default() }).expect("a plan").capped, "no work at all is a limit met");
+    }
+
+    /// **A planner chosen plans, or refuses by name**
+    /// (docs/projects/plan-controls.md): never another in its place.
+    #[test]
+    fn a_chosen_planner_plans_or_says_why_not() {
+        use crate::scene::backward::PlanOptions;
+        let reg = crate::variations::global_registry();
+        let view = View::of(200.0, ON_SET, 256, 256);
+        let with = |flame: &Flame, planner: PlanChoice| Cylinders::plan_opts(flame, &reg, view, PlanOptions { planner, ..Default::default() });
+        let words = |p: &Cylinders| p.words.iter().map(|w| w.word.clone()).collect::<std::collections::BTreeSet<_>>();
+        // An affine flame: Forward is what Auto does.
+        let auto = with(&gasket(), PlanChoice::Auto).expect("auto");
+        let forward = with(&gasket(), PlanChoice::Forward).expect("the forward search plans an affine flame");
+        assert_eq!(words(&forward), words(&auto));
+        // The walk plans it too, another way: a plan of its own, complete.
+        let walk = with(&gasket(), PlanChoice::Walk).expect("the walk plans an affine flame when asked");
+        assert!(!walk.words.is_empty() && !walk.composable, "the walk's plan is replayed");
+        // Sampling without the GPU's planner is refused, by name.
+        assert_eq!(
+            with(&gasket(), PlanChoice::Sampling),
+            Err(NoCylinders::Chosen { planner: PlanChoice::Sampling, why: Some(Box::new(NoCylinders::NoGpuPlanner)) })
+        );
+        // A flame with arms: the forward search says it cannot.
+        let mut armed = gasket();
+        armed.transforms[0].set_variation("julian", 0.5);
+        assert!(Cylinders::walked(&armed));
+        assert_eq!(with(&armed, PlanChoice::Forward), Err(NoCylinders::Chosen { planner: PlanChoice::Forward, why: Some(Box::new(NoCylinders::Arms)) }));
+        // The walk under xaos refuses as it does, with the choice named.
+        let mut xaos = gasket();
+        xaos.xaos = Some(vec![vec![1.0, 0.5, 1.0], vec![1.0, 1.0, 1.0], vec![1.0, 1.0, 1.0]]);
+        assert!(matches!(with(&xaos, PlanChoice::Walk), Err(NoCylinders::Chosen { planner: PlanChoice::Walk, why: Some(_) })), "the walk does not follow xaos");
+        // And which planner a flame's plans are made by, for the renderer.
+        assert!(Cylinders::walks(&gasket(), PlanChoice::Walk) && !Cylinders::walks(&gasket(), PlanChoice::Auto));
+        assert!(Cylinders::walks(&armed, PlanChoice::Auto) && !Cylinders::walks(&armed, PlanChoice::Forward) && !Cylinders::walks(&armed, PlanChoice::Sampling));
+        // The codes a config carries read back; one it does not know is
+        // the default.
+        for p in PlanChoice::ALL {
+            assert_eq!(PlanChoice::from_code(p.code()), p);
+        }
+        for c in Completeness::ALL {
+            assert_eq!(Completeness::from_code(c.code()), c);
+        }
+        assert_eq!((PlanChoice::from_code(99), Completeness::from_code(99)), (PlanChoice::Auto, Completeness::Normal));
+        assert!(Work::of(Completeness::Draft).runs < Work::of(Completeness::Normal).runs && Work::of(Completeness::Normal).nodes < Work::of(Completeness::Thorough).nodes);
+    }
+
     #[test]
     fn a_forward_search_out_of_time_keeps_its_frontier() {
         use crate::scene::backward::PlanOptions;
         let reg = crate::variations::global_registry();
         let view = View::of(1e4, ON_SET, 256, 256);
         let full = Cylinders::plan(&gasket(), &reg, view).expect("the gasket plans");
-        assert!(!full.timed_out && full.depth > 3, "a deep plan: depth {}", full.depth);
-        let timed = Cylinders::plan_opts(&gasket(), &reg, view, PlanOptions { budget: std::time::Duration::ZERO, ..Default::default() }).expect("a timed-out plan is still a plan");
-        assert!(timed.timed_out, "it says it ran out of time");
+        assert!(!full.capped && full.depth > 3, "a deep plan: depth {}", full.depth);
+        let timed = Cylinders::plan_opts(&gasket(), &reg, view, PlanOptions { work: Work::nodes(0), ..Default::default() }).expect("a timed-out plan is still a plan");
+        assert!(timed.capped, "it says it ran out of time");
         assert!(timed.words.iter().all(|w| w.word.len() <= 2), "it stopped early: {:?}", timed.words.iter().map(|w| w.word.len()).max());
         let ends_in = |w: &[u32], tail: &[u32]| w.len() >= tail.len() && w[w.len() - tail.len()..] == *tail;
         for f in &full.words {
