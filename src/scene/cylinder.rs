@@ -632,6 +632,30 @@ pub struct Cylinders {
 }
 
 impl Cylinders {
+    /// **No hit from a word that lands weighs more than `heaviest`.** A
+    /// planner may draw a word under its probability, its hits weighing
+    /// one over the rate (`Cylinder::draw`: the walk draws a word a blur
+    /// starts at the square root of the share of its replays that landed).
+    /// The picture's light is the same; but the part of it such a word
+    /// carries is made of fewer, heavier hits, and is as much grainier
+    /// than the rest until it has had that many times the samples. A view
+    /// stopped at its iteration limit shows it: a wedge of another shade,
+    /// reported on a Grand Julian at 342 and still seen with the weight
+    /// held to ten and to four. So a word seen to land (`eff` above zero)
+    /// is drawn at no less than `1 / heaviest` of its probability -- at 1,
+    /// its probability: every hit in the frame weighs the same. A word
+    /// not seen to land keeps its rate: it draws no part of the picture
+    /// to be grainy.
+    pub fn evened(mut self, heaviest: f64) -> Self {
+        let least = 1.0 / heaviest.max(1.0);
+        for c in &mut self.words {
+            if c.cond.is_none() && c.eff > 0.0 && c.draw < least {
+                c.draw = least;
+            }
+        }
+        self
+    }
+
     /// **The mean draw rate** (`Cylinder::draw`), probability-weighted:
     /// the render draws word `w` with chance `prob_w · draw_w / (mass ·
     /// S)` and deposits `1 / draw_w`, so each draw deposits `1 / S` of
@@ -1104,14 +1128,14 @@ impl Cylinders {
         refine: &[Vec<u32>],
         min_len: usize,
         deliver: Option<(&dyn Fn(Self), std::time::Duration)>,
-        ask: (PlanChoice, Work),
+        ask: (PlanChoice, Work, f64),
         slicer: &crate::scene::backward::Slicer,
     ) -> Result<Self, NoCylinders> {
         use crate::scene::backward::{Backward, Blocking, CpuEval, PlanOptions, Trace};
-        let (planner, work) = ask;
+        let (planner, work, heaviest) = ask;
         slicer.tick().await;
         if !Self::walks(flame, planner) {
-            let opts = PlanOptions { planner, work, removals, refine, min_len, ..Default::default() };
+            let opts = PlanOptions { planner, work, heaviest, removals, refine, min_len, ..Default::default() };
             return Self::plan_opts(flame, registry, view, opts);
         }
         // The walk chosen says so with its refusals.
@@ -1149,10 +1173,11 @@ impl Cylinders {
             Some(g) if b.gpu_resolves(view) => g.for_flame_sliced(flame, &b, slicer).await,
             _ => None,
         };
-        match eval {
+        let plan = match eval {
             Some(eval) => b.walk(view, &mut tr, opts, eval, slicer).await,
             None => b.walk(view, &mut tr, opts, &mut Blocking(&mut CpuEval), slicer).await,
-        }
+        };
+        plan.map(|p| p.evened(heaviest))
     }
 
     /// **Every planner, in order**: the proving ones (`plan_proven`: the
@@ -1164,6 +1189,17 @@ impl Cylinders {
     /// on the desktop; a flame any planner took before is planned as it
     /// was.
     fn plan_inner(
+        flame: &Flame,
+        registry: &crate::variations::VariationRegistry,
+        view: View,
+        family_j: bool,
+        opts: crate::scene::backward::PlanOptions,
+    ) -> Result<Self, NoCylinders> {
+        Self::plan_chosen(flame, registry, view, family_j, opts).map(|p| p.evened(opts.heaviest))
+    }
+
+    /// [`Self::plan_inner`], its draw rates as the planner set them.
+    fn plan_chosen(
         flame: &Flame,
         registry: &crate::variations::VariationRegistry,
         view: View,
@@ -10877,6 +10913,34 @@ mod tests {
             last_depth = a.depth;
         }
         assert!(Cylinders::plan_opts(&gasket(), &reg, view, PlanOptions { work: Work::nodes(0), ..Default::default() }).expect("a plan").capped, "no work at all is a limit met");
+    }
+
+    /// **A word that lands is drawn at no less than one over the heaviest
+    /// hit allowed** (`Cylinders::evened`): at 1, its probability. A word
+    /// not seen to land keeps its rate, and so does one drawn more often
+    /// than the floor already.
+    #[test]
+    fn a_plan_evened_draws_what_lands_at_its_probability() {
+        let reg = crate::variations::global_registry();
+        let view = View::of(200.0, ON_SET, 256, 256);
+        let mut plan = Cylinders::plan(&gasket(), &reg, view).expect("a plan");
+        assert!(plan.words.len() >= 2, "words to tell apart");
+        // As the walk leaves them: one that lands a four-hundredth of its
+        // replays, one that landed none, the rest whole.
+        (plan.words[0].draw, plan.words[0].eff) = (0.05, 0.0025);
+        (plan.words[1].draw, plan.words[1].eff) = (0.05, 0.0);
+        let draws = |p: &Cylinders| p.words.iter().map(|w| w.draw).collect::<Vec<_>>();
+        let even = plan.clone().evened(1.0);
+        assert_eq!(even.words[0].draw, 1.0, "what lands is drawn at its probability");
+        assert_eq!(even.words[1].draw, 0.05, "what was not seen to land keeps its rate");
+        assert!(draws(&even)[2..].iter().all(|d| *d == 1.0));
+        let four = plan.clone().evened(4.0);
+        assert_eq!((four.words[0].draw, four.words[1].draw), (0.25, 0.05));
+        plan.words[0].draw = 0.5;
+        assert_eq!(plan.clone().evened(4.0).words[0].draw, 0.5, "a rate over the floor stands");
+        // Under one, or no number, is one: even.
+        assert_eq!(plan.clone().evened(0.0).words[0].draw, 1.0);
+        assert_eq!(plan.clone().evened(f64::NAN).words[0].draw, 1.0);
     }
 
     /// **A planner chosen plans, or refuses by name**

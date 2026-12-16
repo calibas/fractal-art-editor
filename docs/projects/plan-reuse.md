@@ -658,3 +658,86 @@ of the plan's own, so nothing was multiplied there.
 **Left**: without learned rates the walk's own draw rates (down to a
 twentieth) show the same wedge faintly at the same limit. That is the
 plan as the walk makes it (tracker P3), not this change.
+
+## The wedge again: every word that lands drawn at its probability (2026-12-16)
+
+**Reported again** by the user, on the build with the fix above: the
+wedge still there on loading the file, and "still visible in the last
+renders you did, it's just more subtle". Both true, and "not seen" in
+the table above was wrong: it was read off pictures scaled down.
+
+**Why the fix above did not reach the app.** The app's frame at its full
+batch draws about 8 million samples, and the config stops at 79 million:
+ten frames. The rates are first read after `RATE_INTERVAL` = 12. So in
+the app the picture was drawn with the plan's own rates, the walk's (a
+word a blur starts at the square root of the share of its replays that
+landed, down to a twentieth), and the fix was never in play.
+
+**A measure in place of the eye**
+(`what_colours_a_deep_view_has`, `COLOURS_CAP=1 COLOURS_BATCH=128x1024`):
+the picture at its 79 million against the same view drawn on until it
+stops changing, by the brightness of each block of 16 x 9. Under a tone
+map with a low gamma a part drawn in fewer, heavier hits is darker. Mean
+over the five rows the wedge's edge crosses, the four blocks inside it
+and the four outside (100 = the finished picture):
+
+| | inside the wedge | outside | the step | samples landing |
+|---|---|---|---|---|
+| as it was | 43 | 62 | 19 | 0.402 |
+| a hit held to 10 | 43 | 62 | 19 | |
+| a hit held to 4 | 44 | 61 | 17 | |
+| **even** | 35 | 40 | 4 | 0.229 |
+| even, no learned rates | 35 | 40 | 5 | |
+
+(The 4 that is left is the picture's own: its density falls across those
+blocks, and a sparser part is further from finished.)
+
+**The cause, as it stands.** Any word drawn under its probability
+deposits hits heavier than the rest, and the part of the picture it
+carries is that much further from finished at any moment. The total
+light is right; the eye reads the difference in grain as a shape. Held
+to ten or to four the step is the same size: it does not take a weight
+of two hundred.
+
+**The fix: no word that lands is drawn under its probability.**
+
+- `Cylinders::evened(heaviest)`, applied to every plan
+  (`plan_inner`, `plan_sliced`): a word seen to land (`eff` above zero)
+  is drawn at no less than `1 / heaviest` of its probability. A word not
+  seen to land keeps the planner's rate: it draws no part of the picture
+  to be grainy.
+- `Rates::learn`: a word that has landed is drawn at no less than
+  `1 / heaviest`; one that has not, in the draws it has had, at the
+  floor (a tenth). What the rates learn, even, is which words land at
+  all.
+- `heaviest` is the machine's (`FocusedSettings::heaviest`, Rendering >
+  Focused Rendering > Heaviest sample, 1 to 20), **1 by default: even**.
+  Changing it plans again.
+
+**What even costs, measured.** It takes the step away by drawing the
+rest of the picture less, not the wedge more: at the same 79 million the
+whole picture is about as far from finished as the wedge was (the table:
+62 to 40 outside, 43 to 35 inside), because 0.229 of the samples land
+where 0.402 did. The words that carry the wedge land as little as a
+four-hundredth of their draws, and at their probability they are drawn
+up to twenty times as often.
+The same picture as before outside the wedge needs about 1.75 times the
+iterations. And the rates learn less:
+
+| Julian Disc at 3000 (`a_plan_learns_its_rates_from_the_render`) | as made | a hit held to 10 | even |
+|---|---|---|---|
+| tight plan: samples landing | 0.237 | 0.684 (2.9 times) | 0.270 (1.1 times) |
+| wide plan | 0.060 | 0.353 (5.9 times) | 0.118 (2.0 times) |
+
+Both by density against the plan as made: 144 blocks judged, none over
+5.
+
+**Left.**
+
+- `max_iterations` counts the samples DRAWN, so how finished a picture
+  is at its limit depends on how much of a plan lands. Counting what
+  lands is stage 3 of [video-plans.md](video-plans.md) for a video's
+  frames; the viewport's limit is the same question and not decided.
+- Such a word's blur drawn only where it lands (`Cylinder::cond`,
+  tracker C2b) would make it cheap AND even. None of this view's words
+  is drawn so (0 of 6,169); why not has not been looked at.

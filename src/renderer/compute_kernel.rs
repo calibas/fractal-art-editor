@@ -411,10 +411,15 @@ struct Rates {
     /// drawn at the old one's rates, a tenth of its samples wherever the
     /// old frame had not reached ("sections disappearing").
     view: [u32; 4],
+    /// The heaviest a hit may be from a word that lands
+    /// (`FlameRenderer::set_plan_pacing`): 1 draws every such word at its
+    /// probability.
+    heaviest: f32,
 }
 
-/// The lowest rate a word is drawn at, against its probability: a hit
-/// from such a word weighs one over it.
+/// The rate a word NOT SEEN TO LAND is drawn at, against its probability
+/// (and the lowest any word is): a hit from one, if it ever lands, weighs
+/// one over it.
 const RATE_FLOOR: f32 = 0.1;
 
 #[cfg(test)]
@@ -440,7 +445,7 @@ const RATE_AFTER: f64 = 64.0;
 const RATE_INTERVAL: u32 = 12;
 
 impl Rates {
-    fn new(plan: &crate::scene::cylinder::Cylinders, table: &[f32]) -> Self {
+    fn new(plan: &crate::scene::cylinder::Cylinders, table: &[f32], heaviest: f32) -> Self {
         let n = plan.words.len();
         let deposits_at = table[6] as usize;
         let base: Vec<f64> = plan.words.iter().map(|w| w.prob * w.draw).collect();
@@ -459,6 +464,7 @@ impl Rates {
             reads: 0,
             view: [0; 4],
             base,
+            heaviest: heaviest.max(1.0),
         }
     }
 
@@ -510,7 +516,17 @@ impl Rates {
             // smooth as the rest, and a view stopped at its iteration
             // limit showed it as a dark, grainy wedge (reported
             // 2026-12-15, a Grand Julian at 342).
-            let against = (share.sqrt() as f32).clamp(rate_floor(), 1.0);
+            //
+            // **And a word that lands is drawn at no less than one over
+            // `heaviest` of its probability** -- at 1, its probability,
+            // whatever its share. A word's hits weigh one over its rate,
+            // and the part of the picture it carries is that much grainier
+            // until it has had that many times the samples: held to ten
+            // and to four the wedge was subtler and still seen. What the
+            // rates then learn is which words land AT ALL: one that has
+            // not, in the draws it has had, is drawn at the floor, and it
+            // draws no part of the picture to be grainy.
+            let against = if hits[i] == 0 { rate_floor() } else { (share.sqrt() as f32).clamp((1.0 / self.heaviest).max(rate_floor()), 1.0) };
             #[cfg(test)]
             if RATES_COMPOUND.with(|c| c.get()) {
                 rate[i] = against;
@@ -834,6 +850,9 @@ pub struct FlameRenderer {
     plan_margin: f64,
     wide_plans: bool,
     tighten_after: std::time::Duration,
+    /// The heaviest a hit may be from a word that lands
+    /// (`Cylinders::evened`, `Rates::learn`): 1 is even.
+    heaviest: f32,
     /// What targeting decided for the current view — reported to the
     /// panel, never read by the render path (which asks `cylinders`).
     targeting_state: TargetingState,
@@ -1221,6 +1240,7 @@ impl FlameRenderer {
             plan_margin: STANDBY_MARGIN,
             wide_plans: true,
             tighten_after: TIGHTEN_AFTER,
+            heaviest: 1.0,
             cylinder_relative: false,
             cylinder_offsets: false,
             persistent_orbits: true,
@@ -1332,7 +1352,7 @@ impl FlameRenderer {
                 debug_assert_eq!(has_run, self.cylinder_rated);
                 if self.cylinder_rated {
                     self.buffers.ensure_rate_counters(device);
-                    self.rates = Some(Rates::new(c, &table));
+                    self.rates = Some(Rates::new(c, &table, self.heaviest));
                 }
                 table
             };
@@ -4961,6 +4981,7 @@ impl FlameRenderer {
                     min_len,
                     planner: config.cylinder_planner,
                     work: crate::scene::cylinder::Work::of(config.cylinder_completeness),
+                    heaviest: self.heaviest as f64,
                     ..Default::default()
                 },
             )
@@ -5184,7 +5205,7 @@ impl FlameRenderer {
         // A plan that learns its rates: its counters' room, their reader,
         // and the count begun (`Rates`).
         self.rates = match (&planned, &packed) {
-            (Some(c), Some(table)) if rated => Some(Rates::new(c, table)),
+            (Some(c), Some(table)) if rated => Some(Rates::new(c, table, self.heaviest)),
             _ => None,
         };
         if rated {
@@ -5531,12 +5552,23 @@ impl FlameRenderer {
     /// kept ahead of the view at all (off, every stop is planned for
     /// exactly, and a held reserve is let go); `tighten_after`, how long
     /// the view rests under a wide plan before its exact one is made;
-    /// `yields`, whether the render gives way to a plan made ahead. None
-    /// changes what a finished picture is.
-    pub fn set_plan_pacing(&mut self, margin: f64, wide_plans: bool, tighten_after: std::time::Duration, yields: bool) {
+    /// `yields`, whether the render gives way to a plan made ahead;
+    /// `heaviest`, the most a hit may weigh from a word that lands (1 is
+    /// even: every such word drawn at its probability). None changes what
+    /// a finished picture is -- `heaviest` changes where its grain is
+    /// until it is finished.
+    pub fn set_plan_pacing(&mut self, margin: f64, wide_plans: bool, tighten_after: std::time::Duration, yields: bool, heaviest: f32) {
         let margin = if margin.is_finite() { margin.clamp(1.25, 4.0) } else { STANDBY_MARGIN };
+        let heaviest = if heaviest.is_finite() { heaviest.clamp(1.0, 20.0) } else { 1.0 };
         if !wide_plans && self.wide_plans {
             self.standby = None;
+        }
+        // Another weight is another plan's draw rates: plan again.
+        if heaviest != self.heaviest {
+            self.heaviest = heaviest;
+            self.cancel_plan_job();
+            self.standby = None;
+            self.cylinder_key = None;
         }
         self.plan_margin = margin;
         self.wide_plans = wide_plans;
@@ -5673,7 +5705,7 @@ impl FlameRenderer {
         let refine = self.split_for(config).to_vec();
         let min_len = Self::path_min_len(config);
         // Which planner, and what the plan may take: the config's.
-        let ask = (config.cylinder_planner, crate::scene::cylinder::Work::of(config.cylinder_completeness));
+        let ask = (config.cylinder_planner, crate::scene::cylinder::Work::of(config.cylinder_completeness), self.heaviest as f64);
         let slicer = std::rc::Rc::new(crate::scene::backward::Slicer::every(WEB_PLAN_SLICE));
         let s = slicer.clone();
         let on_the_way: std::rc::Rc<std::cell::RefCell<Option<crate::scene::cylinder::Cylinders>>> = Default::default();
@@ -5742,7 +5774,7 @@ impl FlameRenderer {
         let refine = self.split_for(config).to_vec();
         let min_len = Self::path_min_len(config);
         // Which planner, and what the plan may take: the config's.
-        let ask = (config.cylinder_planner, crate::scene::cylinder::Work::of(config.cylinder_completeness));
+        let ask = (config.cylinder_planner, crate::scene::cylinder::Work::of(config.cylinder_completeness), self.heaviest as f64);
         let cancel = Arc::new(AtomicBool::new(false));
         let flag = cancel.clone();
         let (tx, rx) = std::sync::mpsc::channel();
@@ -5771,6 +5803,7 @@ impl FlameRenderer {
                     min_len,
                     deliver: on_the_way.is_some().then_some(&send as &dyn Fn(crate::scene::cylinder::Cylinders)),
                     deliver_after: PLAN_ON_THE_WAY,
+                    heaviest: ask.2,
                 },
             );
             let _ = tx.send(Delivery::Done(result));

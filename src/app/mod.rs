@@ -5160,7 +5160,7 @@ mod governor_tests {
 /// `FAE_PLAN_RESTARTS=1` restarts the picture at every plan applied.
 fn plan_pacing(renderer: &mut crate::renderer::compute_kernel::FlameRenderer, focused: &crate::storage::settings::FocusedSettings) {
     let f = focused.clamped();
-    renderer.set_plan_pacing(f.margin as f64, f.wide_plans, std::time::Duration::from_secs_f32(f.tighten_after), f.yields);
+    renderer.set_plan_pacing(f.margin as f64, f.wide_plans, std::time::Duration::from_secs_f32(f.tighten_after), f.yields, f.heaviest);
     #[cfg(not(target_arch = "wasm32"))]
     {
         renderer.set_rate_learning(f.learn_rates && std::env::var_os("FAE_NO_RATE_LEARNING").is_none());

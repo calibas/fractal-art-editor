@@ -295,6 +295,7 @@ pub fn render_menu_bar(
                         ui.checkbox(&mut f.yields, t!("menu.focused_yields")).on_hover_text(t!("menu.tooltip_focused_yields"));
                     });
                     ui.checkbox(&mut f.learn_rates, t!("menu.focused_learn_rates")).on_hover_text(t!("menu.tooltip_focused_learn_rates"));
+                    ui.add(egui::Slider::new(&mut f.heaviest, 1.0..=20.0).logarithmic(true).text(t!("menu.focused_heaviest"))).on_hover_text(t!("menu.tooltip_focused_heaviest"));
                     ui.checkbox(&mut f.keep_picture, t!("menu.focused_keep_picture")).on_hover_text(t!("menu.tooltip_focused_keep_picture"));
                     if f != was {
                         menu_actions.rendering.set_focused = Some(f);

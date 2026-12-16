@@ -95,7 +95,15 @@ is.
 | tighten to the view after it rests | 3 s (1 to 30) | `TIGHTEN_AFTER` |
 | the render gives way while a plan is made | on | `set_cap_for_plans_ahead` |
 | learn each word's draw rate from the render | on | `set_rate_learning` (the `FAE_NO_RATE_LEARNING` switch) |
+| the heaviest sample from a path that lands (added 2026-12-16) | 1, even (1 to 20) | new: `Cylinders::evened`, `Rates::learn`; before it the walk's own rates went down to a twentieth, a hit of 20 |
 | keep the picture when a plan is replaced | on | `set_keeps_picture` (the `FAE_PLAN_RESTARTS` switch) |
+
+The heaviest sample is the one that changes a picture stopped early: at
+1 no part is grainier than another, and fewer of the samples land; more
+lands more and leaves the paths drawn less often grainier until they
+have had that many times the samples
+([plan-reuse.md](plan-reuse.md), *The wedge again*). It is a plan's
+draw rates, so changing it plans again.
 
 Kept inside: the offsets' precision and the f32 limits (a wrong value is
 a wrong picture, not a slower one), the rate's floor, the 250 ms before a

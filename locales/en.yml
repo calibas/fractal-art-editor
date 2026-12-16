@@ -101,6 +101,8 @@ menu:
   tooltip_focused_yields: "While a plan the view is waiting for is made, the render draws its shortest batches so the planner is not kept waiting."
   focused_learn_rates: "Learn which paths land"
   tooltip_focused_learn_rates: "A plan learns from the render which of its paths land in the frame and draws those more often. Same picture, more of the samples on screen."
+  focused_heaviest: "Heaviest sample"
+  tooltip_focused_heaviest: "How much more a sample may weigh from a path that lands in the frame. At 1 every such path is drawn as often as it should be, so no part of the picture is grainier than another while it renders. Higher draws the paths that mostly miss the frame less often and makes their samples heavier: more samples land in the frame, and those paths' parts of the picture stay grainier until they have had that many times the samples."
   focused_keep_picture: "Keep the picture when a plan is replaced"
   tooltip_focused_keep_picture: "A finished plan replacing another keeps what has been drawn. Off, the picture starts again at every new plan."
   frame_governor: "Quality Governor"

@@ -176,7 +176,8 @@ Focused Rendering): how far beyond the view a plan in reserve reaches
 (2 radii), whether a wide plan is kept ahead of the view, how long the
 view rests before its exact plan is made (3 s), whether the render gives
 way to planning, whether a plan learns its draw rates from the render,
-and whether a plan replaced keeps the picture. None changes a finished
+the heaviest a sample may be from a word that lands (1: even), and
+whether a plan replaced keeps the picture. None changes a finished
 picture.
 
 **Past f32, a plan the walk did not make** is carried as the walk's are,
@@ -219,11 +220,23 @@ plan holds every word that reaches the view's disc, and most of what it
 draws misses the frame: measured on Julian Disc, a tight plan landed 11%
 to 24% of its samples and a wide one 3% to 6%, over half the probability
 in words that landed nothing. Under `CYLINDER_RATES` the kernel counts
-each word's landings; the renderer reads the counts, and draws each word
-at the root of its landing share (floored at a tenth; in place of any
-draw rate the plan set itself, never multiplied with it), its samples
-depositing one over that (`Rates`). The same picture, with about three
-times the samples landing for a tight plan and six for a wide one.
+each word's landings; the renderer reads the counts, and draws a word
+that has landed nothing at a tenth of its probability, its samples
+depositing ten (`Rates`; in place of any draw rate the plan set itself,
+never multiplied with it).
+
+**No word that lands is drawn under its probability**, by default
+(`Cylinders::evened`, `Rates::learn`; `FocusedSettings::heaviest` = 1).
+A word drawn at a rate under one deposits one over it, and the part of
+the picture it carries is made of fewer, heavier hits: the same light,
+grainier until it has had that many times the samples, and a picture
+stopped at its iteration limit shows it as a patch of another shade
+(reported twice on a Grand Julian; [plan-reuse.md](../projects/plan-reuse.md),
+*The wedge again*). With `heaviest` above 1 a word that lands is drawn
+at the root of its landing share, no lower than one over it, and the
+walk's own rates for a word a blur starts stand down to the same: more
+of the samples land (on Julian Disc 2.9 times for a tight plan and 5.9
+for a wide one at 10, against 1.1 and 2.0 even), unevenly.
 
 **A forced sample's weight is not always one**: a word drawn off its
 probability deposits `1 / draw`, a word at a learned rate one over the

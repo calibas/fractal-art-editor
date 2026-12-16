@@ -524,11 +524,14 @@ struct Drawn {
 /// `plan` drawn at 512 by 288 for `frames` dispatches a replicate, the
 /// app's way (the rates applied before a dispatch, learned after it),
 /// with rate learning or without.
-fn learned(device: &wgpu::Device, queue: &wgpu::Queue, cfg: &FractalConfig, plan: &crate::scene::cylinder::Cylinders, learn: bool, frames: usize, reps: usize) -> Drawn {
+fn learned(device: &wgpu::Device, queue: &wgpu::Queue, cfg: &FractalConfig, plan: &crate::scene::cylinder::Cylinders, learn: Option<f32>, frames: usize, reps: usize) -> Drawn {
     const W: u32 = 512;
     const H: u32 = 288;
     let mut r = FlameRenderer::with_palette_size(device, queue, wgpu::TextureFormat::Rgba8Unorm, W, H, &cfg.flame, cfg.palette_size);
-    r.set_rate_learning(learn);
+    // `learn`: the heaviest a hit may be from a word that lands (1 is
+    // even), or no learning at all.
+    r.set_plan_pacing(2.0, true, Duration::from_secs(3), true, learn.unwrap_or(1.0));
+    r.set_rate_learning(learn.is_some());
     let _ = r.show_plan(device, queue, cfg, plan.clone());
     let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("load") });
     r.load_config(device, &mut enc, queue, cfg, &cfg.palette, 1, 0);
@@ -604,11 +607,18 @@ fn a_plan_learns_its_rates_from_the_render() {
     let plans = [("tight", plan(view)), ("wide", plan(View { radius: view.radius * 2.0, ..view }))];
     drop(reg);
     let mut failures = Vec::new();
-    for (kind, plan) in &plans {
-        let as_made = learned(&device, &queue, &cfg, plan, false, 160, 6);
-        let with = learned(&device, &queue, &cfg, plan, true, 160, 6);
+    // Twice: a hit from a word that lands as heavy as ten (the square
+    // root of its landing share, as the rates were made), and even --
+    // every word that lands drawn at its probability, the default
+    // (2026-12-16: any heavier and the part of the picture a rare word
+    // carries is seen to be grainier). Even, the rates only tell the
+    // words that land from those that do not, and gain less.
+    for (kind, plan, heaviest) in plans.iter().flat_map(|(k, p)| [(k, p, 10.0f32), (k, p, 1.0)]) {
+        let as_made = learned(&device, &queue, &cfg, plan, None, 160, 6);
+        let with = learned(&device, &queue, &cfg, plan, Some(heaviest), 160, 6);
         let rates = with.rates.clone().expect("the plan learns its rates");
         let lowered = rates.iter().filter(|r| **r < 1.0).count();
+        let kind = &format!("{kind}, a hit from a word that lands at most {heaviest}");
         println!(
             "Julian Disc at 3000, {kind}: {} words, {lowered} drawn below their probability ({} at the floor)\n  samples landing in the frame: as made {:.3}; learning, over the whole picture {:.3}, over its last quarter {:.3} ({:.1} times)\n  the counters' first read {:.3}",
             plan.words.len(),
@@ -641,7 +651,9 @@ fn a_plan_learns_its_rates_from_the_render() {
         if (first / as_made.landing - 1.0).abs() > 0.15 {
             failures.push(format!("{kind}: the counters read {first:.3} landing, the picture {:.3}", as_made.landing));
         }
-        if lowered == 0 || with.settled < 1.5 * as_made.landing {
+        // Heavier hits allowed, at least half as many samples again land;
+        // even, no fewer than the plan as made lands.
+        if lowered == 0 || with.settled < if heaviest > 1.0 { 1.5 } else { 1.0 } * as_made.landing {
             failures.push(format!("{kind}: learning lands {:.3} of its samples against {:.3}", with.settled, as_made.landing));
         }
     }
@@ -809,6 +821,12 @@ fn what_colours_a_deep_view_has() {
     let text = std::fs::read_to_string(format!("output/{name}.fae")).expect("the config");
     let cfg: FractalConfig = serde_json::from_str(&text).expect("a config");
     crate::variations::custom::ensure(&cfg.flame);
+    // `COLOURS_BATCH=128x1024`: a frame's workgroups and iterations a
+    // thread, as the app's governor dispatches them at full batch.
+    let batch: (u32, u32) = std::env::var("COLOURS_BATCH")
+        .ok()
+        .and_then(|v| v.split_once('x').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))))
+        .unwrap_or((64, 256));
     let frame = |r: &mut FlameRenderer, accumulate: bool| {
         let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
         if r.sync_cylinders(&device, &queue, &cfg) {
@@ -828,9 +846,9 @@ fn what_colours_a_deep_view_has() {
             let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
             return restart;
         }
-        let ipt = if r.plan_caps_the_render() { 64 } else { 256 };
+        let ipt = if r.plan_caps_the_render() { 64 } else { batch.1 };
         let k = r.compute_pass(
-            &mut enc, &queue, &device, 64, ipt, 20, cfg.zoom, cfg.pan_x as f32, cfg.pan_y as f32, cfg.rotation, cfg.camera_rotation_x,
+            &mut enc, &queue, &device, batch.0, ipt, 20, cfg.zoom, cfg.pan_x as f32, cfg.pan_y as f32, cfg.rotation, cfg.camera_rotation_x,
             cfg.camera_rotation_y, cfg.camera_bank, cfg.camera_x, cfg.camera_y, cfg.camera_z, cfg.speed_factor, accumulate, false,
         );
         if accumulate {
@@ -847,8 +865,24 @@ fn what_colours_a_deep_view_has() {
         let planner = std::sync::Mutex::new(crate::scene::plan_gpu::GpuPlanner::new(&device, &queue));
         let view = crate::scene::cylinder::View::of(cfg.zoom as f64, [cfg.pan_x, cfg.pan_y], 1280, 720);
         let reg = crate::variations::global_registry();
-        match crate::scene::cylinder::Cylinders::plan_opts(&cfg.flame, &reg, view, crate::scene::backward::PlanOptions { gpu: Some(&planner), ..Default::default() }) {
+        match crate::scene::cylinder::Cylinders::plan_opts(&cfg.flame, &reg, view, crate::scene::backward::PlanOptions { gpu: Some(&planner), heaviest: 20.0, ..Default::default() }) {
             Ok(plan) => {
+                // The share of the samples drawn that land in the plan's
+                // disc, by the walk's own measure of each word (`eff`):
+                // as the plan was made, and drawn evenly.
+                let lands = |p: &crate::scene::cylinder::Cylinders| {
+                    let drawn: f64 = p.words.iter().map(|c| c.prob * c.draw).sum();
+                    p.words.iter().map(|c| c.prob * c.draw * c.eff).sum::<f64>() / drawn.max(f64::MIN_POSITIVE)
+                };
+                let even = plan.clone().evened(1.0);
+                println!(
+                    "{name}: of the samples drawn, {:.3} land as the plan was made and {:.3} drawn evenly ({} of {} words drawn under their probability as made, {} evenly)",
+                    lands(&plan),
+                    lands(&even),
+                    plan.words.iter().filter(|c| c.draw < 1.0).count(),
+                    plan.words.len(),
+                    even.words.iter().filter(|c| c.draw < 1.0).count()
+                );
                 let mut w: Vec<f64> = plan.words.iter().filter(|c| c.cond.is_none()).map(|c| 1.0 / c.draw.max(f64::MIN_POSITIVE)).collect();
                 w.sort_by(f64::total_cmp);
                 let q = |f: f64| w.get(((w.len() as f64 * f) as usize).min(w.len().saturating_sub(1))).copied().unwrap_or(f64::NAN);
@@ -872,15 +906,18 @@ fn what_colours_a_deep_view_has() {
     // `COLOURS_RATES=1`: the learned rates each way -- multiplying the
     // plan's own draw rate as they did, and standing in its place at
     // floors of 0.1, 0.25 and 0.5.
-    let variants: Vec<(&str, bool, Option<f32>, bool)> = if std::env::var_os("COLOURS_RATES").is_some() {
-        vec![("rates-compound", true, Some(0.1), true), ("rates-0.1", true, Some(0.1), false), ("rates-0.25", true, Some(0.25), false), ("rates-0.5", true, Some(0.5), false), ("no-rates", false, None, false)]
+    // Each: learned rates or not, the heaviest a hit may be from a word
+    // that lands (`set_plan_pacing`; 1 is even), and whether a learned
+    // rate multiplies the plan's own as it did.
+    let variants: Vec<(&str, bool, f32, bool)> = if std::env::var_os("COLOURS_RATES").is_some() {
+        vec![("as-it-was", true, 10.0, true), ("heaviest-10", true, 10.0, false), ("heaviest-4", true, 4.0, false), ("even", true, 1.0, false), ("even-no-rates", false, 1.0, false), ("no-rates-as-made", false, 20.0, false)]
     } else {
-        vec![("rates", true, None, false), ("no-rates", false, None, false)]
+        vec![("rates", true, 1.0, false), ("no-rates", false, 1.0, false)]
     };
-    for (label, rates, floor, compound) in variants {
-        crate::renderer::compute_kernel::RATE_FLOOR_IS.with(|c| c.set(floor));
+    for (label, rates, heaviest, compound) in variants {
         crate::renderer::compute_kernel::RATES_COMPOUND.with(|c| c.set(compound));
         let mut r = renderer(&device, &queue, &cfg);
+        r.set_plan_pacing(2.0, true, Duration::from_secs(3), true, heaviest);
         r.set_rate_learning(rates);
         let t0 = Instant::now();
         let (mut rested, mut restarts, mut plans) = (None::<Instant>, 0usize, 0usize);

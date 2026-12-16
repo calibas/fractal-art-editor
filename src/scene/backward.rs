@@ -355,6 +355,11 @@ pub struct PlanOptions<'a> {
     /// it makes without them.
     pub deliver: Option<&'a dyn Fn(Cylinders)>,
     pub deliver_after: std::time::Duration,
+    /// **The heaviest a hit may be from a word that lands**
+    /// (`Cylinders::evened`): such a word is drawn at no less than one
+    /// over this of its probability. 1 is even -- every word seen to land
+    /// drawn at its probability.
+    pub heaviest: f64,
 }
 
 /// How long a plan may block: the web, which has no threads and plans on
@@ -376,6 +381,7 @@ impl Default for PlanOptions<'_> {
             min_len: 0,
             deliver: None,
             deliver_after: std::time::Duration::ZERO,
+            heaviest: 1.0,
         }
     }
 }
