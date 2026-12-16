@@ -618,3 +618,43 @@ time:
 A glitch that survives both is older than this branch, or is in when
 plans are made (part B), which has no switch. In Git Bash:
 `FAE_NO_RATE_LEARNING=1 cargo run --release`.
+
+## A learned rate multiplied the plan's own (found and fixed 2026-12-15)
+
+**Reported**: a Grand Julian at 342 (`output/grand-julian-wedge-glitch.fae`)
+with a wedge in the middle of a slightly different shade.
+
+**Reproduced** only once the experiment stopped where the app stops, at
+the config's `max_iterations` (79 million here;
+`what_colours_a_deep_view_has` with `COLOURS_CAP=1`): a dark, grainy
+wedge, strong with the learned rates and faint without. Drawn on, it
+converges and is gone, which is why the first runs did not show it.
+
+**The cause.** The walk already draws some words (those a blur starts)
+at the square root of the share of their replays that landed, and they
+deposit one over it (`Cylinder::draw`, down to a twentieth). Part D's
+learned rate is the square root of the landing share too -- and it
+MULTIPLIED the plan's own. Such a word was then drawn at its share
+outright, a twentieth times a tenth, and a hit from it weighed up to two
+hundred. Unbiased, but the part of the picture that word carries needs
+two hundred times the samples to be as smooth as the rest: under a tone
+map with a low gamma, stopped early, it reads as a darker wedge.
+
+**The fix** (`Rates::learn`): the learned rate stands in the plan's
+place. A word is drawn at the square root of its measured landing share,
+floored at a tenth, whatever the plan had set; a hit weighs ten at most.
+
+| on the reported view, at its 79 million | samples landing | the wedge |
+|---|---|---|
+| multiplying, as it was | 0.516 | dark and grainy |
+| in the plan's place, floor 0.1 | 0.357 | not seen |
+| floor 0.25 | 0.252 | not seen |
+| floor 0.5 | 0.173 | not seen |
+
+Julian Disc's gains are what they were (2.9 times tight, 5.9 wide:
+`a_plan_learns_its_rates_from_the_render`): its words carry no draw rate
+of the plan's own, so nothing was multiplied there.
+
+**Left**: without learned rates the walk's own draw rates (down to a
+twentieth) show the same wedge faintly at the same limit. That is the
+plan as the walk makes it (tracker P3), not this change.

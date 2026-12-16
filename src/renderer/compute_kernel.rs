@@ -413,8 +413,27 @@ struct Rates {
     view: [u32; 4],
 }
 
-/// The lowest rate a word is drawn at: a hit from such a word weighs ten.
+/// The lowest rate a word is drawn at, against its probability: a hit
+/// from such a word weighs one over it.
 const RATE_FLOOR: f32 = 0.1;
+
+#[cfg(test)]
+thread_local! {
+    /// Tests: [`RATE_FLOOR`] on this thread, and whether a learned rate
+    /// multiplies the plan's own draw rate as it did (the fault of
+    /// 2026-12-15: a word drawn at the square root of its landing share
+    /// twice over).
+    pub(crate) static RATE_FLOOR_IS: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
+    pub(crate) static RATES_COMPOUND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn rate_floor() -> f32 {
+    #[cfg(test)]
+    if let Some(f) = RATE_FLOOR_IS.with(|c| c.get()) {
+        return f;
+    }
+    RATE_FLOOR
+}
 /// Expected draws before a word's landing share is believed.
 const RATE_AFTER: f64 = 64.0;
 /// Frames between reads of the counters.
@@ -479,7 +498,25 @@ impl Rates {
                 continue;
             }
             let share = (hits[i] as f64 / expected[i]).min(1.0);
-            rate[i] = (share.sqrt() as f32).clamp(RATE_FLOOR, 1.0);
+            // **How often the word is drawn, against its probability**:
+            // the square root of its landing share, floored. The plan may
+            // have set a draw rate of its own (the walk draws a word at
+            // the square root of the share its replays measured, and the
+            // word deposits one over it, `deposits`): the learned rate
+            // STANDS IN ITS PLACE. Multiplying the two drew a word at its
+            // share outright -- a twentieth times a tenth -- and a hit
+            // from it weighed two hundred: the part of the picture it
+            // carries then needs two hundred times the samples to be as
+            // smooth as the rest, and a view stopped at its iteration
+            // limit showed it as a dark, grainy wedge (reported
+            // 2026-12-15, a Grand Julian at 342).
+            let against = (share.sqrt() as f32).clamp(rate_floor(), 1.0);
+            #[cfg(test)]
+            if RATES_COMPOUND.with(|c| c.get()) {
+                rate[i] = against;
+                continue;
+            }
+            rate[i] = against * self.deposits[i];
         }
         self.landing = if drawn > 0.0 { landed / drawn } else { 0.0 };
         self.reads += 1;

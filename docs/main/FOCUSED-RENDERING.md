@@ -220,7 +220,8 @@ draws misses the frame: measured on Julian Disc, a tight plan landed 11%
 to 24% of its samples and a wide one 3% to 6%, over half the probability
 in words that landed nothing. Under `CYLINDER_RATES` the kernel counts
 each word's landings; the renderer reads the counts, and draws each word
-at the root of its landing share (floored at a tenth), its samples
+at the root of its landing share (floored at a tenth; in place of any
+draw rate the plan set itself, never multiplied with it), its samples
 depositing one over that (`Rates`). The same picture, with about three
 times the samples landing for a tight plan and six for a wide one.
 

@@ -821,6 +821,13 @@ fn what_colours_a_deep_view_has() {
                 cfg.camera_bank, cfg.camera_x, cfg.camera_y, cfg.camera_z, cfg.speed_factor,
             );
         }
+        // Not drawing: the app at its `max_iterations`, which still looks
+        // for plans and restarts the picture where one asks.
+        if !accumulate {
+            queue.submit(Some(enc.finish()));
+            let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+            return restart;
+        }
         let ipt = if r.plan_caps_the_render() { 64 } else { 256 };
         let k = r.compute_pass(
             &mut enc, &queue, &device, 64, ipt, 20, cfg.zoom, cfg.pan_x as f32, cfg.pan_y as f32, cfg.rotation, cfg.camera_rotation_x,
@@ -862,14 +869,31 @@ fn what_colours_a_deep_view_has() {
             Err(why) => println!("{name}: no plan here: {why:?}"),
         }
     }
-    for (label, rates) in [("rates", true), ("no-rates", false)] {
+    // `COLOURS_RATES=1`: the learned rates each way -- multiplying the
+    // plan's own draw rate as they did, and standing in its place at
+    // floors of 0.1, 0.25 and 0.5.
+    let variants: Vec<(&str, bool, Option<f32>, bool)> = if std::env::var_os("COLOURS_RATES").is_some() {
+        vec![("rates-compound", true, Some(0.1), true), ("rates-0.1", true, Some(0.1), false), ("rates-0.25", true, Some(0.25), false), ("rates-0.5", true, Some(0.5), false), ("no-rates", false, None, false)]
+    } else {
+        vec![("rates", true, None, false), ("no-rates", false, None, false)]
+    };
+    for (label, rates, floor, compound) in variants {
+        crate::renderer::compute_kernel::RATE_FLOOR_IS.with(|c| c.set(floor));
+        crate::renderer::compute_kernel::RATES_COMPOUND.with(|c| c.set(compound));
         let mut r = renderer(&device, &queue, &cfg);
         r.set_rate_learning(rates);
         let t0 = Instant::now();
         let (mut rested, mut restarts, mut plans) = (None::<Instant>, 0usize, 0usize);
         loop {
-            restarts += frame(&mut r, true) as usize;
-            plans += r.take_plan_arrived() as usize;
+            // `COLOURS_CAP=1`: draw as the app draws, only while under the
+            // config's `max_iterations` since the picture last started.
+            let draws = !(std::env::var_os("COLOURS_CAP").is_some() && cfg.max_iterations > 0 && r.total_iterations() >= cfg.max_iterations);
+            let restart = frame(&mut r, draws);
+            if restart || r.take_plan_arrived() {
+                println!("  {:.2} s: {}{} at {} iterations", t0.elapsed().as_secs_f64(), if restart { "the picture restarts" } else { "a plan lands, the picture kept" }, if draws { "" } else { " (not drawing: at its cap)" }, r.total_iterations());
+                plans += 1;
+            }
+            restarts += restart as usize;
             if r.plans_running() || t0.elapsed() < Duration::from_millis(600) {
                 rested = None;
             } else if rested.get_or_insert_with(Instant::now).elapsed() > Duration::from_secs(secs) {
@@ -891,6 +915,30 @@ fn what_colours_a_deep_view_has() {
                 sum[b][c] += px[c] as f64 * px[3] as f64;
             }
         }
+        // How heavy the samples are, block by block: the variance of a
+        // pixel's light over its mean. One where every sample weighs one
+        // and the light is even; a hit that weighs w makes it w.
+        let mut grain: Vec<f64> = Vec::new();
+        for by in 0..bh {
+            for bx in 0..bw {
+                let (mut n, mut m, mut q) = (0.0f64, 0.0f64, 0.0f64);
+                for y in by * B..(by + 1) * B {
+                    for x in bx * B..(bx + 1) * B {
+                        let v = acc[y * w + x][3] as f64;
+                        n += 1.0;
+                        m += v;
+                        q += v * v;
+                    }
+                }
+                let mean = m / n;
+                if mean > 0.0 {
+                    grain.push((q / n - mean * mean) / mean);
+                }
+            }
+        }
+        grain.sort_by(f64::total_cmp);
+        let at = |f: f64| grain.get(((grain.len() as f64 * f) as usize).min(grain.len().saturating_sub(1))).copied().unwrap_or(f64::NAN);
+        println!("  grain (a pixel's variance over its mean, by block): median {:.1}, 95% {:.1}, most {:.1}; landing {:?}", at(0.5), at(0.95), at(1.0), r.rate_landing().map(|l| (l.0 * 1000.0).round() / 1000.0));
         let total: f64 = sum.iter().map(|s| s[3]).sum();
         let whole = sum.iter().fold([0.0f64; 3], |a, s| [a[0] + s[0], a[1] + s[1], a[2] + s[2]]);
         println!("  the view's mean colour: {:.5}, {:.5}, {:.5}", whole[0] / total, whole[1] / total, whole[2] / total);
@@ -983,4 +1031,132 @@ fn what_plans_take_in_nodes() {
         }
     }
     println!("  the most a plan took: the forward search {} nodes (limit at Normal {}), the walk {} points (limit {})", most.0, crate::scene::cylinder::WORK_NODES, most.1, crate::scene::cylinder::WORK_POINTS);
+}
+
+/// **What a zoom out leaves in the picture** (an experiment that prints
+/// and writes a picture): a config of `output/` (`COLOURS_OF`) reached as
+/// the app reaches it from a view `ZOOMED_FROM` times closer (2 by
+/// default) -- that view drawn until its plans rest, then the gesture's
+/// last frame in overwrite mode and the picture kept
+/// (`reset_iteration_counter_keep_buffer`), then drawn on -- against the
+/// same config drawn afresh. The middle of the frame (the view it came
+/// from) against the rest: light and colour, each as a ratio to the fresh
+/// picture's.
+#[test]
+#[ignore = "needs a GPU; reads a config of output/; writes a picture"]
+fn what_a_zoom_out_leaves_in_the_picture() {
+    let (device, queue) = device();
+    let name = std::env::var("COLOURS_OF").unwrap_or_else(|_| "grand-julian-wedge-glitch".into());
+    let secs: u64 = std::env::var("COLOURS_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(6);
+    let from: f32 = std::env::var("ZOOMED_FROM").ok().and_then(|v| v.parse().ok()).unwrap_or(2.0);
+    let text = std::fs::read_to_string(format!("output/{name}.fae")).expect("the config");
+    let cfg: FractalConfig = serde_json::from_str(&text).expect("a config");
+    crate::variations::custom::ensure(&cfg.flame);
+    let mut near = cfg.clone();
+    near.zoom *= from;
+    let frame = |r: &mut FlameRenderer, cfg: &FractalConfig| {
+        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
+        if r.sync_cylinders(&device, &queue, cfg) {
+            r.load_config(&device, &mut enc, &queue, cfg, &cfg.palette, 1, 0);
+        }
+        let restart = r.take_picture_restart();
+        if restart {
+            r.reset(
+                &mut enc, &queue, 256, cfg.zoom, cfg.pan_x as f32, cfg.pan_y as f32, cfg.rotation, cfg.camera_rotation_x, cfg.camera_rotation_y,
+                cfg.camera_bank, cfg.camera_x, cfg.camera_y, cfg.camera_z, cfg.speed_factor,
+            );
+        }
+        let ipt = if r.plan_caps_the_render() { 64 } else { 256 };
+        let k = r.compute_pass(
+            &mut enc, &queue, &device, 64, ipt, 20, cfg.zoom, cfg.pan_x as f32, cfg.pan_y as f32, cfg.rotation, cfg.camera_rotation_x,
+            cfg.camera_rotation_y, cfg.camera_bank, cfg.camera_x, cfg.camera_y, cfg.camera_z, cfg.speed_factor, true, false,
+        );
+        r.accumulate_pass(&mut enc, &queue, &device, k);
+        r.update_density_stats(&device, &queue, &mut enc);
+        queue.submit(Some(enc.finish()));
+        let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+        restart
+    };
+    // Frames until the plans rest and `secs` more; back the restarts and
+    // the plans that landed.
+    let settle = |r: &mut FlameRenderer, cfg: &FractalConfig, secs: u64| {
+        let t0 = Instant::now();
+        let (mut rested, mut restarts, mut plans) = (None::<Instant>, 0usize, 0usize);
+        loop {
+            restarts += frame(r, cfg) as usize;
+            plans += r.take_plan_arrived() as usize;
+            if r.plans_running() || t0.elapsed() < Duration::from_millis(600) {
+                rested = None;
+            } else if rested.get_or_insert_with(Instant::now).elapsed() > Duration::from_secs(secs) {
+                break;
+            }
+            if t0.elapsed() > Duration::from_secs(120) {
+                break;
+            }
+        }
+        (restarts, plans)
+    };
+    const B: usize = 40;
+    let (w, h) = (1280usize, 720usize);
+    let (bw, bh) = (w / B, h / B);
+    let blocks = |r: &mut FlameRenderer| {
+        let acc = r.read_accumulator_blocking(&device, &queue);
+        let mut sum = vec![[0.0f64; 4]; bw * bh];
+        for (i, px) in acc.iter().enumerate() {
+            let b = (i / w / B) * bw + (i % w) / B;
+            sum[b][3] += px[3] as f64;
+            for c in 0..3 {
+                sum[b][c] += px[c] as f64 * px[3] as f64;
+            }
+        }
+        sum
+    };
+    // Afresh.
+    let mut fresh = renderer(&device, &queue, &cfg);
+    settle(&mut fresh, &cfg, secs);
+    let clean = blocks(&mut fresh);
+    drop(fresh);
+    // As the app reaches it.
+    let mut r = renderer(&device, &queue, &near);
+    let (r1, p1) = settle(&mut r, &near, 3);
+    r.set_overwrite_mode(true);
+    frame(&mut r, &cfg);
+    r.set_overwrite_mode(false);
+    r.reset_iteration_counter_keep_buffer();
+    let (r2, p2) = settle(&mut r, &cfg, secs);
+    let got = blocks(&mut r);
+    println!("{name}: from {from}x closer ({p1} plans, {r1} restarts), then out ({p2} plans, {r2} restarts)");
+    let total = |v: &[[f64; 4]]| v.iter().map(|b| b[3]).sum::<f64>();
+    let (tg, tc) = (total(&got), total(&clean));
+    // The view it came from: the middle `1 / from` of the frame.
+    let inside = |x: usize, y: usize| {
+        let (cx, cy) = ((x * B + B / 2) as f32 - w as f32 / 2.0, (y * B + B / 2) as f32 - h as f32 / 2.0);
+        cx.abs() < w as f32 / 2.0 / from && cy.abs() < h as f32 / 2.0 / from
+    };
+    for (what, pick) in [("the middle (the view it came from)", true), ("the rest", false)] {
+        let (mut g, mut c) = ([0.0f64; 4], [0.0f64; 4]);
+        for y in 0..bh {
+            for x in 0..bw {
+                if inside(x, y) == pick {
+                    for k in 0..4 {
+                        g[k] += got[y * bw + x][k];
+                        c[k] += clean[y * bw + x][k];
+                    }
+                }
+            }
+        }
+        println!(
+            "  {what}: light {:.4} of the fresh picture's; colour ({:.4}, {:.4}, {:.4}) against ({:.4}, {:.4}, {:.4})",
+            (g[3] / tg) / (c[3] / tc),
+            g[0] / g[3], g[1] / g[3], g[2] / g[3],
+            c[0] / c[3], c[1] / c[3], c[2] / c[3]
+        );
+    }
+    let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("tonemap") });
+    r.tonemap_pass(&queue, &mut enc);
+    queue.submit(Some(enc.finish()));
+    let image = pollster::block_on(r.read_fractal_pixels(&device, &queue, false, [0.0, 0.0, 0.0])).expect("pixels").2;
+    let path = format!("output/zoomed-out-{name}.png");
+    image::save_buffer(&path, &image, w as u32, h as u32, image::ColorType::Rgba8).expect("written");
+    println!("  wrote {path}");
 }
