@@ -478,6 +478,12 @@ pub struct Cylinders {
     /// (`FinalMap::rows`), for the offset steps past the word. Empty with
     /// `refs`, or for a flame without finals.
     pub final_rows: Vec<f32>,
+    /// Whether `offset_rows` are sums of derived differences
+    /// (`scene::carried`), which the shader then needs spliced in
+    /// (`CYLINDER_DERIVED`): a plan the forward planner or the ladder
+    /// made, carried past f32. False for the walk's, whose rows are its
+    /// own kernels'.
+    pub derived: bool,
 }
 
 impl Cylinders {
@@ -815,6 +821,7 @@ impl Cylinders {
             refs: Vec::new(),
             offset_rows: Vec::new(),
             final_rows: Vec::new(),
+            derived: false,
         })
     }
 
@@ -1016,10 +1023,14 @@ impl Cylinders {
         #[cfg(not(target_arch = "wasm32"))]
         if let (Err(why), Some(gpu)) = (&proven, opts.gpu) {
             if crate::scene::ladder::answers(why) && crate::scene::ladder::takes(flame, registry) {
-                return crate::scene::ladder::plan(gpu, flame, registry, view, opts, why.clone());
+                return crate::scene::ladder::plan(gpu, flame, registry, view, opts, why.clone()).map(|p| crate::scene::carried::carry(p, flame, registry, view));
             }
         }
-        proven
+        // A replayed plan without references of its own -- the forward
+        // planner's for a nonlinear flame, the ladder's above -- is
+        // carried past f32 by derived ones, where the flame's variations
+        // have them (`scene::carried`).
+        proven.map(|p| crate::scene::carried::carry(p, flame, registry, view))
     }
 
     /// **Whether the ladder is what plans `flame`**: the proving planners
@@ -1675,6 +1686,7 @@ impl Cylinders {
             refs: Vec::new(),
             offset_rows: Vec::new(),
             final_rows: Vec::new(),
+            derived: false,
         })
     }
 }
@@ -6447,6 +6459,7 @@ mod tests {
             refs: Vec::new(),
             offset_rows: Vec::new(),
             final_rows: Vec::new(),
+            derived: false,
         };
         assert!(plan.weights_fit());
         assert!((plan.draw_scale() - 0.625).abs() < 1e-12);

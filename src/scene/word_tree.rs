@@ -470,6 +470,7 @@ pub fn subset(plan: &Cylinders, keep: &[usize]) -> Cylinders {
         view_centre: plan.view_centre,
         offset_rows: plan.offset_rows.clone(),
         final_rows: plan.final_rows.clone(),
+        derived: plan.derived,
     }
 }
 
@@ -498,6 +499,7 @@ mod tests {
             refs: Vec::new(),
             offset_rows: Vec::new(),
             final_rows: Vec::new(),
+            derived: false,
         }
     }
 

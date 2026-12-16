@@ -518,6 +518,7 @@ impl FlamePipelines {
         cylinder_replay: bool,
         cylinder_relative: bool,
         cylinder_offsets: bool,
+        cylinder_derived: bool,
         cylinder_rates: bool,
         leak_probe: bool,
         persistent_orbits: bool,
@@ -541,6 +542,8 @@ impl FlamePipelines {
         constants.cylinder_replay = cylinder_replay;
         constants.cylinder_relative = cylinder_relative;
         constants.cylinder_offsets = cylinder_offsets;
+        // Whose rows the offsets' are: the plan's fact (`Cylinders::derived`).
+        constants.cylinder_derived = cylinder_derived && cylinder_offsets;
         // The replay carries the colour where the flame's variations
         // write it: the flame's own fact, read here beside the arm so the
         // shader and the packed fold (`pack_words_carried`) agree.

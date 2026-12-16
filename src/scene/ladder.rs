@@ -737,6 +737,7 @@ fn assemble(founds: &[Found], prior: &Prior, view: View, top: usize, head: usize
             refs: Vec::new(),
             offset_rows: Vec::new(),
             final_rows: Vec::new(),
+            derived: false,
         },
         r.d,
     ))
@@ -1767,9 +1768,10 @@ mod gates {
     /// counted with item 1; a census that prints): the corpus's flames by
     /// what plans them, and of each kind how many have every variation of
     /// every drawn transform among those whose difference derives
-    /// (`variations::derived`) -- the flames a derived reference could
-    /// carry past f32. The variations that keep the others out, by how
-    /// many flames each keeps out.
+    /// (`variations::derived`) -- and how many `scene::carried` carries,
+    /// which also wants no draw, no state and a sum in the normal phase.
+    /// The variations that keep the others out, by how many flames each
+    /// keeps out, and why each planned flame is not carried.
     #[test]
     #[ignore = "reads output/*.flame; a census that prints"]
     fn which_planned_flames_derive_their_differences() {
@@ -1777,6 +1779,7 @@ mod gates {
         let mut derives: std::collections::HashMap<String, bool> = Default::default();
         // (flames, all of whose variations derive)
         let mut by: std::collections::BTreeMap<String, (usize, usize, Vec<String>)> = Default::default();
+        let mut carried: std::collections::BTreeMap<String, (Vec<String>, Vec<String>)> = Default::default();
         let mut blockers: std::collections::BTreeMap<String, usize> = Default::default();
         for (name, flame) in corpus() {
             let everything = View { centre: [0.0, 0.0], radius: 1e9, plotted: false };
@@ -1796,6 +1799,10 @@ mod gates {
                 .collect();
             missing.sort();
             missing.dedup();
+            match crate::scene::carried::Carried::try_of(&flame, &reg) {
+                Ok(_) => carried.entry(how.clone()).or_default().0.push(name.clone()),
+                Err(why) => carried.entry(how.clone()).or_default().1.push(format!("{name}: {why}")),
+            }
             let e = by.entry(how.clone()).or_default();
             e.0 += 1;
             if missing.is_empty() {
@@ -1811,6 +1818,14 @@ mod gates {
             println!("{how}: {flames} flames, {all} with every variation's difference derived");
             if how == "the ladder" || how.contains("replayed") {
                 println!("    {}", names.join(", "));
+            }
+        }
+        for (how, (yes, no)) in &carried {
+            println!("{how}: {} carried: {}", yes.len(), yes.join(", "));
+            if how == "the ladder" || how.contains("replayed") {
+                for n in no {
+                    println!("    not {n}");
+                }
             }
         }
         let mut blockers: Vec<(String, usize)> = blockers.into_iter().collect();
@@ -1929,6 +1944,101 @@ mod gates {
         }
         assert_eq!(judged, 16, "every flame at every zoom");
         assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    /// **Which render is right at a block's edge** (general-deep-zoom.md,
+    /// section 13; an experiment that prints). A plan carried in offsets
+    /// (`scene::carried`) and the plain render differ in a few blocks by
+    /// far more than their noise, the view's light the same. The affine
+    /// flame under the xaos that cycles, whose game f64 plays exactly: each
+    /// block's share of the view's light from 4e8 steps of it on the CPU,
+    /// against the plan's render with its references, the same plan's
+    /// without them (the f32 replay), and the plain render -- at the
+    /// blocks where the renders part.
+    #[test]
+    #[ignore = "needs a GPU; an experiment that prints"]
+    fn which_render_is_right_at_a_blocks_edge() {
+        const N: u32 = 256;
+        let (device, queue) = device();
+        let planner = std::sync::Mutex::new(GpuPlanner::new(&device, &queue));
+        let mut flame = nonlinear();
+        let to = [[0.0f64, 0.0], [0.5, 0.0], [0.25, 0.5]];
+        for (t, to) in flame.transforms.iter_mut().zip(to) {
+            (t.a, t.b, t.c, t.d, t.e, t.f) = (0.5, 0.0, 0.0, 0.5, to[0] as f32, to[1] as f32);
+            t.variations.clear();
+            t.variation_order.clear();
+            t.set_variation("linear", 1.0);
+        }
+        flame.xaos = Some(vec![vec![0.0, 1.0, 1.0], vec![1.0, 0.0, 0.0], vec![1.0, 0.0, 0.0]]);
+        let on = on_attractor(&device, &queue, &flame, 0.52).expect("start points");
+        for (zoom, nudged) in [(100.0f64, false), (500.0, false), (500.0, true), (3000.0, true)] {
+            let px = View::of(zoom, on, N, N).radius / (N as f64 * std::f64::consts::SQRT_2 / 2.0);
+            let centre = if nudged { [on[0] + 0.37 * px, on[1] + 0.29 * px] } else { on };
+            let mut cfg = FractalConfig::default();
+            cfg.flame = flame.clone();
+            cfg.render_mode = RenderMode::TwoD;
+            cfg.zoom = zoom as f32;
+            (cfg.pan_x, cfg.pan_y) = (centre[0], centre[1]);
+            cfg.levels_enabled = false;
+            let view = View::of(zoom, centre, N, N);
+            let plan = {
+                let reg = global_registry();
+                Cylinders::plan_opts(&flame, &reg, view, PlanOptions { gpu: Some(&planner), ..Default::default() }).expect("a plan")
+            };
+            let mut bare = plan.clone();
+            bare.refs.clear();
+            bare.offset_rows.clear();
+            bare.derived = false;
+            // The game in f64: after transform 0, 1 or 2 by their weights
+            // (1 : 0.5); after either, 0.
+            let mut blocks = vec![0u64; 256];
+            let mut state = 0x1234_5678_9ABC_DEFFu64;
+            let (mut z, mut prev) = ([0.3f64, 0.3], 0usize);
+            let half = view.radius / std::f64::consts::SQRT_2;
+            for i in 0..400_000_000u64 {
+                let t = if prev == 0 {
+                    state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    if ((state >> 11) as f64) / ((1u64 << 53) as f64) < 2.0 / 3.0 { 1 } else { 2 }
+                } else {
+                    0
+                };
+                prev = t;
+                z = [0.5 * z[0] + to[t][0], 0.5 * z[1] + to[t][1]];
+                if i < 64 {
+                    continue;
+                }
+                let (x, y) = ((z[0] - centre[0]) / half, (z[1] - centre[1]) / half);
+                if x.abs() < 1.0 && y.abs() < 1.0 {
+                    let (bx, by) = ((((x + 1.0) * 0.5 * N as f64).floor() as usize / 16).min(15), (((y + 1.0) * 0.5 * N as f64).floor() as usize / 16).min(15));
+                    blocks[by * 16 + bx] += 1;
+                }
+            }
+            let total: u64 = blocks.iter().sum();
+            let share = |reps: &[Vec<f64>]| -> Vec<f64> {
+                let mean: Vec<f64> = (0..256).map(|b| reps.iter().map(|r| r[b]).sum::<f64>() / reps.len() as f64).collect();
+                let all: f64 = mean.iter().sum();
+                mean.iter().map(|m| m / all).collect()
+            };
+            let (with, _) = replicated_blocks(&device, &queue, &cfg, Some(&plan), N, 1024, 4, 8);
+            let (without, _) = replicated_blocks(&device, &queue, &cfg, Some(&bare), N, 1024, 4, 8);
+            let (plain, _) = replicated_blocks(&device, &queue, &cfg, None, N, 1024, 8, 8);
+            let (with, without, plain) = (share(&with), share(&without), share(&plain));
+            println!("zoom {zoom}{}: {} words, {} with references; {total} of the game's steps in view", if nudged { ", off the corner" } else { "" }, plan.words.len(), plan.refs.iter().flatten().count());
+            println!("  block      f64 game    +- its noise | with references   without   plain render  (each less the game's, in the game's noise)");
+            let (mut worst_with, mut worst_without, mut worst_plain) = (0.0f64, 0.0f64, 0.0f64);
+            for b in 0..256 {
+                let truth = blocks[b] as f64 / total as f64;
+                let noise = (blocks[b] as f64).sqrt().max(1.0) / total as f64;
+                let z = |x: f64| (x - truth) / noise;
+                worst_with = worst_with.max(z(with[b]).abs());
+                worst_without = worst_without.max(z(without[b]).abs());
+                worst_plain = worst_plain.max(z(plain[b]).abs());
+                if (with[b] - plain[b]).abs() > 5.0 * noise && truth > 0.0 {
+                    println!("  ({:2}, {:2})  {truth:.6e} +- {noise:.1e} | {:+8.1}  {:+8.1}  {:+8.1}", b % 16, b / 16, z(with[b]), z(without[b]), z(plain[b]));
+                }
+            }
+            println!("  the worst block, in the game's noise: with references {worst_with:.1}, without {worst_without:.1}, the plain render {worst_plain:.1}");
+        }
     }
 
     /// **A planned render of a flame whose maps draw is the untargeted
@@ -2133,7 +2243,7 @@ mod gates {
         const N: u32 = 256;
         let mut judged = 0;
         {
-            let Some(centre) = on_attractor(device, queue, flame, 0.52).map(about) else {
+            let Some(on) = on_attractor(device, queue, flame, 0.52).map(about) else {
                 println!("{name}: no start points");
                 if must_plan {
                     failures.push(format!("{name}: no start points"));
@@ -2141,6 +2251,21 @@ mod gates {
                 return 0;
             };
             for zoom in [20.0f64, 100.0, 500.0, 3000.0] {
+                // **A fraction of a pixel off the point.** The frame's
+                // centre is a corner of four blocks, and a point of the
+                // attractor is where its mass gathers: under a xaos that
+                // cycles nearly all of a block's is within a hundredth of
+                // a pixel of it. The plain render plots in f32, 0.005 to
+                // 0.05 px off at these zooms; a plan carried in offsets
+                // (`scene::carried`) plots where f64 does
+                // (`a_derived_offset_replay_holds_per_sample`). With the
+                // corner on the point the two put that mass in different
+                // blocks, each right by its own arithmetic -- measured,
+                // 0.13% of the view's light in the block across the
+                // corner. Off it by more than the plain render's error,
+                // the blocks compare what they are for.
+                let px = View::of(zoom, on, N, N).radius / (N as f64 * std::f64::consts::SQRT_2 / 2.0);
+                let centre = [on[0] + 0.37 * px, on[1] + 0.29 * px];
                 let mut cfg = FractalConfig::default();
                 cfg.flame = flame.clone();
                 cfg.render_mode = RenderMode::TwoD;
@@ -2190,7 +2315,37 @@ mod gates {
                 // light is under ten of its samples in all (a block it
                 // could not have seen: zero against something is no
                 // difference).
+                //
+                // **And a block is far off only where its neighbourhood
+                // is.** The plain render plots in f32, 0.005 to 0.05 px
+                // from where f64 does at these zooms, and a plan carried
+                // in offsets (`scene::carried`) plots where f64 does:
+                // where the attractor's light gathers at a block's edge
+                // the two put it in neighbouring blocks. Measured against
+                // the affine flame's game played in f64
+                // (`which_render_is_right_at_a_blocks_edge`): the carried
+                // plan within 2 of the game's noise in every block, the
+                // plain render 19 to 35 off at such an edge. Light moved
+                // across an edge leaves the nine blocks about it as
+                // bright; light a plan misses does not. Where the light
+                // lands to a tenth of a pixel is the per-sample gate's
+                // (`a_derived_offset_replay_holds_per_sample`).
                 let plain_samples = frames_ref as f64 * 256.0 * 64.0 * 1024.0 * 8.0;
+                let about = |reps: &[Vec<f64>], b: usize| -> Vec<f64> {
+                    let (bx, by) = ((b % 16) as i32, (b / 16) as i32);
+                    reps.iter()
+                        .map(|r| {
+                            let mut sum = 0.0;
+                            for (dx, dy) in (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (dx, dy))) {
+                                let (x, y) = (bx + dx, by + dy);
+                                if (0..16).contains(&x) && (0..16).contains(&y) {
+                                    sum += r[(y * 16 + x) as usize];
+                                }
+                            }
+                            sum
+                        })
+                        .collect()
+                };
                 let mut far_off = 0usize;
                 for b in 0..tgt[0].len() {
                     let col = |reps: &[Vec<f64>]| reps.iter().map(|r| r[b]).collect::<Vec<_>>();
@@ -2198,8 +2353,19 @@ mod gates {
                     let se = (sx * sx + sy * sy).sqrt();
                     if se > 0.0 && ((x - y) / se).abs() > 5.0 {
                         let hits = |reps: &[Vec<f64>]| reps.iter().filter(|r| r[b] > 0.0).count();
-                        far_off += (hits(&plain) > 0 || x * plain_samples >= 10.0) as usize;
-                        println!("    block {b} ({}, {}): plan {x:.3e} +- {sx:.1e} (lit in {} of 8), plain {y:.3e} +- {sy:.1e} (lit in {} of 8)", b % 16, b / 16, hits(&tgt), hits(&plain));
+                        let ((nx, nsx), (ny, nsy)) = (crate::renderer::density_gates::mean_se(&about(&tgt, b)), crate::renderer::density_gates::mean_se(&about(&plain, b)));
+                        let nse = (nsx * nsx + nsy * nsy).sqrt();
+                        let around = if nse > 0.0 { (nx - ny) / nse } else { 0.0 };
+                        let moved = around.abs() <= 3.0;
+                        far_off += (!moved && (hits(&plain) > 0 || x * plain_samples >= 10.0)) as usize;
+                        println!(
+                            "    block {b} ({}, {}): plan {x:.3e} +- {sx:.1e} (lit in {} of 8), plain {y:.3e} +- {sy:.1e} (lit in {} of 8); the nine about it {around:+.1}{}",
+                            b % 16,
+                            b / 16,
+                            hits(&tgt),
+                            hits(&plain),
+                            if moved { ": light moved across an edge" } else { "" }
+                        );
                     }
                 }
                 // The whole view as bright, and its dense blocks: within half

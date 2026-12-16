@@ -360,8 +360,12 @@ deterministic maps) and step 2 (colour carried through the replay; xaos
 planned, by the forward planner and the ladder), step 3 (draws inside
 variations: built, right, mostly not worth drawing, switched off; its
 remaining part parked) and post-symmetry (the forward planner and the
-ladder). Next: the climb past 1e5; then the inverses for the Flame
-Attractor only. Before these, plans that follow the view
+ladder), and of step 4 (past f32) its items 1 to 4: plans the forward
+planner and the ladder make are carried in offsets through differences
+derived from the variations' Rhai twins (11 of the corpus's 18 such
+flames; not seen in the app). Next: step 4's item 6, the ladder's own
+climb in offsets past 2e6, and item 5, the colour; then the inverses
+for the Flame Attractor only. Before these, plans that follow the view
 ([plan-reuse.md](plan-reuse.md)).
 
 Opt-in, the older coverage work paused. Agreed order: **C14, then C13, C15**;

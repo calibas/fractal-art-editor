@@ -4898,6 +4898,7 @@ impl Backward {
             refs: Vec::new(),
             offset_rows: Vec::new(),
             final_rows: Vec::new(),
+            derived: false,
         };
         Ok(plan)
     }

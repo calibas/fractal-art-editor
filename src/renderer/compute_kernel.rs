@@ -1439,6 +1439,7 @@ impl FlameRenderer {
             cylinder_replay: self.cylinders.as_ref().is_some_and(|c| !c.composable),
             cylinder_relative: self.cylinder_relative,
             cylinder_offsets: self.cylinder_offsets,
+            cylinder_derived: self.cylinder_derived(),
             cylinder_colour: self.cylinders.as_ref().is_some_and(|c| !c.composable)
                 && crate::scene::cylinder::Cylinders::carries_colour(flame, &crate::variations::global_registry()),
             cylinder_rates: self.cylinder_rated,
@@ -2827,6 +2828,12 @@ impl FlameRenderer {
         }
     }
 
+    /// Whether the drawn plan's offset rows are sums of derived
+    /// differences (`scene::carried`), which the shader then holds.
+    fn cylinder_derived(&self) -> bool {
+        self.cylinder_offsets && self.cylinders.as_ref().is_some_and(|c| c.derived)
+    }
+
     fn relative_is_safe(&self, config: &FractalConfig) -> bool {
         self.cylinders.as_ref().is_some_and(|cyl| Self::relative_is_safe_for(cyl, config))
     }
@@ -3121,6 +3128,7 @@ impl FlameRenderer {
             self.cylinders.as_ref().is_some_and(|c| !c.composable),
             self.cylinder_relative,
             self.cylinder_offsets,
+            self.cylinder_derived(),
             self.cylinder_rated,
             self.leak_probe[2] > 0.0,
             self.persistent_orbits,

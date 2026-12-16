@@ -1248,7 +1248,7 @@ xaos deposit. It refuses there too now, and post-symmetry with it.
 view's discs, and one antichain over them); a plan past f32 under it.
 Not seen in the app.
 
-## 13. Step 4: past f32 (the plan, 2026-12-15; nothing built)
+## 13. Step 4: past f32 (the plan, 2026-12-15; items 1 to 4 built)
 
 ### Where f32 stops what was built
 
@@ -1390,10 +1390,134 @@ those with every variation of every drawn transform among the 377):
 | the walk, replayed (references of its own, for nine kernels) | 40 | 26 |
 | none | 59 | 5 |
 
-So of the 18 flames whose plans stop at f32 today, 14 could be carried
-by derived references: Plastic, Spherical3, Cup, br7, the two Schottky
+(Counted again with the rule items 2 to 4 built, below: 11.) So of the
+18 flames whose plans stop at f32 today, 14 could be carried by derived
+references: Plastic, Spherical3, Cup, br7, the two Schottky
 flames, spherical, the cpow3_wf, hypercrop and swirl3 smoke flames
 (forward, replayed); Flower, simple3, simple-linear, murl (the ladder).
 What keeps the planned others out: `pre_blur` (15 flames, nearly all the
 walk's, which has its own references), `flower_db`, `swirl3D_wf`,
 `yplot2d_wf` (one each).
+
+### Items 2 to 4 as built (2026-12-15)
+
+**A plan the forward planner or the ladder makes is carried past f32**,
+where the flame's variations have derived differences. Not seen in the
+app yet.
+
+- **`scene::carried`.** A transform is its pre-affine, a weighted sum of
+  variations, its post-affine; the difference of the sum is the sum of
+  the differences. `Carried::of(flame)` holds each transform so, in f64,
+  run by the interpreter: `forward`, `difference`, a Jacobian (a column an
+  offset of 1e-9: the differences cancel nothing).
+- **A row a transform, kernel 10** (`Carried::rows`): the walk's row,
+  with at its end a block `[parts, (id, weight, values' offset) a part,
+  the values]`. `forward_delta::replay_delta_derived` splices each
+  variation's derived function into `replay_delta.wgsl` and a loop that
+  adds the parts up. The shader has them only where the plan drawn is
+  such a plan (`Cylinders::derived`, the constant `cylinder_derived`): the
+  walk's shaders, and every shader dump, are what they were.
+- **References as the walk makes them** (`Runs::word_refs`, a port of
+  `Backward::word_refs` without its blurs and finals): the word run in
+  f64 from points of the attractor (the game the maps play, by weight or
+  the xaos chain) until some land within two radii; `m` where an absolute
+  step's error first misses the plot's tolerance along every landed
+  orbit; a reference a cluster at `m`, four at most.
+- **One place** (`Cylinders::plan_inner`): any plan that is replayed and
+  has no references is carried (`carried::carry`). The table, the
+  kernel's offsets arm and the relative plot are the walk's, unchanged.
+
+**What is carried**: a flame every drawn transform of which sums, in the
+normal phase, variations that draw nothing, keep no state, read neither
+the colour nor the running sum, and derive (a z-only variation --
+`flatten` -- is nothing in the plane and is skipped). Not: the walk's
+flames (their references are their own), finals and linked transforms,
+post-symmetry, a variation that writes the colour.
+
+Counted again with this rule (`which_planned_flames_derive_their_differences`):
+of the corpus's 18 flames whose plans stopped at f32, **11 are carried**,
+not the 14 item 1 guessed from the differences alone.
+
+| what plans it | flames | carried | the others |
+|---|---|---|---|
+| the forward planner, replayed | 13 | 8 | 2 draw (`noise`, `cpow3_wf`), 2 write the colour, 1 `pre_blur` |
+| the ladder | 5 | 3 | Flower (`julian`: an arm), `flower_db` (reads its transform) |
+
+**The gates.**
+
+- `a_transforms_difference_is_its_maps` (CPU): a transform's difference
+  against its map taken twice, its Jacobian against the difference, the
+  rows' layout, and what is refused.
+- `a_derived_offset_replay_holds_per_sample` (GPU; the walk's
+  `the_offset_replay_holds_per_sample`, for these plans): a plan's words
+  on the GPU through the render's own replay -- absolute to `m`, then the
+  plain replay and the offsets -- from points of the attractor, against
+  f64 from the same points. Error in pixels of a 1280 x 720 frame, the
+  99th percentile:
+
+  | flame (planner) | zoom | the f32 replay | in offsets |
+  |---|---|---|---|
+  | nonlinear (ladder) | 1e4 | 0.15 | 0.0007 |
+  | | 1e5 | 1.4 | 0.0055 |
+  | | 1e6 | 14.6 | 0.0035 |
+  | a post-affine and `curl`'s parameters (ladder) | 1e6 | 8.2 | 0.0003 |
+  | nonlinear, xaos that cycles (ladder) | 1e6 | 12.8 | 0.0005 |
+  | affine under xaos (forward) | 1e6 | 6.0 | 0.0001 |
+  | | 1e8 | 714 | 0.0002 |
+  | | 1e10 | 10,509 | 0.0002 |
+  | | 1e12 | 946,481 | 0.013 |
+  | `schottky1`, of the corpus (forward) | 1e6 | 41 | 0.0008 |
+  | | 1e8 | 2,800 | 0.0003 |
+
+  At 1e2 the f32 replay is within 0.005 px of the CPU's maps on every
+  flame: the interpreter's transforms are the shader's. `schottky1` has
+  rare samples up to 0.6 px off (its worst, at 1e4), which the f32 steps
+  before `m` show too.
+- The references cost 0.1 to 120 ms a plan (3,315 words: 119 ms), and are
+  the same made twice.
+- The density gates, whose plans now draw through the offsets arm where
+  the flame is carried: `a_ladder_planned_render_is_the_untargeted_render`,
+  `a_planned_render_under_xaos_is_the_untargeted_render`,
+  `a_planned_render_under_post_symmetry_is_the_untargeted_render`. The
+  library's tests (2,501), the plan-reuse gates, the web build.
+
+**Found on the way: the plain render is what is off at a block's edge.**
+The xaos gate failed on its cycling flames with the view's light right
+and a few blocks about the centre trading it. Measured
+(`which_render_is_right_at_a_blocks_edge`): the affine flame's game
+played in f64 on the CPU, 4e8 steps, each block's share of the view's
+light, against three renders -- in the game's own noise:
+
+| view | the carried plan | the same plan, no references | the plain render |
+|---|---|---|---|
+| zoom 100, a block corner on a point of the attractor | 2.2 | 59,070 | 59,100 |
+| zoom 500, the same | 1.2 | 59,034 | 58,900 |
+| zoom 500, 0.37 px off the corner | 1.6 | 18.8 | 19.3 |
+| zoom 3000, off the corner | 1.2 | 1.0 | 1.5 |
+
+The carried plan is the game's in every block. Both f32 renders put light
+in the neighbouring block where the attractor gathers at an edge: they
+plot 0.005 to 0.05 px off at these zooms, which had never shown while a
+plan and the plain render shared the arithmetic. **So the gates' judge
+was changed** (`judge_about`), and this is a change to a gate:
+
+- the view is centred 0.37 and 0.29 px off the attractor's point, so the
+  frame's centre -- a corner of four blocks -- is not on it;
+- a block far off (past 5 standard errors) counts only where the nine
+  blocks about it are too (past 3): light moved across an edge leaves
+  them as bright, light a plan misses does not. Every block it excused
+  in the three gates had its nine within 2.2.
+
+Where the light lands, to a tenth of a pixel, is the per-sample gate's.
+
+**Not done.**
+
+- The ladder still PLANS in f32 and stops at 2e6 (`SampledTooDeep`):
+  item 6. So the ladder's flames gain 6e4 to 2e6; the forward planner's
+  go as deep as it plans.
+- An arm (`julian` in a flame the ladder plans), a draw, the colour
+  (item 5).
+- A plan delivered on the way has no references until the whole one
+  lands; the arm changes then, and the picture starts again.
+- The forward planner gives up on `spherical` and `schottky2` at the
+  gate's views (`TimedOut`, its node cap): its own limit, met here.

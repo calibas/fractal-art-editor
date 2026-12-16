@@ -138,6 +138,19 @@ shrinks.
    The forced prefix draws from its own RNG stream (`ct_rng`), so it
    never disturbs the free orbit.
 
+**Past f32, a plan the walk did not make** is carried as the walk's are,
+by references ([carried.rs](../../src/scene/carried.rs)): a transform as
+its affines about a weighted sum of variations, each variation's forward
+difference derived from its Rhai twin
+([derived.rs](../../src/variations/derived.rs); 377 of the registry's
+647 derive one). Carried: a flame every drawn transform of which sums
+variations that draw nothing, keep no state and do not write the colour,
+with no final, linked transform or post-symmetry. Such a plan's rows are
+kernel 10, a sum of derived differences, spliced into the shader only
+then (`cylinder_derived`). The forward planner's plans go as deep as it
+plans (an affine flame under xaos: 0.013 px at 1e12); the ladder's to the
+2e6 its own f32 stops at.
+
 **Under post-symmetry** each sample is plotted several times, turned or
 mirrored ([copies.rs](../../src/scene/copies.rs)). A plan holds the words
 some copy of whose image reaches the view, and the kernel plots a forced
@@ -673,6 +686,8 @@ accumulator instead:
 | `a_moved_view_starts_its_rates_again` | Rates learned of one view are not drawn with at another |
 | `a_covered_move_waits_to_tighten` | A pan the standby covers is lit, restarts nothing and starts no plan; held still, the tight plan replaces it |
 | `what_a_move_of_the_view_costs` | A measurement that prints: the app's loop through pans and zooms, what was on screen when and what was thrown away |
+| `a_derived_offset_replay_holds_per_sample` | A forward-planned or ladder plan's words in offsets through derived differences, on the GPU, against f64 per sample |
+| `which_render_is_right_at_a_blocks_edge` | Experiment: a carried plan, the same without references and the plain render against an affine flame's game in f64, block by block |
 | `a_planned_render_under_post_symmetry_is_the_untargeted_render` | Flames turned about a point and mirrored in an axis (the forward planner's and the ladder's) through a plan against the plain render, by density |
 | `a_planned_render_under_xaos_is_the_untargeted_render` | Xaos flames (the forward planner's and the ladder's, one with a chain that cycles) through a plan against the plain render, by density |
 | `a_plans_deposits_under_xaos_are_the_games` | On the CPU: a plan's words forced on the game's points with the xaos deposit, against the game itself (not ignored) |

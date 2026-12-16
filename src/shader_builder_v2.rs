@@ -418,6 +418,13 @@ pub struct ShaderConstants {
     /// (`Cylinders::carries_colour`).
     pub cylinder_colour: bool,
 
+    /// Whether the offset steps' rows are sums of DERIVED differences
+    /// (docs/projects/general-deep-zoom.md, section 13; `scene::carried`):
+    /// a plan the forward planner or the ladder made, carried past f32.
+    /// The shader then holds each of its variations' derived forward
+    /// difference beside the walk's kernels. Only with `cylinder_offsets`.
+    pub cylinder_derived: bool,
+
     /// Whether the kernel counts, per word, the forced samples that land
     /// in the frame, and draws words by the run of chances beside their
     /// deposits (docs/projects/plan-reuse.md, part D): the renderer
@@ -566,6 +573,7 @@ impl Default for ShaderConstants {
             cylinder_relative: false,
             cylinder_offsets: false,
             cylinder_colour: false,
+            cylinder_derived: false,
             cylinder_rates: false,
             flatten_z_per_iter: false,
             solid_enabled: false,
@@ -896,6 +904,7 @@ impl ShaderConstants {
             cylinder_relative: false,
             cylinder_offsets: false,
             cylinder_colour: false,
+            cylinder_derived: false,
             cylinder_rates: false,
             // Per-iteration Z flatten — only meaningful in 3D, and
             // only when preserve_z is false (JWF/Apo default).
@@ -2155,7 +2164,7 @@ impl ShaderBuilder {
             // every variation the shader holds, so one the sticky superset
             // kept has its form too.
             if constants.cylinder_offsets {
-                shader.push_str(&crate::scene::forward_delta::replay_delta_wgsl(active.iter().map(|(n, _)| n.as_str())));
+                shader.push_str(&crate::scene::forward_delta::replay_delta_wgsl(active.iter().map(|(n, _)| n.as_str()), constants.cylinder_derived));
                 shader.push('\n');
             }
         }
@@ -2205,6 +2214,7 @@ impl ShaderBuilder {
             cylinder_relative: false,
             cylinder_offsets: false,
             cylinder_colour: false,
+            cylinder_derived: false,
             cylinder_rates: false,
             flatten_z_per_iter: false,
             solid_enabled: false,
@@ -2250,6 +2260,7 @@ impl ShaderBuilder {
             cylinder_relative: false,
             cylinder_offsets: false,
             cylinder_colour: false,
+            cylinder_derived: false,
             cylinder_rates: false,
             flatten_z_per_iter: false,
             solid_enabled: false,
@@ -2322,6 +2333,7 @@ fn flame_map(xform_id: u32, u: vec2<f32>, seed: u32) -> vec2<f32> {{\n\
             cylinder_relative: false,
             cylinder_offsets: false,
             cylinder_colour: false,
+            cylinder_derived: false,
             cylinder_rates: false,
             // z kept: no variation's z is flattened (`gate_2d_z`).
             flatten_z_per_iter: false,

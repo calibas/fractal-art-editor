@@ -224,7 +224,7 @@ impl PlanGpu {
         let src = format!(
             "{}\n{}\n{}",
             builder.build_plan_eval(flame),
-            crate::scene::forward_delta::replay_delta_wgsl(flame.transforms.iter().flat_map(|t| t.variations.keys().map(String::as_str))),
+            crate::scene::forward_delta::replay_delta_wgsl(flame.transforms.iter().flat_map(|t| t.variations.keys().map(String::as_str)), crate::scene::carried::Carried::of(flame, &crate::variations::global_registry()).is_some()),
             r#"
 @group(2) @binding(0) var<storage, read> cylinders: array<f32>;
 @group(2) @binding(1) var<storage, read> dz_jobs: array<vec4<f32>>;
@@ -411,7 +411,7 @@ fn dz_endpoints(@builtin(global_invocation_id) gid: vec3<u32>) {
         let src = format!(
             "{}\n{}\n{}",
             builder.build_plan_eval(flame),
-            crate::scene::forward_delta::replay_delta_wgsl(flame.transforms.iter().flat_map(|t| t.variations.keys().map(String::as_str))),
+            crate::scene::forward_delta::replay_delta_wgsl(flame.transforms.iter().flat_map(|t| t.variations.keys().map(String::as_str)), crate::scene::carried::Carried::of(flame, &crate::variations::global_registry()).is_some()),
             include_str!("../../shaders/core/plan_offsets.wgsl"),
         );
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("Plan Offsets"), source: wgpu::ShaderSource::Wgsl(src.into()) });
@@ -1299,6 +1299,7 @@ impl Evaluate for OffsetReplays<'_> {
             refs: node_refs,
             offset_rows: b.forward_rows(),
             final_rows: Vec::new(),
+            derived: false,
         };
         let table = pack_words(&cyl, self.flame);
         let (stride, blocks) = (table[0] as usize, table[3] as usize);

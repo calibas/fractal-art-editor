@@ -12,31 +12,44 @@
 //! whose twin derives, with no inverse asked for: 377 of the registry's
 //! 647 (`which_variations_derive_a_difference`).
 //!
-//! Nothing draws with these yet: the rows, the references and the replay
-//! that use them are section 13's items 2 to 4.
+//! A transform as a sum of them, the rows and the references are
+//! `scene::carried` (section 13's items 2 to 4).
 
-use crate::lang::interp::{ParamValues, VariationRun};
-use crate::lang::ir::Program;
 use crate::lang::builtins::C64;
-
-/// The name the difference is lowered under, for validating it; a replay
-/// names its own.
-const WGSL_NAME: &str = "fd_derived_dif";
+use crate::lang::interp::{Env, ParamValues, VariationRun};
+use crate::lang::ir::Program;
+use std::sync::Arc;
 
 /// A built-in's map and its derived difference.
 pub struct Derived {
+    /// The offset replay's name for it: a row names a difference by this
+    /// and the shader switches on it (`user_inverse::difference_id`, so a
+    /// shader that kept a variation the flame dropped still picks the
+    /// right one).
+    pub id: u32,
     /// The twin's transformation, its draws read from the colour channel
     /// where it draws (`delta::draw_as_color`): the map at a given draw.
     forward: Program,
     /// `F(Z + d) - F(Z)`: the reference point its input, the deviation its
     /// `ctx.accum`, the draw its colour channel.
     difference: Program,
-    /// The difference as the offset replay would call it
-    /// (`lang::wgsl::difference_kernel`).
+    /// The difference as the offset replay calls it
+    /// (`lang::wgsl::difference_kernel`): `fn fd_derived_{id}(z, d, base,
+    /// u)`, its values read through `get_param(base, 0u, slot)`.
     pub wgsl: String,
     /// Whether the map draws.
     pub draws: bool,
+    /// Whether a replay may carry it as an offset: it draws nothing and
+    /// reads no colour (the offset steps have neither), and it is not a
+    /// hash of its point ([`STEEP`]).
+    pub carried: bool,
 }
+
+/// Variations whose map is a hash of the point (`sin(12.9898 x + 78.233
+/// y) * 43758.5453`, its fraction an angle): the derived form is one
+/// branch's, and holds for offsets under about 1e-11 only
+/// (`each_derived_difference_is_its_maps`). A replay keeps them absolute.
+const STEEP: [&str; 2] = ["circular", "circular2"];
 
 impl Derived {
     /// `name`'s, where its twin compiles as a 2D transformation, its
@@ -47,32 +60,95 @@ impl Derived {
         let source = crate::variations::twins::source(name)?;
         let twin = crate::lang::rhai::transformation(source).ok()?;
         let difference = crate::lang::delta::variation_difference(&twin)?;
-        let wgsl = crate::lang::wgsl::difference_kernel(&difference, WGSL_NAME).ok()?;
+        let id = crate::variations::user_inverse::difference_id(name);
+        let wgsl = crate::lang::wgsl::difference_kernel(&difference, &wgsl_name(id)).ok()?;
         #[cfg(not(target_arch = "wasm32"))]
         crate::lang::wgsl::validate_inverse_kernel(&wgsl).ok()?;
-        let draws = crate::lang::wgsl::variation_shape(&twin).is_ok_and(|s| s.rng);
+        let shape = crate::lang::wgsl::variation_shape(&twin).ok()?;
+        let draws = shape.rng;
         let forward = if draws { crate::lang::delta::draw_as_color(&twin)? } else { twin };
-        Some(Derived { forward, difference, wgsl, draws })
+        let carried = !draws && !shape.color && !STEEP.contains(&name);
+        Some(Derived { id, forward, difference, wgsl, draws, carried })
+    }
+
+    /// [`Self::of`], made once a name and kept for the session: a twin's
+    /// source is the binary's own, so its answer never changes. (Each
+    /// costs a Rhai compile, a derivation and a naga validation.)
+    pub fn cached(name: &str) -> Option<Arc<Derived>> {
+        use std::collections::HashMap;
+        use std::sync::{Mutex, OnceLock};
+        static KEPT: OnceLock<Mutex<HashMap<String, Option<Arc<Derived>>>>> = OnceLock::new();
+        let kept = KEPT.get_or_init(Default::default);
+        if let Some(hit) = kept.lock().unwrap_or_else(|e| e.into_inner()).get(name) {
+            return hit.clone();
+        }
+        // Made outside the lock: a derivation is slow, and two threads
+        // making the same one agree.
+        let made = Self::of(name).map(Arc::new);
+        kept.lock().unwrap_or_else(|e| e.into_inner()).entry(name.to_string()).or_insert(made).clone()
+    }
+
+    /// The values both programs run at: the parameters' slots as a flame
+    /// packs them (a twin carries its built-in's parameters exactly, in
+    /// order).
+    pub fn params(&self, slots: &[f32]) -> ParamValues {
+        ParamValues::from_slots(&self.forward, slots)
+    }
+
+    /// What the shader's difference reads through `get_param(base, 0u,
+    /// slot)`: the parameters' slots, then the difference's `prepare`
+    /// values.
+    pub fn values(&self, slots: &[f32]) -> Vec<f32> {
+        let mut v = slots.to_vec();
+        v.extend(crate::lang::interp::globals(&self.difference, &self.params(slots), &Env::at(C64::ZERO, 1)));
+        v
+    }
+
+    /// A run of the map at `params`, kept by a caller that calls it often
+    /// ([`forward_with`](Self::forward_with)).
+    pub fn forward_run<'a>(&'a self, params: &'a ParamValues) -> VariationRun<'a> {
+        VariationRun::new(&self.forward, params, 1)
+    }
+
+    /// A run of the difference at `params`
+    /// ([`difference_with`](Self::difference_with)).
+    pub fn difference_run<'a>(&'a self, params: &'a ParamValues) -> VariationRun<'a> {
+        VariationRun::new(&self.difference, params, 1)
+    }
+
+    /// The map at `z` and the draw `u`, on a kept run.
+    pub fn forward_with(run: &mut VariationRun, z: [f64; 2], u: f64) -> [f64; 2] {
+        run.reset_locals();
+        run.set_color(u);
+        let out = run.call(C64::new(z[0], z[1]), C64::ZERO, 1.0).0;
+        [out.re, out.im]
+    }
+
+    /// `F(z + d) - F(z)` at the draw `u`, on a kept run.
+    pub fn difference_with(run: &mut VariationRun, z: [f64; 2], d: [f64; 2], u: f64) -> [f64; 2] {
+        run.reset_locals();
+        run.set_color(u);
+        let out = run.call(C64::new(z[0], z[1]), C64::new(d[0], d[1]), 1.0).0;
+        [out.re, out.im]
     }
 
     /// The map at `z`, at its parameters' defaults and the draw `u`.
     pub fn forward(&self, z: [f64; 2], u: f64) -> [f64; 2] {
         let params = ParamValues::defaults(&self.forward);
-        let mut run = VariationRun::new(&self.forward, &params, 1);
-        run.set_color(u);
-        let out = run.call(C64::new(z[0], z[1]), C64::ZERO, 1.0).0;
-        [out.re, out.im]
+        Self::forward_with(&mut self.forward_run(&params), z, u)
     }
 
     /// `F(z + d) - F(z)` without the subtraction, at its parameters'
     /// defaults and the draw `u`.
     pub fn difference(&self, z: [f64; 2], d: [f64; 2], u: f64) -> [f64; 2] {
         let params = ParamValues::defaults(&self.difference);
-        let mut run = VariationRun::new(&self.difference, &params, 1);
-        run.set_color(u);
-        let out = run.call(C64::new(z[0], z[1]), C64::new(d[0], d[1]), 1.0).0;
-        [out.re, out.im]
+        Self::difference_with(&mut self.difference_run(&params), z, d, u)
     }
+}
+
+/// The shader's name for the difference `id`.
+pub fn wgsl_name(id: u32) -> String {
+    format!("fd_derived_{id}")
 }
 
 #[cfg(test)]
