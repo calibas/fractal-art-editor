@@ -241,6 +241,53 @@ impl Carried {
         rows
     }
 
+    /// **The game in f64, counted**: `steps` of the chaos game these maps
+    /// play, on every core, and for each the cell `cell` puts its point in
+    /// (or none). The arbiter between two renders that differ
+    /// (`which_render_is_right_at_a_nonlinear_flames_edges`).
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub fn census(&self, steps: u64, cells: usize, cell: &(dyn Fn([f64; 2]) -> Option<usize> + Sync)) -> Vec<u64> {
+        use rayon::prelude::*;
+        let chains = 64u64;
+        (0..chains)
+            .into_par_iter()
+            .map(|c| {
+                let mut runs = self.runs();
+                let mut state = 0x9E37_79B9_7F4A_7C15u64 ^ c.wrapping_mul(0xD6E8_FEB8_6659_FD93);
+                let mut unit = move || {
+                    state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    ((state >> 11) as f64) / ((1u64 << 53) as f64)
+                };
+                let mut counts = vec![0u64; cells];
+                let (mut z, mut prev, mut age) = ([unit() - 0.5, unit() - 0.5], None, 0u32);
+                for _ in 0..steps / chains {
+                    let t = self.chain.draw(prev, unit());
+                    prev = Some(t);
+                    match runs.forward(t as u32, z).filter(|y| finite(*y) && y[0].hypot(y[1]) < 1e6) {
+                        Some(y) => {
+                            z = y;
+                            age += 1;
+                        }
+                        None => {
+                            z = [unit() - 0.5, unit() - 0.5];
+                            prev = None;
+                            age = 0;
+                        }
+                    }
+                    if age >= 64 {
+                        if let Some(k) = cell(z) {
+                            counts[k] += 1;
+                        }
+                    }
+                }
+                counts
+            })
+            .reduce(|| vec![0u64; cells], |mut a, b| {
+                a.iter_mut().zip(&b).for_each(|(x, y)| *x += y);
+                a
+            })
+    }
+
     /// Points of the attractor: the chaos game the maps play, in f64, its
     /// transforms drawn as the render draws them (by weight, or the xaos
     /// chain). Fewer than asked where the game keeps leaving the plane.
@@ -318,6 +365,76 @@ impl Runs<'_> {
         j.iter().flatten().all(|v| v.is_finite()).then_some(j)
     }
 
+    /// A word's orbit from `x0`: the point before each step, and its end.
+    /// `None` where it leaves the plane or names a transform these maps
+    /// do not have.
+    pub fn orbit(&mut self, syms: &[u32], x0: [f64; 2]) -> Option<Vec<[f64; 2]>> {
+        let mut z = Vec::with_capacity(syms.len() + 1);
+        z.push(x0);
+        for &s in syms {
+            let y = self.forward(s, *z.last().expect("seeded")).filter(|y| finite(*y))?;
+            z.push(y);
+        }
+        Some(z)
+    }
+
+    /// Back along an orbit `z` of the word `syms`: `P_k = J_{n-1} ... J_k`.
+    /// Its largest singular value carries an error at `k` to the end; its
+    /// smallest, a disc of radius `r` at the end back to `k` -- how big
+    /// the word's region is there. Infinite before a step whose Jacobian
+    /// is not finite.
+    fn along(&mut self, syms: &[u32], z: &[[f64; 2]], r: f64) -> (Vec<f64>, Vec<f64>) {
+        let n = syms.len();
+        let mut amp = vec![f64::INFINITY; n + 1];
+        let mut size = vec![f64::INFINITY; n + 1];
+        amp[n] = 1.0;
+        size[n] = r;
+        let mut prod = [[1.0f64, 0.0], [0.0, 1.0]];
+        for k in (0..n).rev() {
+            let Some(j) = self.jacobian(syms[k], z[k]) else { break };
+            prod = [
+                [prod[0][0] * j[0][0] + prod[0][1] * j[1][0], prod[0][0] * j[0][1] + prod[0][1] * j[1][1]],
+                [prod[1][0] * j[0][0] + prod[1][1] * j[1][0], prod[1][0] * j[0][1] + prod[1][1] * j[1][1]],
+            ];
+            let (smin, smax) = singular_values_of(prod);
+            if !(smax.is_finite() && smin > 0.0) {
+                break;
+            }
+            amp[k] = smax;
+            size[k] = r / smin;
+        }
+        (amp, size)
+    }
+
+    /// **A reference from one sample of the ladder** (section 13, item 6):
+    /// the word `syms` run in f64 from `x0`, a sample that ends within
+    /// `radius` of `centre`. `m` is where an absolute step's error, carried
+    /// to the end, first misses `tolerance` of the radius -- at least one
+    /// step in offsets, at most all but the first. Back: `m`, the chain
+    /// from it, and how far apart two samples at `m` are still one piece
+    /// (four of the disc's sizes there, as the walk takes it).
+    pub fn reference(&mut self, syms: &[u32], x0: [f64; 2], centre: [f64; 2], radius: f64, tolerance: f64) -> Option<(usize, RefChain, f64)> {
+        let n = syms.len();
+        if n < 2 {
+            return None;
+        }
+        let z = self.orbit(syms, x0)?;
+        let (amp, size) = self.along(syms, &z, radius);
+        let fits = |k: usize| GPU_STEP_ERROR * z[k][0].hypot(z[k][1]) * amp[k] <= tolerance * radius;
+        let m = (1..n).find(|&k| !fits(k)).map_or(n - 1, |first| first.saturating_sub(1).max(1));
+        let apart = 4.0 * size[m];
+        apart.is_finite().then(|| (m, RefChain { bases: z[m..n].to_vec(), finals: Vec::new(), end: [z[n][0] - centre[0], z[n][1] - centre[1]] }, apart))
+    }
+
+    /// Another chain for a reference of `m`: the same word from another
+    /// sample's start, one whose point at `m` is far from the chains it
+    /// has. With that point, for telling the pieces apart.
+    pub fn chain(&mut self, syms: &[u32], x0: [f64; 2], m: usize, centre: [f64; 2]) -> Option<RefChain> {
+        let n = syms.len();
+        let z = self.orbit(syms, x0)?;
+        Some(RefChain { bases: z[m..n].to_vec(), finals: Vec::new(), end: [z[n][0] - centre[0], z[n][1] - centre[1]] })
+    }
+
     /// **One word's references**, as `Backward::word_refs` makes the
     /// walk's: the word run in f64 from `seeds` until some land near the
     /// view; `m`, the first step taken as an offset, where an absolute
@@ -335,16 +452,8 @@ impl Runs<'_> {
         let syms: Vec<u32> = word.iter().map(|&s| sym_transform(s)).collect();
         let mut orbits: Vec<Vec<[f64; 2]>> = Vec::new();
         for &x0 in seeds {
-            let mut z = Vec::with_capacity(n + 1);
-            z.push(x0);
-            let whole = syms.iter().all(|&s| match self.forward(s, *z.last().expect("seeded")) {
-                Some(y) if finite(y) => {
-                    z.push(y);
-                    true
-                }
-                _ => false,
-            });
-            if whole && (z[n][0] - c[0]).hypot(z[n][1] - c[1]) <= 2.0 * r {
+            let Some(z) = self.orbit(&syms, x0) else { continue };
+            if (z[n][0] - c[0]).hypot(z[n][1] - c[1]) <= 2.0 * r {
                 orbits.push(z);
                 if orbits.len() == LANDED {
                     break;
@@ -354,31 +463,7 @@ impl Runs<'_> {
         if orbits.is_empty() {
             return None;
         }
-        // Back along an orbit: `P_k = J_{n-1} ... J_k`. Its largest
-        // singular value carries an error at k to the end; its smallest,
-        // the view back to k -- how big the word's region is there.
-        let mut along = |z: &[[f64; 2]]| -> (Vec<f64>, Vec<f64>) {
-            let mut amp = vec![f64::INFINITY; n + 1];
-            let mut size = vec![f64::INFINITY; n + 1];
-            amp[n] = 1.0;
-            size[n] = r;
-            let mut prod = [[1.0f64, 0.0], [0.0, 1.0]];
-            for k in (0..n).rev() {
-                let Some(j) = self.jacobian(syms[k], z[k]) else { break };
-                prod = [
-                    [prod[0][0] * j[0][0] + prod[0][1] * j[1][0], prod[0][0] * j[0][1] + prod[0][1] * j[1][1]],
-                    [prod[1][0] * j[0][0] + prod[1][1] * j[1][0], prod[1][0] * j[0][1] + prod[1][1] * j[1][1]],
-                ];
-                let (smin, smax) = singular_values_of(prod);
-                if !(smax.is_finite() && smin > 0.0) {
-                    break;
-                }
-                amp[k] = smax;
-                size[k] = r / smin;
-            }
-            (amp, size)
-        };
-        let all: Vec<(Vec<f64>, Vec<f64>)> = orbits.iter().map(|z| along(z)).collect();
+        let all: Vec<(Vec<f64>, Vec<f64>)> = orbits.iter().map(|z| self.along(&syms, z, r)).collect();
         // Every absolute step must fit, along every landed orbit: the
         // walk's rule (`word_refs`), for its reasons.
         let fits = |k: usize| orbits.iter().zip(&all).all(|(z, (amp, _))| GPU_STEP_ERROR * z[k][0].hypot(z[k][1]) * amp[k] <= PLOT_TOLERANCE * r);
@@ -757,12 +842,13 @@ mod tests {
             let seeds = carried.seeds(64);
             let gpu = PlanGpu::new(&device, &queue, flame, &seeds);
             let mut runs = carried.runs();
-            for zoom in [1e2f64, 3e3, 1e4, 1e5, 1e6, 1e8, 1e10, 1e12] {
+            let zooms: Vec<f64> = std::env::var("OFFSET_ZOOMS").ok().map(|v| v.split(',').filter_map(|z| z.trim().parse().ok()).collect()).unwrap_or_else(|| vec![1e2, 3e3, 1e4, 1e5, 1e6, 1e8, 1e10, 1e12]);
+            for zoom in zooms {
                 let at = seeds[seeds.len() * 3 / 4];
                 let view = View::of(zoom, at, 1280, 720);
                 let px = view.radius / (1280f64.hypot(720.0) / 2.0);
                 let started = std::time::Instant::now();
-                let opts = PlanOptions { gpu: Some(&planner), budget: std::time::Duration::from_secs(4), ..Default::default() };
+                let opts = PlanOptions { gpu: Some(&planner), ..Default::default() };
                 let plan = match Cylinders::plan_opts(flame, &reg, view, opts) {
                     Ok(p) => p,
                     Err(why) => {

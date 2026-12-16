@@ -148,8 +148,14 @@ variations that draw nothing, keep no state and do not write the colour,
 with no final, linked transform or post-symmetry. Such a plan's rows are
 kernel 10, a sum of derived differences, spliced into the shader only
 then (`cylinder_derived`). The forward planner's plans go as deep as it
-plans (an affine flame under xaos: 0.013 px at 1e12); the ladder's to the
-2e6 its own f32 stops at.
+plans (an affine flame under xaos: 0.013 px at 1e12). The ladder climbs
+in offsets too: a level under 1.28e-4 of the plane's reach tests its
+samples from references made of its own population
+([ladder.rs](../../src/scene/ladder.rs), `Deep`;
+`ladder_offsets.wgsl`), so it plans a carried flame to about 1e12, where
+f64 ends -- in 2 to 7 s at 1e8 to 1e12 on the test flames, longer where
+the plan is many long words. A flame that is not carried is still
+refused past 2e6 (`SampledTooDeep`).
 
 **Under post-symmetry** each sample is plotted several times, turned or
 mirrored ([copies.rs](../../src/scene/copies.rs)). A plan holds the words
@@ -687,6 +693,9 @@ accumulator instead:
 | `a_covered_move_waits_to_tighten` | A pan the standby covers is lit, restarts nothing and starts no plan; held still, the tight plan replaces it |
 | `what_a_move_of_the_view_costs` | A measurement that prints: the app's loop through pans and zooms, what was on screen when and what was thrown away |
 | `a_derived_offset_replay_holds_per_sample` | A forward-planned or ladder plan's words in offsets through derived differences, on the GPU, against f64 per sample |
+| `deep_the_ladders_plan_holds_a_proven_plans_light` | Past f32, the ladder made to plan an affine flame: the share of a proven plan's light its words hold |
+| `a_climb_in_offsets_is_the_untargeted_render` | The ladder's levels forced into offsets at zooms the plain render reaches, judged by density |
+| `the_ladders_pass_in_offsets_is_f64s` | The ladder's GPU pass in offsets against f64 per sample |
 | `which_render_is_right_at_a_blocks_edge` | Experiment: a carried plan, the same without references and the plain render against an affine flame's game in f64, block by block |
 | `a_planned_render_under_post_symmetry_is_the_untargeted_render` | Flames turned about a point and mirrored in an axis (the forward planner's and the ladder's) through a plan against the plain render, by density |
 | `a_planned_render_under_xaos_is_the_untargeted_render` | Xaos flames (the forward planner's and the ladder's, one with a chain that cycles) through a plan against the plain render, by density |

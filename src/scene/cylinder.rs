@@ -1023,7 +1023,17 @@ impl Cylinders {
         #[cfg(not(target_arch = "wasm32"))]
         if let (Err(why), Some(gpu)) = (&proven, opts.gpu) {
             if crate::scene::ladder::answers(why) && crate::scene::ladder::takes(flame, registry) {
-                return crate::scene::ladder::plan(gpu, flame, registry, view, opts, why.clone()).map(|p| crate::scene::carried::carry(p, flame, registry, view));
+                // A plan it hands over on the way is carried as the whole
+                // one is: past f32 a plan without references draws noise,
+                // and the whole plan would land on another arm of the
+                // shader and start the picture again.
+                let carrying = |p: Self| {
+                    if let Some(deliver) = opts.deliver {
+                        deliver(crate::scene::carried::carry(p, flame, registry, view));
+                    }
+                };
+                let on_the_way = crate::scene::backward::PlanOptions { deliver: opts.deliver.map(|_| &carrying as &dyn Fn(Self)), ..opts };
+                return crate::scene::ladder::plan(gpu, flame, registry, view, on_the_way, why.clone()).map(|p| crate::scene::carried::carry(p, flame, registry, view));
             }
         }
         // A replayed plan without references of its own -- the forward

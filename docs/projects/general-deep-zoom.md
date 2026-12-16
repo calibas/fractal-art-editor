@@ -1248,7 +1248,7 @@ xaos deposit. It refuses there too now, and post-symmetry with it.
 view's discs, and one antichain over them); a plan past f32 under it.
 Not seen in the app.
 
-## 13. Step 4: past f32 (the plan, 2026-12-15; items 1 to 4 built)
+## 13. Step 4: past f32 (the plan, 2026-12-15; items 1 to 4 and 6 built)
 
 ### Where f32 stops what was built
 
@@ -1514,11 +1514,12 @@ Where the light lands, to a tenth of a pixel, is the per-sample gate's.
 
 - The ladder still PLANS in f32 and stops at 2e6 (`SampledTooDeep`):
   item 6. So the ladder's flames gain 6e4 to 2e6; the forward planner's
-  go as deep as it plans.
+  go as deep as it plans. (Item 6 is built, below: to about 1e12.)
 - An arm (`julian` in a flame the ladder plans), a draw, the colour
   (item 5).
 - A plan delivered on the way has no references until the whole one
-  lands; the arm changes then, and the picture starts again.
+  lands; the arm changes then, and the picture starts again. (Carried
+  too since item 6.)
 - The forward planner gives up on `spherical` and `schottky2` at the
   gate's views (`TimedOut`, its node cap): its own limit, met here.
 
@@ -1593,3 +1594,113 @@ measure.
    gate, at those depths).
 3. Counted: how long a deep plan takes, and which keeps the deep levels'
    moves use against `h`.
+
+### Item 6 as built (2026-12-15)
+
+**The ladder plans past 2e6, to about 1e12**, for the flames
+`scene::carried` takes. Not seen in the app yet.
+
+- **The pass** (`ladder_offsets.wgsl`, `PlanGpu::ladder_offsets`): a
+  sample's word absolutely to its reference's `m`, then `ct_offsets`; back
+  its end less the centre and its squared distance from the nearest base.
+  The references are a table written once a level (`carried::RefTable`).
+- **The climb** (`run_with`, `Climb::deep`): a level of radius under
+  1.28e-4 of the plane's reach (`DEEP_BELOW`, 64 of the radii f32 stops
+  at) is tested in offsets. As the level's population is refilled its
+  references are made (`deep_refs`): a sample whose word ends in a suffix
+  a reference is of is carried by it, one that is not gives a reference
+  of its own -- its word run in f64 from its start (`Runs::reference`),
+  `m` where an absolute step's error first misses a hundredth of the
+  radius. The population is placed again by them; a sample far from every
+  base gives its reference another chain. A move is made where it keeps
+  the symbols its sample's reference is of, and taken where it lands in
+  the disc within the reference's piece.
+- **`plan`** refuses a view past f32 (`SampledTooDeep`) only for a flame
+  that is not carried, or under 1e-12 of the reach, where f64's own
+  references run out. So plans from about 1e4 on have their last levels
+  in offsets too.
+- **A plan handed over on the way is carried** (`plan_inner`): past f32
+  one without references draws noise, and the whole plan would land on
+  another arm of the shader.
+- **Words of 48 and 64 before 96** (`WORDS`): a deep view needs a head a
+  little past 32, and a word's cost is its length.
+
+**The gates.**
+
+- Step 1, `the_ladders_pass_in_offsets_is_f64s`: the pass against f64
+  per sample, 99th percentile 0.0003 to 0.004 px at 1e4 and 1e6.
+- (a) `a_climb_in_offsets_is_the_untargeted_render`: every level forced
+  into offsets, zooms 20 to 3,000, judged as every ladder plan is. The
+  nonlinear flame and the same under xaos: no block past 5. The flame
+  with a post-affine and `curl`: eleven blocks past 5 at 3,000, each with
+  its nine as bright -- arbitrated below.
+- (b) `deep_the_ladders_plan_holds_a_proven_plans_light`: an affine
+  flame, the ladder made to plan it, against samples of the view's light
+  drawn through the forward planner's proven plan in f64:
+
+  | zoom | the ladder's plan | says it misses | holds | planned in |
+  |---|---|---|---|---|
+  | 1e4 | 193 words of 16 | 0.006% | 100.000% | 0.5 s |
+  | 1e6 | 810 of 24 | 0.006% | 100.000% | 1.1 s |
+  | 1e8 | 1,587 of 31 | 0.007% | 99.996% | 11.0 s |
+  | 1e10 | 1,513 of 38 | 0.019% | 99.927% | 20 s (its budget) |
+
+  (The proven plan is 3 to 6 words there: the ladder reads longer heads,
+  and many.)
+- (c) `a_derived_offset_replay_holds_per_sample`, the plans the ladder
+  now makes, drawn by the render's replay against f64 (99th percentile,
+  pixels):
+
+  | flame | zoom | words | planned in | the f32 replay | in offsets |
+  |---|---|---|---|---|---|
+  | nonlinear | 1e8 | 1,867 | 3.1 s | 1,521 | 0.0012 |
+  | | 1e10 | 1,720 | 6.2 s | 58,891 | 0.0041 |
+  | | 1e12 | 75 | 4.9 s | 5.8 million | 0.025 |
+  | post-affine, `curl` | 1e8 | 685 | 2.0 s | 623 | 0.0005 |
+  | | 1e10 | 985 | 4.6 s | 12,502 | 0.0003 |
+  | | 1e12 | 1,985 | 6.9 s | 1.2 million | 0.024 |
+  | xaos that cycles | 1e10 | 8 | 3.7 s | 41,183 | 0.0022 |
+
+  At 1e12 f64 itself is at its end (a reference's end less the centre).
+- The ladder's other gates, the plan-reuse gates, the library's tests
+  (2,501), the web build. `the_app_plans_a_sampled_flame_in_the_background`
+  lands its plans in 0.7 to 1.5 s (zoom 20,000 has its last levels in
+  offsets).
+
+**Arbitrated: the nonlinear flame's eleven blocks**
+(`which_render_is_right_at_a_nonlinear_flames_edges`). The flame's game
+played in f64 by the interpreter's maps, 1.2e9 steps, 10.5 million in the
+view at 3,000; each block's share against four renders, in the game's
+noise:
+
+| | climbed in offsets | climbed in f32 | the same, no references | the plain render |
+|---|---|---|---|---|
+| the worst block | 4.2 to 5.4 | 4.9 to 5.6 | 52.6 | 52.6 to 54.9 |
+| blocks past 4, of 256 | 1 | 1 | 15 to 17 | 19 |
+
+Both plans are the game's when drawn with references, and they hold the
+same words (1,201 and 1,200): the climb in offsets finds what the climb
+in f32 does. Both f32 renders are off at the edges, as on the affine
+flame. **One residual, not explained**: a block at the frame's edge reads
+1% high (4 to 5 of the game's noise) in both carried plans, in both runs
+(the f32 renders read 5.7% high there). Every word has a reference, of
+one chain.
+
+**Counted: where a deep plan's time goes, and the moves not made.**
+
+- At 1e8 on the affine flame with words of 96: 15.4 s, of which 5.4 s in
+  the GPU's batches and 0.07 s making 117 references. The rest was
+  drawing and copying symbols on the CPU, by a word's length. With words
+  of 48: 11 s for 12 runs where 96 gave 8 in 15 s.
+- In the levels in offsets 4 to 17% of the moves asked for are not made
+  (they keep fewer symbols than their sample's reference is of), and 6 to
+  14% of those made land out of their reference's piece and are refused.
+
+**Not done.**
+
+- The time: 2 to 7 s at 1e8 to 1e12 on the test flames, 11 to 20 s where
+  the plan is many long words. The CPU's share of a sweep (drawing the
+  symbols, copying the population) is most of it and is single-threaded.
+- The edge block above.
+- Flames that are not carried keep `SampledTooDeep`: a draw, an arm, the
+  colour (item 5), finals, post-symmetry.

@@ -363,9 +363,12 @@ remaining part parked) and post-symmetry (the forward planner and the
 ladder), and of step 4 (past f32) its items 1 to 4: plans the forward
 planner and the ladder make are carried in offsets through differences
 derived from the variations' Rhai twins (11 of the corpus's 18 such
-flames; not seen in the app). Next: step 4's item 6, the ladder's own
-climb in offsets past 2e6, and item 5, the colour; then the inverses
-for the Flame Attractor only. Before these, plans that follow the view
+flames; not seen in the app), and its item 6: the ladder's own climb in
+offsets, so it plans a carried flame to about 1e12 (2 to 7 s at 1e8 to
+1e12 on the test flames; up to its 20 s budget where the plan is many
+long words -- the CPU's share of a sweep is the next thing to cut). Next:
+item 5, the colour beside the offsets; an arm or a draw in a carried
+plan; then the inverses for the Flame Attractor only. Before these, plans that follow the view
 ([plan-reuse.md](plan-reuse.md)).
 
 Opt-in, the older coverage work paused. Agreed order: **C14, then C13, C15**;

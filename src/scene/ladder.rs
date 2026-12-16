@@ -144,6 +144,20 @@ pub struct Starts {
 pub(crate) struct Cost {
     maps: u64,
     batches: u64,
+    /// Past f32: batches in offsets, the seconds in them, the seconds
+    /// making references and their tables, and the references made.
+    deep_batches: u64,
+    deep_eval: f64,
+    deep_refs: f64,
+    refs: u64,
+    /// Past f32: moves asked for, those not made (they keep fewer symbols
+    /// than their sample's reference is of, or the sample has none), and
+    /// those made that landed out of their reference's piece.
+    deep_moves: u64,
+    unmade: u64,
+    far: u64,
+    /// Seconds in the f32 batches.
+    eval: f64,
 }
 
 /// Apply each of `n` words (`l` symbols each, oldest first, flat) to its
@@ -154,7 +168,8 @@ fn eval(gpu: &mut PlanGpu, words: &[u32], draws: Option<&[u32]>, l: usize, start
     let idx: Vec<[u32; 1]> = start.iter().map(|s| [*s]).collect();
     cost.maps += words.len() as u64;
     cost.batches += 1;
-    match draws {
+    let t0 = web_time::Instant::now();
+    let out = match draws {
         None => {
             let jobs: Vec<EvalJob> = words.chunks_exact(l).zip(&idx).map(|(w, i)| EvalJob { word: w, points: i }).collect();
             gpu.endpoints(&jobs)
@@ -164,7 +179,150 @@ fn eval(gpu: &mut PlanGpu, words: &[u32], draws: Option<&[u32]>, l: usize, start
             let jobs: Vec<EvalJob> = steps.chunks_exact(2 * l).zip(&idx).map(|(w, i)| EvalJob { word: w, points: i }).collect();
             gpu.endpoints_drawn(&jobs)
         }
+    };
+    cost.eval += t0.elapsed().as_secs_f64();
+    out
+}
+
+/// **What a climb past f32 is given** (general-deep-zoom.md, section 13,
+/// item 6): the flame's maps in f64 with their derived differences, and
+/// the start points as the kernel holds them. A level of radius under
+/// `below` tests its samples in offsets from references made of the
+/// population (`deep_refs`).
+#[derive(Clone, Copy)]
+pub(crate) struct Deep<'a> {
+    flame: &'a Flame,
+    carried: &'a crate::scene::carried::Carried,
+    points: &'a [[f64; 2]],
+    below: f64,
+}
+
+/// A level's reference: the newest symbols it is of, its `m` and chains,
+/// and how far from a base (squared) a sample at `m` is still its piece.
+struct DeepRef {
+    suffix: Vec<u32>,
+    wr: crate::scene::backward::WordRefs,
+    apart2: f32,
+}
+
+/// A sample no reference carries: it stays where it is.
+const NO_REF: u32 = u32::MAX;
+
+/// What a level's test may be off by, as a share of its radius: what `m`
+/// is chosen for (`Runs::reference`). The render's is a twentieth of a
+/// pixel; a level only has to tell inside from outside.
+const DEEP_TOLERANCE: f64 = 0.01;
+
+/// A reference's chains at most: the shader's bound (`ct_offsets`).
+const DEEP_CHAINS: usize = 16;
+
+/// **Levels of radius under this (times the plane's reach) are tested in
+/// offsets**: 64 of the radii the kernel's absolute f32 stops at
+/// (`backward::GPU_PLAN_RADIUS`), where its end points are still within a
+/// third of a percent of the radius.
+const DEEP_BELOW: f64 = 64.0 * crate::scene::backward::GPU_PLAN_RADIUS;
+
+/// Under this (times the reach) f64's own references run out of digits.
+const DEEP_FLOOR: f64 = 1e-12;
+
+#[cfg(test)]
+thread_local! {
+    /// Tests: [`DEEP_BELOW`] for plans made on this thread, to force a
+    /// climb into offsets where f32 still resolves it, or keep it out.
+    pub(crate) static DEEP_BELOW_IS: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) };
+}
+
+fn deep_below() -> f64 {
+    #[cfg(test)]
+    if let Some(v) = DEEP_BELOW_IS.with(|c| c.get()) {
+        return v;
     }
+    DEEP_BELOW
+}
+
+/// **A level's references, made of its population** (section 13, item 6).
+/// A sample whose word ends in a suffix some reference is of is carried
+/// by it; one that is not gives a reference of its own, its whole word
+/// run in f64 from its start point as the kernel holds it. Back the
+/// references and each sample's (`NO_REF` where its orbit leaves the
+/// plane).
+fn deep_refs(runs: &mut crate::scene::carried::Runs, words: &[u32], l: usize, start: &[u32], points: &[[f64; 2]], centre: [f64; 2], radius: f64) -> (Vec<DeepRef>, Vec<u32>) {
+    let mut refs: Vec<DeepRef> = Vec::new();
+    let mut by: HashMap<&[u32], u32> = HashMap::new();
+    let mut lengths: Vec<usize> = Vec::new();
+    let mut failed: std::collections::HashSet<(u32, &[u32])> = Default::default();
+    let mut ref_of = Vec::with_capacity(start.len());
+    for (i, &s) in start.iter().enumerate() {
+        let w = &words[i * l..(i + 1) * l];
+        if let Some(&r) = lengths.iter().find_map(|&h| by.get(&w[l - h..])) {
+            ref_of.push(r);
+            continue;
+        }
+        if failed.contains(&(s, w)) {
+            ref_of.push(NO_REF);
+            continue;
+        }
+        let syms: Vec<u32> = w.iter().map(|&s| sym_transform(s)).collect();
+        match runs.reference(&syms, as_held(points[s as usize]), centre, radius, DEEP_TOLERANCE) {
+            Some((m, chain, apart)) => {
+                if !lengths.contains(&(l - m)) {
+                    lengths.push(l - m);
+                }
+                by.insert(&w[m..], refs.len() as u32);
+                ref_of.push(refs.len() as u32);
+                refs.push(DeepRef { suffix: w[m..].to_vec(), wr: crate::scene::backward::WordRefs { m, chains: vec![chain] }, apart2: (apart * apart) as f32 });
+            }
+            None => {
+                failed.insert((s, w));
+                ref_of.push(NO_REF);
+            }
+        }
+    }
+    (refs, ref_of)
+}
+
+/// A start point as the kernel holds it: rounded to f32.
+fn as_held(p: [f64; 2]) -> [f64; 2] {
+    [p[0] as f32 as f64, p[1] as f32 as f64]
+}
+
+/// The references as the kernel reads them, written to it; back each
+/// one's record and block.
+fn deep_table(gpu: &mut PlanGpu, rows: &[f32], l: usize, refs: &[DeepRef]) -> Vec<[u32; 2]> {
+    let pairs: Vec<(&[u32], &crate::scene::backward::WordRefs)> = refs.iter().map(|r| (&r.suffix[..], &r.wr)).collect();
+    let table = crate::scene::carried::RefTable::of(rows, l, &pairs);
+    gpu.set_ladder_table(&table.floats);
+    table.at
+}
+
+/// **Samples in offsets** (`PlanGpu::ladder_offsets`): each of `only` (or
+/// all) that a reference carries, its end less the centre and its squared
+/// distance from the nearest base at `m`. `None` for a sample not asked,
+/// without a reference, or whose end is no number.
+#[allow(clippy::too_many_arguments)]
+fn deep_eval(gpu: &mut PlanGpu, flame: &Flame, words: &[u32], l: usize, start: &[u32], ref_of: &[u32], at: &[[u32; 2]], only: Option<&[bool]>, cost: &mut Cost) -> Vec<Option<[f32; 3]>> {
+    let n = start.len();
+    let picked: Vec<usize> = (0..n).filter(|&i| ref_of[i] != NO_REF && only.is_none_or(|o| o[i])).collect();
+    let mut w = Vec::with_capacity(picked.len() * l);
+    let mut meta = Vec::with_capacity(picked.len());
+    for &i in &picked {
+        w.extend_from_slice(&words[i * l..(i + 1) * l]);
+        let [record, block] = at[ref_of[i] as usize];
+        meta.push([record, block, start[i], 0]);
+    }
+    cost.maps += w.len() as u64;
+    cost.batches += 1;
+    cost.deep_batches += 1;
+    let t0 = web_time::Instant::now();
+    let got = gpu.ladder_offsets(flame, &w, l, &meta);
+    cost.deep_eval += t0.elapsed().as_secs_f64();
+    let mut out = vec![None; n];
+    for (&i, g) in picked.iter().zip(&got) {
+        if g[0].abs() <= 1e30 && g[1].abs() <= 1e30 && g[2].is_finite() {
+            out[i] = Some([g[0], g[1], g[2]]);
+        }
+    }
+    out
 }
 
 fn inside(p: &Option<[f32; 2]>, centre: [f64; 2], radius: f64) -> bool {
@@ -231,11 +389,15 @@ pub(crate) struct Run {
     /// The caller's `stop` said to: the run is cut short and holds nothing
     /// to use.
     stopped: bool,
+    /// Per level in offsets (zero for the others): the references made,
+    /// the samples none carries, and the moves not made for keeping fewer
+    /// symbols than their sample's reference is of.
+    deep: Vec<(usize, usize, u64)>,
 }
 
 /// How a run is made.
 #[derive(Clone, Copy)]
-pub(crate) struct Climb {
+pub(crate) struct Climb<'a> {
     /// Samples in the population.
     n: usize,
     /// Symbols a word.
@@ -249,6 +411,8 @@ pub(crate) struct Climb {
     /// The flame's post-symmetry, where it has one: a sample is in a disc
     /// where some copy of it is.
     copies: Option<crate::scene::copies::Copies>,
+    /// Past f32: what the levels in offsets need.
+    deep: Option<Deep<'a>>,
 }
 
 /// **One run.** A population of `n` samples held to each level of `sched`
@@ -270,11 +434,28 @@ pub(crate) struct Climb {
 /// `P(h | new) / P(h | old)` (at most one), `h` that symbol and `new`,
 /// `old` the transforms before it -- Metropolis-Hastings with the prior as
 /// the proposal, so the population stays the chain's own held to the disc.
+///
+/// **Past f32** (`Climb::deep`; section 13, item 6) a level's samples are
+/// tested in offsets: references are made of the level's population as it
+/// is refilled (`deep_refs`), the population is placed again by them, and
+/// a move is tested by its sample's reference -- so it is made only where
+/// it keeps the symbols that reference is of, and taken only where it
+/// lands within the reference's piece. From there on a sample's point is
+/// its end LESS THE CENTRE.
 #[allow(clippy::too_many_arguments)]
 fn run_with(gpu: &mut PlanGpu, prior: &Prior, starts: &Starts, centre: [f64; 2], sched: &Schedule, climb: Climb, stop: &dyn Fn() -> bool, rng: &mut Lcg, cost: &mut Cost) -> Run {
     let lasts = &starts.last[..];
     let forgets = |sym: u32| starts.forgets.get(sym_transform(sym) as usize).copied().unwrap_or(false);
-    let Climb { n, l, sweeps, stay, head, copies } = climb;
+    let Climb { n, l, sweeps, stay, head, copies, deep } = climb;
+    let mut deep_runs = deep.map(|d| d.carried.runs());
+    let deep_rows = deep.map(|d| d.carried.rows());
+    // Whether `pts` are ends less the centre (after the first level in
+    // offsets), and this level's references.
+    let mut relative = false;
+    let mut refs: Vec<DeepRef> = Vec::new();
+    let mut ref_of: Vec<u32> = Vec::new();
+    let mut ref_at: Vec<[u32; 2]> = Vec::new();
+    let origin = [0.0f64, 0.0];
     // Under post-symmetry a sample is in a disc where some copy of it is
     // plotted there (`scene::copies`).
     let inside = |p: &Option<[f32; 2]>, centre: [f64; 2], radius: f64| match copies {
@@ -307,6 +488,7 @@ fn run_with(gpu: &mut PlanGpu, prior: &Prior, starts: &Starts, centre: [f64; 2],
         moves: vec![vec![(0, 0, 0.0); l + 1]; levels],
         distinct: Vec::new(),
         stopped: false,
+        deep: vec![(0, 0, 0); levels],
     };
     // A head is its symbols: the draws of its steps are the sample's, not
     // the word's.
@@ -319,7 +501,7 @@ fn run_with(gpu: &mut PlanGpu, prior: &Prior, starts: &Starts, centre: [f64; 2],
     };
     for k in 0..levels {
         let radius = sched.radii[k];
-        let alive: Vec<usize> = (0..n).filter(|i| inside(&pts[*i], centre, radius)).collect();
+        let alive: Vec<usize> = (0..n).filter(|i| if relative { self::inside(&pts[*i], origin, radius) } else { inside(&pts[*i], centre, radius) }).collect();
         let share = alive.len() as f64 / n as f64;
         out.shares.push(share);
         out.share *= share;
@@ -341,6 +523,45 @@ fn run_with(gpu: &mut PlanGpu, prior: &Prior, starts: &Starts, centre: [f64; 2],
             p2.push(pts[i]);
         }
         (words, drawn, start, pts) = (w2, d2, s2, p2);
+        // **A level in offsets**: its references, made of the population
+        // it starts with, and that population placed again by them. A
+        // sample far from every base of its reference is another piece of
+        // the word's region, and gives the reference another chain.
+        let in_offsets = deep.filter(|d| radius < d.below);
+        if let (Some(d), Some(runs), Some(rows)) = (in_offsets, deep_runs.as_mut(), deep_rows.as_ref()) {
+            let t0 = web_time::Instant::now();
+            (refs, ref_of) = deep_refs(runs, &words, l, &start, d.points, centre, radius);
+            ref_at = deep_table(gpu, rows, l, &refs);
+            cost.deep_refs += t0.elapsed().as_secs_f64();
+            cost.refs += refs.len() as u64;
+            let mut got = deep_eval(gpu, d.flame, &words, l, &start, &ref_of, &ref_at, None, cost);
+            let mut grew = false;
+            for i in 0..n {
+                let (Some(g), r) = (got[i], ref_of[i]) else { continue };
+                let r = &mut refs[r as usize];
+                if !(g[2] > r.apart2) || r.wr.chains.len() >= DEEP_CHAINS {
+                    continue;
+                }
+                let syms: Vec<u32> = words[i * l..(i + 1) * l].iter().map(|&s| sym_transform(s)).collect();
+                let Some(chain) = runs.chain(&syms, as_held(d.points[start[i] as usize]), r.wr.m, centre) else { continue };
+                // Not a piece a sample before this one gave it already.
+                let b = chain.bases[0];
+                let near = r.wr.chains.iter().map(|c| (c.bases[0][0] - b[0]).powi(2) + (c.bases[0][1] - b[1]).powi(2)).fold(f64::INFINITY, f64::min);
+                if near > r.apart2 as f64 {
+                    r.wr.chains.push(chain);
+                    grew = true;
+                }
+            }
+            if grew {
+                ref_at = deep_table(gpu, rows, l, &refs);
+                got = deep_eval(gpu, d.flame, &words, l, &start, &ref_of, &ref_at, None, cost);
+            }
+            for i in 0..n {
+                pts[i] = got[i].filter(|g| g[2] <= refs[ref_of[i] as usize].apart2).map(|g| [g[0], g[1]]);
+            }
+            relative = true;
+            out.deep[k] = (refs.len(), pts.iter().filter(|p| p.is_none()).count(), 0);
+        }
         // Move: keep the newest `d` symbols, redraw the older ones and the
         // start from the prior; take it only where it stays in the disc.
         let last = k + 1 == levels;
@@ -374,7 +595,21 @@ fn run_with(gpu: &mut PlanGpu, prior: &Prior, starts: &Starts, centre: [f64; 2],
                 pstart.push(s);
                 kept.push(d);
             }
-            let ppts = eval(gpu, &prop, seeded.then_some(&pdrawn[..]), l, &pstart, cost);
+            let ppts = match in_offsets {
+                Some(d) => {
+                    // A move is tested by its sample's reference: made
+                    // where it keeps the symbols the reference is of,
+                    // taken where it lands in the reference's piece.
+                    let made: Vec<bool> = (0..n).map(|i| ref_of[i] != NO_REF && kept[i] >= refs[ref_of[i] as usize].suffix.len()).collect();
+                    out.deep[k].2 += made.iter().filter(|m| !**m).count() as u64;
+                    let got = deep_eval(gpu, d.flame, &prop, l, &pstart, &ref_of, &ref_at, Some(&made), cost);
+                    cost.deep_moves += n as u64;
+                    cost.unmade += made.iter().filter(|m| !**m).count() as u64;
+                    cost.far += (0..n).filter(|&i| got[i].is_some_and(|g| g[2] > refs[ref_of[i] as usize].apart2)).count() as u64;
+                    (0..n).map(|i| got[i].filter(|g| g[2] <= refs[ref_of[i] as usize].apart2).map(|g| [g[0], g[1]])).collect()
+                }
+                None => eval(gpu, &prop, seeded.then_some(&pdrawn[..]), l, &pstart, cost),
+            };
             for i in 0..n {
                 let d = kept[i];
                 out.moves[k][d].0 += 1;
@@ -393,7 +628,8 @@ fn run_with(gpu: &mut PlanGpu, prior: &Prior, starts: &Starts, centre: [f64; 2],
                 } else {
                     1.0
                 };
-                if inside(&ppts[i], centre, radius) && (follows >= 1.0 || rng.unit() < follows) {
+                let lands = if relative { self::inside(&ppts[i], origin, radius) } else { inside(&ppts[i], centre, radius) };
+                if lands && (follows >= 1.0 || rng.unit() < follows) {
                     out.moves[k][d].1 += 1;
                     if let (Some(a), Some(b)) = (pts[i], ppts[i]) {
                         let (dx, dy) = ((a[0] - b[0]) as f64 / radius, (a[1] - b[1]) as f64 / radius);
@@ -482,6 +718,12 @@ const PILOT_SWEEPS: usize = 8;
 /// whose maps barely contract: julian-disc).
 const WORD: usize = 32;
 const LONG_WORD: usize = 96;
+/// The lengths tried between them, shortest first. A word's cost is its
+/// length -- every sweep draws and replays the symbols a move does not
+/// keep -- and a deep view needs a head a little past 32 (27 symbols at
+/// 1e8 on maps that halve): straight to 96 was three times the work,
+/// measured as 10 of a plan's 15 seconds spent drawing symbols.
+const WORDS: [usize; 4] = [WORD, 48, 64, LONG_WORD];
 /// The most words a plan is given.
 const WORD_CAP: usize = 12_000;
 /// The share of the view's light a plan may be estimated to miss and its
@@ -764,7 +1006,12 @@ pub fn plan(
     // disc a copy of which is the view's.
     let copies = crate::scene::copies::Copies::of(flame);
     let reach = copies.map_or(view.centre[0].hypot(view.centre[1]), |c| c.reach(view.centre, view.radius)).max(1.0);
-    if view.plotted || view.radius < crate::scene::backward::GPU_PLAN_RADIUS * reach {
+    // Past it the climb is in offsets (`Deep`), for a flame whose maps
+    // have derived differences (`scene::carried`), down to where f64's own
+    // references run out.
+    let carried = crate::scene::carried::Carried::of(flame, registry);
+    let past_f32 = view.radius < crate::scene::backward::GPU_PLAN_RADIUS * reach;
+    if view.plotted || (past_f32 && (carried.is_none() || view.radius < DEEP_FLOOR * reach)) {
         return Err(NoCylinders::SampledTooDeep { refused: Box::new(refused) });
     }
     let prior = Prior::of(flame, registry);
@@ -778,6 +1025,7 @@ pub fn plan(
         return Err(nothing(refused));
     };
     let m = starts.points.len();
+    let deep = carried.as_ref().map(|c| Deep { flame, carried: c, points: &starts.points, below: deep_below() * reach });
     // The first disc: under what holds 99% of the start points (an
     // unbounded attractor's far tail is not a level worth a sweep).
     let mut far: Vec<f64> = starts.points.iter().map(|p| crate::scene::copies::nearest(copies.as_ref(), *p, view.centre)).collect();
@@ -796,7 +1044,7 @@ pub fn plan(
     let mut l = WORD;
     let (pilot, sched) = loop {
         let every = Schedule::halving(view.radius, extent, l);
-        let pilot = run_with(pg, &prior, &starts, view.centre, &every, Climb { n: POPULATION, l, sweeps: PILOT_SWEEPS, stay: 0, head: l, copies }, &stop, &mut rng, &mut cost);
+        let pilot = run_with(pg, &prior, &starts, view.centre, &every, Climb { n: POPULATION, l, sweeps: PILOT_SWEEPS, stay: 0, head: l, copies, deep }, &stop, &mut rng, &mut cost);
         if pilot.stopped {
             return Err(NoCylinders::TimedOut { nodes: 0 });
         }
@@ -805,7 +1053,7 @@ pub fn plan(
         if (pilot.share > 0.0 && pins(top, l)) || l >= LONG_WORD {
             break (pilot, sched);
         }
-        l = LONG_WORD;
+        l = WORDS.iter().copied().find(|w| *w > l).unwrap_or(LONG_WORD);
     };
     let top = sched.top.last().copied().unwrap_or(0);
     // Nothing at the view; or no head short of the whole word moves a
@@ -830,7 +1078,7 @@ pub fn plan(
     let mut best: Option<(Cylinders, usize)> = None;
     let mut timed_out = false;
     while founds.len() < MAX_RUNS {
-        let r = run_with(pg, &prior, &starts, view.centre, &sched, Climb { n: POPULATION, l, sweeps: SWEEPS, stay: STAY, head, copies }, &stop, &mut rng, &mut cost);
+        let r = run_with(pg, &prior, &starts, view.centre, &sched, Climb { n: POPULATION, l, sweeps: SWEEPS, stay: STAY, head, copies, deep }, &stop, &mut rng, &mut cost);
         if r.stopped {
             timed_out = !cancelled();
             break;
@@ -855,13 +1103,28 @@ pub fn plan(
             break;
         }
     }
-    log::debug!(
-        "ladder plan {:.0} ms: {} runs of {POPULATION}, words of {l}, {:.2e} maps in {} batches",
+    let spent = format!(
+        "ladder plan {:.0} ms: {} runs of {POPULATION}, words of {l}, {} levels, {:.2e} maps in {} batches ({:.2} s); past f32 {} batches ({:.2} s), {} references ({:.2} s), of {} moves {:.2}% not made and {:.2}% out of their piece",
         t0.elapsed().as_secs_f64() * 1e3,
         founds.len(),
+        sched.radii.len(),
         cost.maps as f64,
-        cost.batches
+        cost.batches,
+        cost.eval,
+        cost.deep_batches,
+        cost.deep_eval,
+        cost.refs,
+        cost.deep_refs,
+        cost.deep_moves,
+        100.0 * cost.unmade as f64 / cost.deep_moves.max(1) as f64,
+        100.0 * cost.far as f64 / cost.deep_moves.max(1) as f64
     );
+    log::debug!("{spent}");
+    // Tests: where a plan's time went.
+    #[cfg(test)]
+    if std::env::var_os("LADDER_COST").is_some() {
+        println!("    {spent}");
+    }
     // Whatever the last reading missed of the runs since.
     let last = assemble(&founds, &prior, view, top, head, opts.min_len).or(best);
     match last {
@@ -890,7 +1153,7 @@ mod tests {
     /// A run as the experiments make one: `HEAD` remembered, never stopped.
     #[allow(clippy::too_many_arguments)]
     fn run(gpu: &mut PlanGpu, prior: &Prior, m: usize, centre: [f64; 2], sched: &Schedule, n: usize, l: usize, sweeps: usize, stay: usize, rng: &mut Lcg, cost: &mut Cost) -> Run {
-        run_with(gpu, prior, &Starts { points: Vec::new(), last: vec![0; m], forgets: Vec::new() }, centre, sched, Climb { n, l, sweeps, stay, head: HEAD, copies: None }, &|| false, rng, cost)
+        run_with(gpu, prior, &Starts { points: Vec::new(), last: vec![0; m], forgets: Vec::new() }, centre, sched, Climb { n, l, sweeps, stay, head: HEAD, copies: None, deep: None }, &|| false, rng, cost)
     }
 
     /// Apply word `i` of `words` (each its own length, oldest symbol first)
@@ -1944,6 +2207,232 @@ mod gates {
         }
         assert_eq!(judged, 16, "every flame at every zoom");
         assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    /// **Deep, the ladder's plan holds a proven plan's light** (section 13,
+    /// item 6, gate b). An affine flame, which the forward planner proves
+    /// at any depth and f64 plays exactly; the ladder made to plan it
+    /// (`plan`, called past the proving planners). The truth is drawn from
+    /// the proven plan: a word of it by its probability, forced on a point
+    /// of the game whose own symbols are kept, and where that lands in the
+    /// view its newest symbols are a sample of the view's light. The share
+    /// of those samples whose symbols end in a word of the ladder's plan
+    /// is what the ladder found -- against what it says it missed
+    /// (`unfound`).
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn deep_the_ladders_plan_holds_a_proven_plans_light() {
+        let (device, queue) = device();
+        let planner = std::sync::Mutex::new(GpuPlanner::new(&device, &queue));
+        let maps = [[0.0f64, 0.0], [0.5, 0.0], [0.25, 0.5]];
+        let weights = [2.0f64, 1.0, 0.5];
+        let mut flame = nonlinear();
+        for (t, to) in flame.transforms.iter_mut().zip(maps) {
+            (t.a, t.b, t.c, t.d, t.e, t.f) = (0.5, 0.0, 0.0, 0.5, to[0] as f32, to[1] as f32);
+            t.variations.clear();
+            t.variation_order.clear();
+            t.set_variation("linear", 1.0);
+        }
+        let step = |z: [f64; 2], t: usize| [0.5 * z[0] + maps[t][0], 0.5 * z[1] + maps[t][1]];
+        let mut state = 0x0DEE_9000_0000_0001u64;
+        let mut unit = move || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 11) as f64) / ((1u64 << 53) as f64)
+        };
+        let mut draw = |unit: &mut dyn FnMut() -> f64| {
+            let u = unit() * 3.5;
+            if u < 2.0 { 0 } else if u < 3.0 { 1 } else { 2 }
+        };
+        // A point of the attractor, to f64's last digit: a long word's.
+        let mut centre = [0.0f64, 0.0];
+        for _ in 0..80 {
+            centre = step(centre, draw(&mut unit));
+        }
+        let _ = weights;
+        let mut failures = Vec::new();
+        for zoom in [1e4f64, 1e6, 1e8, 1e10] {
+            let view = View::of(zoom, centre, 256, 256);
+            let reg = global_registry();
+            let proven = Cylinders::plan(&flame, &reg, view).expect("the forward planner proves an affine flame");
+            let t0 = std::time::Instant::now();
+            let laddered = match plan(&planner, &flame, &reg, view, PlanOptions { gpu: Some(&planner), ..Default::default() }, NoCylinders::NoInvariantBall) {
+                Ok(p) => p,
+                Err(why) => {
+                    failures.push(format!("{zoom:.0e}: the ladder made no plan: {why:?}"));
+                    continue;
+                }
+            };
+            let took = t0.elapsed();
+            let found: std::collections::HashSet<&[u32]> = laddered.words.iter().map(|w| &w.word[..]).collect();
+            let mut lengths: Vec<usize> = laddered.words.iter().map(|w| w.word.len()).collect();
+            lengths.sort_unstable();
+            lengths.dedup();
+            // The proven plan's words by probability.
+            let total: f64 = proven.words.iter().map(|w| w.prob).sum();
+            let mut acc = 0.0;
+            let cdf: Vec<f64> = proven.words.iter().map(|w| { acc += w.prob / total; acc }).collect();
+            let (mut in_view, mut held) = (0u64, 0u64);
+            for _ in 0..400_000 {
+                let w = &proven.words[cdf.partition_point(|c| *c < unit()).min(cdf.len() - 1)].word;
+                let mut symbols: Vec<u32> = Vec::with_capacity(64 + w.len());
+                let mut z = [0.0f64, 0.0];
+                for _ in 0..64 {
+                    let t = draw(&mut unit);
+                    symbols.push(t as u32);
+                    z = step(z, t);
+                }
+                for &s in w {
+                    symbols.push(s);
+                    z = step(z, sym_transform(s) as usize);
+                }
+                if (z[0] - centre[0]).hypot(z[1] - centre[1]) > view.radius {
+                    continue;
+                }
+                in_view += 1;
+                held += lengths.iter().any(|&h| h <= symbols.len() && found.contains(&symbols[symbols.len() - h..])) as u64;
+            }
+            let share = held as f64 / in_view.max(1) as f64;
+            println!(
+                "  {zoom:.0e}: the proven plan {} words of {}; the ladder's {} of {} in {took:.2?}, says it misses {:.3}%; of {in_view} samples of the view's light its words hold {:.3}%",
+                proven.words.len(),
+                proven.depth,
+                laddered.words.len(),
+                laddered.depth,
+                100.0 * laddered.unfound,
+                100.0 * share
+            );
+            if in_view < 2000 {
+                failures.push(format!("{zoom:.0e}: only {in_view} samples in view"));
+            } else if share < 0.99 - 2.0 * laddered.unfound {
+                failures.push(format!("{zoom:.0e}: the ladder's words hold {:.2}% of the view's light", 100.0 * share));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("
+"));
+    }
+
+    /// **Which render is right at a nonlinear flame's edges** (section 13,
+    /// item 6; an experiment that prints). The flame with a post-affine and
+    /// `curl`, whose plan made in offsets and plain render differ in
+    /// eleven blocks at 3000 with the nine about each the same. Its game
+    /// played in f64 by the interpreter's maps (`Carried::census`), each
+    /// block's share of the view's light, against: the plan climbed in
+    /// offsets, the plan climbed in f32, each drawn with its references;
+    /// the f32-climbed plan drawn without them; and the plain render.
+    #[test]
+    #[ignore = "needs a GPU; an experiment that prints; a minute of CPU"]
+    fn which_render_is_right_at_a_nonlinear_flames_edges() {
+        const N: u32 = 256;
+        let (device, queue) = device();
+        let planner = std::sync::Mutex::new(GpuPlanner::new(&device, &queue));
+        let mut flame = nonlinear();
+        flame.transforms[0].post_affine_enabled = true;
+        {
+            let t = &mut flame.transforms[0];
+            (t.post_a, t.post_b, t.post_c, t.post_d, t.post_e, t.post_f) = (0.9, 0.2, -0.2, 0.9, 0.05, -0.1);
+        }
+        flame.transforms[1].set_variation("curl", 0.2);
+        flame.transforms[1].variation_params.insert("curl.c1".into(), 0.3);
+        let carried = crate::scene::carried::Carried::of(&flame, &global_registry()).expect("carried");
+        let on = on_attractor(&device, &queue, &flame, 0.52).expect("start points");
+        for zoom in [3000.0f64] {
+            let px = View::of(zoom, on, N, N).radius / (N as f64 * std::f64::consts::SQRT_2 / 2.0);
+            let centre = [on[0] + 0.37 * px, on[1] + 0.29 * px];
+            let mut cfg = FractalConfig::default();
+            cfg.flame = flame.clone();
+            cfg.render_mode = RenderMode::TwoD;
+            cfg.zoom = zoom as f32;
+            (cfg.pan_x, cfg.pan_y) = (centre[0], centre[1]);
+            cfg.levels_enabled = false;
+            let view = View::of(zoom, centre, N, N);
+            let planned = |below: Option<f64>| {
+                DEEP_BELOW_IS.with(|c| c.set(below));
+                let reg = global_registry();
+                let p = Cylinders::plan_opts(&flame, &reg, view, PlanOptions { gpu: Some(&planner), ..Default::default() }).expect("a plan");
+                DEEP_BELOW_IS.with(|c| c.set(None));
+                p
+            };
+            let (in_offsets, in_f32) = (planned(Some(1e9)), planned(Some(0.0)));
+            let mut bare = in_f32.clone();
+            bare.refs.clear();
+            bare.offset_rows.clear();
+            bare.derived = false;
+            let half = view.radius / std::f64::consts::SQRT_2;
+            let cell = move |z: [f64; 2]| {
+                let (x, y) = ((z[0] - centre[0]) / half, (z[1] - centre[1]) / half);
+                (x.abs() < 1.0 && y.abs() < 1.0).then(|| {
+                    let (bx, by) = ((((x + 1.0) * 0.5 * N as f64).floor() as usize / 16).min(15), (((y + 1.0) * 0.5 * N as f64).floor() as usize / 16).min(15));
+                    by * 16 + bx
+                })
+            };
+            let t0 = std::time::Instant::now();
+            let blocks = carried.census(if zoom > 1000.0 { 1_200_000_000 } else { 300_000_000 }, 256, &cell);
+            let total: u64 = blocks.iter().sum();
+            let share = |reps: &[Vec<f64>]| -> Vec<f64> {
+                let mean: Vec<f64> = (0..256).map(|b| reps.iter().map(|r| r[b]).sum::<f64>() / reps.len() as f64).collect();
+                let all: f64 = mean.iter().sum();
+                mean.iter().map(|m| m / all).collect()
+            };
+            let render = |plan: Option<&Cylinders>| share(&replicated_blocks(&device, &queue, &cfg, plan, N, 1024, if plan.is_some() { 4 } else { 8 }, 8).0);
+            let renders = [render(Some(&in_offsets)), render(Some(&in_f32)), render(Some(&bare)), render(None)];
+            println!("zoom {zoom}: {total} of the game's steps in view ({:.0?}); words: climbed in offsets {}, in f32 {}", t0.elapsed(), in_offsets.words.len(), in_f32.words.len());
+            for (how, p) in [("in offsets", &in_offsets), ("in f32", &in_f32)] {
+                let without: Vec<&Cylinder> = p.words.iter().zip(&p.refs).filter(|(_, r)| r.is_none()).map(|(w, _)| w).collect();
+                let light = |ws: &mut dyn Iterator<Item = &Cylinder>| ws.map(|w| w.prob * w.eff).sum::<f64>();
+                println!("  climbed {how}: {} of {} words without references, {:.3}% of the plan's light; chains a word {:.2}", without.len(), p.words.len(), 100.0 * light(&mut without.iter().copied()) / light(&mut p.words.iter()), p.refs.iter().flatten().map(|r| r.chains.len()).sum::<usize>() as f64 / p.refs.iter().flatten().count().max(1) as f64);
+            }
+            println!("  block      f64 game    +- its noise | climbed in offsets   climbed in f32   the same, no references   plain render  (each less the game's, in the game's noise)");
+            let mut worst = [0.0f64; 4];
+            let mut over = [0usize; 4];
+            for b in 0..256 {
+                let truth = blocks[b] as f64 / total as f64;
+                let noise = (blocks[b] as f64).sqrt().max(1.0) / total as f64;
+                let z: Vec<f64> = renders.iter().map(|r| (r[b] - truth) / noise).collect();
+                for k in 0..4 {
+                    worst[k] = worst[k].max(z[k].abs());
+                    over[k] += (z[k].abs() > 4.0) as usize;
+                }
+                if blocks[b] >= 50 && z.iter().any(|z| z.abs() > 4.0) {
+                    println!("  ({:2}, {:2})  {truth:.6e} +- {noise:.1e} | {:+8.1}  {:+8.1}  {:+8.1}  {:+8.1}", b % 16, b / 16, z[0], z[1], z[2], z[3]);
+                }
+            }
+            println!("  the worst block: {:.1}, {:.1}, {:.1}, {:.1}; blocks past 4: {:?}", worst[0], worst[1], worst[2], worst[3], over);
+        }
+    }
+
+    /// **A climb in offsets is the untargeted render** (general-deep-zoom.md,
+    /// section 13, item 6, gate a). The ladder's levels tested in offsets
+    /// from the first (`DEEP_BELOW_IS` set past every radius), at zooms the
+    /// plain render still reaches: the nonlinear flame, the same under
+    /// xaos, and one with a post-affine and parameters, each planned so and
+    /// judged as every ladder plan is. What the climb in offsets changes
+    /// is which moves are made; this is whether it still finds the words.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_climb_in_offsets_is_the_untargeted_render() {
+        let (device, queue) = device();
+        let planner = std::sync::Mutex::new(GpuPlanner::new(&device, &queue));
+        DEEP_BELOW_IS.with(|c| c.set(Some(1e9)));
+        let mut xaos = nonlinear();
+        xaos.xaos = Some(vec![vec![1.0, 0.0, 1.0], vec![1.0, 1.0, 0.2], vec![0.5, 1.0, 1.0]]);
+        let mut bounded = nonlinear();
+        bounded.transforms[0].post_affine_enabled = true;
+        {
+            let t = &mut bounded.transforms[0];
+            (t.post_a, t.post_b, t.post_c, t.post_d, t.post_e, t.post_f) = (0.9, 0.2, -0.2, 0.9, 0.05, -0.1);
+        }
+        bounded.transforms[1].set_variation("curl", 0.2);
+        bounded.transforms[1].variation_params.insert("curl.c1".into(), 0.3);
+        let mut failures = Vec::new();
+        let mut judged = 0;
+        for (name, flame) in [("nonlinear, in offsets", nonlinear()), ("nonlinear-xaos, in offsets", xaos), ("post-affine and curl, in offsets", bounded)] {
+            assert!(crate::scene::carried::Carried::of(&flame, &global_registry()).is_some(), "{name}: carried");
+            judged += judge(&device, &queue, &planner, name, &flame, Must::Plan, &mut failures);
+        }
+        DEEP_BELOW_IS.with(|c| c.set(None));
+        assert_eq!(judged, 12, "every flame at every zoom");
+        assert!(failures.is_empty(), "{}", failures.join("
+"));
     }
 
     /// **Which render is right at a block's edge** (general-deep-zoom.md,
