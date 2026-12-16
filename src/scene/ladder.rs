@@ -1763,6 +1763,61 @@ mod gates {
         }
     }
 
+    /// **Which planned flames could be carried in offsets** (section 13,
+    /// counted with item 1; a census that prints): the corpus's flames by
+    /// what plans them, and of each kind how many have every variation of
+    /// every drawn transform among those whose difference derives
+    /// (`variations::derived`) -- the flames a derived reference could
+    /// carry past f32. The variations that keep the others out, by how
+    /// many flames each keeps out.
+    #[test]
+    #[ignore = "reads output/*.flame; a census that prints"]
+    fn which_planned_flames_derive_their_differences() {
+        let reg = global_registry();
+        let mut derives: std::collections::HashMap<String, bool> = Default::default();
+        // (flames, all of whose variations derive)
+        let mut by: std::collections::BTreeMap<String, (usize, usize, Vec<String>)> = Default::default();
+        let mut blockers: std::collections::BTreeMap<String, usize> = Default::default();
+        for (name, flame) in corpus() {
+            let everything = View { centre: [0.0, 0.0], radius: 1e9, plotted: false };
+            let opts = PlanOptions { budget: std::time::Duration::from_millis(200), ..Default::default() };
+            let how = match Cylinders::plan_opts(&flame, &reg, everything, opts) {
+                Ok(p) if Cylinders::walked(&flame) => format!("the walk ({})", if p.composable { "composed" } else { "replayed" }),
+                Ok(p) => format!("the forward planner ({})", if p.composable { "composed" } else { "replayed" }),
+                Err(why) if answers(&why) && takes(&flame, &reg) => "the ladder".to_string(),
+                Err(_) => "none".to_string(),
+            };
+            let mut missing: Vec<String> = flame
+                .transforms
+                .iter()
+                .filter(|t| t.weight > 0.0)
+                .flat_map(|t| t.variations.iter().filter(|(_, w)| **w != 0.0).map(|(n, _)| n.clone()))
+                .filter(|n| !*derives.entry(n.clone()).or_insert_with(|| crate::variations::derived::Derived::of(n).is_some()))
+                .collect();
+            missing.sort();
+            missing.dedup();
+            let e = by.entry(how.clone()).or_default();
+            e.0 += 1;
+            if missing.is_empty() {
+                e.1 += 1;
+                e.2.push(name);
+            } else if how != "none" {
+                for m in missing {
+                    *blockers.entry(m).or_default() += 1;
+                }
+            }
+        }
+        for (how, (flames, all, names)) in &by {
+            println!("{how}: {flames} flames, {all} with every variation's difference derived");
+            if how == "the ladder" || how.contains("replayed") {
+                println!("    {}", names.join(", "));
+            }
+        }
+        let mut blockers: Vec<(String, usize)> = blockers.into_iter().collect();
+        blockers.sort_by(|a, b| b.1.cmp(&a.1));
+        println!("of the planned flames, kept out by: {}", blockers.iter().take(30).map(|(n, k)| format!("{n} ({k})")).collect::<Vec<_>>().join(", "));
+    }
+
     /// **What post-symmetry hides** (general-deep-zoom.md, section 12; a
     /// census that prints): the corpus's flames refused for post-symmetry,
     /// each with its symmetry and what would plan it without -- which

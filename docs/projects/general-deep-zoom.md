@@ -1348,3 +1348,52 @@ The 263 variations with no derived difference (among them every one that
 draws by a branch on its point), state, and the flames nothing plans at
 all. The corpus's 59 unplanned flames are not what this step is for: it
 deepens the flames already planned.
+
+### Item 1 as built (2026-12-15)
+
+`variations::derived::Derived::of(name)`: a built-in's map and its
+derived difference, as programs the interpreter runs in f64 and the
+difference as WGSL, from the twin alone -- no inverse asked for. A map
+that draws reads its draw from the colour channel, as a user kernel's
+does (`delta::draw_as_color`), so the map and its difference are taken at
+the same draw. Nothing draws with it yet.
+
+**The gate, on the CPU** (`each_derived_difference_is_its_maps`): for
+each of the 377, at eight points of the plane and offsets of 3e-4 and
+2e-8, the derived `F(Z + d) - F(Z)` against the map taken twice in f64
+and subtracted (which still gives eight digits at the smaller offset; a
+big float was not needed for it). A step that crosses a branch of the map
+is left out: the form is of one branch.
+
+| | variations |
+|---|---|
+| agree to 1e-5 of the difference | **375** |
+| disagree | 0 |
+| not judged | 2 (`circular`, `circular2`) |
+
+The two not judged are a hash of the point (`sin(12.9898 x + 78.233 y) *
+43758.5453`, its fraction an angle): a step of 2e-8 turns the point by
+0.2 radians, so every sample looked like a branch crossing. Their form
+is one branch's and would hold only for offsets under about 1e-11; a
+replay should keep them absolute. To be excluded by name in item 2.
+
+**Counted: the planned flames it could carry**
+(`which_planned_flames_derive_their_differences`; the corpus's 128
+flames by what plans them at a view of everything, and of each kind
+those with every variation of every drawn transform among the 377):
+
+| what plans it | flames | every difference derives |
+|---|---|---|
+| the forward planner, composed (affine: needs none) | 11 | 11 |
+| the forward planner, replayed | 13 | **10** |
+| the ladder | 5 | **4** |
+| the walk, replayed (references of its own, for nine kernels) | 40 | 26 |
+| none | 59 | 5 |
+
+So of the 18 flames whose plans stop at f32 today, 14 could be carried
+by derived references: Plastic, Spherical3, Cup, br7, the two Schottky
+flames, spherical, the cpow3_wf, hypercrop and swirl3 smoke flames
+(forward, replayed); Flower, simple3, simple-linear, murl (the ladder).
+What keeps the planned others out: `pre_blur` (15 flames, nearly all the
+walk's, which has its own references), `flower_db`, `swirl3D_wf`,
+`yplot2d_wf` (one each).
