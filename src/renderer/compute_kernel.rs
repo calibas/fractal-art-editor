@@ -982,6 +982,19 @@ pub struct FlameRenderer {
     /// The disc the plan on screen was made for. A view that moves but
     /// stays inside it is still fully covered by the plan.
     applied_view: Option<crate::scene::cylinder::View>,
+    /// **The disc a run of a video's frames shares a plan for**
+    /// (`set_plan_disc`, docs/projects/video-plans.md): `load_config`
+    /// plans for it and not for the frame's view, once, and every frame
+    /// of the run draws through that plan.
+    run_disc: Option<crate::scene::cylinder::View>,
+    /// The run the plan on screen was made for: its key (`run_key`), its
+    /// disc, and whether its frames share the plan -- a composed plan is
+    /// packed about one view's centre and is made again for each frame,
+    /// as it always was (under a millisecond).
+    applied_run: Option<(u64, crate::scene::cylinder::View, bool)>,
+    /// Plans asked of a planner inline (`update_cylinders_at`): what a
+    /// video export counts.
+    plans_made: u64,
     /// The plan held in reserve. See [`STANDBY_MARGIN`].
         standby: Option<Standby>,
     /// The planner threads' GPU evaluator (`gpu-cylinder-planning.md`),
@@ -1278,6 +1291,9 @@ impl FlameRenderer {
             showing_on_the_way: false,
             applied_flame_key: None,
             applied_view: None,
+            run_disc: None,
+            applied_run: None,
+            plans_made: 0,
             standby: None,
             gpu_planner: None,
             plan_on_gpu: cfg!(target_arch = "wasm32") || crate::env_vars::var_os("PLAN_CPU").is_none(),
@@ -3182,6 +3198,30 @@ impl FlameRenderer {
             // planning again was the second of two identical plans on the
             // UI thread.
             false
+        } else if let Some(disc) = self.plan_disc(config) {
+            // **A frame of a run** (docs/projects/video-plans.md): the
+            // run's plan, made for its disc when its first frame comes
+            // and drawn by every frame after -- a replay plots in the
+            // world's coordinates, so all a frame's view changes is the
+            // shift its offsets are taken about.
+            self.cancel_plan_job();
+            let run = self.run_key(config);
+            let mut changed = false;
+            if !matches!(self.applied_run, Some((k, d, _)) if k == run && d == disc) {
+                changed = self.update_cylinders_at(device, queue, config, disc);
+                let shared = !self.cylinders.as_ref().is_some_and(|c| c.composable);
+                self.applied_run = Some((run, disc, shared));
+            }
+            if self.applied_run.is_some_and(|r| r.2) {
+                // The same plan at this frame's view.
+                self.write_cylinder_shift(queue, config);
+            } else {
+                // Composed: this frame's own, as without a run.
+                changed |= self.update_cylinders(device, queue, config);
+            }
+            self.cylinder_key = Some(key);
+            self.applied_flame_key = Some(Self::flame_key(config));
+            changed
         } else if self.plans_in_background(config) {
             // Left to the worker, which `sync_cylinders` starts on the
             // next frame. A plan for another flame cannot stay on screen
@@ -3189,6 +3229,7 @@ impl FlameRenderer {
             self.drop_stale_flame_plan(device, queue, config)
         } else {
             self.cancel_plan_job();
+            self.applied_run = None;
             let changed = self.update_cylinders(device, queue, config);
             self.cylinder_key = Some(key);
             self.applied_flame_key = Some(Self::flame_key(config));
@@ -4947,11 +4988,19 @@ impl FlameRenderer {
     /// overhead -- `Cylinders::speedup` reads under one there and
     /// this leaves the feature off. It is a decision about the view,
     /// so it is remade whenever the view moves.
-    fn update_cylinders(
+    fn update_cylinders(&mut self, device: &Device, queue: &Queue, config: &FractalConfig) -> bool {
+        let view = self.cylinder_view(config);
+        self.update_cylinders_at(device, queue, config, view)
+    }
+
+    /// [`Self::update_cylinders`] for a disc that holds the view and is
+    /// not it: a run's (`set_plan_disc`).
+    fn update_cylinders_at(
         &mut self,
         device: &Device,
         queue: &Queue,
         config: &FractalConfig,
+        view: crate::scene::cylinder::View,
     ) -> bool {
         // The enumeration is PLANAR -- it asks whether a word's
         // image disc meets a disc in the xy plane -- and in 3D what
@@ -4960,7 +5009,9 @@ impl FlameRenderer {
         // only, rather than quietly answering a question it was not
         // asked.
         let two_d = matches!(config.render_mode, crate::scene::transforms::RenderMode::TwoD);
-        let view = self.cylinder_view(config);
+        if config.cylinder_targeting && two_d {
+            self.plans_made += 1;
+        }
         // Inline plans (export, the command line, tests) ask the GPU too.
         #[cfg(not(target_arch = "wasm32"))]
         let gpu = if config.cylinder_targeting && two_d { self.gpu_planner(device, queue) } else { None };
@@ -4987,8 +5038,65 @@ impl FlameRenderer {
             )
         });
         let changed = self.apply_plan(device, queue, config, outcome);
-        self.applied_view = self.cylinders.is_some().then(|| self.cylinder_view(config));
+        self.applied_view = self.cylinders.is_some().then_some(view);
         changed
+    }
+
+    /// **The frames after this are a run's** (docs/projects/video-plans.md):
+    /// they share one plan, made for `disc` -- which holds each of their
+    /// views (`scene::runs::schedule`) -- when the first of them is
+    /// loaded. A frame whose view the disc does not hold is planned for
+    /// itself. `None`: every frame its own plan again.
+    pub fn set_plan_disc(&mut self, disc: Option<crate::scene::cylinder::View>) {
+        if self.run_disc != disc {
+            self.run_disc = disc;
+            // What is on screen was planned for another disc, or none.
+            self.cylinder_key = None;
+        }
+    }
+
+    /// Plans asked of a planner inline since the renderer was made.
+    pub fn plans_made(&self) -> u64 {
+        self.plans_made
+    }
+
+    /// The run's disc, where this config's frame is one of its frames.
+    fn plan_disc(&self, config: &FractalConfig) -> Option<crate::scene::cylinder::View> {
+        let two_d = matches!(config.render_mode, crate::scene::transforms::RenderMode::TwoD);
+        self.run_disc.filter(|d| config.cylinder_targeting && two_d && disc_contains(*d, self.cylinder_view(config)))
+    }
+
+    /// **A frame as a video's schedule reads it** (`scene::runs`): its
+    /// view at this size, and what its plan is made from besides the
+    /// view -- `None` where it draws through no plan.
+    pub fn run_frame(config: &FractalConfig, width: u32, height: u32) -> crate::scene::runs::Frame {
+        use std::hash::{Hash, Hasher};
+        let two_d = matches!(config.render_mode, crate::scene::transforms::RenderMode::TwoD);
+        let key = (config.cylinder_targeting && two_d).then(|| {
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            Self::flame_key(config).hash(&mut h);
+            config.word_removals.hash(&mut h);
+            Self::keeps_plan(config).hash(&mut h);
+            Self::path_min_len(config).hash(&mut h);
+            // What is cut from a plan and how its words are coloured, as
+            // it is applied: a frame that changes either applies again.
+            (config.cylinder_trim.to_bits(), config.cylinder_trim_levels, config.auto_exposure).hash(&mut h);
+            format!("{:?}", Self::path_colouring(config)).hash(&mut h);
+            h.finish()
+        });
+        let view = crate::scene::cylinder::View::of(config.zoom.max(1e-6) as f64, [config.pan_x as f64, config.pan_y as f64], width.max(1), height.max(1));
+        crate::scene::runs::Frame { key, view }
+    }
+
+    /// What a run's plan is made from besides its disc: the frame's key
+    /// and what is the renderer's own.
+    fn run_key(&self, config: &FractalConfig) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        Self::run_frame(config, self.width, self.height).key.hash(&mut h);
+        self.split_for(config).hash(&mut h);
+        self.heaviest.to_bits().hash(&mut h);
+        h.finish()
     }
 
     /// Whether the picture is being edited by its words -- trimmed or

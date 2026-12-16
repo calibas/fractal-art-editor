@@ -660,6 +660,235 @@ fn a_plan_learns_its_rates_from_the_render() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// What `run_drawn` measures: each replicate's density in 32-pixel
+/// blocks, the share of the samples drawn that landed, and the plans the
+/// renderer asked for.
+struct RunDrawn {
+    blocks: Vec<Vec<f64>>,
+    landing: f64,
+    plans: u64,
+    state: String,
+}
+
+/// A video export's way of drawing (docs/projects/video-plans.md): one
+/// renderer, planning inline, each of `frames` loaded in order under
+/// `disc` -- a run's -- or none; the LAST of them drawn at 512 by 288 in
+/// replicates.
+fn run_drawn(device: &wgpu::Device, queue: &wgpu::Queue, frames: &[&FractalConfig], disc: Option<crate::scene::cylinder::View>, dispatches: usize, reps: usize) -> RunDrawn {
+    const W: u32 = 512;
+    const H: u32 = 288;
+    let cfg = *frames.last().expect("a frame");
+    let mut r = FlameRenderer::with_palette_size(device, queue, wgpu::TextureFormat::Rgba8Unorm, W, H, &cfg.flame, cfg.palette_size);
+    r.set_plan_disc(disc);
+    for f in frames {
+        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("load") });
+        r.load_config(device, &mut enc, queue, f, &f.palette, 1, 0);
+        queue.submit(Some(enc.finish()));
+    }
+    let mut out = RunDrawn { blocks: Vec::new(), landing: 0.0, plans: r.plans_made(), state: format!("{:?}", r.targeting_state()).chars().take(70).collect() };
+    for _ in 0..reps {
+        r.restart_orbits();
+        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("reset") });
+        r.reset(&mut enc, queue, 256, cfg.zoom, cfg.pan_x as f32, cfg.pan_y as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, cfg.speed_factor);
+        queue.submit(Some(enc.finish()));
+        // Burn the fresh orbits in, uncounted, then the picture.
+        for f in 0..16 + dispatches {
+            let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
+            let k = r.compute_pass(
+                &mut enc, queue, device, 64, 256, 20, cfg.zoom, cfg.pan_x as f32, cfg.pan_y as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, cfg.speed_factor, true,
+                false,
+            );
+            if f >= 16 {
+                r.accumulate_pass(&mut enc, queue, device, k);
+            }
+            queue.submit(Some(enc.finish()));
+            let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        }
+        let density = r.read_density_blocking(device, queue);
+        let (bw, bh) = ((W / 32) as usize, (H / 32) as usize);
+        let mut blocks = vec![0.0f64; bw * bh];
+        for (i, d) in density.iter().enumerate() {
+            blocks[(i / W as usize / 32) * bw + i % W as usize / 32] += d;
+        }
+        out.landing = density.iter().sum::<f64>() * r.equivalent_in_buffer() / r.samples_in_buffer().max(1) as f64;
+        out.blocks.push(blocks);
+    }
+    out
+}
+
+/// **A frame of a run, drawn through the run's plan, is the frame drawn
+/// through a plan of its own** (docs/projects/video-plans.md, stage 2).
+/// By density, in replicates:
+///
+/// - Julian Disc at 3,000 (the inverse walk: a replayed plan with
+///   references) as the last frame of a zoom in by two -- the run's disc
+///   the first frame's view, twice this one's -- and as a frame of a pan,
+///   the disc twice its view and nine tenths of a radius off its centre.
+///   One plan is made for the two frames of the zoom, and the first
+///   frame's own view is the disc.
+/// - A gasket (the forward search: a composed plan, packed about one
+///   view's centre): its frames are planned each for itself, as before,
+///   and drawn the same.
+///
+/// And printed: the share of the samples drawn that lands, with the
+/// run's plan and with the frame's own -- what sharing a plan costs a
+/// frame (stage 3 is about that).
+#[test]
+#[ignore = "needs a GPU"]
+fn a_runs_frame_is_its_own_plans_frame() {
+    use crate::renderer::density_gates::{compare_blocks, print_compared};
+    use crate::scene::cylinder::View;
+    let (device, queue) = device();
+    let mut failures = Vec::new();
+    let mut judge = |what: &str, run: &RunDrawn, own: &RunDrawn, failures: &mut Vec<String>| {
+        println!("{what}: {} plan(s) for the run's frames, {} for the frame alone; samples landing {:.3} through the run's plan, {:.3} through its own\n  the run's: {}\n  its own:   {}", run.plans, own.plans, run.landing, own.landing, run.state, own.state);
+        let c = compare_blocks(&run.blocks, &own.blocks, &own.blocks);
+        print_compared(&format!("{what}, the run's plan against the frame's own"), &c);
+        for tier in &c.pooled[..2] {
+            let (tier_name, blocks, x, sx, y, sy, _) = *tier;
+            if blocks == 0 {
+                continue;
+            }
+            let ratio = x / y.max(f64::MIN_POSITIVE);
+            let noise = sx / x.max(1e-300) + sy / y.max(1e-300);
+            if (ratio - 1.0).abs() > 0.005 + 3.0 * noise {
+                failures.push(format!("{what}: {tier_name} ratio {ratio:.4}"));
+            }
+        }
+        if c.judged == 0 || c.over_5 > (c.judged / 50).max(1) {
+            failures.push(format!("{what}: {} of {} blocks over 5", c.over_5, c.judged));
+        }
+    };
+
+    // The walk's flame.
+    let mut cfg = preset("Julian Disc").expect("the preset");
+    cfg.render_mode = RenderMode::TwoD;
+    cfg.cylinder_targeting = true;
+    cfg.zoom = 3000.0;
+    let at = {
+        let reg = crate::variations::global_registry();
+        crate::scene::backward::Backward::read(&cfg.flame, &reg).expect("walked").sample_point(0.75)
+    };
+    (cfg.pan_x, cfg.pan_y) = (at[0], at[1]);
+    let view = View::of(cfg.zoom as f64, at, 512, 288);
+    let own = run_drawn(&device, &queue, &[&cfg], None, 160, 6);
+    if own.plans != 1 {
+        failures.push(format!("a frame alone asked for {} plans", own.plans));
+    }
+    // A zoom in by two: its first frame, then this one.
+    let mut first = cfg.clone();
+    first.zoom = 1500.0;
+    let disc = View::of(1500.0, at, 512, 288);
+    let zoom = run_drawn(&device, &queue, &[&first, &cfg], Some(disc), 160, 6);
+    judge("Julian Disc at 3000, the last frame of a zoom in by two", &zoom, &own, &mut failures);
+    if zoom.plans != 1 {
+        failures.push(format!("the zoom's two frames asked for {} plans, not the run's one", zoom.plans));
+    }
+    // A pan: the disc off the view's centre.
+    let disc = View { centre: [at[0] + 0.9 * view.radius * 0.6, at[1] + 0.9 * view.radius * 0.8], radius: 2.0 * view.radius, plotted: false };
+    let pan = run_drawn(&device, &queue, &[&cfg], Some(disc), 160, 6);
+    judge("Julian Disc at 3000, a frame of a pan", &pan, &own, &mut failures);
+    // A disc that does not hold the frame's view is not its run's: the
+    // frame is planned for itself.
+    let off = View { centre: [at[0] + 1.5 * view.radius, at[1]], ..disc };
+    let alone = run_drawn(&device, &queue, &[&cfg], Some(off), 8, 1);
+    if alone.plans != 1 || alone.state != own.state {
+        failures.push(format!("a frame outside the disc: {} plan(s), {} against {}", alone.plans, alone.state, own.state));
+    }
+
+    // A composed plan is each frame's own.
+    let mut g = FractalConfig::default();
+    g.flame.transforms.clear();
+    for (i, (e, f)) in [(0.0f32, 0.0f32), (0.5, 0.0), (0.25, 0.5)].into_iter().enumerate() {
+        let mut t = crate::scene::transforms::Transform::default();
+        (t.a, t.b, t.c, t.d, t.e, t.f) = (0.5, 0.0, 0.0, 0.5, e, f);
+        t.weight = 1.0;
+        t.color = i as f32 / 2.0;
+        t.variations.clear();
+        t.variation_order.clear();
+        t.set_variation("linear", 1.0);
+        g.flame.transforms.push(t);
+    }
+    g.render_mode = RenderMode::TwoD;
+    g.cylinder_targeting = true;
+    g.levels_enabled = false;
+    g.zoom = 3000.0;
+    (g.pan_x, g.pan_y) = (2e-4, 1e-4);
+    let mut g_first = g.clone();
+    g_first.zoom = 1500.0;
+    let own = run_drawn(&device, &queue, &[&g], None, 160, 6);
+    let run = run_drawn(&device, &queue, &[&g_first, &g], Some(View::of(1500.0, [2e-4, 1e-4], 512, 288)), 160, 6);
+    judge("a gasket at 3000 (composed), the last frame of a zoom in by two", &run, &own, &mut failures);
+    // The disc's plan, then each frame's own.
+    if run.plans != 3 {
+        failures.push(format!("the gasket's two frames asked for {} plans, not the disc's and their own two", run.plans));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// **What a run's plan saves a zoom** (docs/projects/video-plans.md,
+/// stage 2): Julian Disc from 1,500 to 6,000 in 24 frames, each loaded as
+/// a video export loads it -- one renderer, planning inline -- with every
+/// frame planned for itself, and with the frames' schedule
+/// (`scene::runs::schedule` over `FlameRenderer::run_frame`) telling the
+/// renderer each run's disc. The plans made and the time they took; and
+/// the plans made are the schedule's runs.
+#[test]
+#[ignore = "needs a GPU"]
+fn what_a_run_saves_a_zoom() {
+    const W: u32 = 512;
+    const H: u32 = 288;
+    let (device, queue) = device();
+    let mut cfg = preset("Julian Disc").expect("the preset");
+    cfg.render_mode = RenderMode::TwoD;
+    cfg.cylinder_targeting = true;
+    let at = {
+        let reg = crate::variations::global_registry();
+        crate::scene::backward::Backward::read(&cfg.flame, &reg).expect("walked").sample_point(0.75)
+    };
+    (cfg.pan_x, cfg.pan_y) = (at[0], at[1]);
+    let n = 24;
+    let frames: Vec<FractalConfig> = (0..n)
+        .map(|i| {
+            let mut c = cfg.clone();
+            c.zoom = 1500.0 * 4f32.powf(i as f32 / (n - 1) as f32);
+            c
+        })
+        .collect();
+    let read: Vec<crate::scene::runs::Frame> = frames.iter().map(|c| FlameRenderer::run_frame(c, W, H)).collect();
+    let runs = crate::scene::runs::schedule(&read, 2.0);
+    let mut plans = [0u64; 2];
+    for (which, shared) in [false, true].into_iter().enumerate() {
+        let mut r = FlameRenderer::with_palette_size(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, W, H, &cfg.flame, cfg.palette_size);
+        let t0 = Instant::now();
+        let mut slowest = 0.0f64;
+        for (i, c) in frames.iter().enumerate() {
+            let t = Instant::now();
+            if shared {
+                let run = runs.iter().find(|r| r.holds(i)).expect("every frame is in a run");
+                r.set_plan_disc((run.frames > 1).then_some(run.disc));
+            }
+            let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("load") });
+            r.load_config(&device, &mut enc, &queue, c, &c.palette, 1, 0);
+            r.compute_pass(&mut enc, &queue, &device, 64, 256, 20, c.zoom, c.pan_x as f32, c.pan_y as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, c.speed_factor, true, false);
+            queue.submit(Some(enc.finish()));
+            let _ = device.poll(wgpu::PollType::wait_indefinitely());
+            slowest = slowest.max(t.elapsed().as_secs_f64());
+        }
+        plans[which] = r.plans_made();
+        println!(
+            "Julian Disc, 1500 to 6000 in {n} frames, {}: {} plans, {:.1} s to load and start every frame (the slowest {:.2} s)",
+            if shared { "a plan a run" } else { "a plan a frame" },
+            r.plans_made(),
+            t0.elapsed().as_secs_f64(),
+            slowest
+        );
+    }
+    println!("  the schedule: {:?}", runs.iter().map(|r| (r.first, r.frames)).collect::<Vec<_>>());
+    assert_eq!(plans[0], n as u64, "a plan a frame, without a schedule");
+    assert_eq!(plans[1], runs.len() as u64, "a plan a run");
+}
+
 /// **Rates learned of one view are not drawn with at another**
 /// (plan-reuse.md, part D). A pan in the app is drawn in overwrite mode
 /// and ends keeping its buffer: nothing resets the accumulation, and the

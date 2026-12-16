@@ -1,6 +1,8 @@
 # Focused Rendering in a video: one plan for a run of frames
 
-**Status 2026-12-16:** stage 1 built (section 9); the rest planned. On `deep-zoom-symmetry`.
+**Status 2026-12-16:** stage 1 and the renderer's half of stage 2 built
+(section 9); the export does not use them yet (it waits for decision 2
+of section 7). On `deep-zoom-symmetry`.
 Asked by the user: plan reuse for video exports, "something similar to
 escape-zooms and the reference orbit".
 
@@ -156,3 +158,54 @@ Each test holds every schedule to: the runs are the frames in order;
 a run's frames share a key, lie in its disc, and the disc is within `k`
 of each. `k` under 1 or no number shares only frames of the very same
 view; a view that is no view shares nothing.
+
+### Stage 2, the renderer's half: a frame drawn through its run's plan (2026-12-16)
+
+`FlameRenderer::set_plan_disc(Some(disc))`: the frames loaded after it
+are a run's. `load_config` plans for the disc when the first of them
+comes and every later one draws through that plan -- nothing is planned,
+only the shift a replay's offsets are taken about is written for the
+frame's view (`write_cylinder_shift`, what a pan under a wide plan does
+in the app). `run_frame(config, w, h)` is a frame as the schedule reads
+it; `plans_made()` counts the plans asked for.
+
+- **A run is its key and its disc** (`run_key`: the frame's key, the
+  pieces opened, the heaviest sample): another of either plans again.
+- **A frame whose view the disc does not hold is planned for itself.**
+- **A composed plan is not shared.** It is packed about one view's
+  centre, so each frame makes its own, as before; the run's disc costs
+  such a flame one plan more (under a millisecond).
+- A plan that does not pay AT THE DISC is not drawn by its run's frames,
+  where one for a frame's own view might have been: the same picture
+  from the plain render. Only at zooms where a plan gains under four
+  times.
+
+**Gate** (`a_runs_frame_is_its_own_plans_frame`, GPU, by density in six
+replicates against the frame through its own plan):
+
+| the frame | plans | blocks judged | over 5 | the view's light, ratio |
+|---|---|---|---|---|
+| Julian Disc at 3,000, the last frame of a zoom in by two | 1 for both frames | 144 | 0 | 1.0005 |
+| the same, a frame of a pan (the disc 0.9 of a radius off) | 1 | 144 | 0 | 0.9999 |
+| a gasket at 3,000 (composed), the last of a zoom in by two | 3: the disc's and each frame's | 46 | 0 | 1.0000 |
+
+A disc that does not hold the frame's view: the frame's own plan.
+
+**What it saves** (`what_a_run_saves_a_zoom`): Julian Disc from 1,500 to
+6,000 in 24 frames, loaded as an export loads them.
+
+| | plans | to load and start every frame |
+|---|---|---|
+| a plan a frame | 24 | 34.7 s |
+| a plan a run | 2 | 3.6 s |
+
+**What it costs, measured in the same gate**: through the run's plan
+0.060 of the samples drawn land in the last frame of the zoom (0.057 in
+the pan's), through its own 0.237. A factor of four, as section 4 said.
+
+**The export does not use it yet.** Wired in with the same iterations a
+frame, a run's last frame would have a quarter of its first frame's
+samples and the grain would breathe once a run: a worse video than
+today's, faster. So the export's half waits for decision 2 of section 7
+-- with stage 3 (a frame's budget counted in what lands), or with the
+breathing accepted.

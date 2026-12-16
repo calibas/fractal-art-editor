@@ -180,6 +180,14 @@ the heaviest a sample may be from a word that lands (1: even), and
 whether a plan replaced keeps the picture. None changes a finished
 picture.
 
+**A run of a video's frames can share a plan**
+([video-plans.md](../projects/video-plans.md); the mechanism, which no
+export uses yet). `scene::runs::schedule` groups consecutive frames
+whose views one disc holds within `k` of the smallest, from the views
+alone; `FlameRenderer::set_plan_disc` makes `load_config` plan for that
+disc once and draw every frame of the run through it. A composed plan is
+each frame's own.
+
 **Past f32, a plan the walk did not make** is carried as the walk's are,
 by references ([carried.rs](../../src/scene/carried.rs)): a transform as
 its affines about a weighted sum of variations, each variation's forward
@@ -751,6 +759,8 @@ accumulator instead:
 | `a_plan_learns_its_rates_from_the_render` | A plan drawn with rates learned from the render against the plan as made, by density; and the share of samples landing |
 | `a_plan_on_the_way_keeps_the_picture` | A plan on the way then the landed plan, nothing restarted, against the landed plan throughout, by density |
 | `a_moved_view_starts_its_rates_again` | Rates learned of one view are not drawn with at another |
+| `a_runs_frame_is_its_own_plans_frame` | A frame drawn through its run's plan (`set_plan_disc`) against the frame through its own, by density; one plan a run; a composed plan each frame's own |
+| `what_a_run_saves_a_zoom` | The plans a zoom's frames make with a schedule and without, and their time |
 | `a_covered_move_waits_to_tighten` | A pan the standby covers is lit, restarts nothing and starts no plan; held still, the tight plan replaces it |
 | `what_a_move_of_the_view_costs` | A measurement that prints: the app's loop through pans and zooms, what was on screen when and what was thrown away |
 | `what_a_word_deposits_does_not_change_the_picture` | A plan with every other word depositing 20, 0.05 and 3, on a dark palette: light and colour against the plain render |
