@@ -960,9 +960,10 @@ fn render_track_editor_panel_content(
                     }
                     state.track_editor_panel_open = false;
                 }
+                // The Rhai Editor opens beside this dialog, which stays
+                // open: a target may be picked yet.
                 Some(Picked::NewScript) => {
                     state.open_in_formula_editor = track_examples().first().map(|(_, s)| s.clone());
-                    state.track_editor_panel_open = false;
                 }
                 _ => {}
             }

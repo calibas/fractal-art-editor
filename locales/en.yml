@@ -1917,7 +1917,7 @@ track_editor:
   unreadable_track: "A track this version cannot play (made by a newer version). It is kept as it is and saved unchanged."
   # Script tracks (docs/archive/projects/rhai-tracks.md)
   script_track: "Script track"
-  scripted: "📜 Scripted"
+  scripted: "Scripts"
   script_plugins: "Your tracks"
   script_new: "New in the Rhai Editor..."
   script_new_tip: "Open the Rhai Editor on an example track to write your own; Use as track adds it to the animation."

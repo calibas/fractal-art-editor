@@ -793,7 +793,7 @@ in [EXPORT.md](EXPORT.md) (*Video Export*). What belongs to animation:
 A **script track** (`TrackSource::Script`; plan and record in
 [rhai-tracks.md](../archive/projects/rhai-tracks.md)) is a Rhai script that
 writes the targets it declares, every frame. It is written in the
-Rhai Editor (**Use as track**), or added from the **Scripted** section
+Rhai Editor (**Use as track**), or added from the **Scripts** section
 at the top of the Add Track dialog's target selector, beside the
 parameters (`target_selector::ScriptChoice`, listed when the dialog
 opens): the shipped examples (Breathing, Springy Zoom, Smoothed Jitter,
