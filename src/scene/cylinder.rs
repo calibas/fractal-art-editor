@@ -262,9 +262,154 @@ pub const ROOT_PROBE_SHRINK: f64 = 1e-2;
 /// and it costs a few hundred bound evaluations.
 pub const ROOT_PROBE_PASS: f64 = 0.5;
 
+/// **Which planner plans a flame** (docs/projects/plan-controls.md): the
+/// user's choice, saved with the flame. `Auto` is the planners in their
+/// order (`Cylinders::plan_inner`); any other is that planner or a refusal
+/// that says so (`NoCylinders::Chosen`), never another planner in its
+/// place.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlanChoice {
+    #[default]
+    Auto,
+    /// The forward search: a word's image bounded and refined.
+    Forward,
+    /// The inverse walk: the view pulled back through the maps' inverses.
+    Walk,
+    /// The ladder: the view's words found by sampling.
+    Sampling,
+}
+
+impl PlanChoice {
+    pub const ALL: [PlanChoice; 4] = [PlanChoice::Auto, PlanChoice::Forward, PlanChoice::Walk, PlanChoice::Sampling];
+
+    /// As a config value carries it.
+    pub fn code(self) -> u32 {
+        self as u32
+    }
+
+    /// From a config value; one it does not know is `Auto`.
+    pub fn from_code(code: u32) -> Self {
+        Self::ALL.get(code as usize).copied().unwrap_or_default()
+    }
+}
+
+/// **How complete a plan must be, and so how much work it may take**
+/// (docs/projects/plan-controls.md): the user's, saved with the flame.
+/// `Normal` is what every plan was before there was a choice.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Completeness {
+    Draft,
+    #[default]
+    Normal,
+    Thorough,
+}
+
+impl Completeness {
+    pub const ALL: [Completeness; 3] = [Completeness::Draft, Completeness::Normal, Completeness::Thorough];
+
+    pub fn code(self) -> u32 {
+        self as u32
+    }
+
+    /// From a config value; one it does not know is `Normal`.
+    pub fn from_code(code: u32) -> Self {
+        Self::ALL.get(code as usize).copied().unwrap_or_default()
+    }
+}
+
+/// **What a plan may take, counted in what the planner does**
+/// (docs/projects/plan-controls.md). It was a time (`TIME_BUDGET`, 20 s):
+/// a plan then depended on the machine, and for the ladder so did the
+/// picture -- a slower machine's plan held fewer of the view's words.
+/// Counted in work, the same flame and view give the same plan anywhere.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Work {
+    /// Nodes the forward search may expand before its frontier is kept as
+    /// it stands: complete, less efficient, and marked
+    /// (`Cylinders::capped`).
+    pub nodes: usize,
+    /// Points the inverse walk may pull back -- each level, every point
+    /// of every word on its frontier -- before it forces the frontier as
+    /// it stands. Points and not nodes: a node of Julian Disc holds
+    /// thousands and one of a cylinder's flame a handful, and counted in
+    /// nodes the same limit was seconds on one and minutes on the other
+    /// (860 against 31,000 nodes a second, measured).
+    pub points: usize,
+    /// The ladder's runs at most.
+    pub runs: usize,
+    /// The ladder stops looking when its plan is estimated to miss under
+    /// this share of the view's light.
+    pub unfound_done: f64,
+    /// And refuses a plan estimated to miss more than this.
+    pub unfound_most: f64,
+}
+
+/// [`Work::nodes`] and [`Work::points`] at `Normal`: past what any plan
+/// of the corpus takes that finished inside the old 20 s
+/// (docs/projects/plan-controls.md, section 5, where they were counted:
+/// `what_plans_take_in_nodes`). The walk's largest there pulled back 10.5
+/// million points, in 7 s; at 0.2 to 2 million points a second this limit
+/// is one to five minutes of planning. The forward search's largest
+/// expanded 185 nodes: its limit is a net, not a measure.
+pub const WORK_NODES: usize = 1 << 20;
+pub const WORK_POINTS: usize = 1 << 26;
+
+impl Work {
+    pub fn of(completeness: Completeness) -> Work {
+        match completeness {
+            Completeness::Draft => Work { nodes: WORK_NODES / 16, points: WORK_POINTS / 16, runs: 8, unfound_done: 2e-3, unfound_most: 2e-2 },
+            Completeness::Normal => Work { nodes: WORK_NODES, points: WORK_POINTS, runs: 24, unfound_done: 2e-4, unfound_most: 1e-2 },
+            Completeness::Thorough => Work { nodes: WORK_NODES * 4, points: WORK_POINTS * 4, runs: 96, unfound_done: 2e-5, unfound_most: 2e-3 },
+        }
+    }
+
+    /// `Normal`, but for the nodes and the points: a probe that only asks
+    /// whether a planner takes a flame, or a test of what a limit does.
+    pub fn nodes(nodes: usize) -> Work {
+        Work { nodes, points: nodes, ..Work::of(Completeness::Normal) }
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests: what the last plan made on this thread took -- nodes (the
+    /// forward search's expanded, the walk's taken up) and the walk's
+    /// points -- for counting what plans cost against [`WORK_NODES`] and
+    /// [`WORK_POINTS`].
+    pub(crate) static WORK_TAKEN: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+impl Default for Work {
+    fn default() -> Self {
+        Work::of(Completeness::Normal)
+    }
+}
+
 /// Why a flame cannot be cylinder-targeted.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NoCylinders {
+    /// **The planner chosen for the flame** (`PlanChoice`) cannot plan
+    /// it, for `why` -- or, with no `why`, only that it was chosen: what
+    /// the ladder says beside what it then found. A chosen planner is
+    /// never replaced by another.
+    Chosen { planner: PlanChoice, why: Option<Box<NoCylinders>> },
+    /// The forward search was chosen for a flame with arms or final
+    /// transforms: it has no way to say which of a map's images a word
+    /// takes, and plans in the orbit's space, before a final.
+    Arms,
+    /// Sampling was chosen where no GPU planner was given: the web, or a
+    /// plan made without one.
+    NoGpuPlanner,
+    /// Sampling was chosen for a flame the ladder does not take: its maps
+    /// draw beyond their arms or keep state, or it has final or linked
+    /// transforms (`ladder::takes`).
+    NotSampled,
+    /// The ladder ran its `runs` and its plan is still estimated to miss
+    /// `unfound` of the view's light, more than it may
+    /// (`Work::unfound_most`).
+    SampledIncomplete { unfound: f64, runs: usize, refused: Box<NoCylinders> },
     /// A transform contains something with no forward bound, so
     /// there is no way to push a disc through it. Names the transform
     /// and what inside it refused.
@@ -280,9 +425,9 @@ pub enum NoCylinders {
     /// two coefficients the kernel applies, and forcing a prefix
     /// would plot the right point in the wrong colour.
     ColourNotAffine,
-    /// The flame carries a non-trivial xaos matrix: the first
-    /// symbol's probability is conditional on the burn-in's last
-    /// transform, which this table does not carry.
+    /// The flame's xaos lets nothing follow one of its transforms: the
+    /// game then takes transform 0 whatever its weight, which is no chance
+    /// a plan can give a word. (Any other xaos is planned: `scene::chain`.)
     Xaos,
     /// A transform expands (σ_max ≥ 1), so a word's image does not
     /// shrink and the enumeration has no stopping rule.
@@ -303,11 +448,21 @@ pub enum NoCylinders {
     /// The enumeration hit [`MAX_WORDS`] — the viewport straddles too
     /// many pieces for targeting to be worth it.
     TooManyWords(usize),
-    /// The flame has post-symmetry. Its copies of a forced sample are
-    /// rotated or mirrored about the origin, out of the view the plan
-    /// was made for, and the copies of words the plan left out -- those
-    /// landing elsewhere -- would have landed in it.
+    /// The flame has post-symmetry and is the inverse walk's to plan: the
+    /// walk pulls ONE disc back through the flame's inverses, and under
+    /// post-symmetry a view is every disc whose copy is the view's. (The
+    /// forward planner and the ladder plan such a flame:
+    /// `scene::copies`.)
     PostSymmetry,
+    /// **The ladder reached the view with nothing** (`scene::ladder`): no
+    /// sample of its population was left at some level on the way down.
+    /// The view is off the attractor, or the flame does not contract on
+    /// average, so redrawing a sample's past moves it too far to stay.
+    /// `refused` is what the proving planners said of the flame first.
+    SampledNothing { refused: Box<NoCylinders> },
+    /// **The view is past the precision the ladder samples in**: its
+    /// kernel is the planner's, absolute f32. `refused` as above.
+    SampledTooDeep { refused: Box<NoCylinders> },
 }
 
 /// The viewport, in world coordinates.
@@ -422,11 +577,20 @@ pub struct Cylinders {
     /// flame with a real invariant ball, which is every flame that
     /// targeted before family M existed.
     pub sampling_leak: f64,
+    /// **The share of the VIEW's light a sampled plan's words are
+    /// estimated not to carry** (`scene::ladder`,
+    /// docs/projects/general-deep-zoom.md). The ladder finds a view's
+    /// words by sampling, so its plan is complete only as far as it was
+    /// looked for: this is what holding each run out says the rest
+    /// missed. Zero for the planners that prove their plans. Unlike
+    /// `lost` it is a share of the view, not of the measure, and an
+    /// estimate; like it, never hidden from the user.
+    pub unfound: f64,
     /// Whether the plan ran out of time (`PlanOptions::budget`) and kept
     /// its frontier as it stood: complete, but its words are wherever the
     /// search had reached -- the inverse walk's, or the forward search's,
     /// whose unexpanded words are larger than the view.
-    pub timed_out: bool,
+    pub capped: bool,
     /// The fraction of forced samples that land in the frame, weighted
     /// by the words' probabilities. One everywhere except the inverse
     /// walk, which verifies each word by replaying it forward on a
@@ -459,9 +623,90 @@ pub struct Cylinders {
     /// (`FinalMap::rows`), for the offset steps past the word. Empty with
     /// `refs`, or for a flame without finals.
     pub final_rows: Vec<f32>,
+    /// Whether `offset_rows` are sums of derived differences
+    /// (`scene::carried`), which the shader then needs spliced in
+    /// (`CYLINDER_DERIVED`): a plan the forward planner or the ladder
+    /// made, carried past f32. False for the walk's, whose rows are its
+    /// own kernels'.
+    pub derived: bool,
+    /// **No sample of the plan deposits more than this** (`evened`; the
+    /// packed deposit is `1 / draw` held to it). After `evened` a word
+    /// still drawn under one over it is one whose light is none that was
+    /// measured, or among the least of the plan's (`NEGLIGIBLE_LIGHT`):
+    /// its samples, should they land, are held to this weight, and what
+    /// they would have put in the frame beyond it is withheld. Infinite
+    /// for a plan not evened.
+    pub heaviest: f64,
 }
 
+/// **The share of a plan's light that may be drawn under its weight**:
+/// words drawn too rarely for their samples to weigh `heaviest` or less,
+/// whose light measured together is under this share of the plan's, keep
+/// their rate and have their deposits held to `heaviest`
+/// (`Cylinders::evened`, and the renderer's learned rates). The rest are
+/// drawn more often, at their weight in full. Two thousandths: the walk
+/// drops words whose BOUNDS come to a hundredth; this is of light
+/// measured.
+pub const NEGLIGIBLE_LIGHT: f64 = 0.002;
+
+/// **The heaviest a hit may be from a word that lands, unless asked for
+/// less** (`Cylinders::evened`, `FocusedSettings::heaviest`): the
+/// heaviest any planner makes one -- the walk draws a word a blur starts
+/// at no less than a twentieth of its probability (the square root of one
+/// landing in its `backward::VERIFY` = 400 replays). So at this value a
+/// plan's draw rates are as its planner made them.
+pub const HEAVIEST: f64 = 20.0;
+
 impl Cylinders {
+    /// **No hit from a word that lands weighs more than `heaviest`.** A
+    /// planner may draw a word under its probability, its hits weighing
+    /// one over the rate (`Cylinder::draw`: the walk draws a word a blur
+    /// starts at the square root of the share of its replays that landed).
+    /// The picture's light is the same; but the part of it such a word
+    /// carries is made of fewer, heavier hits, and is as much grainier
+    /// than the rest until it has had that many times the samples. A view
+    /// stopped at its iteration limit shows it: a wedge of another shade,
+    /// reported on a Grand Julian at 342 and still seen with the weight
+    /// held to ten and to four. So a word seen to land (`eff` above zero)
+    /// is drawn at no less than `1 / heaviest` of its probability -- at 1,
+    /// its probability: every hit in the frame weighs the same. A word
+    /// not seen to land keeps its rate: it draws no part of the picture
+    /// to be grainy.
+    ///
+    /// At [`HEAVIEST`], the default, nothing is changed: the planners'
+    /// own rates stand (the user's choice, 2026-12-16: more iterations is
+    /// the usual cure for grain, and the weight is lowered where a view
+    /// needs it).
+    pub fn evened(mut self, heaviest: f64) -> Self {
+        let heaviest = heaviest.max(1.0);
+        let least = 1.0 / heaviest;
+        // **Unless its light is negligible.** A word a long probe
+        // measured (`backward::rate_of`: up to a million replays) can be
+        // drawn at a thousandth of its probability and hold most of the
+        // plan's: drawn at a twentieth it would take nearly every draw.
+        // The words under `least` whose measured light comes to under
+        // `NEGLIGIBLE_LIGHT` of the plan's keep their rate, the least of
+        // them first, and their deposits are held to `heaviest` where
+        // they are packed (reported 2026-12-16 on a Grand Julian at 4.5
+        // million: four words, nearly all of the plan's probability, none
+        // of a million replays landing, a hit from one depositing 1,448
+        // -- a white pixel).
+        let total: f64 = self.words.iter().map(|c| c.prob * c.eff).sum();
+        let mut low: Vec<usize> = (0..self.words.len()).filter(|&i| self.words[i].cond.is_none() && self.words[i].eff > 0.0 && self.words[i].draw < least).collect();
+        low.sort_by(|&a, &b| (self.words[a].prob * self.words[a].eff).total_cmp(&(self.words[b].prob * self.words[b].eff)));
+        let mut room = NEGLIGIBLE_LIGHT * total;
+        for i in low {
+            let light = self.words[i].prob * self.words[i].eff;
+            if light <= room {
+                room -= light;
+            } else {
+                self.words[i].draw = least;
+            }
+        }
+        self.heaviest = heaviest;
+        self
+    }
+
     /// **The mean draw rate** (`Cylinder::draw`), probability-weighted:
     /// the render draws word `w` with chance `prob_w · draw_w / (mass ·
     /// S)` and deposits `1 / draw_w`, so each draw deposits `1 / S` of
@@ -627,7 +872,7 @@ impl Cylinders {
 
         let started = std::time::Instant::now();
         let mut regions_computed = 0usize;
-        let mut timed_out = false;
+        let mut capped = false;
         let mut pops = 0usize;
         let mut by_depth: Vec<[usize; 3]> = vec![[0; 3]; MAX_DEPTH + 2];
         while let Some((_, idx)) = heap.pop() {
@@ -644,7 +889,7 @@ impl Cylinders {
                 || (pops % 256 == 0 && started.elapsed() > MOBIUS_TIME_BUDGET)
             {
                 lost += inc;
-                timed_out = true;
+                capped = true;
                 heap.clear();
                 for p in pending.iter_mut() {
                     lost += std::mem::take(p);
@@ -774,7 +1019,7 @@ impl Cylinders {
             }
         }
         if kept.is_empty() {
-            return Err(if timed_out {
+            return Err(if capped {
                 NoCylinders::TimedOut { nodes: nodes.len() }
             } else {
                 NoCylinders::ViewIsEmpty
@@ -787,7 +1032,8 @@ impl Cylinders {
             mass,
             lost,
             sampling_leak,
-            timed_out: false,
+            unfound: 0.0,
+            capped: false,
             efficiency: 1.0,
             depth,
             composable: false,
@@ -795,6 +1041,8 @@ impl Cylinders {
             refs: Vec::new(),
             offset_rows: Vec::new(),
             final_rows: Vec::new(),
+            derived: false,
+            heaviest: f64::INFINITY,
         })
     }
 
@@ -841,38 +1089,45 @@ impl Cylinders {
         if flame.transforms.is_empty() {
             return Err(NoCylinders::Empty);
         }
-        if flame.has_xaos() {
+        // Xaos used to be refused here: a word's chance then depends on
+        // the transform before it. A plan gives a word the probability it
+        // has with its first symbol drawn by weight, and each forced
+        // sample deposits the ratio (`scene::chain`). What is still
+        // refused is a transform xaos lets nothing follow.
+        if flame.has_xaos() && crate::scene::chain::Chain::of(flame).dead_end() {
             return Err(NoCylinders::Xaos);
         }
-        if flame.post_symmetry.ty != crate::scene::transforms::PostSymmetryType::None {
-            return Err(NoCylinders::PostSymmetry);
-        }
+        // Post-symmetry used to be refused here. A plan holds the words
+        // some COPY of whose image reaches the view, and the kernel plots
+        // a forced sample through every copy as it plots any sample
+        // (`scene::copies`); the inverse walk alone still declines it.
 
-        // Colour must stay an affine function of the running colour
-        // coordinate, because that is what lets a whole word fold
-        // into the two coefficients the kernel applies. A
-        // `WritesColor` or `WritesRgb` variation breaks that, and the
-        // forced sample would land in the right place wearing the
-        // wrong colour -- a bug that looks like an artistic choice.
-        let reg = registry;
-        for t in &flame.transforms {
-            if t.weight <= 0.0 {
-                continue;
-            }
-            for name in t.ordered_variation_names(reg) {
-                if t.variations.get(&name).copied().unwrap_or(0.0) == 0.0 {
-                    continue;
-                }
-                let writes = reg.get(&name).is_some_and(|i| {
-                    i.has_feature(crate::variations::Feature::WritesColor)
-                        || i.has_feature(crate::variations::Feature::WritesRgb)
-                });
-                if writes {
-                    return Err(NoCylinders::ColourNotAffine);
-                }
-            }
-        }
+        // A `WritesColor` or `WritesRgb` variation used to be refused
+        // here: a word's colour is then no fold of two coefficients. The
+        // replay carries the colour through each symbol instead
+        // (`Self::carries_colour`), so such a flame goes on to the
+        // planners like any other.
+        let _ = registry;
         Ok(())
+    }
+
+    /// **Whether the replay carries `flame`'s colour through a word**
+    /// (docs/projects/general-deep-zoom.md, step 2): some active variation
+    /// of a live transform writes the colour register or an RGB
+    /// (`WritesColor`, `WritesRgb`), so a word's colour is not the affine
+    /// fold `c -> c H + G` and each replayed symbol must run the
+    /// iteration's own colour flow. Such a flame's plan is replayed,
+    /// never composed, and in absolute f32 (no offsets). The shader's
+    /// flag (`CYLINDER_COLOUR`) and the packed fold
+    /// (`pack_words_carried`) both read this.
+    pub fn carries_colour(flame: &Flame, registry: &crate::variations::VariationRegistry) -> bool {
+        flame.transforms.iter().filter(|t| t.weight > 0.0).any(|t| {
+            t.variations.iter().filter(|(_, w)| **w != 0.0).any(|(name, _)| {
+                registry.get(name).is_some_and(|i| {
+                    i.has_feature(crate::variations::Feature::WritesColor) || i.has_feature(crate::variations::Feature::WritesRgb)
+                })
+            })
+        })
     }
 
     /// **Whether the inverse walk plans `flame`**: some transform draws
@@ -884,7 +1139,7 @@ impl Cylinders {
     /// every pixel). The walk pulls the view back through a final
     /// (`scene::final_map`) and refuses a linked transform, with its
     /// reason.
-    fn walked(flame: &Flame) -> bool {
+    pub(crate) fn walked(flame: &Flame) -> bool {
         Self::armed(flame) || flame.has_attachments()
     }
 
@@ -925,22 +1180,37 @@ impl Cylinders {
         refine: &[Vec<u32>],
         min_len: usize,
         deliver: Option<(&dyn Fn(Self), std::time::Duration)>,
+        ask: (PlanChoice, Work, f64),
         slicer: &crate::scene::backward::Slicer,
     ) -> Result<Self, NoCylinders> {
-        use crate::scene::backward::{Backward, Blocking, CpuEval, PlanOptions, Trace, TIME_BUDGET};
+        use crate::scene::backward::{Backward, Blocking, CpuEval, PlanOptions, Trace};
+        let (planner, work, heaviest) = ask;
         slicer.tick().await;
-        if !(ARMS_ENABLED && Self::walked(flame)) {
-            return Self::plan(flame, registry, view).map(|p| crate::scene::word_tree::remove(&p, removals));
+        if !Self::walks(flame, planner) {
+            let opts = PlanOptions { planner, work, heaviest, removals, refine, min_len, ..Default::default() };
+            return Self::plan_opts(flame, registry, view, opts);
         }
-        Self::plannable(flame, registry)?;
-        let b = match Backward::cached_sliced(flame, registry, slicer).await {
+        // The walk chosen says so with its refusals.
+        let named = |why: NoCylinders| if planner == PlanChoice::Auto { why } else { NoCylinders::Chosen { planner, why: Some(Box::new(why)) } };
+        Self::plannable(flame, registry).map_err(named)?;
+        // What the walk does not follow, as `plan_proven` says it: xaos
+        // (its bookkeeping draws every symbol by weight) and
+        // post-symmetry (it pulls one disc back).
+        if flame.has_xaos() {
+            return Err(named(Self::walk_refused(flame, "it has xaos, which the walk's probabilities do not follow")));
+        }
+        if crate::scene::copies::Copies::of(flame).is_some() {
+            return Err(named(NoCylinders::PostSymmetry));
+        }
+        let b = match Backward::cached_sliced_as(flame, registry, slicer, planner == PlanChoice::Walk).await {
             Ok(b) => b,
-            Err(why) => return Err(Self::walk_refused(flame, &why)),
+            Err(why) => return Err(named(Self::walk_refused(flame, &why))),
         };
-        // Nothing blocks, so the web's plan needs no inline budget; the
-        // desktop's safety net applies.
+        // Nothing blocks here, so no clock: the work the plan may take.
         let opts = PlanOptions {
-            budget: TIME_BUDGET,
+            planner,
+            work,
+            inline: None,
             removals,
             refine,
             min_len,
@@ -955,13 +1225,148 @@ impl Cylinders {
             Some(g) if b.gpu_resolves(view) => g.for_flame_sliced(flame, &b, slicer).await,
             _ => None,
         };
-        match eval {
+        let plan = match eval {
             Some(eval) => b.walk(view, &mut tr, opts, eval, slicer).await,
             None => b.walk(view, &mut tr, opts, &mut Blocking(&mut CpuEval), slicer).await,
+        };
+        plan.map(|p| p.evened(heaviest))
+    }
+
+    /// **Every planner, in order**: the proving ones (`plan_proven`: the
+    /// forward planner, the inverse walk, family M), and where they refuse
+    /// a flame for want of a bound, an invariant ball or contraction, the
+    /// ladder (`scene::ladder`), which finds a view's words by sampling
+    /// with the render's own maps. It needs the GPU planner's kernel, so
+    /// it is tried only where a plan is given one (`PlanOptions::gpu`),
+    /// on the desktop; a flame any planner took before is planned as it
+    /// was.
+    fn plan_inner(
+        flame: &Flame,
+        registry: &crate::variations::VariationRegistry,
+        view: View,
+        family_j: bool,
+        opts: crate::scene::backward::PlanOptions,
+    ) -> Result<Self, NoCylinders> {
+        Self::plan_chosen(flame, registry, view, family_j, opts).map(|p| p.evened(opts.heaviest))
+    }
+
+    /// [`Self::plan_inner`], its draw rates as the planner set them.
+    fn plan_chosen(
+        flame: &Flame,
+        registry: &crate::variations::VariationRegistry,
+        view: View,
+        family_j: bool,
+        opts: crate::scene::backward::PlanOptions,
+    ) -> Result<Self, NoCylinders> {
+        // **A planner chosen** (`PlanChoice`): that one, or its refusal
+        // with the choice named -- never another in its place.
+        let chosen = |why: NoCylinders| NoCylinders::Chosen { planner: opts.planner, why: Some(Box::new(why)) };
+        match opts.planner {
+            PlanChoice::Auto => {}
+            PlanChoice::Forward if Self::walked(flame) => return Err(chosen(NoCylinders::Arms)),
+            PlanChoice::Forward | PlanChoice::Walk => {
+                return Self::plan_proven(flame, registry, view, family_j, opts).map_err(chosen).map(|p| crate::scene::carried::carry(p, flame, registry, view));
+            }
+            PlanChoice::Sampling => {
+                Self::plannable(flame, registry).map_err(chosen)?;
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    let Some(gpu) = opts.gpu else { return Err(chosen(NoCylinders::NoGpuPlanner)) };
+                    if !crate::scene::ladder::takes(flame, registry) {
+                        return Err(chosen(NoCylinders::NotSampled));
+                    }
+                    return Self::plan_sampled(gpu, flame, registry, view, opts, NoCylinders::Chosen { planner: PlanChoice::Sampling, why: None });
+                }
+                #[cfg(target_arch = "wasm32")]
+                return Err(chosen(NoCylinders::NoGpuPlanner));
+            }
+        }
+        let proven = Self::plan_proven(flame, registry, view, family_j, opts);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let (Err(why), Some(gpu)) = (&proven, opts.gpu) {
+            if crate::scene::ladder::answers(why) && crate::scene::ladder::takes(flame, registry) {
+                return Self::plan_sampled(gpu, flame, registry, view, opts, why.clone());
+            }
+        }
+        // A replayed plan without references of its own -- the forward
+        // planner's for a nonlinear flame, the ladder's above -- is
+        // carried past f32 by derived ones, where the flame's variations
+        // have them (`scene::carried`).
+        proven.map(|p| crate::scene::carried::carry(p, flame, registry, view))
+    }
+
+    /// The ladder's plan (`scene::ladder::plan`), carried
+    /// (`scene::carried`) -- and so is each plan it hands over on the way:
+    /// past f32 a plan without references draws noise, and the whole plan
+    /// would land on another arm of the shader and start the picture
+    /// again.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn plan_sampled(
+        gpu: &std::sync::Mutex<crate::scene::plan_gpu::GpuPlanner>,
+        flame: &Flame,
+        registry: &crate::variations::VariationRegistry,
+        view: View,
+        opts: crate::scene::backward::PlanOptions,
+        refused: NoCylinders,
+    ) -> Result<Self, NoCylinders> {
+        let carrying = |p: Self| {
+            if let Some(deliver) = opts.deliver {
+                deliver(crate::scene::carried::carry(p, flame, registry, view));
+            }
+        };
+        let on_the_way = crate::scene::backward::PlanOptions { deliver: opts.deliver.map(|_| &carrying as &dyn Fn(Self)), ..opts };
+        crate::scene::ladder::plan(gpu, flame, registry, view, on_the_way, refused).map(|p| crate::scene::carried::carry(p, flame, registry, view))
+    }
+
+    /// **Whether the inverse walk is what plans `flame`** under `planner`:
+    /// chosen, or under `Auto` a flame with arms or finals (`walked`).
+    pub fn walks(flame: &Flame, planner: PlanChoice) -> bool {
+        match planner {
+            PlanChoice::Walk => true,
+            PlanChoice::Forward | PlanChoice::Sampling => false,
+            PlanChoice::Auto => ARMS_ENABLED && Self::walked(flame),
         }
     }
 
-    fn plan_inner(
+    /// [`Self::sampled`] under a choice of planner: the ladder where it is
+    /// chosen and takes the flame, never where another is chosen.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn sampled_as(flame: &Flame, registry: &crate::variations::VariationRegistry, planner: PlanChoice) -> bool {
+        match planner {
+            PlanChoice::Auto => Self::sampled(flame, registry),
+            PlanChoice::Sampling => Self::plannable(flame, registry).is_ok() && crate::scene::ladder::takes(flame, registry),
+            PlanChoice::Forward | PlanChoice::Walk => false,
+        }
+    }
+
+    /// **Whether the ladder is what plans `flame`**: the proving planners
+    /// refuse it, at any view, for a reason the ladder answers, and it is
+    /// a flame the ladder takes. Asked of the forward planner at a view
+    /// that holds everything, where its refusals are the flame's own; the
+    /// answer is kept for the flame asked last (the app asks every frame).
+    /// An armed flame is the walk's question and is not asked here.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn sampled(flame: &Flame, registry: &crate::variations::VariationRegistry) -> bool {
+        static LAST: std::sync::Mutex<Option<(u64, bool)>> = std::sync::Mutex::new(None);
+        let key = crate::scene::backward::Backward::flame_key(flame);
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((k, v)) = *last {
+            if k == key {
+                return v;
+            }
+        }
+        let v = !Self::walked(flame) && Self::plannable(flame, registry).is_ok() && crate::scene::ladder::takes(flame, registry) && {
+            let everything = View { centre: [0.0, 0.0], radius: 1e9, plotted: false };
+            // A refusal for want of a bound comes before any node; a few
+            // are enough to tell a flame the forward search takes.
+            let opts = crate::scene::backward::PlanOptions { work: Work::nodes(256), ..Default::default() };
+            Self::plan_proven(flame, registry, everything, ARMS_ENABLED, opts).is_err_and(|why| crate::scene::ladder::answers(&why))
+        };
+        *last = Some((key, v));
+        v
+    }
+
+    fn plan_proven(
         flame: &Flame,
         registry: &crate::variations::VariationRegistry,
         view: View,
@@ -976,7 +1381,11 @@ impl Cylinders {
         // word has to say which. Everything below that is specific to
         // arms is keyed on this and not on `family_j`, so a flame
         // without arms takes exactly the path it always took.
-        let armed = family_j && Self::walked(flame);
+        let armed = match opts.planner {
+            PlanChoice::Walk => true,
+            PlanChoice::Forward => false,
+            PlanChoice::Auto | PlanChoice::Sampling => family_j && Self::walked(flame),
+        };
 
         // **The inverse walk first, for an armed flame.** A flame the
         // inverse-walk analysis accepts is planned by pulling the view
@@ -984,6 +1393,22 @@ impl Cylinders {
         // where the forward bound below is structurally loose -- see
         // `docs/archive/deep-zoom/inversive-targeting.md` §24. A flame it
         // refuses falls through to the forward machinery.
+        // **Xaos** (`scene::chain`): the forward planner below and the
+        // ladder give their words the chain's probabilities. The inverse
+        // walk's bookkeeping draws every symbol by weight, so it refuses a
+        // flame with xaos, by name; the ladder may take it.
+        let chain = flame.has_xaos().then(|| crate::scene::chain::Chain::of(flame));
+        if armed && chain.is_some() {
+            return Err(Self::walk_refused(flame, "it has xaos, which the walk's probabilities do not follow"));
+        }
+        // **Post-symmetry** (`scene::copies`): a word reaches the view
+        // where some copy of its image does. The forward planner below
+        // and the ladder test that; the walk pulls one disc back, and
+        // declines.
+        let copies = crate::scene::copies::Copies::of(flame);
+        if armed && copies.is_some() {
+            return Err(NoCylinders::PostSymmetry);
+        }
         if armed {
             // The inverse walk is the ONLY planner for an armed flame.
             // The forward cover/bag walk it replaced (§23) is
@@ -991,7 +1416,12 @@ impl Cylinders {
             // 60 seconds a plan -- on the UI thread, on every pan -- so
             // a flame the inverse walk refuses is refused, with its
             // reason, rather than handed to it.
-            return match crate::scene::backward::Backward::cached(flame, registry) {
+            let read = if opts.planner == PlanChoice::Walk {
+                crate::scene::backward::Backward::cached_chosen(flame, registry)
+            } else {
+                crate::scene::backward::Backward::cached(flame, registry)
+            };
+            return match read {
                 Ok(b) => b.plan_for(flame, view, opts),
                 Err(why) => Err(Self::walk_refused(flame, &why)),
             };
@@ -1009,7 +1439,7 @@ impl Cylinders {
         // The module stays fully exercised by its own tests; this is
         // the one place that decides whether a real render may wait on
         // it, and today it may not.
-        let mobius = crate::scene::mobius::ENABLED
+        let mobius = (crate::scene::mobius::ENABLED && chain.is_none() && copies.is_none())
             .then(|| {
                 crate::scene::mobius::MobiusFlame::read(
                     flame,
@@ -1060,6 +1490,14 @@ impl Cylinders {
         if !(total_w > 0.0) {
             return Err(NoCylinders::Empty);
         }
+        // One matrix a word carries no colour a variation writes; and its
+        // record has no first symbol, which a forced sample's deposit
+        // under xaos is read from (`ct_xaos_ratio`).
+        // Nor is a flame with post-symmetry composed: its words are
+        // replayed in the world's coordinates, each sample then plotted
+        // through every copy (the composed arm packs a word about the
+        // view, which the copies turn about another point).
+        composable = composable && !Self::carries_colour(flame, registry) && chain.is_none() && copies.is_none();
         // Deferring the probe is for the cover root's benefit alone.
         // Without it the answer is what it always was, returned where
         // it always was, so no flame outside family J sees a
@@ -1293,15 +1731,20 @@ impl Cylinders {
             Some(bag)
         };
 
-        // **The search's time budget** (`PlanOptions::budget`, as the
-        // inverse walk's): past it, every node not yet expanded is kept as
-        // it stands, as the depth cap keeps its frontier -- complete, less
-        // efficient. Checked between nodes, so each node is either
-        // expanded whole or kept whole; and not before the first level,
-        // whose root is the empty word. A cancel stops it outright: the
-        // view has moved on.
-        let started = std::time::Instant::now();
-        let mut timed_out = false;
+        // **The search's limit** (`PlanOptions::work`, as the inverse
+        // walk's): past that many nodes expanded, every node not yet
+        // expanded is kept as it stands, as the depth cap keeps its
+        // frontier -- complete, less efficient. Counted, not timed, so the
+        // same view gives the same plan on any machine
+        // (docs/projects/plan-controls.md); where a plan blocks the page
+        // it is cut by the clock as well (`PlanOptions::inline`), which
+        // changes its efficiency and nothing else. Checked between nodes,
+        // so each node is either expanded whole or kept whole; and not
+        // before the first level, whose root is the empty word. A cancel
+        // stops it outright: the view has moved on.
+        let started = web_time::Instant::now();
+        let mut expanded = 0usize;
+        let mut capped = false;
         let cancelled = || opts.cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed));
         for depth in 0..MAX_DEPTH {
             if frontier.is_empty() {
@@ -1314,13 +1757,14 @@ impl Cylinders {
                     if cancelled() {
                         return Err(NoCylinders::TimedOut { nodes: kept.len() + next.len() });
                     }
-                    if started.elapsed() > opts.budget {
-                        timed_out = true;
+                    if expanded >= opts.work.nodes || opts.inline.is_some_and(|t| started.elapsed() > t) {
+                        capped = true;
                         next.push(node);
                         next.extend(nodes);
                         break;
                     }
                 }
+                expanded += 1;
                 for &(sym, w) in &alphabet {
                     let i = sym_transform(sym) as usize;
                     // **The new symbol is applied FIRST, not last.**
@@ -1363,8 +1807,18 @@ impl Cylinders {
                     };
                     // Computed before the bound is attempted, because
                     // a bound that fails still has to say how much
-                    // measure went with it.
-                    let prob = node.prob * (w / total_w);
+                    // measure went with it. Under xaos the new symbol is
+                    // drawn by weight and the word's old first symbol
+                    // after it (`Chain::before`), the transform's chance
+                    // over its arms as `w` has it; a word the chain never
+                    // takes is no word.
+                    let prob = match &chain {
+                        Some(c) => node.prob * c.before(i, node.word.first().map(|s| sym_transform(*s) as usize)) * (w / weights[i]),
+                        None => node.prob * (w / total_w),
+                    };
+                    if chain.is_some() && !(prob > 0.0) {
+                        continue;
+                    }
                     // **The view test has to see the COVER, not the
                     // disc around it.**
                     //
@@ -1415,10 +1869,10 @@ impl Cylinders {
                     // the antichain complete -- the word is still a
                     // member of `A`, it simply contributes nothing to
                     // `V` and so is never sampled.
-                    let hits = |c: [f64; 2], r: f64| {
-                        ((c[0] - view.centre[0]).powi(2) + (c[1] - view.centre[1]).powi(2)).sqrt()
-                            <= r + view.radius
-                    };
+                    // Under post-symmetry, where the nearest of its copies
+                    // does (`scene::copies`): a copy of a disc is the disc
+                    // about its centre's copy.
+                    let hits = |c: [f64; 2], r: f64| crate::scene::copies::nearest(copies.as_ref(), c, view.centre) <= r + view.radius;
                     let meets = match (&cover, &bag) {
                         (Some(c), _) => c.meets_disc(view.centre, view.radius),
                         // Same question as below, asked where the
@@ -1488,7 +1942,7 @@ impl Cylinders {
             // reaches 25981 without it, which is the branching factor
             // to the depth and the same symptom `spherical.fflame`
             // showed above.
-            if timed_out {
+            if capped {
                 frontier = next;
                 break;
             }
@@ -1520,7 +1974,7 @@ impl Cylinders {
         // so its samples spread wider than they need to, which costs
         // efficiency and not correctness. A budget's frontier can be
         // wider than the table holds, which is still `TooManyWords`.
-        if timed_out && kept.len() + frontier.len() > MAX_WORDS {
+        if capped && kept.len() + frontier.len() > MAX_WORDS {
             return Err(NoCylinders::TooManyWords(kept.len() + frontier.len()));
         }
         for node in frontier {
@@ -1539,6 +1993,8 @@ impl Cylinders {
         if kept.is_empty() {
             return Err(NoCylinders::ViewIsEmpty);
         }
+        #[cfg(test)]
+        WORK_TAKEN.with(|w| w.set((expanded, 0)));
         let mass: f64 = kept.iter().map(|c| c.prob).sum();
         let depth = kept.iter().map(|c| c.word.len()).max().unwrap_or(0);
         Ok(Self {
@@ -1546,7 +2002,8 @@ impl Cylinders {
             mass,
             lost,
             sampling_leak,
-            timed_out,
+            unfound: 0.0,
+            capped,
             efficiency: 1.0,
             depth,
             composable,
@@ -1554,6 +2011,8 @@ impl Cylinders {
             refs: Vec::new(),
             offset_rows: Vec::new(),
             final_rows: Vec::new(),
+            derived: false,
+            heaviest: f64::INFINITY,
         })
     }
 }
@@ -2214,6 +2673,54 @@ pub fn stale_symbol(cyl: &Cylinders, flame: &Flame) -> bool {
 }
 
 pub fn pack_words(cyl: &Cylinders, flame: &Flame) -> Vec<f32> {
+    pack_words_carried(cyl, flame, false)
+}
+
+/// **A reference in its step's kernel frame**: `pre · z + t` by the
+/// pre-affine of `sym`'s row in `rows` (`replay_delta.wgsl`'s layout),
+/// formed here in f64 -- what a replay table holds for every offset step
+/// past a chain's first. `z` itself for an affine row, which reads none.
+///
+/// The shader used to form it, in f32, from the base rounded to f32: two
+/// products of the size of the point that cancel to the reference's
+/// distance from a root's branch cut, so that distance was wrong by an f32
+/// ulp of the POINT -- 3e-8 at unit scale -- a different amount for every
+/// word. Which side of the cut a sample falls is read off `v + e`; samples
+/// within that error of it were sent an arm away by one word and not
+/// picked up by its neighbour (or drawn by both): a dark (or bright) line
+/// along the image of the cut, 0.75 px wide on the reported Grand Julian
+/// at 4.5e6 and wider with the zoom. Formed in f64, `v`'s error is an ulp
+/// of ITSELF, and every word reads the same cut.
+pub fn framed(rows: &[f32], sym: u32, z: [f64; 2]) -> [f64; 2] {
+    use crate::scene::forward_delta::ROW_FLOATS;
+    let o = sym_transform(sym) as usize * ROW_FLOATS;
+    match rows.get(o..o + ROW_FLOATS) {
+        Some(r) if r[0] != 0.0 => {
+            let f = |k: usize| r[k] as f64;
+            [f(6) * z[0] + f(7) * z[1] + f(10), f(8) * z[0] + f(9) * z[1] + f(11)]
+        }
+        _ => z,
+    }
+}
+
+/// [`pack_words`], and where the replay carries the colour (`carried`:
+/// `Cylinders::carries_colour`) each word's fold packed as the identity,
+/// `H = 1, G = 0`: the kernel's `c H + G` then leaves the colour the
+/// replay made, and PathMap's recolouring (`word_tree::recolour`, `H = 0`)
+/// still overrides it.
+pub fn pack_words_carried(cyl: &Cylinders, flame: &Flame, carried: bool) -> Vec<f32> {
+    pack_words_with(cyl, flame, carried, false).0
+}
+
+/// [`pack_words_carried`], and where `rated` and there is room, **the
+/// chances the words are drawn with as a run of their own**
+/// (docs/projects/plan-reuse.md, part D): each word's cumulative chance
+/// again, the word count rounded up to even, ending where the deposits
+/// start (`out[6]`) -- so the renderer can rewrite chances and deposits
+/// in one write as it learns which words land, and the kernel reads them
+/// there (`CYLINDER_RATES`). The deposits are then written whatever the
+/// draws are. Returns the table and whether it has the run.
+pub fn pack_words_with(cyl: &Cylinders, flame: &Flame, carried: bool, rated: bool) -> (Vec<f32>, bool) {
     let longest = cyl.words.iter().map(|c| c.word.len()).max().unwrap_or(0);
     // Round the stride to a vec4 multiple, as `pack` does, so a word
     // never straddles awkwardly.
@@ -2244,8 +2751,8 @@ pub fn pack_words(cyl: &Cylinders, flame: &Flame) -> Vec<f32> {
         acc += c.prob * draw(c) / drawn.max(f64::MIN_POSITIVE);
         let base = HEADER_FLOATS + w * stride;
         out[base] = acc as f32;
-        out[base + 1] = h_prod as f32;
-        out[base + 2] = g_acc as f32;
+        out[base + 1] = if carried { 1.0 } else { h_prod as f32 };
+        out[base + 2] = if carried { 0.0 } else { g_acc as f32 };
         out[base + 3] = c.word.len() as f32;
         for (k, &sym) in c.word.iter().enumerate() {
             out[base + 4 + k] = sym as f32;
@@ -2286,8 +2793,25 @@ pub fn pack_words(cyl: &Cylinders, flame: &Flame) -> Vec<f32> {
             out[offsets_at + w] = at_even(&mut out);
             out.push(r.m as f32);
             out.push(r.chains.len() as f32);
+            // A chain's first base is the world's point the sample's offset
+            // is taken from; each later one is the reference in its step's
+            // kernel frame (`framed`). A conditional draw's sample is an
+            // offset already, so its first is framed too
+            // (`ct_offsets_chain`) -- where the draw is packed at all: with
+            // no room for the weights (`weights_fit`) such a word is
+            // replayed as any other, from the world's point.
+            let word = &cyl.words[w];
+            let conditional = weighted && word.cond.is_some();
             for ch in &r.chains {
-                for z in ch.bases.iter().chain(&ch.finals) {
+                for (j, z) in ch.bases.iter().enumerate() {
+                    let v = match word.word.get(r.m + j) {
+                        Some(&sym) if j > 0 || conditional => framed(&cyl.offset_rows, sym, *z),
+                        _ => *z,
+                    };
+                    out.push(v[0] as f32);
+                    out.push(v[1] as f32);
+                }
+                for z in &ch.finals {
                     out.push(z[0] as f32);
                     out.push(z[1] as f32);
                 }
@@ -2306,11 +2830,21 @@ pub fn pack_words(cyl: &Cylinders, flame: &Flame) -> Vec<f32> {
     // phi span, density, full, 0]` (`header.wgsl`'s `ct_conditional`).
     let cond_len: usize = cyl.words.iter().filter_map(|c| c.cond.as_ref()).map(|k| COND_HEAD + COND_PIECE * k.pieces.len()).sum();
     let conds = cyl.words.iter().filter(|c| c.cond.is_some()).count();
-    if weighted && cyl.words.iter().any(|c| c.draw != 1.0 || c.cond.is_some()) {
+    let run = (cyl.words.len() + 1) & !1;
+    let rated = rated && weighted && !cyl.words.is_empty() && out.len() + 2 + run + cyl.words.len() + cond_len + conds + 1 < TABLE_FLOATS;
+    if weighted && (rated || cyl.words.iter().any(|c| c.draw != 1.0 || c.cond.is_some())) {
         debug_assert!(out.len() + cyl.words.len() + cond_len + conds + 1 < TABLE_FLOATS);
+        if rated {
+            let chances = at_even(&mut out) as usize;
+            out.resize(chances + run, 1.0);
+            for w in 0..cyl.words.len() {
+                out[chances + w] = out[HEADER_FLOATS + w * stride];
+            }
+        }
         let at = at_even(&mut out) as usize;
         out[6] = at as f32;
-        out.extend(cyl.words.iter().map(|c| (1.0 / c.draw.max(f64::MIN_POSITIVE)) as f32));
+        // Held to the plan's heaviest (`Cylinders::evened`).
+        out.extend(cyl.words.iter().map(|c| (1.0 / c.draw.max(f64::MIN_POSITIVE)).min(cyl.heaviest) as f32));
         for (w, c) in cyl.words.iter().enumerate() {
             let Some(k) = &c.cond else { continue };
             out[at + w] = -at_even(&mut out);
@@ -2354,7 +2888,7 @@ pub fn pack_words(cyl: &Cylinders, flame: &Flame) -> Vec<f32> {
             }
         }
     }
-    out
+    (out, rated)
 }
 
 /// A conditional draw's block in a replay table (`pack_words`): its head,
@@ -5358,13 +5892,9 @@ mod gpu_tests {
         let planner = std::sync::Mutex::new(crate::scene::plan_gpu::GpuPlanner::new(&device, &queue));
         let gpu = if task && !b.gpu_resolves(view) { None } else { Some(&planner) };
         let one_shot = Cylinders::plan_opts(&cfg.flame, reg, view, crate::scene::backward::PlanOptions { gpu, ..Default::default() }).expect("a plan");
-        // A plan that ran past the walk's budget forced its frontier where
-        // the time ran out, which the one-shot plan need not have.
-        if last.0 < crate::scene::backward::TIME_BUDGET.as_secs_f64() {
-            assert_eq!(last.2, one_shot.words.len(), "the plan landed is not the one-shot plan");
-        } else {
-            println!("  past the budget: {} words against the one-shot {}", last.2, one_shot.words.len());
-        }
+        // A plan's limit is its work, counted: the plan landed is the
+        // one-shot plan however long either took.
+        assert_eq!(last.2, one_shot.words.len(), "the plan landed is not the one-shot plan");
         standby(&mut r, &cfg);
 
         // A short pan: the standby covers it and is swapped in at once;
@@ -6213,10 +6743,10 @@ mod gpu_tests {
         let (full, timed) = {
             let reg = crate::variations::global_registry();
             let full = Cylinders::plan(&cfg.flame, &reg, view).expect("the gasket plans");
-            let timed = Cylinders::plan_opts(&cfg.flame, &reg, view, PlanOptions { budget: std::time::Duration::ZERO, ..Default::default() }).expect("a timed plan");
+            let timed = Cylinders::plan_opts(&cfg.flame, &reg, view, PlanOptions { work: Work::nodes(0), ..Default::default() }).expect("a timed plan");
             (full, timed)
         };
-        assert!(timed.timed_out && full.depth > timed.depth, "depth {} against {}", full.depth, timed.depth);
+        assert!(timed.capped && full.depth > timed.depth, "depth {} against {}", full.depth, timed.depth);
         let frames = 8usize;
         let more = ((frames as f64) * timed.mass / full.mass).ceil().clamp(frames as f64, 480.0) as usize;
         let ipt: u32 = std::env::var("IPT").ok().and_then(|v| v.parse().ok()).unwrap_or(1024);
@@ -6287,7 +6817,8 @@ mod tests {
             mass: 1.0,
             lost: 0.0,
             sampling_leak: 0.0,
-            timed_out: false,
+            unfound: 0.0,
+            capped: false,
             efficiency: 1.0,
             depth: 1,
             composable: false,
@@ -6295,6 +6826,8 @@ mod tests {
             refs: Vec::new(),
             offset_rows: Vec::new(),
             final_rows: Vec::new(),
+            derived: false,
+            heaviest: f64::INFINITY,
         };
         assert!(plan.weights_fit());
         assert!((plan.draw_scale() - 0.625).abs() < 1e-12);
@@ -10447,15 +10980,136 @@ mod tests {
     /// extends one of its words (a word's ancestors are its suffixes:
     /// the outermost map applies last), none of its words extends
     /// another, and it carries at least the full plan's measure.
+    /// **A plan's limit is work, and a plan at its limit is the same plan
+    /// twice** (docs/projects/plan-controls.md). The forward search
+    /// stopped after 0, 5, 40 and 400 nodes: marked, complete (every word
+    /// of the full plan extends one of its words, and it holds at least
+    /// the full plan's measure), deeper with more work -- and made again,
+    /// word for word what it was. No clock is asked.
+    #[test]
+    fn a_plan_stopped_at_its_work_is_the_same_twice() {
+        use crate::scene::backward::PlanOptions;
+        let reg = crate::variations::global_registry();
+        let view = View::of(1e4, ON_SET, 256, 256);
+        let full = Cylinders::plan(&gasket(), &reg, view).expect("the gasket plans");
+        assert!(!full.capped, "the full plan is inside the limit");
+        let ends_in = |w: &[u32], tail: &[u32]| w.len() >= tail.len() && w[w.len() - tail.len()..] == *tail;
+        let mut last_depth = 0;
+        for nodes in [0usize, 5, 40, 400] {
+            let at = |()| Cylinders::plan_opts(&gasket(), &reg, view, PlanOptions { work: Work::nodes(nodes), ..Default::default() }).expect("a plan stopped at its limit is still a plan");
+            let (a, b) = (at(()), at(()));
+            let words = |p: &Cylinders| p.words.iter().map(|w| (w.word.clone(), w.prob.to_bits())).collect::<Vec<_>>();
+            assert_eq!(words(&a), words(&b), "{nodes} nodes: not the same plan twice");
+            if a.capped {
+                for f in &full.words {
+                    assert!(a.words.iter().any(|t| ends_in(&f.word, &t.word)), "{nodes} nodes: {:?} extends none of its words", f.word);
+                }
+                assert!(a.mass >= full.mass * (1.0 - 1e-12), "{nodes} nodes: measure {} under the full plan's {}", a.mass, full.mass);
+            } else {
+                assert_eq!(words(&a), words(&full), "{nodes} nodes: inside the limit, the full plan");
+            }
+            assert!(a.depth >= last_depth, "{nodes} nodes: shallower than with less work");
+            last_depth = a.depth;
+        }
+        assert!(Cylinders::plan_opts(&gasket(), &reg, view, PlanOptions { work: Work::nodes(0), ..Default::default() }).expect("a plan").capped, "no work at all is a limit met");
+    }
+
+    /// **A word that lands is drawn at no less than one over the heaviest
+    /// hit allowed** (`Cylinders::evened`): at 1, its probability. A word
+    /// not seen to land keeps its rate, and so does one drawn more often
+    /// than the floor already.
+    #[test]
+    fn a_plan_evened_draws_what_lands_at_its_probability() {
+        let reg = crate::variations::global_registry();
+        let view = View::of(200.0, ON_SET, 256, 256);
+        let mut plan = Cylinders::plan(&gasket(), &reg, view).expect("a plan");
+        assert!(plan.words.len() >= 2, "words to tell apart");
+        // As the walk leaves them: one that lands a four-hundredth of its
+        // replays, one that landed none, the rest whole.
+        (plan.words[0].draw, plan.words[0].eff) = (0.05, 0.0025);
+        (plan.words[1].draw, plan.words[1].eff) = (0.05, 0.0);
+        let draws = |p: &Cylinders| p.words.iter().map(|w| w.draw).collect::<Vec<_>>();
+        // (Its light the plan's all but for the words that follow: not
+        // negligible.)
+        let even = plan.clone().evened(1.0);
+        assert_eq!(even.heaviest, 1.0);
+        assert_eq!(even.words[0].draw, 1.0, "what lands is drawn at its probability");
+        assert_eq!(even.words[1].draw, 0.05, "what was not seen to land keeps its rate");
+        assert!(draws(&even)[2..].iter().all(|d| *d == 1.0));
+        let four = plan.clone().evened(4.0);
+        assert_eq!((four.words[0].draw, four.words[1].draw), (0.25, 0.05));
+        plan.words[0].draw = 0.5;
+        assert_eq!(plan.clone().evened(4.0).words[0].draw, 0.5, "a rate over the floor stands");
+        // A word whose light is negligible beside the plan's keeps its
+        // rate -- drawn at a twentieth it could take most of the draws --
+        // and the plan's heaviest is what its deposit is held to.
+        let mut deep = plan.clone();
+        (deep.words[1].draw, deep.words[1].eff) = (1.0, 1.0);
+        (deep.words[0].draw, deep.words[0].eff) = (0.001, 1e-6);
+        let held = deep.clone().evened(20.0);
+        assert_eq!((held.words[0].draw, held.heaviest), (0.001, 20.0));
+        // Its light the plan's own, it is drawn up.
+        deep.words[1].eff = 0.0;
+        assert_eq!(deep.evened(20.0).words[0].draw, 0.05);
+        // Under one, or no number, is one: even.
+        assert_eq!(plan.clone().evened(0.0).words[0].draw, 1.0);
+        assert_eq!(plan.clone().evened(f64::NAN).words[0].draw, 1.0);
+    }
+
+    /// **A planner chosen plans, or refuses by name**
+    /// (docs/projects/plan-controls.md): never another in its place.
+    #[test]
+    fn a_chosen_planner_plans_or_says_why_not() {
+        use crate::scene::backward::PlanOptions;
+        let reg = crate::variations::global_registry();
+        let view = View::of(200.0, ON_SET, 256, 256);
+        let with = |flame: &Flame, planner: PlanChoice| Cylinders::plan_opts(flame, &reg, view, PlanOptions { planner, ..Default::default() });
+        let words = |p: &Cylinders| p.words.iter().map(|w| w.word.clone()).collect::<std::collections::BTreeSet<_>>();
+        // An affine flame: Forward is what Auto does.
+        let auto = with(&gasket(), PlanChoice::Auto).expect("auto");
+        let forward = with(&gasket(), PlanChoice::Forward).expect("the forward search plans an affine flame");
+        assert_eq!(words(&forward), words(&auto));
+        // The walk plans it too, another way: a plan of its own, complete.
+        let walk = with(&gasket(), PlanChoice::Walk).expect("the walk plans an affine flame when asked");
+        assert!(!walk.words.is_empty() && !walk.composable, "the walk's plan is replayed");
+        // Sampling without the GPU's planner is refused, by name.
+        assert_eq!(
+            with(&gasket(), PlanChoice::Sampling),
+            Err(NoCylinders::Chosen { planner: PlanChoice::Sampling, why: Some(Box::new(NoCylinders::NoGpuPlanner)) })
+        );
+        // A flame with arms: the forward search says it cannot.
+        let mut armed = gasket();
+        armed.transforms[0].set_variation("julian", 0.5);
+        assert!(Cylinders::walked(&armed));
+        assert_eq!(with(&armed, PlanChoice::Forward), Err(NoCylinders::Chosen { planner: PlanChoice::Forward, why: Some(Box::new(NoCylinders::Arms)) }));
+        // The walk under xaos refuses as it does, with the choice named.
+        let mut xaos = gasket();
+        xaos.xaos = Some(vec![vec![1.0, 0.5, 1.0], vec![1.0, 1.0, 1.0], vec![1.0, 1.0, 1.0]]);
+        assert!(matches!(with(&xaos, PlanChoice::Walk), Err(NoCylinders::Chosen { planner: PlanChoice::Walk, why: Some(_) })), "the walk does not follow xaos");
+        // And which planner a flame's plans are made by, for the renderer.
+        assert!(Cylinders::walks(&gasket(), PlanChoice::Walk) && !Cylinders::walks(&gasket(), PlanChoice::Auto));
+        assert!(Cylinders::walks(&armed, PlanChoice::Auto) && !Cylinders::walks(&armed, PlanChoice::Forward) && !Cylinders::walks(&armed, PlanChoice::Sampling));
+        // The codes a config carries read back; one it does not know is
+        // the default.
+        for p in PlanChoice::ALL {
+            assert_eq!(PlanChoice::from_code(p.code()), p);
+        }
+        for c in Completeness::ALL {
+            assert_eq!(Completeness::from_code(c.code()), c);
+        }
+        assert_eq!((PlanChoice::from_code(99), Completeness::from_code(99)), (PlanChoice::Auto, Completeness::Normal));
+        assert!(Work::of(Completeness::Draft).runs < Work::of(Completeness::Normal).runs && Work::of(Completeness::Normal).nodes < Work::of(Completeness::Thorough).nodes);
+    }
+
     #[test]
     fn a_forward_search_out_of_time_keeps_its_frontier() {
         use crate::scene::backward::PlanOptions;
         let reg = crate::variations::global_registry();
         let view = View::of(1e4, ON_SET, 256, 256);
         let full = Cylinders::plan(&gasket(), &reg, view).expect("the gasket plans");
-        assert!(!full.timed_out && full.depth > 3, "a deep plan: depth {}", full.depth);
-        let timed = Cylinders::plan_opts(&gasket(), &reg, view, PlanOptions { budget: std::time::Duration::ZERO, ..Default::default() }).expect("a timed-out plan is still a plan");
-        assert!(timed.timed_out, "it says it ran out of time");
+        assert!(!full.capped && full.depth > 3, "a deep plan: depth {}", full.depth);
+        let timed = Cylinders::plan_opts(&gasket(), &reg, view, PlanOptions { work: Work::nodes(0), ..Default::default() }).expect("a timed-out plan is still a plan");
+        assert!(timed.capped, "it says it ran out of time");
         assert!(timed.words.iter().all(|w| w.word.len() <= 2), "it stopped early: {:?}", timed.words.iter().map(|w| w.word.len()).max());
         let ends_in = |w: &[u32], tail: &[u32]| w.len() >= tail.len() && w[w.len() - tail.len()..] == *tail;
         for f in &full.words {
@@ -10547,29 +11201,81 @@ mod tests {
             other => panic!("expected an unbounded refusal, got {other:?}"),
         }
 
-        // A colour-writing variation would plot the right point in
-        // the wrong colour, so it is refused rather than approximated.
+        // A colour-writing variation was refused (a word's colour is
+        // then no fold of two coefficients); the replay carries the
+        // colour through the word now (general-deep-zoom.md, step 2), so
+        // it is a flame like another to the planners, never composed.
         let mut dc = gasket();
         dc.transforms[1].set_variation("dc_cube", 1.0);
-        assert_eq!(Cylinders::plan(&dc, &reg, view), Err(NoCylinders::ColourNotAffine));
+        assert!(Cylinders::carries_colour(&dc, &reg));
+        match Cylinders::plan(&dc, &reg, view) {
+            Ok(plan) => assert!(!plan.composable, "a flame whose variations write colour is replayed, its colour carried"),
+            Err(why) => assert_ne!(why, NoCylinders::ColourNotAffine, "colour refuses no flame"),
+        }
+        assert!(!Cylinders::carries_colour(&gasket(), &reg));
 
-        // Xaos: the first symbol's probability is conditional.
+        // Xaos was refused (a word's chance depends on the transform
+        // before it); a plan's words now have the chain's probabilities
+        // (`scene::chain`), replayed, never composed, and no word takes a
+        // step xaos forbids.
         let mut x = gasket();
         x.xaos = Some(vec![
             vec![1.0, 0.0, 1.0],
             vec![1.0, 1.0, 1.0],
             vec![1.0, 1.0, 1.0],
         ]);
-        assert_eq!(Cylinders::plan(&x, &reg, view), Err(NoCylinders::Xaos));
+        let deep = View::of(200.0, [0.0, 0.0], 96, 96);
+        let plan = Cylinders::plan(&x, &reg, deep).expect("an xaos flame is planned");
+        assert!(!plan.composable, "an xaos plan is replayed: the deposit reads a word's first symbol");
+        let chain = crate::scene::chain::Chain::of(&x);
+        assert!(plan.words.len() > 1 && plan.depth > 2, "a plan of {} words of {}", plan.words.len(), plan.depth);
+        for w in &plan.words {
+            let want = chain.word(&w.word, |_| 1.0);
+            assert!(want > 0.0 && (w.prob - want).abs() <= 1e-12 * want, "{:?}: {} against the chain's {want}", w.word, w.prob);
+            assert!(!w.word.windows(2).any(|p| p == [0, 1]), "{:?} takes the step xaos forbids", w.word);
+        }
+        // The same view without xaos has the words that take that step too.
+        let free = Cylinders::plan(&gasket(), &reg, deep).expect("planned");
+        assert!(free.words.len() > plan.words.len() || free.words.iter().all(|w| !w.word.windows(2).any(|p| p == [0, 1])));
+        // A transform nothing may follow is still refused.
+        x.xaos = Some(vec![vec![0.0, 0.0, 0.0], vec![1.0, 1.0, 1.0], vec![1.0, 1.0, 1.0]]);
+        assert_eq!(Cylinders::plan(&x, &reg, deep), Err(NoCylinders::Xaos));
 
-        // Post-symmetry: its copies of a forced sample leave the view the
-        // plan was made for. Before this refusal an affine flame was
+        // Post-symmetry was refused (its copies of a forced sample leave
+        // the view the plan was made for; before that an affine flame was
         // planned, packed relative to the view, and plotted with the pan
-        // taken off a second time (tracker, 2026-09-29).
+        // taken off a second time: tracker, 2026-09-29). A plan now holds
+        // the words some copy of whose image reaches the view
+        // (`scene::copies`), replayed in the world's coordinates: at a
+        // view off the centre, the words of the view and of each disc a
+        // copy of which is the view -- the union of the plans the flame
+        // without its symmetry has for those discs.
         let mut sym = gasket();
-        sym.post_symmetry.ty = crate::scene::transforms::PostSymmetryType::Point;
-        sym.post_symmetry.order = 3;
-        assert_eq!(Cylinders::plan(&sym, &reg, view), Err(NoCylinders::PostSymmetry));
+        sym.post_symmetry = crate::scene::transforms::PostSymmetry {
+            ty: crate::scene::transforms::PostSymmetryType::Point,
+            order: 3,
+            center_x: 0.5,
+            center_y: 0.3,
+            distance: 0.0,
+            rotation_deg: 0.0,
+        };
+        let off = View::of(60.0, [0.25, 0.1], 96, 96);
+        let plan = Cylinders::plan(&sym, &reg, off).expect("a flame with post-symmetry is planned");
+        assert!(!plan.composable, "a plan under post-symmetry is replayed");
+        let copies = crate::scene::copies::Copies::of(&sym).expect("its symmetry");
+        let mut want: std::collections::BTreeSet<Vec<u32>> = Default::default();
+        for k in 0..3 {
+            // The disc copy `k` of which is the view: the view turned back,
+            // which for a point symmetry is its copy `3 - k`.
+            let back = View { centre: copies.copy(off.centre, (3 - k) % 3), ..off };
+            if let Ok(p) = Cylinders::plan(&gasket(), &reg, back) {
+                want.extend(p.words.into_iter().map(|w| w.word));
+            }
+        }
+        let got: std::collections::BTreeSet<Vec<u32>> = plan.words.iter().map(|w| w.word.clone()).collect();
+        assert!(got.len() > 1 && got == want, "the symmetric plan's {} words are not the {} of its three discs", got.len(), want.len());
+        let alone: std::collections::BTreeSet<Vec<u32>> = Cylinders::plan(&gasket(), &reg, off).map(|p| p.words.into_iter().map(|w| w.word).collect()).unwrap_or_default();
+        assert!(got.len() > alone.len(), "the copies brought no words the view alone does not have");
 
         // Expanding: a word's image does not shrink, so there is no
         // stopping rule.
@@ -10585,6 +11291,123 @@ mod tests {
         // A view nowhere near the attractor.
         let far = View::of(8.0, [40.0, 40.0], 96, 96);
         assert_eq!(Cylinders::plan(&gasket(), &reg, far), Err(NoCylinders::ViewIsEmpty));
+    }
+
+    /// **What a plan's forced samples deposit under xaos is what the game
+    /// plots** (general-deep-zoom.md, step 2), on the CPU, with no
+    /// renderer: the chaos game of an affine flame with xaos run as the
+    /// shader runs it (`select_transform_xaos`), and at every step each of
+    /// the plan's words forced on the game's point, depositing its
+    /// probability times `P(first | the game's transform) / u(first)`
+    /// where it lands. Block by block of the view the two are one picture.
+    /// (What the kernel then does with a weight that is no whole number of
+    /// hundredths is the GPU gate's:
+    /// `a_planned_render_under_xaos_is_the_untargeted_render`.)
+    #[test]
+    fn a_plans_deposits_under_xaos_are_the_games() {
+        let reg = global_registry();
+        let to = [[0.0f64, 0.0], [0.5, 0.0], [0.25, 0.5]];
+        let mut x = flame_of(vec![
+            affine(0.5, 0.0, 0.0, 0.5, 0.0, 0.0, 2.0),
+            affine(0.5, 0.0, 0.0, 0.5, 0.5, 0.0, 1.0),
+            affine(0.5, 0.0, 0.0, 0.5, 0.25, 0.5, 0.5),
+        ]);
+        x.xaos = Some(vec![vec![1.0, 0.0, 1.0], vec![1.0, 1.0, 0.2], vec![0.5, 1.0, 1.0]]);
+        let chain = crate::scene::chain::Chain::of(&x);
+        let step = |p: [f64; 2], t: usize| [0.5 * p[0] + to[t][0], 0.5 * p[1] + to[t][1]];
+        let mut state = 0x5EED_CAFEu64;
+        let mut unit = move || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 11) as f64) / ((1u64 << 53) as f64)
+        };
+        let (mut p, mut s) = ([0.3, 0.3], 0usize);
+        for _ in 0..1000 {
+            s = chain.draw(Some(s), unit());
+            p = step(p, s);
+        }
+        // Three views, each about a point of the attractor.
+        for zoom in [20.0, 20.0, 30.0] {
+            for _ in 0..37 {
+                s = chain.draw(Some(s), unit());
+                p = step(p, s);
+            }
+            let centre = p;
+            let view = View::of(zoom, centre, 96, 96);
+            let plan = Cylinders::plan(&x, &reg, view).expect("planned");
+            const G: usize = 16;
+            let half = 2.0 / zoom;
+            let block = |q: [f64; 2]| {
+                let (u, v) = ((q[0] - centre[0] + half) / (2.0 * half), (q[1] - centre[1] + half) / (2.0 * half));
+                (u >= 0.0 && u < 1.0 && v >= 0.0 && v < 1.0).then(|| (v * G as f64) as usize * G + (u * G as f64) as usize)
+            };
+            let (mut game, mut forced) = (vec![0.0f64; G * G], vec![0.0f64; G * G]);
+            let n = 12_000_000usize;
+            for _ in 0..n {
+                s = chain.draw(Some(s), unit());
+                p = step(p, s);
+                if let Some(b) = block(p) {
+                    game[b] += 1.0;
+                }
+                for w in &plan.words {
+                    let first = sym_transform(w.word[0]) as usize;
+                    let ratio = chain.step(s, first) / chain.by_weight(first);
+                    if !(ratio > 0.0) {
+                        continue;
+                    }
+                    let q = w.word.iter().fold(p, |q, sym| step(q, sym_transform(*sym) as usize));
+                    if let Some(b) = block(q) {
+                        forced[b] += w.prob * ratio;
+                    }
+                }
+            }
+            let (g, f): (f64, f64) = (game.iter().sum(), forced.iter().sum());
+            println!("zoom {zoom}: {} words of {}; the game plots {g:.0}, the plan deposits {f:.1} ({:+.3}%)", plan.words.len(), plan.depth, (f / g - 1.0) * 100.0);
+            assert!(g > 2.0e4, "the view holds {g} of the game's points");
+            assert!((f / g - 1.0).abs() < 5.0 / g.sqrt(), "the whole view: {f} deposited against {g} plotted");
+            for b in 0..G * G {
+                if game[b] > 2000.0 {
+                    assert!((forced[b] / game[b] - 1.0).abs() < 5.0 / game[b].sqrt(), "block {b}: {} deposited against {} plotted", forced[b], game[b]);
+                }
+            }
+        }
+    }
+
+    /// **A reference framed in f64 keeps its distance from a root's cut;
+    /// formed in f32 it does not.** The Grand Julian's pre-affine (a turn
+    /// of 45 degrees) and references a few 1e-9 from the cut `y = 0` of
+    /// the kernel's frame, at unit distance: `framed` is the frame's point
+    /// to an ulp of itself, where the shader's own arithmetic on the f32
+    /// base (what a chain held before) is off by more than the distance,
+    /// so for some of them on the wrong side.
+    #[test]
+    fn a_framed_reference_keeps_its_side_of_the_cut() {
+        use crate::scene::forward_delta::ROW_FLOATS;
+        let c = 0.707107f32;
+        let mut rows = vec![0.0f32; 2 * ROW_FLOATS];
+        // Row 0 an affine (it reads no reference); row 1 a kernel's.
+        let o = ROW_FLOATS;
+        rows[o] = 1.0;
+        (rows[o + 6], rows[o + 7], rows[o + 8], rows[o + 9]) = (c, c, -c, c);
+        (rows[o + 10], rows[o + 11]) = (0.0, -0.3);
+        let (c64, mut wrong, mut worst) = (c as f64, 0, 0.0f64);
+        for k in 0..64 {
+            // The frame's point: just off the cut, at -1.3 along it.
+            let v = [-1.3 - 0.01 * k as f64, (k as f64 - 31.5) * 1e-9];
+            // Back through the pre-affine, in f64.
+            let (a, b) = (v[0], v[1] + 0.3f32 as f64);
+            let n = 2.0 * c64 * c64;
+            let z = [(c64 * a - c64 * b) / n, (c64 * a + c64 * b) / n];
+            let got = framed(&rows, 1, z);
+            assert!((got[1] - v[1]).abs() < 1e-14 && (got[0] - v[0]).abs() < 1e-14, "framed {got:?} for {v:?}");
+            assert_eq!((got[1] as f32 > 0.0), v[1] > 0.0, "the framed reference changed sides, rounded to f32");
+            let (zx, zy) = (z[0] as f32, z[1] as f32);
+            let shader = (-c * zx + c * zy - 0.3f32) as f64;
+            worst = worst.max((shader - v[1]).abs());
+            wrong += ((shader > 0.0) != (v[1] > 0.0)) as usize;
+        }
+        assert!(worst > 5e-9 && wrong > 0, "f32 was expected to lose these: worst {worst:e}, {wrong} on the wrong side");
+        assert_eq!(framed(&rows, 0, [0.25, -0.5]), [0.25, -0.5], "an affine row reads no reference");
+        assert_eq!(framed(&rows, 7, [0.25, -0.5]), [0.25, -0.5], "a symbol past the rows (a plan of another flame)");
     }
 }
 

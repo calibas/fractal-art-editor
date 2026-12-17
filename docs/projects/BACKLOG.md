@@ -83,6 +83,14 @@ Each blocks the items it names; most carry a recommendation in their doc.
     twins: possible later work. [rhai-plugins.md](../archive/projects/rhai-plugins.md) §"P7".
 18. **pyfae's copied code**: the review the user will detail
     (six copies). [pyfflame.md](../archive/projects/pyfflame.md) §"4".
+19. **What the histogram stores of a colour**: every sample's channels
+    are truncated to whole hundredths, so a dark palette loses a share of
+    each channel (measured: a quarter of a red of 0.027, a tenth of a
+    green of 0.033) and its hue shifts -- in every flame render, by
+    Apophysis's float accumulation wrong. Rounding each deposit by chance
+    or a finer unit fixes it and changes every flame's picture a little
+    (the visual baselines, the bit-exact gates). Found on a deep view.
+    [general-deep-zoom.md](general-deep-zoom.md) §14.
 
 The API's own decisions (variation slot cap, `simulation` in
 `render_modes`, which effect WGSL the API holds) belong to the API plan
@@ -353,7 +361,28 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 
 ## Flame deep zoom (Focused Rendering)
 
-Opt-in, coverage work paused. Agreed order: **C14, then C13, C15**;
+**In progress (2026-12-14): a general planner**, the ladder
+([general-deep-zoom.md](general-deep-zoom.md), branch
+`general-deep-zoom`): step 1 built (the third planner, desktop, f32,
+deterministic maps) and step 2 (colour carried through the replay; xaos
+planned, by the forward planner and the ladder), step 3 (draws inside
+variations: built, right, mostly not worth drawing, switched off; its
+remaining part parked) and post-symmetry (the forward planner and the
+ladder), and of step 4 (past f32) its items 1 to 4: plans the forward
+planner and the ladder make are carried in offsets through differences
+derived from the variations' Rhai twins (11 of the corpus's 18 such
+flames; not seen in the app), and its item 6: the ladder's own climb in
+offsets, so it plans a carried flame to about 1e12 (2 to 7 s at 1e8 to
+1e12 on the test flames; up to its 20 s budget where the plan is many
+long words -- the CPU's share of a sweep is the next thing to cut). Next:
+item 5, the colour beside the offsets; an arm or a draw in a carried
+plan; then the inverses for the Flame Attractor only. **The planner by
+choice, a plan's limit counted in work instead of time, and the
+machine's settings** are built ([plan-controls.md](plan-controls.md)),
+not seen in the app. Before these, plans that follow the view
+([plan-reuse.md](plan-reuse.md)).
+
+Opt-in, the older coverage work paused. Agreed order: **C14, then C13, C15**;
 C16 unplaced. Detail: [deep-zoom-tracker.md](../archive/deep-zoom/deep-zoom-tracker.md).
 P9 (offsets by Jacobian chains) was first in that order and is dropped:
 measured on 2026-12-09, a linear carry is hundreds of pixels off on
@@ -382,6 +411,15 @@ tracker's P9 has the table).
   references' cost on the web; colour (DC/RGB) for forward bounds; 9
   `Unbounded` flames need hand bounds; julian-disc's cover leaks 34% at
   256 discs; branch hover highlight in the word editor.
+- **Seen 2026-12-16, not chased**: on a Grand Julian at 4.5 million a
+  render through a GPU-made plan and a CPU-made one (`FAE_PLAN_CPU=1`)
+  differ by over half in 59 of 10,080 lit 8x8 blocks, total light equal
+  ([plan-reuse.md](plan-reuse.md), the last section). And the heaviest
+  sample's cap withholds light by a bound where no rates are learned (an
+  export): the bound could be reported in the Paths panel.
+- **Video** ([video-plans.md](video-plans.md)): learned rates through a
+  run of frames (stage 4); motion blur under Focused Rendering; flags
+  for `export-animation`.
 - **Small**: Metal and Firefox never run; new strings English only;
   flaky timing tests
   `a_standby_plan_covers_a_move`, `the_web_plan_job_plans_a_slice_a_frame`;

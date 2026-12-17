@@ -549,6 +549,34 @@ pub struct AnimationExportConfig {
     pub signals: std::collections::HashMap<String, Signal>,
     /// The speed-ups this export renders with (`ExportRung`).
     pub rung: ExportRung,
+    /// How Focused Rendering's plans are shared between frames.
+    pub plans: VideoPlans,
+    /// The export runs beside the app's window, on the same card: its
+    /// frames leave the window room (`RenderJob::shares_gpu`).
+    pub shares_gpu: bool,
+}
+
+/// **One plan for a run of frames** (docs/projects/video-plans.md): a
+/// video whose frames draw through Focused Rendering's plans makes a plan
+/// a run of them (`scene::runs::schedule`), not a plan a frame.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VideoPlans {
+    /// Off: every frame is planned for its own view, as before.
+    pub shared: bool,
+    /// A frame drawn through its run's plan draws more samples, by the
+    /// area of the run's disc over its view's, so it lands what its own
+    /// plan would have: the grain is the same through a run, and a frame
+    /// near a run's end takes up to `margin` squared as long. Off, every
+    /// frame draws the same and the grain breathes once a run.
+    pub even: bool,
+    /// The most a run's disc is of its smallest view, in radii.
+    pub margin: f64,
+}
+
+impl Default for VideoPlans {
+    fn default() -> Self {
+        Self { shared: true, even: true, margin: 2.0 }
+    }
 }
 
 impl AnimationExportConfig {
@@ -637,6 +665,9 @@ pub struct AnimationExportResult {
     pub avg_frame_time_ms: f64,
     /// Output video file path
     pub output_path: PathBuf,
+    /// Focused Rendering plans made for the frames (`VideoPlans`): none
+    /// for a video that draws through no plan.
+    pub plans_made: u64,
 }
 
 /// Errors that can occur during animation export
@@ -1328,6 +1359,37 @@ pub async fn export_animation(
     // temporal effect keeps its history.
     let mut engines = crate::renderer::RenderEngines::default();
 
+    // **Which frames share a plan** (docs/projects/video-plans.md): from
+    // the frames' views and what their plans are made from, before
+    // anything is drawn -- the same schedule on any machine.
+    let plans = export_config.plans;
+    let margin = if plans.margin.is_finite() { plans.margin.clamp(1.0, 4.0) } else { 2.0 };
+    let (runs, views) = if plans.shared {
+        let mut probe = source.fresh();
+        let frames: Vec<crate::scene::runs::Frame> = (0..total_frames)
+            .map(|frame| {
+                let mut c = probe.config(frame);
+                rung.apply(&mut c);
+                FlameRenderer::run_frame(&c, render_w, render_h)
+            })
+            .collect();
+        let runs = crate::scene::runs::schedule(&frames, margin);
+        let planned = frames.iter().filter(|f| f.key.is_some()).count();
+        if planned > 0 {
+            log::info!(
+                "Video export: {} of {total_frames} frames draw through a plan, in {} runs of up to {margin} times a view{}",
+                planned,
+                runs.iter().filter(|r| frames[r.first].key.is_some()).count(),
+                if plans.even { "; a frame lands what its own plan would" } else { "; every frame draws the same" },
+            );
+        }
+        (runs, frames)
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    let mut run_at = 0usize;
+    let _note = crate::gpu::activity::export_running();
+
     let mut cancelled = false;
     for frame in 0..total_frames {
         if reporter.is_cancelled() {
@@ -1348,6 +1410,25 @@ pub async fn export_animation(
             rung.apply(m);
         }
 
+        // The frame's run: its plan's disc, and what the frame draws for
+        // being drawn through it.
+        let mut run_budget = 1.0;
+        while runs.get(run_at).is_some_and(|r| !r.holds(frame as usize)) {
+            run_at += 1;
+        }
+        let starts_run = runs.get(run_at).is_some_and(|r| r.first == frame as usize && r.frames > 1);
+        crate::gpu::activity::set_export(Some((frame, total_frames, if starts_run { "planning a run and drawing" } else { "drawing" })));
+        match runs.get(run_at) {
+            Some(run) if run.frames > 1 => {
+                renderer.set_plan_disc(Some(run.disc));
+                if plans.even {
+                    let own = views[frame as usize].view.radius;
+                    run_budget = (run.disc.radius / own).powi(2).clamp(1.0, margin * margin);
+                }
+            }
+            _ => renderer.set_plan_disc(None),
+        }
+
         let render_start = Instant::now();
         let output = {
             let mut progress = FrameProgress {
@@ -1366,7 +1447,9 @@ pub async fn export_animation(
                 // A temporal effect's history carries frame to frame in
                 // `engines`' effect chain (docs/archive/projects/multipass-effects.md).
                 .with_effect_clock(crate::renderer::effect_chain::EffectClock::video(frame as u64, export_config.fps))
-                .with_pixel_scale(render_h as f32 / height.max(1) as f32);
+                .with_pixel_scale(render_h as f32 / height.max(1) as f32)
+                .with_run_budget(run_budget)
+                .with_shared_gpu(export_config.shares_gpu);
             match crate::renderer::render_with(&mut renderer, &device, &queue, job, &mut progress).await {
                 // Drawn up to the video's size (`ExportRung`).
                 Ok(mut o) if drawn_up => {
@@ -1398,6 +1481,7 @@ pub async fn export_animation(
         };
         timing_stats.render_time_ms += render_start.elapsed().as_secs_f64() * 1000.0;
 
+        crate::gpu::activity::set_export(Some((frame, total_frames, "handing the frame to the encoder")));
         let send_start = Instant::now();
         if frame_tx.send(output.rgba_data).is_err() {
             // The writer is gone, which means FFmpeg failed. Its error
@@ -1449,6 +1533,7 @@ pub async fn export_animation(
         total_time_ms,
         avg_frame_time_ms,
         output_path: export_config.output_path,
+        plans_made: renderer.plans_made(),
     })
 }
 
@@ -1805,6 +1890,185 @@ mod tests {
     use super::*;
     use crate::config::{ConfigPath, ConfigValue};
     use crate::scene::transforms::{Flame, Transform};
+
+    /// **A zoom exported with a plan a run, and with a plan a frame**
+    /// (docs/projects/video-plans.md): Julian Disc from 1,500 to 6,000 in
+    /// 24 frames, written to `output/` both ways. The plans made, and the
+    /// time. Needs a GPU and ffmpeg.
+    #[test]
+    #[ignore = "needs a GPU and ffmpeg"]
+    fn a_zoom_exports_with_a_plan_a_run() {
+        struct Quiet;
+        impl crate::export::ExportReporter for Quiet {
+            fn progress(&mut self, _fraction: f32, _detail: &str) {}
+        }
+        let mut cfg = crate::renderer::plan_gates::preset("Julian Disc").expect("the preset");
+        cfg.render_mode = crate::scene::transforms::RenderMode::TwoD;
+        cfg.cylinder_targeting = true;
+        cfg.max_iterations = 8_000_000;
+        let at = {
+            let reg = crate::variations::global_registry();
+            crate::scene::backward::Backward::read(&cfg.flame, &reg).expect("walked").sample_point(0.75)
+        };
+        (cfg.pan_x, cfg.pan_y) = (at[0], at[1]);
+        cfg.zoom = 1500.0;
+        let mut anim = Animation::new("Zoom".into(), 1.0);
+        anim.add_track(crate::animation::Track::linear("Zoom".into(), serde_json::json!(1500.0), serde_json::json!(6000.0), 1.0));
+        let export = |name: &str, plans: VideoPlans| {
+            let config = AnimationExportConfig {
+                config: cfg.clone(),
+                animation: anim.clone(),
+                output_path: format!("output/video-plans-{name}.mp4").into(),
+                width: 512,
+                height: 288,
+                fps: 24,
+                iterations_per_thread: 256,
+                video_settings: VideoEncodingSettings::default(),
+                audio: None,
+                signals: Default::default(),
+                rung: ExportRung::default(),
+                plans,
+                shares_gpu: false,
+            };
+            let out = pollster::block_on(export_animation(config, &mut Quiet)).expect("the export");
+            println!("  {name}: {} frames, {} plans, {:.1} s", out.total_frames, out.plans_made, out.total_time_ms / 1000.0);
+            out
+        };
+        println!("Julian Disc, 1500 to 6000 in a second at 24 frames, 8 million iterations a frame:");
+        let each = export("a-plan-a-frame", VideoPlans { shared: false, ..Default::default() });
+        let same = export("shared-same-samples", VideoPlans { even: false, ..Default::default() });
+        let even = export("shared-even", VideoPlans::default());
+        assert_eq!(each.plans_made, each.total_frames as u64);
+        assert!(same.plans_made <= 3 && even.plans_made == same.plans_made, "{} and {} plans", same.plans_made, even.plans_made);
+    }
+
+    /// **A deep zoom exported the way the user's was** (a measurement:
+    /// watch the card's memory beside it). Julian Disc at 1920 by 1080
+    /// from `MEM_FROM` to `MEM_TO` in `MEM_FRAMES` frames of
+    /// `MEM_ITERS` samples, plans shared and even, to
+    /// `output/video-plans-memory.mp4`.
+    #[test]
+    #[ignore = "needs a GPU and ffmpeg"]
+    fn what_a_deep_video_export_does() {
+        struct Quiet;
+        impl crate::export::ExportReporter for Quiet {
+            fn progress(&mut self, _fraction: f32, _detail: &str) {}
+        }
+        let env = |k: &str, d: f64| std::env::var(k).ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(d);
+        let (from, to, frames, iters) = (env("MEM_FROM", 3e3), env("MEM_TO", 1e6), env("MEM_FRAMES", 60.0), env("MEM_ITERS", 2e7));
+        let mut cfg = crate::renderer::plan_gates::preset("Julian Disc").expect("the preset");
+        cfg.render_mode = crate::scene::transforms::RenderMode::TwoD;
+        cfg.cylinder_targeting = true;
+        cfg.max_iterations = iters as u64;
+        let at = {
+            let reg = crate::variations::global_registry();
+            crate::scene::backward::Backward::read(&cfg.flame, &reg).expect("walked").sample_point(0.75)
+        };
+        (cfg.pan_x, cfg.pan_y) = (at[0], at[1]);
+        cfg.zoom = from as f32;
+        let fps = 30u32;
+        let secs = frames / fps as f64;
+        let mut anim = Animation::new("Zoom".into(), secs);
+        anim.add_track(crate::animation::Track::linear("Zoom".into(), serde_json::json!(from), serde_json::json!(to), secs));
+        let config = AnimationExportConfig {
+            config: cfg,
+            animation: anim,
+            output_path: "output/video-plans-memory.mp4".into(),
+            width: 1920,
+            height: 1080,
+            fps,
+            iterations_per_thread: 1024,
+            // `MEM_NVENC=1`: the user's encoder (H.264 on NVENC, P6).
+            video_settings: if std::env::var_os("MEM_NVENC").is_some() {
+                VideoEncodingSettings { codec: VideoCodec::H264, hardware_accel: HardwareAccel::Nvenc, quality: 30, preset: EncodingPreset::NvencP6, tune: EncodingTune::Animation }
+            } else {
+                VideoEncodingSettings::default()
+            },
+            audio: None,
+            signals: Default::default(),
+            rung: ExportRung::default(),
+            plans: VideoPlans::default(),
+            shares_gpu: false,
+        };
+        // `MEM_BYSTANDER=1`: a second device in this process, as the
+        // app's is beside an export, submitting a small clear every 16 ms
+        // and waiting on it; whether it is lost, and when.
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let lost = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(f64, String)>::new()));
+        let t0 = std::time::Instant::now();
+        let bystander = std::env::var_os("MEM_BYSTANDER").map(|_| {
+            let (stop, lost) = (stop.clone(), lost.clone());
+            std::thread::spawn(move || {
+                let (device, queue) = crate::renderer::plan_gates::device();
+                let l = lost.clone();
+                device.set_device_lost_callback(move |reason, message| {
+                    l.lock().unwrap().push((t0.elapsed().as_secs_f64(), format!("{reason:?}: {message}")));
+                });
+                let tex = device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("bystander"),
+                    size: wgpu::Extent3d { width: 1920, height: 1080, depth_or_array_layers: 1 },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                    view_formats: &[],
+                });
+                let view = tex.create_view(&Default::default());
+                let (mut frames, mut slowest) = (0u64, 0.0f64);
+                // `MEM_BYSTANDER=plan`: the second device plans as the app
+                // does for its viewport (Julian Disc at 1e5, the walk on its
+                // own GPU planner), plan after plan, beside the export.
+                let plans = std::env::var("MEM_BYSTANDER").is_ok_and(|v| v == "plan");
+                let planner = plans.then(|| std::sync::Mutex::new(crate::scene::plan_gpu::GpuPlanner::new(&device, &queue)));
+                let mut vc = crate::renderer::plan_gates::preset("Julian Disc").expect("the preset");
+                vc.render_mode = crate::scene::transforms::RenderMode::TwoD;
+                while !stop.load(std::sync::atomic::Ordering::Acquire) && lost.lock().unwrap().is_empty() {
+                    if let Some(planner) = &planner {
+                        let t = std::time::Instant::now();
+                        let reg = crate::variations::global_registry();
+                        let at = crate::scene::backward::Backward::read(&vc.flame, &reg).expect("walked").sample_point(0.3 + 0.01 * (frames % 40) as f64);
+                        let v = crate::scene::cylinder::View::of(1e5, at, 1280, 720);
+                        let p = crate::scene::cylinder::Cylinders::plan_opts(&vc.flame, &reg, v, crate::scene::backward::PlanOptions { gpu: Some(planner), ..Default::default() });
+                        drop(reg);
+                        slowest = slowest.max(t.elapsed().as_secs_f64());
+                        frames += 1;
+                        println!("  [the second device] plan {frames} at {:.1} s: {} words in {:.1} s", t0.elapsed().as_secs_f64(), p.map(|p| p.words.len()).unwrap_or(0), t.elapsed().as_secs_f64());
+                        continue;
+                    }
+                    let t = std::time::Instant::now();
+                    let mut enc = device.create_command_encoder(&Default::default());
+                    {
+                        let _pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("bystander"),
+                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                                view: &view,
+                                depth_slice: None,
+                                resolve_target: None,
+                                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
+                            })],
+                            ..Default::default()
+                        });
+                    }
+                    queue.submit(Some(enc.finish()));
+                    let _ = device.poll(wgpu::PollType::wait_indefinitely());
+                    slowest = slowest.max(t.elapsed().as_secs_f64());
+                    frames += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(16));
+                }
+                (frames, slowest)
+            })
+        });
+        let out = pollster::block_on(export_animation(config, &mut Quiet)).expect("the export");
+        println!("Julian Disc {from:e} to {to:e}, {} frames at 1080p: {} plans, {:.1} s", out.total_frames, out.plans_made, out.total_time_ms / 1000.0);
+        stop.store(true, std::sync::atomic::Ordering::Release);
+        if let Some(b) = bystander {
+            match b.join() {
+                Ok((frames, slowest)) => println!("  the second device: {frames} frames, the slowest {slowest:.2} s; lost: {:?}", lost.lock().unwrap()),
+                Err(_) => println!("  the second device's thread panicked; lost: {:?}", lost.lock().unwrap()),
+            }
+        }
+    }
 
     /// A frame's motion-blur moments are its base config with the tracks
     /// applied at each moment of the shutter; none while blur is off.

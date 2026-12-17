@@ -8,9 +8,11 @@ frame at zooms where the plain chaos game lands almost none. The
 picture is the unbiased render's: only how fast it arrives changes.
 
 It is **opt-in**, **2D only**, and works for a **narrow range of
-flames** (affine IFS, and the families the inverse walk can plan). Its
-coverage work is **paused, not finished**: what is open, measured and
-ordered lives in the tracker, not here.
+flames**: affine IFS, the families the inverse walk can plan, and, on
+the desktop, flames neither takes whose words the **ladder** finds by
+sampling ([general-deep-zoom.md](../projects/general-deep-zoom.md),
+being built: the work in progress and its order are there). The older
+coverage items are in the tracker.
 
 | In the UI | In the code and design docs |
 | --- | --- |
@@ -62,7 +64,7 @@ ordered lives in the tracker, not here.
   (the plan), `NoCylinders` (why not), the forward planner, `pack` /
   `pack_words` (the shader's table), `iteration_scale`
 - [src/scene/backward.rs](../../src/scene/backward.rs) — the inverse
-  walk; `PlanOptions`, `TIME_BUDGET`, reference orbits for offsets
+  walk; `PlanOptions`, reference orbits for offsets
 - [src/scene/plan_gpu.rs](../../src/scene/plan_gpu.rs) — the walk's
   questions answered on the GPU
 - [src/scene/word_tree.rs](../../src/scene/word_tree.rs) — trim,
@@ -70,6 +72,8 @@ ordered lives in the tracker, not here.
 - [src/scene/final_map.rs](../../src/scene/final_map.rs) — final
   transforms pulled back for the walk
 - [src/scene/mobius.rs](../../src/scene/mobius.rs) — family M (Möbius flames)
+- [src/scene/ladder.rs](../../src/scene/ladder.rs) — the ladder: a view's
+  words found by sampling, and the experiments that measured it
 - [src/scene/ifs_ball.rs](../../src/scene/ifs_ball.rs),
   [src/variations/bound.rs](../../src/variations/bound.rs),
   [src/variations/derive.rs](../../src/variations/derive.rs) — forward
@@ -134,6 +138,149 @@ shrinks.
    The forced prefix draws from its own RNG stream (`ct_rng`), so it
    never disturbs the free orbit.
 
+### Choosing the planner, and what a plan may take
+
+Both are the flame's, saved with it and set in the Paths panel
+([plan-controls.md](../projects/plan-controls.md)).
+
+**`cylinder_planner`** (`PlanChoice`): Auto is the planners in their
+order. Forward, Inverse walk and Sampling are that planner or its
+refusal with the choice named (`NoCylinders::Chosen`) -- never another
+in its place. The forward search refuses a flame with arms or finals;
+the walk, chosen, also reads a flame without arms (the analysis leaves
+those to the forward search otherwise) and still refuses xaos and
+post-symmetry; sampling refuses a flame the ladder does not take, and
+where there is no GPU planner (the web).
+
+**`cylinder_completeness`** (Draft, Normal, Thorough) sets what a plan
+may take, **counted in what the planner does** (`cylinder::Work`):
+
+| | Draft | Normal | Thorough |
+|---|---|---|---|
+| the walk: points pulled back | 4.2 million | 67 million | 268 million |
+| the forward search: nodes expanded | 65,536 | 1,048,576 | 4,194,304 |
+| sampling: runs | 8 | 24 | 96 |
+| sampling stops when it estimates it misses under | 0.2% | 0.02% | 0.002% |
+| sampling refuses a plan estimated to miss over | 2% | 1% | 0.2% |
+
+It was a time (20 s), which made a plan the machine's -- and for the
+ladder the picture too, since its plan lacked words by how slow the
+machine was. Counted, the same flame and view give the same plan
+anywhere; the clock only cancels a plan when the view moves on. A plan
+stopped at its limit is marked (`capped`) and the panel says so. The
+walk's largest plan in the corpus pulls back 10.5 million points
+(`what_plans_take_in_nodes`), so Normal is a net, not a cut.
+
+**On this machine** (`SystemSettings::focused`, the Rendering panel's
+Deep Zoom section): how far beyond the view a plan in reserve reaches
+(2 radii), whether a wide plan is kept ahead of the view, how long the
+view rests before its exact plan is made (3 s), whether the render gives
+way to planning, whether a plan learns its draw rates from the render,
+the heaviest a sample may be (20: the planners' own rates; 1: even),
+whether a plan replaced keeps the picture, and whether a video's frames
+share a plan and draw to even grain through it. None changes a finished
+picture but the heaviest sample's cap, by what it withholds.
+
+**A run of a video's frames shares a plan**
+([video-plans.md](../projects/video-plans.md); `VideoPlans`, on by
+default). `scene::runs::schedule` groups consecutive frames whose views
+one disc holds within the plan margin of the smallest, from the views
+alone; `FlameRenderer::set_plan_disc` makes `load_config` plan for that
+disc once and draw every frame of the run through it. A composed plan is
+each frame's own. A frame through a shared plan lands fewer of its
+samples, by the area of its view in the plan's disc, so it draws that
+many times more (`RenderJob::run_budget`): it lands what its own plan
+would have, and the grain does not breathe through a run.
+
+**Past f32, a plan the walk did not make** is carried as the walk's are,
+by references ([carried.rs](../../src/scene/carried.rs)): a transform as
+its affines about a weighted sum of variations, each variation's forward
+difference derived from its Rhai twin
+([derived.rs](../../src/variations/derived.rs); 377 of the registry's
+647 derive one). Carried: a flame every drawn transform of which sums
+variations that draw nothing, keep no state and do not write the colour,
+with no final, linked transform or post-symmetry. Such a plan's rows are
+kernel 10, a sum of derived differences, spliced into the shader only
+then (`cylinder_derived`). The forward planner's plans go as deep as it
+plans (an affine flame under xaos: 0.013 px at 1e12). The ladder climbs
+in offsets too: a level under 1.28e-4 of the plane's reach tests its
+samples from references made of its own population
+([ladder.rs](../../src/scene/ladder.rs), `Deep`;
+`ladder_offsets.wgsl`), so it plans a carried flame to about 1e12, where
+f64 ends -- in 2 to 7 s at 1e8 to 1e12 on the test flames, longer where
+the plan is many long words. A flame that is not carried is still
+refused past 2e6 (`SampledTooDeep`).
+
+**Under post-symmetry** each sample is plotted several times, turned or
+mirrored ([copies.rs](../../src/scene/copies.rs)). A plan holds the words
+some copy of whose image reaches the view, and the kernel plots a forced
+sample through every copy as it plots any. Such a plan is always
+replayed, in the world's coordinates (so to f32).
+
+**Under xaos** the game draws a transform by the one before it, so a
+word's chance depends on the transform `s` the free orbit last took. A
+plan gives a word the probability it has with its first symbol drawn by
+weight alone ([chain.rs](../../src/scene/chain.rs)), and each forced
+sample deposits `P(first | s) / u(first)` (`ct_xaos_ratio`): the ratio of
+the first symbol's chance after `s` to its chance by weight. An xaos plan
+is always replayed. The inverse walk and family M do not plan xaos flames;
+the forward planner and the ladder do.
+
+**A plan learns its rates from the render**
+([plan-reuse.md](../projects/plan-reuse.md), part D; the desktop app). A
+plan holds every word that reaches the view's disc, and most of what it
+draws misses the frame: measured on Julian Disc, a tight plan landed 11%
+to 24% of its samples and a wide one 3% to 6%, over half the probability
+in words that landed nothing. Under `CYLINDER_RATES` the kernel counts
+each word's landings; the renderer reads the counts and draws each word
+by what they show (`Rates::learn`), in place of any draw rate the plan
+set itself, never multiplied with it:
+
+- a word that lands, whose light matters: at the root of its landing
+  share, no less than one over the heaviest sample;
+- a word that has landed nothing yet: no more often than the plan drew
+  it;
+- a word whose light is negligible (those under two thousandths of the
+  picture's together, each counted at its upper bound;
+  `cylinder::NEGLIGIBLE_LIGHT`): at the root of what its draws have
+  shown, ever less often as it lands nothing.
+
+On Julian Disc at 3,000 that lands 2.9 times the samples for a tight
+plan and 6.0 for a wide one; on a Grand Julian at 4.5 million, whose
+plan has four words with nearly all of its probability that land
+nothing, 0.17 to 0.21 of the samples where the plan as made lands
+0.017.
+
+**The heaviest sample** (`FocusedSettings::heaviest`, 20 by default: the
+planners' own rates; `Cylinders::evened`). A word drawn at a rate under
+one deposits one over it, and the part of the picture it carries is made
+of fewer, heavier hits: the same light, grainier until it has had that
+many times the samples -- a picture stopped at its iteration limit shows
+it as a patch of another shade
+([plan-reuse.md](../projects/plan-reuse.md), *The wedge again*). Lower,
+a word that lands is drawn at no less than one over it: at 1, its
+probability, the grain even and fewer samples landing (1.1 times the
+plan as made on Julian Disc, against 2.9 and 6.0).
+
+**It is also the most any sample deposits** (`Cylinders::heaviest`): a
+word whose light is negligible or not measured is drawn rarely and its
+deposit is HELD to the setting, where a long probe's word once deposited
+1,448. That withholds light, by a bound and reported
+(`FlameRenderer::rate_held`: 0.0008% on the view it was reported on).
+
+**A forced sample's weight is not always one**: a word drawn off its
+probability deposits `1 / draw`, a word at a learned rate one over the
+rate, and under xaos the ratio above. The
+histogram is u32 hundredths, so such a sample deposits whole numbers
+drawn by chance, a channel at a time: its weight times what the plain
+render writes, each channel truncated as the plain render truncates it
+(`ct_round`; the tile scatter rounds the same way from the sample's
+forced weight). Truncating the product dimmed a sample weighing 0.2258 by
+2.6%; rounding the scale and truncating the channels under it made the
+colour depend on the weight (a dark palette drew teal under heavy words
+and blue under the others). A weight of one draws nothing and deposits
+exactly what the plain render does.
+
 ---
 
 ## Brightness
@@ -156,13 +303,20 @@ Two consequences:
 - **Editing keeps brightness.** Trim, removals and solo take a subset of
   the plan's words and recompute its mass (`word_tree::subset`), so
   what remains is as bright as it was.
-- **A new plan restarts the picture.** Samples drawn under one plan
-  carry its mass, so every plan that lands -- a tight plan, a plan on
-  the way, a standby swapped in -- resets the accumulation
-  (`FlameRenderer::take_plan_arrived`). Carrying the accumulation
-  across a plan was considered and dropped (tracker P7).
+- **A whole plan in place of a whole plan keeps the picture.** The
+  buffer counts each dispatch at what it stood for -- its samples times
+  the scale of the plan it was drawn with (`equivalent_in_buffer`) -- so
+  the standby's samples stay good when the tight plan lands
+  ([plan-reuse.md](../projects/plan-reuse.md), part A; this was
+  considered and dropped as tracker P7, and is measured there against
+  that entry's reasons). A proving planner's plan on the way is a whole
+  plan too, and keeps it. The picture still restarts
+  (`FlameRenderer::take_picture_restart`) where the buffer holds part of
+  a view -- a sampled planner's plan on the way, an older view's plan --
+  where the shader changes, where no plan is drawn after, under PathMap
+  and under auto exposure.
 
-**Auto exposure** (`FractalConfig::auto_exposure`, the View panel's
+**Auto exposure** (`FractalConfig::auto_exposure`, the Rendering panel's
 Deep Zoom section) is a separate switch. It counts plot attempts and
 in-frame landings in the shader (`FRAME_COVERAGE`) and scales the
 tone map's count by the measured coverage, so a deep *untargeted* view
@@ -184,9 +338,8 @@ status line prints it.
 | `NoCylinders` | Why |
 | --- | --- |
 | `Empty` | No transforms, or every weight is zero |
-| `Xaos` | The first symbol's probability would depend on the burn-in's last transform, which the table does not carry |
-| `PostSymmetry` | Its copies of a forced sample land outside the view the plan was made for |
-| `ColourNotAffine` | A `WritesColor` or `WritesRgb` variation is active, so a word's colour cannot fold into two coefficients |
+| `Xaos` | Xaos lets nothing follow one of the flame's transforms (the game then takes transform 0 whatever its weight). Any other xaos is planned (below) |
+| `PostSymmetry` | The flame has post-symmetry and is the inverse walk's, which pulls one disc back; the forward planner and the ladder plan such a flame (below) |
 
 **Not planned at all:** 3D. The planners ask whether a word's image
 meets a disc in the plane; in 3D what reaches the frame depends on the
@@ -202,6 +355,7 @@ import loads in 3D by design, so it must be switched to 2D first.
 | Forward, bounded | Transforms that are not affine but have a forward bound: a disc that contains the image of a disc. The kernel replays the word | `plan_inner`, `ifs_ball::Bounder`, `pack_words` |
 | Inverse walk | A flame with an **armed** variation (one whose draw picks among several images), or with final or linked transforms. The only planner for those | `backward.rs` |
 | Family M | Möbius flames: similarities with `linear` and `spherical` (the Schottky flames). Cylinders are keyed by composed map, not by word | `Cylinders::plan_mobius`, `mobius.rs`; gated by `mobius::ENABLED` |
+| The ladder | A flame the three above refuse for want of a bound, an invariant ball or contraction, whose maps are deterministic given a symbol (no draws but a variation's arm; no finals or linked transforms). Desktop, with the GPU planner; to the kernel's f32 | `scene::ladder`, tried last by `Cylinders::plan_inner` |
 
 **The forward planner** pushes an invariant disc through each word and
 keeps the words whose image meets the view, breadth first. It needs:
@@ -216,17 +370,19 @@ keeps the words whose image meets the view, breadth first. It needs:
   kept as it is, which is sound;
 - some word to reach the view (`ViewIsEmpty`).
 
-**The forward search has the inverse walk's time budget**
-(`PlanOptions::budget`: 20 s on the desktop, 1.5 s on the web, where
-it plans on the page's thread). Past it, every word not yet expanded is kept as
-it stands, as the depth cap keeps its frontier: the plan is complete and
-says so (`Cylinders::timed_out`), its unexpanded words larger than the
-view and so less efficient. It is checked between words and not before
-the first level; a frontier the table cannot hold is still
-`TooManyWords`; a cancel (the view has moved on) stops it. Measured on
-`jac_asn`, whose bound is a loop: it used to search 47 s to refuse with
-too many words, and now plans in the budget
-([rhai-one-form.md](../archive/projects/rhai-one-form.md), the time budget).
+**The forward search has a limit of work, as the inverse walk has**
+(`PlanOptions::work`: nodes expanded, counted -- see *Choosing the
+planner, and what a plan may take* below; on the web, where it plans on
+the page's thread, it is also cut after 1.5 s). Past it, every word not
+yet expanded is kept as it stands, as the depth cap keeps its frontier:
+the plan is complete and says so (`Cylinders::capped`), its unexpanded
+words larger than the view and so less efficient. It is checked between
+words and not before the first level; a frontier the table cannot hold
+is still `TooManyWords`; a cancel (the view has moved on) stops it.
+Measured on `jac_asn`, whose bound is a loop: it used to search 47 s to
+refuse with too many words, and now plans inside its limit
+([rhai-one-form.md](../archive/projects/rhai-one-form.md), where the
+limit was a time).
 
 Forward bounds come from three places (`ifs_ball::derived`). Five are
 written by hand (`bound::BOUNDS`: `spherical`, `bubble`, `julian`,
@@ -281,6 +437,25 @@ A flame the walk refuses is refused outright (`Unbounded`, "the inverse
 walk cannot plan this flame: ..."). The forward planner is not tried in
 its place.
 
+**The ladder** ([general-deep-zoom.md](../projects/general-deep-zoom.md))
+proves nothing about a flame: it finds the words that reach a view by
+sampling, with the render's own forward maps (`PlanGpu::endpoints`). A
+sample is a word of 32 symbols applied to a point of the measure; a
+population of 8,192 is held to discs halving down to the view, each
+sample moved by redrawing its oldest symbols and kept only where it
+stays in the disc. The words the samples at the view end with, cut to
+one length, are the plan, each with its exact probability, drawn by the
+replay arm as any plan's. Several runs are pooled until the plan's head
+is long enough to waste few samples and the light its words are
+estimated to miss (`Cylinders::unfound`: the share of each run's samples
+whose word no other run found) is under 0.02%; it hands over plans on
+the way as the walk does. It refuses a view where no sample arrives or no
+head pins one (`SampledNothing`: off the attractor, or a flame that does
+not contract on average), and a view past f32 (`SampledTooDeep`).
+`Cylinders::sampled` says whether a flame is the ladder's, which is what
+makes the app plan it in the background. Its plan is not proven
+complete: the status line gives the estimate.
+
 **Family M** walks probability increments to maps rather than words,
 because a Möbius flame's alphabet holds each generator and its inverse.
 Its budget is `MOBIUS_TIME_BUDGET` (1 s) and `MAX_NODES`; what it cannot
@@ -309,17 +484,17 @@ for opacity and Speed colour mode.
 | `mass` | `P(A_V)`, the sum of the kept words' probabilities |
 | `lost` | Measure the planner could not account for. Zero for every flame that targets normally; non-zero, the status line says "MISSING" with the percentage |
 | `sampling_leak` | Attractor a sampled cover never covered (family M) |
+| `unfound` | The share of the VIEW's light a sampled plan's words are estimated to miss (the ladder). Zero from the planners that prove their plans; non-zero, the status line says how much |
 | `efficiency` | Probability-weighted share of forced samples landing in frame. Below 1 is waste, not error |
-| `timed_out` | The walk hit its budget and forced its frontier |
+| `capped` | The plan stopped at its limit of work (`PlanOptions::work`): the walk forced its frontier and the forward search kept its own -- complete, less efficient; the ladder stopped at its runs short of what it was looking for (`unfound` says by how much) |
 | `composable` | Every map affine: one matrix a word |
 | `view_centre` | The view it was made for; packing is relative to it |
 | `refs`, `offset_rows`, `final_rows` | Reference orbits and map rows for the replay in offsets |
 
-**Budgets.** The walk stops at `backward::TIME_BUDGET` (20 s, a safety
-net now that the app plans in the background) or at `INLINE_BUDGET`
-(1.5 s) where a plan must block on the web's UI thread. Hitting either
-**forces the frontier as it stands**: the plan is complete, only less
-efficient. Its words are replayed into a table of at most
+**Budgets.** A plan's limit is work, not time (below). The walk stops
+when it has pulled back `Work::points` points; hitting it **forces the
+frontier as it stands**: the plan is complete, only less efficient. Its
+words are replayed into a table of at most
 `TABLE_FLOATS` (2^25 floats, 128 MiB, one storage binding); the walk
 forces its frontier early rather than make words no table could hold
 (`FRONTIER_FLOATS`).
@@ -356,6 +531,8 @@ returns `true`, and the caller follows with a full `load_config`.
 | `CYLINDER_REPLAY` | The plan is not `composable` | The symbol walk instead of one matrix; `replay.wgsl` |
 | `CYLINDER_RELATIVE` | Packing relative to the view is safe (below) | `world_to_pixel` stops subtracting the pan: the point arrives as an offset from the view centre |
 | `CYLINDER_OFFSETS` | Replay with reference orbits | The deep steps as offsets (`replay_delta.wgsl`) |
+| `CYLINDER_COLOUR` | Replay, and a variation of the flame writes colour (`Cylinders::carries_colour`) | The colour carried through the word (`ct_apply_symbol_coloured`) |
+| `CYLINDER_RATES` | Replay, and the plan learns its rates (`FlameRenderer::set_rate_learning`) | A counter a word of the samples landing in the frame; words picked from the table's run of chances. Brings `FRAME_COVERAGE` |
 
 PathMap adds `PATH_TRACKING` (the per-pixel path id and the Origin
 styles), and auto exposure `FRAME_COVERAGE`.
@@ -382,6 +559,17 @@ sym1, ...]`, at a uniform stride set by the longest word.
 - A blur drawn where it lands (`cond`) is a negative weight naming its
   block; the sample starts from a point of the restricted draw.
 
+**A colour a variation writes** (`WritesColor`, `WritesRgb`) is no fold:
+such a flame used to be refused (`ColourNotAffine`). Its plan is replayed,
+never composed, and each replayed symbol runs the iteration's own colour
+flow -- the base, the register the variations write, the direct-colour
+blend -- on the sample's colour (`ct_apply_symbol_coloured`); the plot
+takes an RGB the word's last symbol wrote, and that transform's direct
+colour. The packed fold is then the identity (`pack_words_carried`), which
+PathMap's recolouring still overrides. Every step of such a word is
+absolute: an offset step runs a map's difference form, which has no colour
+in it, so these flames resolve to f32 (`relative_is_safe_for`).
+
 **The colour fold.** flam3's colour rule, `c ← c·h + g` per transform,
 is affine in `c`, so a whole word is `c ← c·H + G`. The composed and
 replayed arms both apply the CPU's `H, G`, so the colour is exact
@@ -405,7 +593,15 @@ pixel columns get unequal shares of it: stripes.
   pixel on a 4K frame) -- then carries the sample as an offset from a
   reference through each map's forward difference form. The forms are `replay_delta.wgsl`, held to
   the CPU's (`forward_delta.rs`) by
-  `the_shader_forward_forms_are_the_cpu_ones`. Final transforms run in
+  `the_shader_forward_forms_are_the_cpu_ones`. A chain holds its
+  first reference as the world's point, which the sample's offset is
+  taken from, and every later one **in its step's kernel frame**
+  (`cylinder::framed`: `pre · z + t`, formed in f64). Formed in the
+  shader from an f32 base, that point's distance from a root's branch
+  cut was wrong by an f32 ulp of the point, differently for every word,
+  and the samples within it of the cut were sent an arm away: a dark
+  line along the cut's image, a pixel wide at 4.5e6
+  (`what_lands_beside_a_seam` measures it). Final transforms run in
   offsets too (`FinalMap::rows`). The table's shift -- the plan's
   centre less the view's, formed in f64 -- is rewritten every frame, so
   a plan still drawing after a pan stays where it belongs.
@@ -444,17 +640,27 @@ word.
 plan is made for a disc of twice the view's radius and held. When the
 view leaves the plan on screen but stays inside the standby's disc -- a
 pan of up to one view radius, a zoom out of up to 2× -- the standby is
-swapped in on that frame, and a tight plan for the new view is made.
-A plan for the view itself is never made with a margin: that would cost
-the picture you stop on its efficiency.
+swapped in on that frame. A plan for the view itself is never made with
+a margin: that would cost the picture you stop on its efficiency.
+
+**A move a wide plan covers starts no tight plan at once**
+([plan-reuse.md](../projects/plan-reuse.md), part B). While a plan made
+for a disc up to 2.5 times the view's radius draws all of the view, the
+tight plan waits until the view has been still for `TIGHTEN_AFTER` (3 s),
+and replaces the wide one without a restart. Meanwhile, if neither the
+plan on screen nor a standby has room left around the view (the view
+inside three quarters of its radius, `WIDE_ROOM`), the next wide plan is
+made around the view, before the one on screen is left.
 
 **The governor cap** (tracker P10). The planner submits to the render's
 own GPU queue, so each of its round trips waits behind the dispatch
-queued ahead of it. While a tight plan is made, the dispatch is capped
-at the shortest dispatch length (`Batch::while_planning`, and
-`Batch::fixed` with the governor switched off) and the governor holds
-rather than reading the planner's work as the render's cost. Standby
-plans are not capped.
+queued ahead of it. While a plan the view waits for is made -- a tight
+plan, or a wide plan made ahead of the view
+(`FlameRenderer::plan_caps_the_render`) -- the dispatch is capped at the
+shortest dispatch length (`Batch::while_planning`, and `Batch::fixed`
+with the governor switched off) and the governor holds rather than
+reading the planner's work as the render's cost. A standby made behind a
+tight plan is not capped.
 
 **Auto, Always, kept.** In Auto the renderer declines a plan where
 `speedup ≤ 1` (`TargetingState::NotWorthIt`): zoomed out, the ordinary
@@ -465,7 +671,7 @@ removal, and in PathMap colour mode.
 **The zoom cap.** View controls clamp the zoom at
 `FractalConfig::max_view_zoom`: 10,000 normally, 1e30 with targeting on.
 
-**The status line** (`paths_panel::focused_rendering`, in the View
+**The status line** (`paths_panel::focused_rendering`, in the Rendering
 panel's Deep Zoom section and at the top of the Paths panel) prints the
 `TargetingState`:
 
@@ -576,6 +782,30 @@ accumulator instead:
 | `every_working_flame_loses_nothing` | `lost` stays zero |
 | `pathmap_colours_by_path` | PathMap styles; off equals the palette |
 | `a_dispatch_while_planning_is_short` | The governor cap's shape |
+| `a_ladder_planned_render_is_the_untargeted_render` | A render through the ladder's plan against the plain render, by density |
+| `a_planned_render_keeps_a_colour_its_variations_write` | A colour-writing flame through a plan against the plain render, by each channel's light |
+| `the_app_plans_a_sampled_flame_in_the_background` | A sampled flame's plan lands without a frame waiting on it |
+| `a_plan_replaced_mid_picture_keeps_the_picture` | A wide plan then the tight one, nothing restarted, against the tight plan throughout: by density, and the tone-mapped picture with Levels on |
+| `a_plan_learns_its_rates_from_the_render` | A plan drawn with rates learned from the render against the plan as made, by density; and the share of samples landing |
+| `a_plan_on_the_way_keeps_the_picture` | A plan on the way then the landed plan, nothing restarted, against the landed plan throughout, by density |
+| `a_moved_view_starts_its_rates_again` | Rates learned of one view are not drawn with at another |
+| `a_runs_frame_is_its_own_plans_frame` | A frame drawn through its run's plan (`set_plan_disc`) against the frame through its own, by density; one plan a run; a composed plan each frame's own |
+| `what_a_run_saves_a_zoom` | The plans a zoom's frames make with a schedule and without, and their time |
+| `a_shared_plans_frame_lands_what_its_own_would` | A frame through its run's plan with the frame's budget lands what its own plan lands; without it, a quarter |
+| `a_zoom_exports_with_a_plan_a_run` (`animation::export`) | A zoom exported to `output/` with a plan a frame, a plan a run, and the frame's budget; plans and time. Needs ffmpeg |
+| `a_covered_move_waits_to_tighten` | A pan the standby covers is lit, restarts nothing and starts no plan; held still, the tight plan replaces it |
+| `what_a_move_of_the_view_costs` | A measurement that prints: the app's loop through pans and zooms, what was on screen when and what was thrown away |
+| `what_a_word_deposits_does_not_change_the_picture` | A plan with every other word depositing 20, 0.05 and 3, on a dark palette: light and colour against the plain render |
+| `a_chosen_planners_render_is_the_untargeted_render` | An affine flame planned by the walk, by sampling and by the forward search because each was chosen, by density against the plain render; the refusals by name |
+| `a_plan_stopped_at_its_work_is_the_same_twice` | The forward search stopped at a count of nodes: marked, complete, and the same plan made again |
+| `a_derived_offset_replay_holds_per_sample` | A forward-planned or ladder plan's words in offsets through derived differences, on the GPU, against f64 per sample |
+| `deep_the_ladders_plan_holds_a_proven_plans_light` | Past f32, the ladder made to plan an affine flame: the share of a proven plan's light its words hold |
+| `a_climb_in_offsets_is_the_untargeted_render` | The ladder's levels forced into offsets at zooms the plain render reaches, judged by density |
+| `the_ladders_pass_in_offsets_is_f64s` | The ladder's GPU pass in offsets against f64 per sample |
+| `which_render_is_right_at_a_blocks_edge` | Experiment: a carried plan, the same without references and the plain render against an affine flame's game in f64, block by block |
+| `a_planned_render_under_post_symmetry_is_the_untargeted_render` | Flames turned about a point and mirrored in an axis (the forward planner's and the ladder's) through a plan against the plain render, by density |
+| `a_planned_render_under_xaos_is_the_untargeted_render` | Xaos flames (the forward planner's and the ladder's, one with a chain that cycles) through a plan against the plain render, by density |
+| `a_plans_deposits_under_xaos_are_the_games` | On the CPU: a plan's words forced on the game's points with the xaos deposit, against the game itself (not ignored) |
 
 Most are GPU tests marked `#[ignore]`, so run them deliberately. Many
 read their flames from `output/flame-zoom/`, which is under the
@@ -606,6 +836,15 @@ ones a user can meet:
   the reference's Jacobian instead (P9) was measured on 2026-12-09 and
   is hundreds of pixels off: where the absolute replay stops, the
   offsets are still far too large for a first-order carry.
+- **The ladder** is the desktop's, covers maps deterministic given a
+  symbol, and stops at f32: the web, draws inside variations, finals,
+  and the climb in offsets are the next steps of
+  [general-deep-zoom.md](../projects/general-deep-zoom.md). Its plans are
+  estimated complete, not proven.
+- **Xaos** wastes the forced samples whose first symbol cannot follow
+  the free orbit's transform (they deposit nothing), and a plan's `mass`,
+  `lost` and speedup are figured with the first symbol drawn by weight,
+  so they are approximate there.
 - **3D** is not planned (E2, an idea).
 - **Other platforms.** The planner's kernel has not been run on Metal,
   where fast-math has broken shaders before, nor in Firefox (O1).
@@ -624,5 +863,8 @@ targeting it.
 **Trim and removals change the picture on purpose.** They are artistic
 edits saved in the config, not quality settings.
 
-**A plan resets the accumulation.** A long pan with an expensive flame
-shows a restart each time a plan lands; that is by design.
+**A plan's arrival restarts the picture only where it must**: where the
+first plan takes over from the plain game (a shader change), after an
+older view's plan lit part of the frame, and for the ladder's plans on
+the way. A whole plan replacing a whole plan does not, and the walk's
+plans on the way are whole.

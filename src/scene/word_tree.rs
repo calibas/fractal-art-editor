@@ -464,11 +464,14 @@ pub fn subset(plan: &Cylinders, keep: &[usize]) -> Cylinders {
         refs,
         lost: plan.lost,
         sampling_leak: plan.sampling_leak,
-        timed_out: plan.timed_out,
+        unfound: plan.unfound,
+        capped: plan.capped,
         composable: plan.composable,
         view_centre: plan.view_centre,
         offset_rows: plan.offset_rows.clone(),
         final_rows: plan.final_rows.clone(),
+        derived: plan.derived,
+        heaviest: plan.heaviest,
     }
 }
 
@@ -488,7 +491,8 @@ mod tests {
             mass,
             lost: 0.0,
             sampling_leak: 0.0,
-            timed_out: false,
+            unfound: 0.0,
+            capped: false,
             efficiency: 1.0,
             depth: 3,
             composable: false,
@@ -496,6 +500,8 @@ mod tests {
             refs: Vec::new(),
             offset_rows: Vec::new(),
             final_rows: Vec::new(),
+            derived: false,
+            heaviest: f64::INFINITY,
         }
     }
 

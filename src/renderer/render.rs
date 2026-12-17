@@ -81,6 +81,30 @@ pub struct RenderJob<'a> {
     /// (docs/archive/projects/quality-governor.md, *Exports*).
     pub pixel_scale: f32,
 
+    /// **What a frame drawn through its run's plan draws for one drawn
+    /// through its own** (docs/projects/video-plans.md, stage 3): the
+    /// target is multiplied by this where the renderer shares a run's
+    /// plan (`FlameRenderer::draws_run_plan`), and only there. A plan for
+    /// a disc lands its samples in a view inside it by their areas, near
+    /// enough (measured 3.95 at twice the radius), so the square of the
+    /// disc's radius over the view's lands a frame what its own plan
+    /// would have. 1 by default.
+    pub run_budget: f64,
+
+    /// **The GPU is shared with the app's window** (a video export started
+    /// from the app): each dispatch is waited on before the next is
+    /// submitted, so nothing is queued behind it. With dispatches queued,
+    /// the window's next frame could not be had within wgpu's second
+    /// (`FRAME_TIMEOUT_MS`), and wgpu-hal reports that timeout -- the
+    /// fence wait in its swapchain acquire -- as an unexpected error, so
+    /// the device is lost: the app's device was rebuilt every few seconds
+    /// through a video export that drew through shared plans, which keep
+    /// the card busy without a break (2026-12-16). Two queued: 7 losses
+    /// in 70 s; none queued: 0; dispatches a quarter as long, still queued:
+    /// 7. It costs a render about 2.5% (a 2-billion-sample frame, 5.0 s to
+    /// 5.1 s), so the command line, alone on the card, keeps its queue.
+    pub shares_gpu: bool,
+
     /// Where the picture is in an animation, for the effects that read
     /// it and a temporal effect's history (`EffectClock`; a still by
     /// default). A history carries over only with `engines`, whose effect
@@ -137,6 +161,8 @@ impl<'a> RenderJob<'a> {
             premultiplied: false,
             engines: None,
             pixel_scale: 1.0,
+            run_budget: 1.0,
+            shares_gpu: false,
             effect_clock: EffectClock::STILL,
             moments: &[],
             raw: false,
@@ -179,6 +205,18 @@ impl<'a> RenderJob<'a> {
 
     /// Measure sizes in pixels at `s` render pixels an output pixel (an
     /// export at a render scale).
+    /// See [`Self::shares_gpu`].
+    pub fn with_shared_gpu(mut self, shared: bool) -> Self {
+        self.shares_gpu = shared;
+        self
+    }
+
+    /// See [`Self::run_budget`].
+    pub fn with_run_budget(mut self, times: f64) -> Self {
+        self.run_budget = if times.is_finite() { times.max(1.0) } else { 1.0 };
+        self
+    }
+
     pub fn with_pixel_scale(mut self, s: f32) -> Self {
         self.pixel_scale = if s.is_finite() && s > 0.0 { s } else { 1.0 };
         self
@@ -418,6 +456,10 @@ impl std::error::Error for RenderError {}
 const NUM_WORKGROUPS: u32 = 128;
 const BATCH_SIZE: u32 = 4;
 
+/// The most dispatches a render keeps queued on the GPU (see the render
+/// loop): two, so the next is always waiting when one finishes.
+const IN_FLIGHT: usize = 2;
+
 /// Unified rendering function
 ///
 /// Renders a fractal flame to RGBA pixels. The caller provides the GPU device and queue,
@@ -626,6 +668,10 @@ pub async fn render_with(
 
     queue.submit(std::iter::once(encoder.finish()));
 
+    // A frame drawn through its run's plan draws more, to land what its
+    // own plan would have (`RenderJob::run_budget`).
+    let target = if renderer.draws_run_plan() { (target as f64 * job.run_budget) as u64 } else { target };
+
     // Shadow-fit warmup: the shadow-map fit needs the flame's real
     // bounds, which only the chaos game can reveal. Run a few batches,
     // read the measured AABB back, re-freeze the fit, and restart
@@ -681,6 +727,17 @@ pub async fn render_with(
     let mut empty_dispatches = 0u32;
     let stall_limit = job.burn_in / job.iterations_per_thread.max(1) + 4;
     let mut batch_frame_count = 0u32;
+    // **At most `IN_FLIGHT` submissions queued on the GPU.** The loop
+    // used to submit a whole frame's dispatches and wait once at the end:
+    // a video frame of a deep plan, drawn through its run's plan at four
+    // times the samples, queued tens of seconds of GPU work at once, and
+    // the app's own device -- drawing nothing but its UI, the viewport
+    // frozen -- was lost to the driver's timeout every 10 to 25 s for as
+    // long as the export ran (crash.log, 2026-12-16). Waiting on the
+    // submission before last keeps the GPU as busy and the queue short.
+    let mut in_flight: std::collections::VecDeque<wgpu::SubmissionIndex> = std::collections::VecDeque::new();
+    // Beside the app's window, none: see `RenderJob::shares_gpu`.
+    let most_in_flight = if job.shares_gpu { 0 } else { IN_FLIGHT };
     // The samples the batch plotted, which the tone map normalises by:
     // what the renderer says plotted, as the app counts -- a thread's
     // burn-in is paid once, not every dispatch.
@@ -759,7 +816,11 @@ pub async fn render_with(
             batch_samples = 0;
         }
 
-        queue.submit(std::iter::once(encoder.finish()));
+        in_flight.push_back(queue.submit(std::iter::once(encoder.finish())));
+        if in_flight.len() > most_in_flight {
+            let oldest = in_flight.pop_front();
+            let _ = device.poll(PollType::Wait { submission_index: oldest, timeout: None });
+        }
 
         // Report progress
         progress.on_progress(total_rendered, target);

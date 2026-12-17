@@ -1832,6 +1832,8 @@ impl ConfigManager {
             ConfigPath::AutoExposure => Ok(config.auto_exposure.into()),
             ConfigPath::CylinderTargeting => Ok(config.cylinder_targeting.into()),
             ConfigPath::CylinderAlways => Ok(config.cylinder_always.into()),
+            ConfigPath::CylinderPlanner => Ok(config.cylinder_planner.code().into()),
+            ConfigPath::CylinderCompleteness => Ok(config.cylinder_completeness.code().into()),
             ConfigPath::CylinderTrim => Ok(config.cylinder_trim.into()),
             ConfigPath::CylinderTrimLevels => Ok(config.cylinder_trim_levels.into()),
             ConfigPath::WordRemovals => Ok(ConfigValue::StringList(config.word_removals.clone())),

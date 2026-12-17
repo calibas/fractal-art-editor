@@ -84,6 +84,15 @@ pub struct SystemSettings {
     #[serde(default, rename = "governor_response")]
     pub governor: GovernorResponse,
 
+    /// How Focused Rendering makes its plans about the view on this
+    /// machine (the Rendering menu's Focused Rendering;
+    /// docs/projects/plan-controls.md, section 4). None of it changes what
+    /// a finished picture is: which planner and how complete a plan must
+    /// be are the flame's (`FractalConfig::cylinder_planner`,
+    /// `cylinder_completeness`).
+    #[serde(default)]
+    pub focused: FocusedSettings,
+
     /// Workgroups of 64 threads each frame dispatches while the governor
     /// is off (default: 128, the governor's full batch).
     #[serde(default = "default_manual_workgroups")]
@@ -276,6 +285,65 @@ fn default_burn_in() -> u32 {
 /// How the quality governor responds (`SystemSettings::governor`): how
 /// many frames it reads, and how much over budget they must be, before it
 /// sheds -- `app::governor::Response` holds each one's numbers.
+/// See [`SystemSettings::focused`].
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FocusedSettings {
+    /// A plan held in reserve is made for a disc this many times the
+    /// view's radius, so a pan inside it needs no planning (1.25 to 4).
+    pub margin: f32,
+    /// Keep a wide plan ahead of the view while it moves, and draw with
+    /// it until the view rests. Off, every stop is planned for exactly.
+    pub wide_plans: bool,
+    /// Seconds the view rests under a wide plan before its exact plan is
+    /// made (1 to 30).
+    pub tighten_after: f32,
+    /// The render gives way (its shortest dispatch) while a plan the view
+    /// waits for is made.
+    pub yields: bool,
+    /// A plan learns from the render which of its paths land in the
+    /// frame, and draws them by that.
+    pub learn_rates: bool,
+    /// A whole plan replacing a whole plan keeps the picture.
+    pub keep_picture: bool,
+    /// The most a sample may weigh from a path that lands in the frame
+    /// (1 to 20). 20, the default, is the planners' own rates: the most
+    /// samples land, and a path drawn less often is as much grainier
+    /// until it has had that many times the samples -- more iterations
+    /// is the usual cure. Lower evens the grain and lands fewer; at 1
+    /// every such path is drawn at its probability, and no part of the
+    /// picture is grainier than another while it renders.
+    pub heaviest: f32,
+    /// A video's frames share a plan a run of them
+    /// (docs/projects/video-plans.md), the run reaching `margin` of a
+    /// view. Off, every frame is planned for itself.
+    pub video_shared: bool,
+    /// A frame drawn through a shared plan draws more samples, so it
+    /// lands what its own plan would have: even grain, longer frames.
+    /// Off, every frame draws the same and the grain breathes once a
+    /// run.
+    pub video_even: bool,
+}
+
+impl Default for FocusedSettings {
+    fn default() -> Self {
+        Self { margin: 2.0, wide_plans: true, tighten_after: 3.0, yields: true, learn_rates: true, keep_picture: true, heaviest: crate::scene::cylinder::HEAVIEST as f32, video_shared: true, video_even: true }
+    }
+}
+
+impl FocusedSettings {
+    /// Within what the renderer takes, whatever a file said.
+    pub fn clamped(self) -> Self {
+        let finite = |v: f32, d: f32| if v.is_finite() { v } else { d };
+        Self {
+            margin: finite(self.margin, 2.0).clamp(1.25, 4.0),
+            tighten_after: finite(self.tighten_after, 3.0).clamp(1.0, 30.0),
+            heaviest: finite(self.heaviest, crate::scene::cylinder::HEAVIEST as f32).clamp(1.0, crate::scene::cylinder::HEAVIEST as f32),
+            ..self
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GovernorResponse {
@@ -391,6 +459,7 @@ impl Default for SystemSettings {
             iterations_per_thread: default_iterations_per_thread(),
             burn_in: default_burn_in(),
             governor: GovernorResponse::default(),
+            focused: FocusedSettings::default(),
             manual_workgroups: default_manual_workgroups(),
             orbit_cache_mb: default_orbit_cache_mb(),
             language: default_language(),
@@ -504,6 +573,9 @@ impl SystemSettings {
         }
         if current.governor == defaults.governor {
             obj.remove("governor_response");
+        }
+        if current.focused == defaults.focused {
+            obj.remove("focused");
         }
         if current.manual_workgroups == defaults.manual_workgroups {
             obj.remove("manual_workgroups");
@@ -930,6 +1002,29 @@ mod tests {
             settings.add_recent_file(format!("file{}.fflame", i).into());
         }
         assert_eq!(settings.recent_files.len(), 10); // Truncated to 10
+    }
+
+    /// The machine's Focused Rendering settings: left out of the file at
+    /// their defaults, a file with some of them keeps the rest, and what a
+    /// file says is brought within what the renderer takes.
+    #[test]
+    fn the_focused_settings_are_the_machines() {
+        let json = SystemSettings::default().to_json().unwrap();
+        assert!(!json.contains("\"focused\""), "the defaults are not written: {json}");
+        let some = SystemSettings::from_json(r#"{"version": 2, "focused": {"margin": 9.0, "learn_rates": false}}"#).unwrap();
+        assert_eq!(some.focused, FocusedSettings { margin: 9.0, learn_rates: false, ..Default::default() });
+        assert_eq!(some.focused.clamped().margin, 4.0);
+        let s = SystemSettings { focused: FocusedSettings { wide_plans: false, tighten_after: 0.0, ..Default::default() }, ..Default::default() };
+        let back = SystemSettings::from_json(&s.to_json().unwrap()).unwrap();
+        assert_eq!(back.focused, s.focused);
+        assert_eq!(back.focused.clamped().tighten_after, 1.0);
+        assert_eq!(FocusedSettings { margin: f32::NAN, ..Default::default() }.clamped().margin, 2.0);
+        // The heaviest sample: the planners' own unless asked, and within
+        // 1 to 20.
+        assert_eq!(FocusedSettings::default().heaviest, 20.0);
+        assert_eq!(FocusedSettings { heaviest: 0.0, ..Default::default() }.clamped().heaviest, 1.0);
+        assert_eq!(FocusedSettings { heaviest: f32::NAN, ..Default::default() }.clamped().heaviest, 20.0);
+        assert_eq!(FocusedSettings { heaviest: 99.0, ..Default::default() }.clamped().heaviest, 20.0);
     }
 
     /// The governor's setting: the old boolean reads as Off or Balanced,

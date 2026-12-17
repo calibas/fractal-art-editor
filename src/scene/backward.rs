@@ -302,20 +302,28 @@ pub const PROBE: usize = 8;
 /// thinly represented region is not cut off at its cell walls.
 pub const NEIGHBOURS_BELOW: usize = 24;
 
-/// How long a plan may take before the walk stops and FORCES what is
-/// still on its frontier -- complete, less efficient.
-///
-/// A safety net rather than a limit, now that the app plans on a
-/// background thread: it was 1.5 s while planning froze the UI, and a
-/// plan cut short there came out complete but wasteful. The caller can
-/// ask for a shorter one ([`PlanOptions`]) where it must block.
-pub const TIME_BUDGET: std::time::Duration = std::time::Duration::from_secs(20);
-
 /// What a caller can ask of one plan beyond the view.
+///
+/// **No budget that is a time** (docs/projects/plan-controls.md). A plan
+/// used to stop after 20 s (`TIME_BUDGET`), which made it the machine's:
+/// the walk and the forward search came out complete but as efficient as
+/// the machine was fast, and the ladder's plan lacked words by how slow it
+/// was. A plan's limit is now [`PlanOptions::work`], counted.
 #[derive(Clone, Copy)]
 pub struct PlanOptions<'a> {
-    /// See [`TIME_BUDGET`].
-    pub budget: std::time::Duration,
+    /// What the plan may take, in what the planner does: the same on
+    /// every machine. At the limit the walk forces its frontier and the
+    /// forward search keeps its own -- complete, less efficient, marked
+    /// (`Cylinders::capped`).
+    pub work: crate::scene::cylinder::Work,
+    /// Which planner (`PlanChoice`); `Auto` is each in its turn.
+    pub planner: crate::scene::cylinder::PlanChoice,
+    /// **The one clock left**: where the forward search blocks the page
+    /// (the web, which has no thread to plan on) it also stops after this
+    /// long. It keeps its frontier, so the plan is complete and the
+    /// picture the same; its efficiency is then the machine's. `None`
+    /// everywhere a plan does not block.
+    pub inline: Option<std::time::Duration>,
     /// Set by the caller when the view has moved on and this plan will
     /// never be used: the walk stops at its next check and the result
     /// is meaningless. Checked between a level's batches.
@@ -347,20 +355,25 @@ pub struct PlanOptions<'a> {
     /// it makes without them.
     pub deliver: Option<&'a dyn Fn(Cylinders)>,
     pub deliver_after: std::time::Duration,
+    /// **The heaviest a hit may be from a word that lands**
+    /// (`Cylinders::evened`): such a word is drawn at no less than one
+    /// over this of its probability. 1 is even -- every word seen to land
+    /// drawn at its probability; `cylinder::HEAVIEST`, the default, leaves
+    /// the planner's rates as they are.
+    pub heaviest: f64,
 }
 
-/// The budget where a plan must block: the web, which has no threads and
-/// plans on the UI thread. Raising [`TIME_BUDGET`] to 20 s for the
-/// background thread would otherwise have let a single-core web plan
-/// freeze the page that long. Hitting it forces the frontier, so the
+/// How long a plan may block: the web, which has no threads and plans on
+/// the UI thread. Hitting it keeps the forward search's frontier, so the
 /// plan is complete and less efficient, never incomplete.
 pub const INLINE_BUDGET: std::time::Duration = std::time::Duration::from_millis(1500);
 
 impl Default for PlanOptions<'_> {
     fn default() -> Self {
-        let budget = if cfg!(target_arch = "wasm32") { INLINE_BUDGET } else { TIME_BUDGET };
         Self {
-            budget,
+            work: crate::scene::cylinder::Work::default(),
+            planner: crate::scene::cylinder::PlanChoice::Auto,
+            inline: cfg!(target_arch = "wasm32").then_some(INLINE_BUDGET),
             cancel: None,
             #[cfg(not(target_arch = "wasm32"))]
             gpu: None,
@@ -369,6 +382,7 @@ impl Default for PlanOptions<'_> {
             min_len: 0,
             deliver: None,
             deliver_after: std::time::Duration::ZERO,
+            heaviest: crate::scene::cylinder::HEAVIEST,
         }
     }
 }
@@ -1669,6 +1683,13 @@ impl Backward {
         drive(Self::cached_sliced(flame, registry, &Slicer::never()))
     }
 
+    /// [`Self::cached`] for a flame the walk was CHOSEN to plan
+    /// (`PlanChoice::Walk`): one without a many-valued variation is read
+    /// too, where the analysis otherwise leaves it to the forward search.
+    pub fn cached_chosen(flame: &Flame, registry: &VariationRegistry) -> Result<Arc<Self>, String> {
+        drive(Self::cached_sliced_as(flame, registry, &Slicer::never(), true))
+    }
+
     /// Forget the cached analysis, so the next plan builds it again. For the
     /// tests that time the build.
     pub fn forget_cached() {
@@ -1685,7 +1706,19 @@ impl Backward {
         registry: &VariationRegistry,
         slicer: &Slicer,
     ) -> Result<Arc<Self>, String> {
-        let key = Self::flame_key(flame);
+        Self::cached_sliced_as(flame, registry, slicer, false).await
+    }
+
+    /// [`Self::cached_sliced`]; `chosen` as [`Self::cached_chosen`]. A
+    /// chosen analysis is kept under a key of its own: what it reads of a
+    /// flame without arms is no answer to a caller that did not choose it.
+    pub async fn cached_sliced_as(
+        flame: &Flame,
+        registry: &VariationRegistry,
+        slicer: &Slicer,
+        chosen: bool,
+    ) -> Result<Arc<Self>, String> {
+        let key = Self::flame_key(flame) ^ if chosen { 0xC405_E4_0000_0001 } else { 0 };
         if let Some(b) = CACHE
             .lock()
             .ok()
@@ -1696,7 +1729,7 @@ impl Backward {
         // Built outside the lock: a second thread asking for the same
         // flame meanwhile builds its own rather than waiting, which
         // costs a duplicate build once and never a deadlock.
-        let b = Arc::new(Self::read_sliced(flame, registry, slicer).await?);
+        let b = Arc::new(Self::read_sliced_as(flame, registry, slicer, chosen).await?);
         if let Ok(mut c) = CACHE.lock() {
             *c = Some((key, b.clone()));
         }
@@ -1739,6 +1772,11 @@ impl Backward {
 
     /// [`Self::read`], yielding at `slicer`'s ticks.
     pub async fn read_sliced(flame: &Flame, registry: &VariationRegistry, slicer: &Slicer) -> Result<Self, String> {
+        Self::read_sliced_as(flame, registry, slicer, false).await
+    }
+
+    /// [`Self::read_sliced`]; `chosen` as [`Self::cached_chosen`].
+    pub async fn read_sliced_as(flame: &Flame, registry: &VariationRegistry, slicer: &Slicer, chosen: bool) -> Result<Self, String> {
         slicer.tick().await;
         // **The finals are the plot's, not the orbit's** (C2c): the walk
         // follows them to pull the view back, and analyses the orbit's
@@ -1805,8 +1843,10 @@ impl Backward {
         }
         if transforms.iter().all(|t| t.arms == 1) {
             // Unless it has finals, which the forward planner cannot
-            // follow (`Cylinders::walked`).
-            if finals.is_none() {
+            // follow (`Cylinders::walked`) -- or the walk was chosen
+            // (`PlanChoice::Walk`): it plans such a flame as it plans one
+            // with finals, every transform one arm.
+            if finals.is_none() && !chosen {
                 return Err("no many-valued variation; the forward planner is exact here".into());
             }
         }
@@ -4444,8 +4484,14 @@ impl Backward {
         let mut kept: Vec<(Cylinder, f64)> = Vec::new();
         let mut kept_mass = 0.0f64;
         let mut lost = 0.0f64;
-        let mut timed_out = false;
+        let mut capped = false;
         let started = web_time::Instant::now();
+        // The frontier's points pulled back so far: the plan's work
+        // (`PlanOptions::work`, `Work::points`), counted so that the same
+        // view gives the same plan on any machine. (And its nodes, for the
+        // census.)
+        let mut taken = 0usize;
+        let mut pulled = 0usize;
         // What a level made of the frontier it expanded, for `FRONTIER_FLOATS`.
         let mut growth = 1.0f64;
         // When the next plan on the way is due (`PlanOptions::deliver`).
@@ -4459,14 +4505,24 @@ impl Backward {
             if cancelled() {
                 return Err(NoCylinders::ViewIsEmpty);
             }
-            // Out of time, or about to carry more words than the replay
-            // table holds references for (`FRONTIER_FLOATS`): what is
-            // still on the frontier is FORCED as it stands. Dropping it
-            // was a hole; forcing it is waste.
+            // At the plan's limit of work, or about to carry more words
+            // than the replay table holds references for
+            // (`FRONTIER_FLOATS`): what is still on the frontier is FORCED
+            // as it stands. Dropping it was a hole; forcing it is waste.
             let projected = (frontier.len() as f64 * growth).ceil() as usize;
             let too_big = projected.saturating_mul(word_floats(depth)) > FRONTIER_FLOATS;
-            if started.elapsed() > opts.budget || too_big {
-                timed_out = !too_big;
+            let level: usize = frontier
+                .iter()
+                .map(|n| match &n.pts {
+                    Pts::Cloud(v) => v.len(),
+                    Pts::Index(v) => v.len(),
+                })
+                .sum();
+            let over = pulled.saturating_add(level) > opts.work.points;
+            pulled = pulled.saturating_add(level);
+            taken = taken.saturating_add(frontier.len());
+            if over || too_big {
+                capped = !too_big;
                 for n in frontier.drain(..) {
                     // Zero hits is not zero measure; forced all the same.
                     if n.word.is_empty() {
@@ -4613,7 +4669,9 @@ impl Backward {
             frontier = next;
             slicer.tick().await;
         }
-        self.assemble(kept, view, lost, timed_out, tr, slicer, true).await
+        #[cfg(test)]
+        crate::scene::cylinder::WORK_TAKEN.with(|w| w.set((taken, pulled)));
+        self.assemble(kept, view, lost, capped, tr, slicer, true).await
     }
 
     /// **The walk's words, made a plan**: each word once, a blur's word
@@ -4628,7 +4686,7 @@ impl Backward {
         mut kept: Vec<(Cylinder, f64)>,
         view: View,
         lost: f64,
-        timed_out: bool,
+        capped: bool,
         tr: &mut Trace,
         slicer: &Slicer,
         whole: bool,
@@ -4889,7 +4947,8 @@ impl Backward {
             mass,
             lost,
             sampling_leak: 0.0,
-            timed_out,
+            unfound: 0.0,
+            capped,
             efficiency: if mass > 0.0 { delivered / mass } else { 0.0 },
             depth,
             composable: false,
@@ -4897,6 +4956,8 @@ impl Backward {
             refs: Vec::new(),
             offset_rows: Vec::new(),
             final_rows: Vec::new(),
+            derived: false,
+            heaviest: f64::INFINITY,
         };
         Ok(plan)
     }
@@ -6143,10 +6204,10 @@ mod tests {
                 "  x{z:.0e} at {frac}: built-in {} words, lost {:.2e}, {sb:.1} s{} | twin {} words, lost {:.2e}, {st:.1} s{}",
                 pb.words.len(),
                 pb.lost,
-                if pb.timed_out { ", timed out" } else { "" },
+                if pb.capped { ", timed out" } else { "" },
                 pt.words.len(),
                 pt.lost,
-                if pt.timed_out { ", timed out" } else { "" }
+                if pt.capped { ", timed out" } else { "" }
             );
             let (xb, _) = replicated_blocks(&device, &queue, &c, Some(&pb), N, 1024, 8, REPS);
             let (xt, img) = replicated_blocks(&device, &queue, &ct, Some(&pt), N, 1024, 8, REPS);
@@ -6641,7 +6702,7 @@ mod tests {
                 // (C11) -- and that is reported, not judged.
                 if blocks == 0 {
                     let with = plan.refs.iter().flatten().count();
-                    assert!(plan.timed_out, "{name} {z:.0e}: {with} words' references do not fit their table");
+                    assert!(plan.capped, "{name} {z:.0e}: {with} words' references do not fit their table");
                     println!("  {name} {z:.0e} at {frac}: out of time, {} words, and their references do not fit the table -- not judged", plan.words.len());
                     continue;
                 }
@@ -7352,7 +7413,7 @@ mod tests {
                 let (cc, oc) = (coverage(&b, &cpu_again, view, 1000), coverage(&b, &off_plan, view, 1000));
                 println!(
                     "      CPU {cpu_ms:>6.0} ms, {:>6} words, eff {:.3}, timed out {}, coverage {cc:?} | offsets {off_ms:>6.0} ms, {:>6} words, eff {:.3}, timed out {}, coverage {oc:?} | {:.1}x",
-                    cpu_again.words.len(), cpu_again.efficiency, cpu_again.timed_out, off_plan.words.len(), off_plan.efficiency, off_plan.timed_out, cpu_ms / off_ms
+                    cpu_again.words.len(), cpu_again.efficiency, cpu_again.capped, off_plan.words.len(), off_plan.efficiency, off_plan.capped, cpu_ms / off_ms
                 );
                 let _ = cpu_plan;
                 if let (Some(cc), Some(oc)) = (cc, oc) {
@@ -7432,7 +7493,7 @@ mod tests {
             let conds = plan.words.iter().filter(|w| w.cond.is_some()).count();
             println!(
                 "  {name} {z:.0e} at {frac} [{how}]: {secs:.1} s, {} words ({conds} conditional), mass {:.3e}, light {light:.3e}, draws landing {:.4}, variance per draw / light^2 {:.3}, timed out {}; replayed at length {} ({:.1}M steps), dropped {} ({:.3} of the mass)",
-                plan.words.len(), plan.mass, lands / drawn, drawn * second / (light * light).max(1e-300), plan.timed_out,
+                plan.words.len(), plan.mass, lands / drawn, drawn * second / (light * light).max(1e-300), plan.capped,
                 tr.probed, tr.probe_steps as f64 / 1e6, tr.negligible, tr.negligible_mass / (plan.mass + tr.negligible_mass)
             );
         }
@@ -7526,7 +7587,7 @@ mod tests {
             let plan = b.plan_eval(view, PlanOptions::default(), &mut both).expect("a plan");
             println!(
                 "  {name} {z:.0e} at {frac}: {} points, {} differ, {} over a pixel from the edge ({} landing on the CPU alone; worst {:.1} px); {} of {} jobs land on the CPU and none on the GPU; plan {} words, timed out {} [{:.1} s]",
-                both.points, both.differ, both.wide, both.wide_cpu_only, both.worst_px, both.jobs_lost, both.jobs, plan.words.len(), plan.timed_out, t0.elapsed().as_secs_f64()
+                both.points, both.differ, both.wide, both.wide_cpu_only, both.worst_px, both.jobs_lost, both.jobs, plan.words.len(), plan.capped, t0.elapsed().as_secs_f64()
             );
         }
     }
@@ -7802,7 +7863,7 @@ mod tests {
             let mut polls: Vec<f64> = Vec::new();
             let mut compiled = 0.0f64;
             let got = {
-                let fut = crate::scene::cylinder::Cylinders::plan_sliced(&gj.flame, reg, view, Some(&mut web_planner), &[], &[], 0, None, &slicer);
+                let fut = crate::scene::cylinder::Cylinders::plan_sliced(&gj.flame, reg, view, Some(&mut web_planner), &[], &[], 0, None, Default::default(), &slicer);
                 let mut fut = std::pin::pin!(fut);
                 let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
                 loop {
@@ -9106,6 +9167,392 @@ mod tests {
         }
         let (lo, hi) = plans.iter().fold((f64::INFINITY, 0.0f64), |(lo, hi), &m| (lo.min(m), hi.max(m)));
         assert!(hi / lo < 1.05, "the plans either side of the graze disagree: they put {lo:.3e} to {hi:.3e} in the view");
+    }
+
+    /// **What lands beside a root's seam** (a measurement that prints): a
+    /// config of `output/` (`SEAM_OF`) planned as the app plans it, and
+    /// the words that light a disc of its picture (`SEAM_DISC=x,y,r`, in
+    /// pixels of a 1280x720 frame) replayed from every sample point by the
+    /// render's own code (`PlanGpu::offset_endpoints`, run with
+    /// `DZ_OUT_P=1`). Each sample that lands by the seam
+    /// (`SEAM_LINE=x0,y0,x1,y1`) three ways: the GPU's offset replay; f64
+    /// from the GPU's point after its absolute steps (the offset steps
+    /// alone); f64 through the whole word. Across the seam, in pixels.
+    #[test]
+    #[ignore = "needs a GPU; reads a config of output/; a measurement that prints"]
+    fn what_lands_beside_a_seam() {
+        use rayon::prelude::*;
+        assert!(std::env::var_os("DZ_OUT_P").is_some(), "run with DZ_OUT_P=1");
+        let name = std::env::var("SEAM_OF").unwrap_or_else(|_| "grand-julian-seam-fireflies-glitch".into());
+        let Ok(text) = std::fs::read_to_string(format!("output/{name}.fae")) else { return };
+        let mut cfg: crate::config::FractalConfig = serde_json::from_str(&text).expect("config");
+        let nums = |key: &str, default: &[f64]| -> Vec<f64> {
+            let v: Vec<f64> = std::env::var(key).ok().map(|s| s.split(',').filter_map(|x| x.trim().parse().ok()).collect()).unwrap_or_default();
+            if v.len() == default.len() {
+                v
+            } else {
+                default.to_vec()
+            }
+        };
+        // `SEAM_VIEW=zoom,pan_x,pan_y`: another view of the config.
+        let at = nums("SEAM_VIEW", &[cfg.zoom as f64, cfg.pan_x, cfg.pan_y]);
+        cfg.zoom = at[0] as f32;
+        (cfg.pan_x, cfg.pan_y) = (at[1], at[2]);
+        let line = nums("SEAM_LINE", &[521.5, 124.5, 552.5, 184.5]);
+        let disc = nums("SEAM_DISC", &[545.0, 165.0, 90.0]);
+        let most: usize = std::env::var("SEAM_WORDS").ok().and_then(|v| v.parse().ok()).unwrap_or(160);
+        let (device, queue) = test_device();
+        let planner = std::sync::Mutex::new(crate::scene::plan_gpu::GpuPlanner::new(&device, &queue));
+        let view = View::of(cfg.zoom as f64, [cfg.pan_x, cfg.pan_y], 1280, 720);
+        let guard = crate::variations::global_registry();
+        let plan = Cylinders::plan_opts(&cfg.flame, &guard, view, PlanOptions { gpu: Some(&planner), heaviest: 20.0, ..Default::default() }).expect("a plan");
+        let b = Backward::read(&cfg.flame, &guard).expect("walked");
+        drop(guard);
+        let gpu = crate::scene::plan_gpu::PlanGpu::new(&device, &queue, &cfg.flame, b.sample());
+        let table = crate::scene::cylinder::pack_words(&plan, &cfg.flame);
+        let stride = table[0] as usize;
+        let blocks = table[3] as usize;
+        assert!(blocks != 0, "the references do not fit the table");
+        let (zoom, rot) = (cfg.zoom as f64, cfg.rotation as f64);
+        let (cr, sr) = (rot.cos(), rot.sin());
+        let pixel = move |rel: [f64; 2]| [640.0 + (rel[0] * cr - rel[1] * sr) * zoom * 180.0, 360.0 + (rel[0] * sr + rel[1] * cr) * zoom * 180.0];
+        let len_l = (line[2] - line[0]).hypot(line[3] - line[1]);
+        let t = [(line[2] - line[0]) / len_l, (line[3] - line[1]) / len_l];
+        let (l0, l1) = (line[0], line[1]);
+        // A pixel as (along the seam, across it).
+        let seam = move |p: [f64; 2]| [(p[0] - l0) * t[0] + (p[1] - l1) * t[1], -(p[0] - l0) * t[1] + (p[1] - l1) * t[0]];
+        let blurred = |w: usize| plan.words[w].word.iter().any(|&s| b.alphabet.iter().any(|a| a.sym == s && a.renewal.is_some()));
+        // Not a word drawn conditionally: its sample is an offset from its
+        // piece, which `ct_offsets` (what the endpoints run) does not make.
+        let with: Vec<usize> = (0..plan.words.len()).filter(|&w| plan.refs[w].is_some() && plan.words[w].cond.is_none()).collect();
+        println!(
+            "{name}: {} words, {} with references and no conditional draw, {} of those through a blur; mass {:.3e}, lost {:.3e}",
+            plan.words.len(),
+            with.len(),
+            with.iter().filter(|&&w| blurred(w)).count(),
+            plan.mass,
+            plan.lost
+        );
+        let sample = b.sample();
+        let run = |ws: &[usize], pts: &[usize]| -> Vec<[f32; 4]> {
+            let mut out = Vec::with_capacity(ws.len() * pts.len());
+            for chunk in ws.chunks((4_000_000 / pts.len()).max(1)) {
+                let jobs: Vec<[f32; 4]> = chunk
+                    .iter()
+                    .flat_map(|&w| {
+                        let rec = (crate::scene::cylinder::HEADER_FLOATS + w * stride) as f32;
+                        let blk = table[blocks + w];
+                        pts.iter().map(move |&i| [rec, blk, sample[i][0] as f32, sample[i][1] as f32])
+                    })
+                    .collect();
+                out.extend(gpu.offset_endpoints(&cfg.flame, &table, &jobs));
+            }
+            out
+        };
+        // The words that light the disc, by what they put in it.
+        let pts1: Vec<usize> = (0..sample.len()).step_by((sample.len() / 256).max(1)).collect();
+        let got = run(&with, &pts1);
+        let mut lit: Vec<(usize, f64)> = with
+            .iter()
+            .enumerate()
+            .map(|(k, &w)| {
+                let n = got[k * pts1.len()..(k + 1) * pts1.len()]
+                    .iter()
+                    .filter(|g| {
+                        let p = pixel([g[2] as f64, g[3] as f64]);
+                        (p[0] - disc[0]).hypot(p[1] - disc[1]) <= disc[2]
+                    })
+                    .count();
+                (w, plan.words[w].prob * n as f64 / pts1.len() as f64)
+            })
+            .filter(|x| x.1 > 0.0)
+            .collect();
+        lit.sort_by(|a, b| b.1.total_cmp(&a.1));
+        // **The words with no reference** (no seed of theirs landed, so
+        // the render replays them in absolute f32 whatever the depth): the
+        // frame's light they carry by f64, and how far the GPU's plain
+        // replay puts it from f64, in pixels.
+        {
+            let framed = |p: [f64; 2]| p[0] >= 0.0 && p[0] < 1280.0 && p[1] >= 0.0 && p[1] < 720.0;
+            let with_light: f64 = with
+                .iter()
+                .enumerate()
+                .map(|(k, &w)| plan.words[w].prob * got[k * pts1.len()..(k + 1) * pts1.len()].iter().filter(|g| framed(pixel([g[2] as f64, g[3] as f64]))).count() as f64)
+                .sum();
+            let bare: Vec<usize> = (0..plan.words.len()).filter(|&w| plan.refs[w].is_none()).collect();
+            let followed: Vec<usize> = bare.iter().copied().filter(|&w| !blurred(w)).collect();
+            let mut jobs: Vec<[f32; 4]> = Vec::new();
+            for &w in &followed {
+                let rec = (crate::scene::cylinder::HEADER_FLOATS + w * stride) as f32;
+                jobs.extend(pts1.iter().map(|&i| [rec, 0.0, sample[i][0] as f32, sample[i][1] as f32]));
+            }
+            let (mut light, mut gpu_light, mut errs) = (0.0f64, 0.0f64, Vec::new());
+            if !jobs.is_empty() {
+                let plain = gpu.offset_endpoints(&cfg.flame, &table, &jobs);
+                for (k, &w) in followed.iter().enumerate() {
+                    let syms: Vec<(&IfsMap<Map2>, u32)> = plan.words[w].word.iter().map(|&s| b.sym_map(s).expect("symbol")).collect();
+                    for (j, &i) in pts1.iter().enumerate() {
+                        let g = plain[k * pts1.len() + j];
+                        let mut x = [sample[i][0] as f32 as f64, sample[i][1] as f32 as f64];
+                        for (map, arm) in &syms {
+                            x = forward(map, x, *arm);
+                        }
+                        let want = pixel([x[0] - view.centre[0], x[1] - view.centre[1]]);
+                        let have = pixel([g[0] as f64 - view.centre[0], g[1] as f64 - view.centre[1]]);
+                        if framed(have) {
+                            gpu_light += plan.words[w].prob;
+                        }
+                        if framed(want) {
+                            light += plan.words[w].prob;
+                            errs.push((have[0] - want[0]).hypot(have[1] - want[1]));
+                        }
+                    }
+                }
+            }
+            errs.sort_by(f64::total_cmp);
+            let q = |f: f64| errs.get(((errs.len() as f64 * f) as usize).min(errs.len().saturating_sub(1))).copied().unwrap_or(f64::NAN);
+            println!(
+                "  {} words carry no reference ({} through a blur, not followed here; lengths {:?}): by f64 they put {:.4}% of the referenced words' light in the frame (the GPU's plain replay {:.4}%); {} samples in frame, the plain replay off by a median of {:.1} px, 90% {:.1}, most {:.1}",
+                bare.len(),
+                bare.len() - followed.len(),
+                {
+                    let mut l: Vec<usize> = bare.iter().map(|&w| plan.words[w].word.len()).collect();
+                    l.sort_unstable();
+                    l.dedup();
+                    l
+                },
+                100.0 * light / with_light.max(1e-300),
+                100.0 * gpu_light / with_light.max(1e-300),
+                errs.len(),
+                q(0.5),
+                q(0.9),
+                q(1.0)
+            );
+        }
+        let all: f64 = lit.iter().map(|x| x.1).sum();
+        let chosen: Vec<usize> = lit.iter().take(most).map(|x| x.0).collect();
+        let held: f64 = lit.iter().take(most).map(|x| x.1).sum();
+        println!("  {} words light the disc; the {} taken hold {:.1}% of its light", lit.len(), chosen.len(), 100.0 * held / all.max(1e-300));
+        struct Rec {
+            w: usize,
+            i: usize,
+            /// The GPU's point after its absolute steps.
+            p: [f64; 2],
+            g: [f64; 2],
+            a: [f64; 2],
+            b: Option<[f64; 2]>,
+        }
+        let c = view.centre;
+        let info: Vec<(Vec<(&IfsMap<Map2>, u32)>, usize, bool)> = chosen
+            .iter()
+            .map(|&w| {
+                let syms = plan.words[w].word.iter().map(|&s| b.sym_map(s).expect("symbol")).collect();
+                (syms, plan.refs[w].as_ref().expect("references").m, blurred(w))
+            })
+            .collect();
+        {
+            let mut ms = std::collections::BTreeMap::new();
+            for (k, (syms, m, bl)) in info.iter().enumerate() {
+                *ms.entry((syms.len(), *m, plan.refs[chosen[k]].as_ref().map_or(0, |r| r.chains.len()), *bl)).or_insert(0usize) += 1;
+            }
+            println!("  (length, m, chains, through a blur): words -- {ms:?}");
+        }
+        let pts2: Vec<usize> = (0..sample.len()).collect();
+        let near = |s: [f64; 2]| s[0] >= 0.0 && s[0] <= len_l && s[1].abs() <= 6.0;
+        let mut recs: Vec<Rec> = Vec::new();
+        for (ck, chunk) in chosen.chunks(32).enumerate() {
+            let got = run(chunk, &pts2);
+            let info = &info[ck * 32..];
+            recs.par_extend(got.par_iter().enumerate().filter_map(|(k, g)| {
+                let wk = k / pts2.len();
+                let i = pts2[k % pts2.len()];
+                let (syms, m, bl) = &info[wk];
+                let end = |from: usize, mut x: [f64; 2]| {
+                    for (map, arm) in &syms[from..] {
+                        x = forward(map, x, *arm);
+                    }
+                    seam(pixel([x[0] - c[0], x[1] - c[1]]))
+                };
+                let gs = seam(pixel([g[2] as f64, g[3] as f64]));
+                let a = end(*m, [g[0] as f64, g[1] as f64]);
+                let whole = (!*bl).then(|| end(0, [sample[i][0] as f32 as f64, sample[i][1] as f32 as f64]));
+                (near(gs) || near(a) || whole.is_some_and(near)).then_some(Rec { w: chunk[wk], i, p: [g[0] as f64, g[1] as f64], g: gs, a, b: whole })
+            }));
+        }
+        println!("  {} samples by the seam ({:.0} px of it, 6 px either side)", recs.len(), len_l);
+        // The light across the seam, a quarter pixel a bin, each sample its
+        // word's probability.
+        let bin = |x: f64| ((x + 4.0) / 0.25).floor();
+        let mut hist = vec![[0.0f64; 4]; 32];
+        let mut put = |s: [f64; 2], col: usize, p: f64| {
+            if s[0] >= 0.0 && s[0] <= len_l && s[1] >= -4.0 && s[1] < 4.0 {
+                hist[bin(s[1]) as usize][col] += p;
+            }
+        };
+        for r in &recs {
+            let p = plan.words[r.w].prob;
+            put(r.g, 0, p);
+            put(r.a, 1, p);
+            if let Some(whole) = r.b {
+                put(whole, 2, p);
+                put(r.g, 3, p);
+            }
+        }
+        let level = |col: usize| (hist[..6].iter().chain(&hist[26..]).map(|h| h[col]).sum::<f64>() / 12.0).max(1e-300);
+        let lv = [level(0), level(1), level(2), level(3)];
+        println!("  across (px) | GPU offsets | f64 from the absolute point | f64 whole word | GPU, the words f64 follows whole   (each over its level 2.5 px out)");
+        for (k, h) in hist.iter().enumerate() {
+            println!("  {:+6.2} | {:6.3} | {:6.3} | {:6.3} | {:6.3}", -4.0 + 0.25 * k as f64 + 0.125, h[0] / lv[0], h[1] / lv[1], h[2] / lv[2], h[3] / lv[3]);
+        }
+        // How far the GPU is from f64, sample by sample, by where f64 lands.
+        // The offset steps are judged: with each reference formed in f32
+        // in the shader, 283 of the reported view's 2,024 samples within
+        // 3 px of its seam were sent an arm away.
+        let mut wild = (0usize, 0usize);
+        for (what, of) in [("the offset steps (GPU against f64 from the absolute point)", 0usize), ("the whole word (GPU against f64)", 1), ("the absolute steps (f64 from the GPU's absolute point against f64 whole)", 2)] {
+            println!("  {what}:");
+            for lo in -3..3 {
+                let (mut n, mut across, mut dist, mut over, mut far) = (0usize, 0.0f64, 0.0f64, 0usize, 0usize);
+                for r in &recs {
+                    let (got, want) = match of {
+                        0 => (r.g, Some(r.a)),
+                        1 => (r.g, r.b),
+                        _ => (r.a, r.b),
+                    };
+                    let Some(want) = want else { continue };
+                    if !(want[0] >= 0.0 && want[0] <= len_l && want[1] >= lo as f64 && want[1] < lo as f64 + 1.0) {
+                        continue;
+                    }
+                    let d = [got[0] - want[0], got[1] - want[1]];
+                    let h = d[0].hypot(d[1]);
+                    n += 1;
+                    if h.is_finite() && h <= 1.0 {
+                        across += d[1];
+                        dist += h;
+                    }
+                    over += (h > 0.25) as usize;
+                    far += !(h <= 1.0) as usize;
+                }
+                if of == 0 {
+                    wild = (wild.0 + over, wild.1 + n);
+                }
+                let near_n = (n - far).max(1) as f64;
+                println!("    f64 at {lo:+} to {:+} px: {n} samples; of those within a pixel, mean across {:+.4} px, mean distance {:.4} px; {over} off by over a quarter pixel, {far} by over one", lo + 1, across / near_n, dist / near_n);
+            }
+        }
+        // **Word by word, at its last step**: where the sample and its
+        // reference stand in the last kernel's frame (`y`, the distance
+        // from the root's cut along -x), in f64 and as the shader forms the
+        // reference there (the row's f32 pre-affine of the f32 base, with
+        // and without a fused multiply-add). A sample is LOST where f64's
+        // offset steps land it by the seam and the GPU over a pixel away;
+        // GAINED where the GPU lands it by the seam and f64 does not.
+        {
+            use crate::scene::forward_delta::forward_row;
+            let at: std::collections::HashMap<usize, usize> = chosen.iter().enumerate().map(|(k, &w)| (w, k)).collect();
+            let by = |s: [f64; 2]| s[0] >= 0.0 && s[0] <= len_l && s[1].abs() <= 3.0;
+            let mut words: std::collections::BTreeMap<usize, Vec<&Rec>> = Default::default();
+            for r in &recs {
+                if by(r.a) || by(r.g) {
+                    words.entry(r.w).or_default().push(r);
+                }
+            }
+            println!("  word | last symbols | prob | reference y (f64) | shader's y less f64's (plain, fused) | kept -side +side | lost -side +side | gained | lost samples' y from..to | kept samples' least |y| | px per unit y");
+            for (w, rs) in &words {
+                if rs.len() < 5 {
+                    continue;
+                }
+                let (syms, m, _) = &info[at[w]];
+                let n = syms.len();
+                let (last, _arm) = syms[n - 1];
+                let pre = match &last.forward {
+                    Map2::Nonlinear(k) => k.pre,
+                    Map2::Sum(s) => s.pre,
+                    _ => continue,
+                };
+                let row = forward_row(&last.forward);
+                let refs = plan.refs[*w].as_ref().expect("references");
+                let base = *refs.chains[0].bases.last().expect("a base");
+                let v64 = pre.apply(base);
+                let (zx, zy) = (base[0] as f32, base[1] as f32);
+                let plain = row[8] * zx + row[9] * zy + row[11];
+                let fused = row[8].mul_add(zx, row[9].mul_add(zy, row[11]));
+                let frame = |r: &Rec| {
+                    let mut x = r.p;
+                    for (map, arm) in &syms[*m..n - 1] {
+                        x = forward(map, x, *arm);
+                    }
+                    pre.apply(x)
+                };
+                let (mut kept, mut lost, mut gained) = ([0usize; 2], [0usize; 2], 0usize);
+                let (mut lo, mut hi, mut least) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY);
+                // Pixels across the seam per unit of y, from the kept samples.
+                let (mut sy, mut sa, mut syy, mut sya, mut sn) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64);
+                for r in rs {
+                    let d = (r.g[0] - r.a[0]).hypot(r.g[1] - r.a[1]);
+                    let side = (r.a[1] >= 0.0) as usize;
+                    if !by(r.a) {
+                        gained += 1;
+                        continue;
+                    }
+                    let y = frame(r)[1];
+                    if d <= 1.0 {
+                        kept[side] += 1;
+                        least = least.min(y.abs());
+                        sy += y;
+                        sa += r.a[1];
+                        syy += y * y;
+                        sya += y * r.a[1];
+                        sn += 1.0;
+                    } else {
+                        lost[side] += 1;
+                        lo = lo.min(y);
+                        hi = hi.max(y);
+                    }
+                }
+                let slope = (sn * sya - sy * sa) / (sn * syy - sy * sy);
+                let word = &plan.words[*w].word;
+                println!(
+                    "  {w:5} | {:?} | {:.2e} | {:+.3e} | {:+.3e} {:+.3e} | {} {} | {} {} | {gained} | {:+.3e}..{:+.3e} | {:.3e} | {:.3e}",
+                    &word[n.saturating_sub(3)..],
+                    plan.words[*w].prob,
+                    v64[1],
+                    plain as f64 - v64[1],
+                    fused as f64 - v64[1],
+                    kept[0],
+                    kept[1],
+                    lost[0],
+                    lost[1],
+                    lo,
+                    hi,
+                    least,
+                    slope
+                );
+            }
+        }
+        let mut shown = 0;
+        for r in &recs {
+            let d = (r.g[0] - r.a[0]).hypot(r.g[1] - r.a[1]);
+            if r.a[0] >= 0.0 && r.a[0] <= len_l && r.a[1].abs() <= 1.5 && !(d <= 0.3) && shown < 6 {
+                shown += 1;
+                let refs = plan.refs[r.w].as_ref().expect("references");
+                println!(
+                    "    word {} (len {}, m {}, {} chains) point {}: f64 offsets at ({:.2}, {:+.3}), GPU at ({:.2}, {:+.3}), whole {:?}; word {:?}",
+                    r.w,
+                    plan.words[r.w].word.len(),
+                    refs.m,
+                    refs.chains.len(),
+                    r.i,
+                    r.a[0],
+                    r.a[1],
+                    r.g[0],
+                    r.g[1],
+                    r.b.map(|x| [(x[0] * 100.0).round() / 100.0, (x[1] * 1000.0).round() / 1000.0]),
+                    plan.words[r.w].word
+                );
+            }
+        }
+        assert!(wild.0 * 1000 <= wild.1, "{} of {} samples by the seam are over a quarter pixel from f64 in their offset steps", wild.0, wild.1);
     }
 }
 

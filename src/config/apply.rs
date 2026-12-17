@@ -142,6 +142,14 @@ pub fn apply(config: &mut FractalConfig, target: EditingTarget, path: &ConfigPat
             ConfigPath::CylinderAlways => {
                 config.cylinder_always = value.try_into()?;
             }
+            ConfigPath::CylinderPlanner => {
+                let code: u32 = value.try_into()?;
+                config.cylinder_planner = crate::scene::cylinder::PlanChoice::from_code(code);
+            }
+            ConfigPath::CylinderCompleteness => {
+                let code: u32 = value.try_into()?;
+                config.cylinder_completeness = crate::scene::cylinder::Completeness::from_code(code);
+            }
             ConfigPath::CylinderTrim => {
                 config.cylinder_trim = value.try_into()?;
             }

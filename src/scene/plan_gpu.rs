@@ -54,6 +54,9 @@ enum Mode {
     Disc = 0,
     /// Two u32s: the end point's f32 bits.
     Endpoint = 1,
+    /// As `Endpoint`, a word being steps of two u32s: a symbol, then the
+    /// coordinates of its draws (`ct_rng_at`; the ladder's words).
+    Drawn = 2,
 }
 
 /// Mirrors `GatherView` in `plan_gather.wgsl`.
@@ -175,6 +178,12 @@ pub struct PlanGpu {
     /// `plan_offsets` (tracker P6), built the first time it is asked for:
     /// its pipeline, its group-2 layout, and an empty group 1.
     offsets: Option<(wgpu::ComputePipeline, wgpu::BindGroupLayout, wgpu::BindGroup)>,
+    /// `ladder_offsets` (general-deep-zoom.md, section 13, item 6), built
+    /// the first time it is asked for, as `offsets` is.
+    ladder_pass: Option<(wgpu::ComputePipeline, wgpu::BindGroupLayout, wgpu::BindGroup)>,
+    /// The references the ladder's samples are carried by
+    /// ([`Self::set_ladder_table`]).
+    ladder_table: Option<wgpu::Buffer>,
 }
 
 /// **The most candidate slots one fused batch asks for.** A level's seeds
@@ -221,7 +230,7 @@ impl PlanGpu {
         let src = format!(
             "{}\n{}\n{}",
             builder.build_plan_eval(flame),
-            crate::scene::forward_delta::replay_delta_wgsl(flame.transforms.iter().flat_map(|t| t.variations.keys().map(String::as_str))),
+            crate::scene::forward_delta::replay_delta_wgsl(flame.transforms.iter().flat_map(|t| t.variations.keys().map(String::as_str)), crate::scene::carried::Carried::of(flame, &crate::variations::global_registry()).is_some()),
             r#"
 @group(2) @binding(0) var<storage, read> cylinders: array<f32>;
 @group(2) @binding(1) var<storage, read> dz_jobs: array<vec4<f32>>;
@@ -256,6 +265,9 @@ fn dz_endpoints(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 "#
         );
+        // `DZ_OUT_P=1` (a measurement's): the point after the absolute
+        // steps in place of the plain replay's end.
+        let src = if std::env::var_os("DZ_OUT_P").is_some() { src.replace("vec4<f32>(q, rel)", "vec4<f32>(p, rel)") } else { src };
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("offset endpoints"),
             source: wgpu::ShaderSource::Wgsl(src.into()),
@@ -400,6 +412,129 @@ fn dz_endpoints(@builtin(global_invocation_id) gid: vec3<u32>) {
         got
     }
 
+    /// **The references the ladder's samples are carried by**
+    /// (`scene::carried::RefTable`): the offset replay's rows and a record
+    /// and a block a reference, as [`Self::ladder_offsets`] reads them.
+    /// Written once a level, not once a batch.
+    pub fn set_ladder_table(&mut self, table: &[f32]) {
+        use wgpu::util::DeviceExt;
+        self.ladder_table = Some(self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Ladder References"),
+            contents: bytemuck::cast_slice(table),
+            usage: wgpu::BufferUsages::STORAGE,
+        }));
+    }
+
+    /// **The ladder's samples in offsets** (general-deep-zoom.md, section
+    /// 13, item 6). Sample `j` is `words[j * l..][..l]` from the start
+    /// point `meta[j][2]`, carried by the reference whose record and block
+    /// in the table ([`Self::set_ladder_table`]) are `meta[j][0]` and
+    /// `meta[j][1]`: its word absolutely to the reference's `m`, then the
+    /// reference's chains by `ct_offsets`, the render's own arithmetic.
+    /// Back a sample: its end less the table's centre, and the squared
+    /// distance from the sample at `m` to the nearest of the reference's
+    /// bases.
+    pub fn ladder_offsets(&mut self, flame: &Flame, words: &[u32], l: usize, meta: &[[u32; 4]]) -> Vec<[f32; 4]> {
+        use wgpu::util::DeviceExt;
+        let n = meta.len();
+        if n == 0 {
+            return Vec::new();
+        }
+        assert_eq!(words.len(), n * l, "a word a sample");
+        let t0 = web_time::Instant::now();
+        if self.ladder_pass.is_none() {
+            self.ladder_pass = Some(self.build_ladder_pass(flame));
+        }
+        let (pipe, layout2, g1) = self.ladder_pass.as_ref().expect("built");
+        let table = self.ladder_table.as_ref().expect("the references' table is set before its samples are asked");
+        let device = &self.device;
+        let st = wgpu::BufferUsages::STORAGE;
+        let mut data: Vec<u32> = Vec::with_capacity(4 + 4 * n + words.len());
+        data.extend([n as u32, l as u32, 0, 0]);
+        data.extend(meta.iter().flatten());
+        data.extend_from_slice(words);
+        let data_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("Ladder Offsets Data"), contents: bytemuck::cast_slice(&data), usage: st });
+        let bytes = (n * 16) as u64;
+        let out = device.create_buffer(&wgpu::BufferDescriptor { label: Some("Ladder Offsets Out"), size: bytes, usage: st | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+        let stage = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Ladder Offsets Stage"),
+            size: bytes,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let g2 = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Ladder Offsets"),
+            layout: layout2,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: table.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: data_buf.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 2, resource: self.points.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 3, resource: out.as_entire_binding() },
+            ],
+        });
+        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("Ladder Offsets") });
+        {
+            let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("Ladder Offsets"), timestamp_writes: None });
+            pass.set_pipeline(pipe);
+            pass.set_bind_group(0, &self.group0, &[]);
+            pass.set_bind_group(1, g1, &[]);
+            pass.set_bind_group(2, &g2, &[]);
+            pass.dispatch_workgroups((n as u32).div_ceil(64), 1, 1);
+        }
+        enc.copy_buffer_to_buffer(&out, 0, &stage, 0, bytes);
+        let pack = t0.elapsed().as_secs_f64() * 1e3;
+        self.queue.submit(Some(enc.finish()));
+        stage.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        let got: Vec<[f32; 4]> = bytemuck::cast_slice::<u8, [f32; 4]>(&stage.slice(..).get_mapped_range()).to_vec();
+        self.totals.pack += pack;
+        self.totals.wait += t0.elapsed().as_secs_f64() * 1e3 - pack;
+        self.batches += 1;
+        got
+    }
+
+    /// `ladder_offsets`' pipeline: the planner's shader, the offset
+    /// replay's forms with the flame's derived ones, and the kernel, in
+    /// group 2.
+    fn build_ladder_pass(&self, flame: &Flame) -> (wgpu::ComputePipeline, wgpu::BindGroupLayout, wgpu::BindGroup) {
+        let device = &self.device;
+        let builder = crate::shader_builder_v2::ShaderBuilder::new(crate::variations::global_registry().clone());
+        let src = format!(
+            "{}\n{}\n{}",
+            builder.build_plan_eval(flame),
+            crate::scene::forward_delta::replay_delta_wgsl(flame.transforms.iter().flat_map(|t| t.variations.keys().map(String::as_str)), true),
+            include_str!("../../shaders/core/ladder_offsets.wgsl"),
+        );
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("Ladder Offsets"), source: wgpu::ShaderSource::Wgsl(src.into()) });
+        let storage = |binding: u32, read_only: bool| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::COMPUTE,
+            ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only }, has_dynamic_offset: false, min_binding_size: None },
+            count: None,
+        };
+        let layout0 = self.pipeline.get_bind_group_layout(0);
+        let empty = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("Ladder Offsets Empty"), entries: &[] });
+        let layout2 = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Ladder Offsets Batch"),
+            entries: &[storage(0, true), storage(1, true), storage(2, true), storage(3, false)],
+        });
+        let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Ladder Offsets"),
+            bind_group_layouts: &[Some(&layout0), Some(&empty), Some(&layout2)],
+            immediate_size: 0,
+        });
+        let pipe = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("Ladder Offsets"),
+            layout: Some(&pl),
+            module: &module,
+            entry_point: Some("ladder_offsets"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
+        let g1 = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &empty, entries: &[] });
+        (pipe, layout2, g1)
+    }
+
     /// `plan_offsets`' pipeline: the planner's shader, the offset replay's
     /// forms (`replay_delta.wgsl`) and the kernel, in group 2.
     fn build_offsets(&self, flame: &Flame) -> (wgpu::ComputePipeline, wgpu::BindGroupLayout, wgpu::BindGroup) {
@@ -408,7 +543,7 @@ fn dz_endpoints(@builtin(global_invocation_id) gid: vec3<u32>) {
         let src = format!(
             "{}\n{}\n{}",
             builder.build_plan_eval(flame),
-            crate::scene::forward_delta::replay_delta_wgsl(flame.transforms.iter().flat_map(|t| t.variations.keys().map(String::as_str))),
+            crate::scene::forward_delta::replay_delta_wgsl(flame.transforms.iter().flat_map(|t| t.variations.keys().map(String::as_str)), crate::scene::carried::Carried::of(flame, &crate::variations::global_registry()).is_some()),
             include_str!("../../shaders/core/plan_offsets.wgsl"),
         );
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("Plan Offsets"), source: wgpu::ShaderSource::Wgsl(src.into()) });
@@ -673,7 +808,22 @@ fn dz_endpoints(@builtin(global_invocation_id) gid: vec3<u32>) {
             points_len: sample.len(),
             _flame_buffers: vec![t_buf, v_buf, p_buf, a_buf, m_buf],
             offsets: None,
+            ladder_pass: None,
+            ladder_table: None,
         }
+    }
+
+    /// **Replace the sample points**: the ladder's start points, which the
+    /// kernel itself makes from scattered seeds (`scene::ladder`), written
+    /// back as what its words then start from.
+    pub fn set_points(&mut self, sample: &[[f64; 2]]) {
+        let pts: Vec<[f32; 2]> = sample.iter().map(|p| [p[0] as f32, p[1] as f32]).collect();
+        self.points = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Plan Eval Points"),
+            contents: bytemuck::cast_slice(&pts),
+            usage: wgpu::BufferUsages::STORAGE,
+        });
+        self.points_len = sample.len();
     }
 
     /// **Upload the walk's indexes**, so gathers run here. Until this is
@@ -731,6 +881,23 @@ fn dz_endpoints(@builtin(global_invocation_id) gid: vec3<u32>) {
     pub fn endpoints(&mut self, jobs: &[EvalJob]) -> Vec<Option<[f32; 2]>> {
         let view = View { centre: [0.0, 0.0], radius: 0.0, plotted: false };
         self.run(view, jobs, Mode::Endpoint, |w| {
+            w.chunks_exact(2)
+                .map(|c| {
+                    let (x, y) = (f32::from_bits(c[0]), f32::from_bits(c[1]));
+                    (c[0] != 0x7fc0_0000 && x.is_finite() && y.is_finite()).then_some([x, y])
+                })
+                .collect()
+        })
+    }
+
+    /// [`Self::endpoints`] for words of steps with their draws: each word
+    /// is `[symbol, draws]` pairs, the step's randomness its draws' alone
+    /// (`plan_eval.wgsl`, mode 2). The ladder's, for flames whose maps
+    /// draw.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn endpoints_drawn(&mut self, jobs: &[EvalJob]) -> Vec<Option<[f32; 2]>> {
+        let view = View { centre: [0.0, 0.0], radius: 0.0, plotted: false };
+        self.run(view, jobs, Mode::Drawn, |w| {
             w.chunks_exact(2)
                 .map(|c| {
                     let (x, y) = (f32::from_bits(c[0]), f32::from_bits(c[1]));
@@ -801,7 +968,7 @@ fn dz_endpoints(@builtin(global_invocation_id) gid: vec3<u32>) {
         if entries == 0 {
             return None;
         }
-        let per = if mode == Mode::Endpoint { 2 } else { 1 };
+        let per = if mode == Mode::Disc { 1 } else { 2 };
         let t_pack = web_time::Instant::now();
         let (data, n_jobs, words_base, idx_base) = Self::pack_plain(jobs);
         let (gx, gy, row) = grid(entries, 64);
@@ -1257,7 +1424,8 @@ impl Evaluate for OffsetReplays<'_> {
             mass: 1.0,
             lost: 0.0,
             sampling_leak: 0.0,
-            timed_out: false,
+            unfound: 0.0,
+            capped: false,
             efficiency: 1.0,
             depth,
             composable: false,
@@ -1265,6 +1433,8 @@ impl Evaluate for OffsetReplays<'_> {
             refs: node_refs,
             offset_rows: b.forward_rows(),
             final_rows: Vec::new(),
+            derived: false,
+            heaviest: f64::INFINITY,
         };
         let table = pack_words(&cyl, self.flame);
         let (stride, blocks) = (table[0] as usize, table[3] as usize);
@@ -1367,11 +1537,43 @@ pub struct GpuPlanner {
     /// A flame whose kernel failed to build plans on the CPU, and is not
     /// retried until another flame has been planned.
     failed: Option<u64>,
+    /// **The ladder's kernel** (`scene::ladder`) for the flame it planned
+    /// last, and the start points it made with it: a flame the proving
+    /// planners refuse has no walk, so no sample of the walk's.
+    #[cfg(not(target_arch = "wasm32"))]
+    ladder: Option<(u64, PlanGpu, Arc<crate::scene::ladder::Starts>)>,
 }
 
 impl GpuPlanner {
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
-        Self { device: device.clone(), queue: queue.clone(), current: None, failed: None }
+        Self {
+            device: device.clone(),
+            queue: queue.clone(),
+            current: None,
+            failed: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            ladder: None,
+        }
+    }
+
+    /// **The ladder's kernel for `flame` and its start points**, made by
+    /// `make` on first use (the kernel built, the points run through it)
+    /// and kept while the flame is the one planned. `None` where `make`
+    /// gives none: the kernel did not build, or the flame's points do not
+    /// stay finite.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn for_ladder(
+        &mut self,
+        flame: &Flame,
+        make: impl FnOnce(&wgpu::Device, &wgpu::Queue) -> Option<(PlanGpu, crate::scene::ladder::Starts)>,
+    ) -> Option<(&mut PlanGpu, Arc<crate::scene::ladder::Starts>)> {
+        let key = Backward::flame_key(flame);
+        if !self.ladder.as_ref().is_some_and(|(k, _, _)| *k == key) {
+            self.ladder = None;
+            let (gpu, starts) = make(&self.device, &self.queue)?;
+            self.ladder = Some((key, gpu, Arc::new(starts)));
+        }
+        self.ladder.as_mut().map(|(_, g, s)| (g, s.clone()))
     }
 
     /// The evaluator for `flame`, whose walk is `b`: built on first use,

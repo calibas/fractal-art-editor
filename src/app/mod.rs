@@ -898,6 +898,9 @@ impl App {
         );
         // The app plans deep-zoom cylinders off the UI thread.
         flame_renderer.set_background_planning(true);
+        // ...as the machine's settings say (`plan_pacing`): the defaults
+        // until the first frame reads them.
+        plan_pacing(&mut flame_renderer, &Default::default());
 
         // ConfigManager loads SystemSettings automatically
         let config_manager = ConfigManager::new(initial_config.clone());
@@ -1379,6 +1382,7 @@ impl App {
                                         ));
                                         if let Some(r) = app.flame_renderer.as_mut() {
                                             r.set_background_planning(true);
+                                            plan_pacing(r, &app.config_manager.system_settings().focused);
                                         }
                                         app.effect_chain = crate::renderer::effect_chain::EffectChainRunner::new(
                                             &app.gpu.device,
@@ -1448,6 +1452,7 @@ impl App {
                                         std::panic::resume_unwind(payload);
                                     }
                                     log::error!("The GPU device was lost mid-frame; the frame is abandoned and the GPU rebuilt");
+                                    crate::gpu::device::note_gpu_event(&format!("a frame met the lost device: the GPU is rebuilt [{}]", crate::gpu::activity::export_note()));
                                     app.needs_surface_recreate = true;
                                     app.loss_rebuild = true;
                                     window.request_redraw();
@@ -1461,8 +1466,9 @@ impl App {
                             };
                             match frame {
                                 Ok(_) => {},
-                                Err(RenderError::Lost | RenderError::Outdated) => {
+                                Err(e @ (RenderError::Lost | RenderError::Outdated)) => {
                                     log::warn!("Surface lost/outdated, scheduling recovery...");
+                                    crate::gpu::device::note_gpu_event(&format!("surface {e:?}: the GPU is rebuilt [{}]", crate::gpu::activity::export_note()));
                                     #[cfg(not(target_arch = "wasm32"))]
                                     { app.needs_surface_recreate = true; }
                                     #[cfg(target_arch = "wasm32")]
@@ -1480,6 +1486,7 @@ impl App {
                                 }
                                 Err(e) => {
                                     log::error!("Surface error: {:?}, scheduling recovery...", e);
+                                    crate::gpu::device::note_gpu_event(&format!("surface error {e:?}: the GPU is rebuilt [{}]", crate::gpu::activity::export_note()));
                                     #[cfg(not(target_arch = "wasm32"))]
                                     { app.needs_surface_recreate = true; }
                                     #[cfg(target_arch = "wasm32")]
@@ -2363,7 +2370,11 @@ impl App {
                 // exporter rounds an odd side down.
                 let (width, height) = export_settings.size_override.unwrap_or(config.image_size);
 
+                let focused = self.config_manager.system_settings().focused.clamped();
                 let export_config = AnimationExportConfig {
+                    plans: crate::animation::export::VideoPlans { shared: focused.video_shared, even: focused.video_even, margin: focused.margin as f64 },
+                    // Beside the app's window (`RenderJob::shares_gpu`).
+                    shares_gpu: true,
                     config,
                     animation: animation.clone(),
                     output_path: export_settings.output_path.clone(),
@@ -2434,6 +2445,9 @@ impl App {
                         Ok(result) => {
                             println!("\nAnimation export complete!");
                             println!("  {} frames in {:.1}s", result.total_frames, result.total_time_ms / 1000.0);
+                            if result.plans_made > 0 {
+                                println!("  Focused Rendering plans: {} for {} frames", result.plans_made, result.total_frames);
+                            }
                             println!("  Output: {}", result.output_path.display());
 
                             if let Ok(mut s) = status_arc.lock() {
@@ -3297,10 +3311,11 @@ impl App {
                         self.config_manager.system_settings().burn_in,
                     );
                 }
-                // A new plan arrived: what was accumulated was drawn
-                // under the previous one (or none) and carries a
-                // different weight, so the picture starts again.
-                if renderer.take_plan_arrived() {
+                // A plan arrived that what was accumulated cannot be kept
+                // under: a partial picture before it, or a shader change
+                // (`FlameRenderer::plan_replaced`). A whole plan after a
+                // whole plan keeps the picture.
+                if renderer.take_picture_restart() {
                     renderer.reset(
                         &mut render_encoder,
                         &self.gpu.queue,
@@ -3450,12 +3465,17 @@ impl App {
                     self.governor_batch = Some(batch);
                     self.governor_knee = crate::app::Knee::Shedding { over: 0 };
                 }
-                // **A tight plan being made** (tracker P10): the dispatch is
-                // capped so the planner's round trips, queued behind it,
-                // wait for little, and the governor HOLDS -- the planner's
-                // GPU work lengthens these frames, and read as the render's
-                // cost it would shed a batch that fits.
-                let planning = renderer.planning_elapsed().is_some();
+                // **A plan the view waits for being made** (tracker P10; a
+                // tight plan, or a wide plan made ahead of the view:
+                // docs/projects/plan-reuse.md): the dispatch is capped so
+                // the planner's round trips, queued behind it, wait for
+                // little, and the governor HOLDS -- the planner's GPU work
+                // lengthens these frames, and read as the render's cost it
+                // would shed a batch that fits.
+                // The machine's settings for plans about the view, as they
+                // are now (the Rendering menu changes them).
+                plan_pacing(renderer, &self.config_manager.system_settings().focused);
+                let planning = renderer.plan_caps_the_render();
                 // The governor can be switched off (Rendering menu): every
                 // frame then dispatches the chosen workgroups, and the
                 // governor neither measures nor adapts.
@@ -4562,8 +4582,12 @@ impl Batch {
     /// submits to the render's queue, so each of its round trips waits
     /// behind the dispatch queued ahead of it: a 100,479-word julian-disc
     /// plan at 1e6 took 8.2 s behind 128x256 and 4.0 s behind 128x64 (4.5 s
-    /// with no render at all). Whatever is drawn meanwhile is thrown away
-    /// when the plan lands, so the length it gives up costs nothing kept.
+    /// with no render at all). What is drawn meanwhile is kept now where a
+    /// whole plan draws it (plan-reuse.md, part A), so the cap costs the
+    /// picture those seconds at a quarter of its samples -- and the plan
+    /// lands in a third of the time (Julian Disc at 80,000: a wide plan
+    /// and the tight one after it done 9.5 s after a move, against 14.3 s
+    /// with the wide one uncapped).
     pub fn while_planning(&self, knee: Knee, scale: f64) -> (u32, u32) {
         let (w, ipt) = self.shape(knee, scale);
         (w, ipt.min(self.planning_floor()))
@@ -5133,4 +5157,25 @@ mod governor_tests {
         assert_eq!(fill_step(3.0, 0.0, full, full, budget), 3.0);
         assert_eq!(fill_step(3.0, f64::NAN, full, full, budget), 3.0);
     }
+}
+
+/// **The machine's Focused Rendering settings, handed to the renderer**
+/// (`SystemSettings::focused`; docs/projects/plan-controls.md, section 4).
+///
+/// A replayed plan learns from the render which of its words land in the
+/// frame on the desktop only: it takes the frame-coverage buffer's
+/// binding, one more storage buffer than a browser may allow. And two
+/// switches stay for telling a glitch's cause apart, whatever the
+/// settings say: `FAE_NO_RATE_LEARNING=1` draws every plan as it was made,
+/// `FAE_PLAN_RESTARTS=1` restarts the picture at every plan applied.
+fn plan_pacing(renderer: &mut crate::renderer::compute_kernel::FlameRenderer, focused: &crate::storage::settings::FocusedSettings) {
+    let f = focused.clamped();
+    renderer.set_plan_pacing(f.margin as f64, f.wide_plans, std::time::Duration::from_secs_f32(f.tighten_after), f.yields, f.heaviest);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        renderer.set_rate_learning(f.learn_rates && std::env::var_os("FAE_NO_RATE_LEARNING").is_none());
+        renderer.set_keeps_picture(f.keep_picture && std::env::var_os("FAE_PLAN_RESTARTS").is_none());
+    }
+    #[cfg(target_arch = "wasm32")]
+    renderer.set_keeps_picture(f.keep_picture);
 }

@@ -1006,7 +1006,6 @@ impl<'a> PanelViewer<'a> {
             self.context.flame,
             self.context.fly_mode_active,
             self.context.fly_mode_toggle_requested,
-            self.context.deep_zoom,
             self.context.escape_aa,
             self.context.open_lighting_panel,
             self.context.sizes.screen,
@@ -1020,6 +1019,7 @@ impl<'a> PanelViewer<'a> {
             self.context.flame_renderer,
             self.context.paused,
             self.context.config_manager,
+            self.context.deep_zoom,
         );
     }
 

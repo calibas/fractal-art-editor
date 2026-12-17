@@ -465,6 +465,9 @@ async fn export_animation_async(
         // generators. Audio analysis and .signal files are app-side.
         signals: std::collections::HashMap::new(),
         rung,
+        plans: Default::default(),
+        // Alone on the card: its dispatches stay queued.
+        shares_gpu: false,
     };
     // The exporter logs these too, but the CLI's logger shows errors
     // only unless RUST_LOG says otherwise.
@@ -483,6 +486,9 @@ async fn export_animation_async(
     println!("  Total frames: {}", result.total_frames);
     println!("  Total time: {:.1}s", result.total_time_ms / 1000.0);
     println!("  Average per frame: {:.1}s", result.avg_frame_time_ms / 1000.0);
+    if result.plans_made > 0 {
+        println!("  Focused Rendering plans: {} for {} frames", result.plans_made, result.total_frames);
+    }
     println!("  Output: {}", result.output_path.display());
 
     Ok(())

@@ -409,6 +409,30 @@ pub struct ShaderConstants {
     /// in 2D, and with `cylinder_relative`, whose plot it feeds.
     pub cylinder_offsets: bool,
 
+    /// Whether the replay CARRIES THE COLOUR through the word
+    /// (docs/projects/general-deep-zoom.md, step 2): the flame has an
+    /// active variation that writes the colour register or an RGB, so a
+    /// word's colour is no fold of two coefficients, and each replayed
+    /// symbol runs the iteration's own colour flow instead
+    /// (`ct_apply_symbol_coloured`). Only with the replay
+    /// (`Cylinders::carries_colour`).
+    pub cylinder_colour: bool,
+
+    /// Whether the offset steps' rows are sums of DERIVED differences
+    /// (docs/projects/general-deep-zoom.md, section 13; `scene::carried`):
+    /// a plan the forward planner or the ladder made, carried past f32.
+    /// The shader then holds each of its variations' derived forward
+    /// difference beside the walk's kernels. Only with `cylinder_offsets`.
+    pub cylinder_derived: bool,
+
+    /// Whether the kernel counts, per word, the forced samples that land
+    /// in the frame, and draws words by the run of chances beside their
+    /// deposits (docs/projects/plan-reuse.md, part D): the renderer
+    /// learns each word's landing share from the counts and draws it by
+    /// that. Only with the replay; it brings the frame-coverage counters'
+    /// buffer with it, which the word counters live in.
+    pub cylinder_rates: bool,
+
     /// Whether the frame-coverage counters are compiled in (auto
     /// exposure — `docs/archive/deep-zoom/flame-deep-zoom.md`). Drives
     /// `FRAME_COVERAGE`; when false the binding, the per-thread
@@ -548,6 +572,9 @@ impl Default for ShaderConstants {
             cylinder_replay: false,
             cylinder_relative: false,
             cylinder_offsets: false,
+            cylinder_colour: false,
+            cylinder_derived: false,
+            cylinder_rates: false,
             flatten_z_per_iter: false,
             solid_enabled: false,
             probe: false,
@@ -876,6 +903,9 @@ impl ShaderConstants {
             cylinder_replay: false,
             cylinder_relative: false,
             cylinder_offsets: false,
+            cylinder_colour: false,
+            cylinder_derived: false,
+            cylinder_rates: false,
             // Per-iteration Z flatten — only meaningful in 3D, and
             // only when preserve_z is false (JWF/Apo default).
             flatten_z_per_iter: matches!(render_mode, crate::scene::transforms::RenderMode::ThreeD)
@@ -1911,7 +1941,7 @@ impl ShaderBuilder {
         // FRAME_COVERAGE tallies plot attempts and in-frame landings so
         // the tone map can be told what share of the work the viewport
         // holds (docs/archive/deep-zoom/flame-deep-zoom.md).
-        processor.set("FRAME_COVERAGE", constants.frame_coverage);
+        processor.set("FRAME_COVERAGE", constants.frame_coverage || (constants.cylinder_rates && constants.cylinder_replay));
         // CYLINDER_REPLAY picks which arm of the forced prefix is
         // emitted: the composed matrix, or the symbol walk.
         processor.set("CYLINDER_REPLAY", constants.cylinder_replay);
@@ -1921,6 +1951,12 @@ impl ShaderBuilder {
         // CYLINDER_OFFSETS carries the replay's deep steps as offsets from
         // reference orbits (docs/archive/deep-zoom/deep-zoom-precision.md).
         processor.set("CYLINDER_OFFSETS", constants.cylinder_offsets && constants.cylinder_replay);
+        // CYLINDER_COLOUR carries the colour through the replayed word, for
+        // a flame whose variations write it.
+        processor.set("CYLINDER_COLOUR", constants.cylinder_colour && constants.cylinder_replay);
+        // CYLINDER_RATES counts each word's landings and draws words by
+        // the table's own run of chances.
+        processor.set("CYLINDER_RATES", constants.cylinder_rates && constants.cylinder_replay);
         // FLATTEN_Z_PER_ITER used to insert a blanket `current.z = 0.0;`
         // at the end of each iteration under preserve_z=false. That
         // destroyed the z compounding JWF gets through unconditional
@@ -2128,7 +2164,7 @@ impl ShaderBuilder {
             // every variation the shader holds, so one the sticky superset
             // kept has its form too.
             if constants.cylinder_offsets {
-                shader.push_str(&crate::scene::forward_delta::replay_delta_wgsl(active.iter().map(|(n, _)| n.as_str())));
+                shader.push_str(&crate::scene::forward_delta::replay_delta_wgsl(active.iter().map(|(n, _)| n.as_str()), constants.cylinder_derived));
                 shader.push('\n');
             }
         }
@@ -2177,6 +2213,9 @@ impl ShaderBuilder {
             cylinder_replay: true,
             cylinder_relative: false,
             cylinder_offsets: false,
+            cylinder_colour: false,
+            cylinder_derived: false,
+            cylinder_rates: false,
             flatten_z_per_iter: false,
             solid_enabled: false,
             probe: false,
@@ -2220,6 +2259,9 @@ impl ShaderBuilder {
             cylinder_replay: false,
             cylinder_relative: false,
             cylinder_offsets: false,
+            cylinder_colour: false,
+            cylinder_derived: false,
+            cylinder_rates: false,
             flatten_z_per_iter: false,
             solid_enabled: false,
             probe: false,
@@ -2290,6 +2332,9 @@ fn flame_map(xform_id: u32, u: vec2<f32>, seed: u32) -> vec2<f32> {{\n\
             cylinder_replay: false,
             cylinder_relative: false,
             cylinder_offsets: false,
+            cylinder_colour: false,
+            cylinder_derived: false,
+            cylinder_rates: false,
             // z kept: no variation's z is flattened (`gate_2d_z`).
             flatten_z_per_iter: false,
             solid_enabled: false,

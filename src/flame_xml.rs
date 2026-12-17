@@ -535,6 +535,8 @@ fn parse_flame_element(
         importance: crate::config::fractal_config::ImportanceSettings::default(),
         cylinder_targeting: false,
         cylinder_always: false,
+        cylinder_planner: crate::scene::cylinder::PlanChoice::Auto,
+        cylinder_completeness: crate::scene::cylinder::Completeness::Normal,
         cylinder_trim: 0.0,
         cylinder_trim_levels: 2,
         word_removals: Vec::new(),

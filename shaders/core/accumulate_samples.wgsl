@@ -32,7 +32,9 @@ struct Sample {
     // camera). Only meaningful when the iteration shader was built with
     // SOLID; 0 otherwise.
     depth: f32,
-    _pad3: f32,
+    // A forced sample's own share of `weight` (Focused Rendering's
+    // `ct_weight`); 0 from the plain render.
+    forced: f32,
 }
 
 struct AccumulateParams {
@@ -101,6 +103,13 @@ struct AccumulateParams {
     shadow_fit: vec4<f32>,
     // xyz = world direction TO each light, w = enabled.
     shadow_dirs: array<vec4<f32>, 4>,
+}
+
+// `v` rounded to a whole number by chance, `u` in [0, 1): down, or up
+// with the chance of its fraction, so the mean is `v`.
+fn sample_round(v: f32, u: f32) -> u32 {
+    let fl = floor(max(v, 0.0));
+    return u32(fl + select(0.0, 1.0, u < (v - fl)));
 }
 
 @group(0) @binding(0) var<storage, read> samples: array<Sample>;
@@ -234,10 +243,29 @@ fn accumulate_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     // recovery ratio Σcolor/Σdensity is weight-invariant. Weight is
     // 1.0 unless depth-density compensation produced it.
     let weighted_scale = ap.color_scale * s.weight * solid_weight;
-    let r_u32 = u32(clamp(s.r, 0.0, 1.0) * weighted_scale);
-    let g_u32 = u32(clamp(s.g, 0.0, 1.0) * weighted_scale);
-    let b_u32 = u32(clamp(s.b, 0.0, 1.0) * weighted_scale);
-    let density_u32 = u32(weighted_scale);
+    var r_u32 = u32(clamp(s.r, 0.0, 1.0) * weighted_scale);
+    var g_u32 = u32(clamp(s.g, 0.0, 1.0) * weighted_scale);
+    var b_u32 = u32(clamp(s.b, 0.0, 1.0) * weighted_scale);
+    var density_u32 = u32(weighted_scale);
+    // **A forced sample whose weight is not one** (Focused Rendering;
+    // `ct_round` in header.wgsl, whose copy this is): its weight times
+    // what a plain sample writes -- each channel truncated as above --
+    // rounded down, or up with the chance of the fraction, on one draw for
+    // all four. Truncating the product instead makes the colour depend on
+    // the weight (a dark palette drew teal under heavy words and blue
+    // under the others). The draw is a hash of the sample: its slot and
+    // where it landed.
+    if (s.forced > 0.0 && s.forced != 1.0) {
+        var h = (idx ^ bitcast<u32>(s.x)) ^ (bitcast<u32>(s.y) * 0x85EBCA6Bu);
+        h = h * 747796405u + 2891336453u;
+        let w = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
+        let u = f32((w ^ (w >> 22u)) >> 8u) * (1.0 / 16777216.0);
+        let plain = weighted_scale / s.forced;
+        r_u32 = sample_round(floor(clamp(s.r, 0.0, 1.0) * plain) * s.forced, u);
+        g_u32 = sample_round(floor(clamp(s.g, 0.0, 1.0) * plain) * s.forced, u);
+        b_u32 = sample_round(floor(clamp(s.b, 0.0, 1.0) * plain) * s.forced, u);
+        density_u32 = sample_round(floor(plain) * s.forced, u);
+    }
 
     atomicAdd(&histogram[base + 0u], r_u32);
     atomicAdd(&histogram[base + 1u], g_u32);

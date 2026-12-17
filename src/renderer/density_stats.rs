@@ -42,6 +42,81 @@ pub struct BoundsTracker {
     dead: bool,
 }
 
+/// **A run of u32 counters read back as the render goes**
+/// (docs/projects/plan-reuse.md, part D): the words' landing counters.
+/// `BoundsTracker`'s shape -- copy on one frame, map on a later one, never
+/// touch the buffer after the device erred -- for a run of any length up
+/// to its capacity.
+pub struct WordsTracker {
+    readback: Buffer,
+    capacity: usize,
+    /// Words in the copy in flight.
+    words: usize,
+    completed: Arc<Mutex<Option<bool>>>,
+    map_in_flight: bool,
+    map_pending_submit: bool,
+    frames_since_dispatch: u32,
+    dead: bool,
+}
+
+impl WordsTracker {
+    pub fn new(device: &Device, capacity: usize) -> Self {
+        let readback = device.create_buffer(&BufferDescriptor {
+            label: Some("Word Counters Readback"),
+            size: (capacity.max(1) * 4) as u64,
+            usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        Self { readback, capacity, words: 0, completed: Arc::new(Mutex::new(None)), map_in_flight: false, map_pending_submit: false, frames_since_dispatch: 0, dead: false }
+    }
+
+    /// One frame's tick: the counters copied `interval` frames ago, if
+    /// their map has completed; and whether a fresh copy of `words`
+    /// counters at `offset` bytes of `source` was encoded this frame.
+    pub fn tick(&mut self, device: &Device, encoder: &mut CommandEncoder, source: &Buffer, offset: u64, words: usize, interval: u32) -> (Option<Vec<u32>>, bool) {
+        if self.dead || words == 0 || words > self.capacity {
+            return (None, false);
+        }
+        let poll_ok = device.poll(PollType::Poll).is_ok();
+        let map_ok = self.completed.lock().ok().and_then(|mut g| g.take());
+        let mut result = None;
+        if let Some(ok) = map_ok {
+            if !poll_ok {
+                self.dead = true;
+                return (None, false);
+            }
+            if ok {
+                let bytes = (self.words * 4) as u64;
+                let data = self.readback.slice(..bytes).get_mapped_range();
+                result = Some(data.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect());
+                drop(data);
+                self.readback.unmap();
+            }
+            self.map_in_flight = false;
+        }
+        if self.map_pending_submit && !self.map_in_flight {
+            self.map_pending_submit = false;
+            self.map_in_flight = true;
+            let completed = Arc::clone(&self.completed);
+            self.readback.slice(..(self.words * 4) as u64).map_async(MapMode::Read, move |res| {
+                if let Ok(mut g) = completed.lock() {
+                    *g = Some(res.is_ok());
+                }
+            });
+        }
+        self.frames_since_dispatch += 1;
+        let mut copied = false;
+        if self.frames_since_dispatch >= interval && !self.map_in_flight && !self.map_pending_submit {
+            self.frames_since_dispatch = 0;
+            self.words = words;
+            encoder.copy_buffer_to_buffer(source, offset, &self.readback, 0, (words * 4) as u64);
+            self.map_pending_submit = true;
+            copied = true;
+        }
+        (result, copied)
+    }
+}
+
 fn bounds_dec(enc: u32) -> f32 {
     // Inverse of the shader's bounds_enc ordered-float mapping.
     let bits = if enc & 0x8000_0000 != 0 { enc & 0x7FFF_FFFF } else { !enc };

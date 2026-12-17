@@ -87,8 +87,21 @@ fn plan_eval(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     var p = plan_points[plan_data[plan_view.idx_base + e]];
     var rng = rng_init(e, 0x9E3779B9u);
-    for (var k = 0u; k < word_len; k = k + 1u) {
-        p = ct_apply_symbol(p, plan_data[word_offset + k], &rng, 0.0);
+    if (plan_view.mode == 2u) {
+        // **Words of steps with their draws** (`scene::ladder`,
+        // general-deep-zoom.md step 3): a step is its symbol and, after
+        // it, the coordinates of its draws (`ct_rng_at`). The step's
+        // randomness is then those coordinates', whatever the steps
+        // before it drew and whichever entry this is -- so a sample whose
+        // newest steps are kept is the same sample through them.
+        for (var k = 0u; k + 1u < word_len; k = k + 2u) {
+            rng = ct_rng_at(plan_data[word_offset + k + 1u]);
+            p = ct_apply_symbol(p, plan_data[word_offset + k], &rng, 0.0);
+        }
+    } else {
+        for (var k = 0u; k < word_len; k = k + 1u) {
+            p = ct_apply_symbol(p, plan_data[word_offset + k], &rng, 0.0);
+        }
     }
     ct_forced_arm = -1;
 
@@ -96,7 +109,7 @@ fn plan_eval(@builtin(global_invocation_id) gid: vec3<u32>) {
     // plain `x <= r` against a NaN is not reliable under Metal's
     // fast-math (see CLAUDE.md).
     let bad = !(abs(p.x) <= 1.0e30) || !(abs(p.y) <= 1.0e30);
-    if (plan_view.mode == 1u) {
+    if (plan_view.mode != 0u) {
         // Integer ops only: a NaN written through a float is not
         // reliable under fast-math.
         plan_out[2u * e] = select(bitcast<u32>(p.x), 0x7fc00000u, bad);

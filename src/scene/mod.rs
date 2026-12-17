@@ -6,10 +6,16 @@ pub mod ifs_estimate;
 pub mod forward_delta;
 pub mod ifs_real;
 pub mod importance;
+pub mod carried;
+pub mod chain;
+pub mod copies;
 pub mod cylinder;
 pub mod backward;
 pub mod final_map;
 pub mod plan_gpu;
+pub mod runs;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ladder;
 pub mod slice;
 pub mod word_tree;
 pub mod xaos;

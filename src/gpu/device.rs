@@ -26,6 +26,25 @@ fn append_gpu_event(msg: &str) {
 #[cfg(target_arch = "wasm32")]
 fn append_gpu_event(_msg: &str) {}
 
+/// A line in crash.log from elsewhere in the app (a rebuild's reason).
+pub fn note_gpu_event(msg: &str) {
+    append_gpu_event(msg);
+}
+
+/// When the app's device was made: a loss says how long it lived, which
+/// tells a device lost again at once after a rebuild from one that ran.
+static BORN: std::sync::Mutex<Option<web_time::Instant>> = std::sync::Mutex::new(None);
+
+fn born_now() {
+    if let Ok(mut b) = BORN.lock() {
+        *b = Some(web_time::Instant::now());
+    }
+}
+
+fn age() -> String {
+    BORN.lock().ok().and_then(|b| *b).map_or("?".into(), |t| format!("{:.1} s", t.elapsed().as_secs_f64()))
+}
+
 pub struct GpuContext {
     #[allow(dead_code)]
     pub instance: Instance,
@@ -419,7 +438,9 @@ impl GpuContext {
                  exceeded Windows' ~2 s window; an allocation failure means VRAM \
                  was overcommitted."
             );
-            append_gpu_event(&format!("wgpu DEVICE LOST ({reason:?}): {message}"));
+            // With what was going on: the device's age, and a background
+            // export's frame and step (`gpu::activity::export_note`).
+            append_gpu_event(&format!("wgpu DEVICE LOST ({reason:?}): {message} [the device lived {}; {}]", age(), crate::gpu::activity::export_note()));
             // Feed the escape direct path's TDR circuit breaker: if a
             // banded direct render was in flight, its budget halves so
             // the post-recovery retry cannot repeat the dispatch that
@@ -435,6 +456,7 @@ impl GpuContext {
         );
 
         log::info!("✓ GPU device created successfully");
+        born_now();
 
         let surface_caps = surface.get_capabilities(&adapter);
         log::info!("Surface capabilities:");

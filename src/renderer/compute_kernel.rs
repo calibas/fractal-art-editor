@@ -40,7 +40,12 @@ pub enum TargetingState {
     /// Zero for every flame that targets today; the panel says so
     /// when it is not, because a picture missing part of its
     /// attractor has to admit it.
-    Active { words: usize, depth: usize, speedup: f64, mass: f64, lost: f64 },
+    ///
+    /// `capped`: the plan stopped at its limit of work
+    /// (`Cylinders::capped`; docs/projects/plan-controls.md) -- complete
+    /// and less efficient from a proving planner, short of what it was
+    /// looking for from the ladder, whose `unfound` says by how much.
+    Active { words: usize, depth: usize, speedup: f64, mass: f64, lost: f64, unfound: f64, capped: bool },
 }
 
 /// **How often a refresh restarts a thread** (`docs/projects/
@@ -104,7 +109,7 @@ impl OrbitFuses {
 impl TargetingState {
     /// The state of a plan being drawn.
     fn active(c: &crate::scene::cylinder::Cylinders) -> Self {
-        Self::Active { words: c.words.len(), depth: c.depth, speedup: c.speedup(), mass: c.mass, lost: c.lost }
+        Self::Active { words: c.words.len(), depth: c.depth, speedup: c.speedup(), mass: c.mass, lost: c.lost, unfound: c.unfound, capped: c.capped }
     }
 }
 
@@ -176,6 +181,8 @@ pub fn plan_view(
             gpu: Some(&gpu),
             removals: &removals,
             min_len: FlameRenderer::path_min_len(config),
+            planner: config.cylinder_planner,
+            work: crate::scene::cylinder::Work::of(config.cylinder_completeness),
             ..Default::default()
         },
     );
@@ -188,7 +195,7 @@ pub fn plan_view(
     );
     let relative = FlameRenderer::relative_is_safe_for(&drawn, config);
     let plan = ViewPlan {
-        table: FlameRenderer::pack_plan(&drawn, config),
+        table: FlameRenderer::pack_plan(&drawn, config, false).0,
         replay: !drawn.composable,
         relative,
         // The replay table's shift -- the plan's centre less the view's
@@ -330,7 +337,10 @@ enum PlanKind {
 struct Standby {
     view: crate::scene::cylinder::View,
     flame_key: u64,
-    plan: crate::scene::cylinder::Cylinders,
+    /// Shared with the plan drawn while it was that
+    /// (`FlameRenderer::apply_plan`); its own again by the time it is
+    /// swapped in.
+    plan: std::sync::Arc<crate::scene::cylinder::Cylinders>,
 }
 
 /// How much wider than the view the standby plan's disc is, in radius.
@@ -351,10 +361,320 @@ struct Standby {
 /// margin measured was 0.99 or better.
 const STANDBY_MARGIN: f64 = 2.0;
 
+/// **A plan's draw rates, learned from the render**
+/// (docs/projects/plan-reuse.md, part D). A plan holds every word that
+/// reaches the view's disc; most of what it draws misses the frame, and
+/// the misses are in particular words (measured on Julian Disc: over half
+/// a tight plan's probability in words that land nothing). The kernel
+/// counts each word's landings in the frame (`CYLINDER_RATES`); this is
+/// the count's other half -- how often each word was expected to be drawn
+/// -- and the rates made of the two.
+///
+/// A word is drawn at `base * rate` over the sum, and its samples deposit
+/// `1 / rate` of what they did: unbiased whatever the rates, as long as a
+/// dispatch's are fixed before it runs and none is zero. The rate is the
+/// root of the word's landing share, between `RATE_FLOOR` and one, once it
+/// has been expected `RATE_AFTER` draws.
+struct Rates {
+    /// Where the table's run of chances starts, in floats, and where its
+    /// deposits do (`scene::cylinder::pack_words_with`).
+    chances_at: usize,
+    deposits_at: usize,
+    /// What the plan draws each word at before any rate: `prob * draw`.
+    base: Vec<f64>,
+    /// The table's deposits as packed: `1 / draw`, or minus the offset of
+    /// a conditional draw's block, which no rate touches.
+    deposits: Vec<f32>,
+    /// The rate each word is drawn at now; one until learned.
+    rate: Vec<f32>,
+    /// One over the sum of `base * rate`: the iterations of the plain
+    /// game a forced sample stands for under these rates.
+    scale: f64,
+    /// Rates to put in force before the next dispatch (`apply`).
+    next: Option<Vec<f32>>,
+    /// The counters are to be zeroed before the next dispatch.
+    clear: bool,
+    /// How often each word was expected to be drawn since the counters
+    /// were zeroed; and that at the moment the copy in flight was made.
+    expected: Vec<f64>,
+    snapshot: Option<Vec<f64>>,
+    /// The share of the forced samples that landed in the frame, by the
+    /// last read; and how many reads there have been.
+    landing: f64,
+    reads: u32,
+    /// **The view the rates are of** (zoom, pan, rotation, as the
+    /// dispatch is given them): which words land is a fact of the frame,
+    /// so a dispatch for another view starts the rates again
+    /// (`FlameRenderer::compute_pass`). Not left to the accumulation's
+    /// resets: a pan in the app is drawn in overwrite mode and ends
+    /// keeping its buffer, with no reset at all -- and the new view was
+    /// drawn at the old one's rates, a tenth of its samples wherever the
+    /// old frame had not reached ("sections disappearing").
+    view: [u32; 4],
+    /// The heaviest a hit may be from a word that lands
+    /// (`FlameRenderer::set_plan_pacing`): 1 draws every such word at its
+    /// probability.
+    heaviest: f32,
+    /// Each word's probability and the plan's own draw rate for it, and
+    /// the weight no deposit passes (`Cylinders::heaviest`).
+    prob: Vec<f64>,
+    draw: Vec<f64>,
+    cap: f32,
+    /// Of the words whose deposits the cap holds, at the last read: the
+    /// hits they have landed, the draws they have had, and the share of
+    /// the picture's measured light the cap withholds.
+    held: (f64, f64, f64),
+}
+
+/// The rate a word NOT SEEN TO LAND is drawn at, against its probability
+/// (and the lowest any word is): a hit from one, if it ever lands, weighs
+/// one over it.
+const RATE_FLOOR: f32 = 0.1;
+
+#[cfg(test)]
+thread_local! {
+    /// Tests: [`RATE_FLOOR`] on this thread, and whether a learned rate
+    /// multiplies the plan's own draw rate as it did (the fault of
+    /// 2026-12-15: a word drawn at the square root of its landing share
+    /// twice over).
+    pub(crate) static RATE_FLOOR_IS: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
+    pub(crate) static RATES_COMPOUND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn rate_floor() -> f32 {
+    #[cfg(test)]
+    if let Some(f) = RATE_FLOOR_IS.with(|c| c.get()) {
+        return f;
+    }
+    RATE_FLOOR
+}
+/// Expected draws before a word's landing share is believed.
+const RATE_AFTER: f64 = 64.0;
+/// Frames between reads of the counters.
+const RATE_INTERVAL: u32 = 12;
+
+impl Rates {
+    fn new(plan: &crate::scene::cylinder::Cylinders, table: &[f32], heaviest: f32) -> Self {
+        let n = plan.words.len();
+        let deposits_at = table[6] as usize;
+        let base: Vec<f64> = plan.words.iter().map(|w| w.prob * w.draw).collect();
+        let scale = 1.0 / base.iter().sum::<f64>().max(f64::MIN_POSITIVE);
+        Self {
+            chances_at: deposits_at - ((n + 1) & !1),
+            deposits_at,
+            deposits: table[deposits_at..deposits_at + n].to_vec(),
+            rate: vec![1.0; n],
+            scale,
+            next: None,
+            clear: true,
+            expected: vec![0.0; n],
+            snapshot: None,
+            landing: 0.0,
+            reads: 0,
+            view: [0; 4],
+            base,
+            heaviest: heaviest.max(1.0),
+            prob: plan.words.iter().map(|w| w.prob).collect(),
+            draw: plan.words.iter().map(|w| w.draw.max(f64::MIN_POSITIVE)).collect(),
+            cap: plan.heaviest as f32,
+            held: (0.0, 0.0, 0.0),
+        }
+    }
+
+    /// The picture starts again (the view moved): what was counted was of
+    /// another frame, and the rates go back to the plan's own.
+    fn restart(&mut self) {
+        self.expected.iter_mut().for_each(|e| *e = 0.0);
+        self.snapshot = None;
+        self.clear = true;
+        self.reads = 0;
+        self.landing = 0.0;
+        // Rates learned of the view left and not yet in force are not
+        // put in force now.
+        self.next = self.rate.iter().any(|r| *r != 1.0).then(|| vec![1.0; self.rate.len()]);
+    }
+
+    /// A dispatch of `samples` forced samples was drawn with the rates in
+    /// force.
+    fn count(&mut self, samples: u64) {
+        let s = samples as f64 * self.scale;
+        for ((e, b), r) in self.expected.iter_mut().zip(&self.base).zip(&self.rate) {
+            *e += s * b * *r as f64;
+        }
+    }
+
+    /// The counters as read, against what each word was expected to be
+    /// drawn when they were copied: each word's landing share, and the
+    /// rates for it -- taken up (`next`) where they differ from those in
+    /// force by more than a twentieth for some word.
+    fn learn(&mut self, hits: &[u32], expected: &[f64]) {
+        let mut rate = self.rate.clone();
+        let n = rate.len().min(hits.len());
+        let (mut landed, mut drawn) = (0.0f64, 0.0f64);
+        // Each measured word's landing share.
+        let mut share: Vec<Option<f64>> = vec![None; n];
+        for i in 0..n {
+            landed += hits[i] as f64;
+            drawn += expected[i];
+            if self.deposits[i] >= 0.0 && expected[i] >= RATE_AFTER {
+                share[i] = Some((hits[i] as f64 / expected[i]).min(1.0));
+            }
+        }
+        // **How often a word is drawn, against its probability**: the
+        // square root of its landing share, between bounds. The plan may
+        // have set a draw rate of its own (the walk draws a word at the
+        // square root of the share its replays measured): the learned
+        // rate STANDS IN ITS PLACE. Multiplying the two drew a word at
+        // its share outright, and a hit from it weighed two hundred
+        // (reported 2026-12-15, a Grand Julian at 342: a dark, grainy
+        // wedge at the view's iteration limit).
+        //
+        // **A word whose light matters is drawn at no less than one over
+        // `heaviest` of its probability** (and no less than the floor),
+        // so its hits weigh that at most, in full. A word's hits weigh
+        // one over its rate, and the part of the picture it carries is
+        // that much grainier until it has had that many times the
+        // samples.
+        //
+        // **A word that has landed nothing is drawn no more often than the
+        // plan drew it** (nor than that least rate): the planner's reason
+        // stands until the render has better. (Standing in the plan's
+        // place alone, the floor RAISED such a word: a Grand Julian at 4.5
+        // million has four words with nearly all of its plan's probability
+        // that land nothing in a million replays, drawn by the plan at a
+        // 1,448th; at a tenth they took all but a five-thousandth of the
+        // draws, and the picture all but stopped.)
+        //
+        // **A word whose light is negligible is drawn at the square root
+        // of what its draws have shown** -- half a hit, where none has
+        // landed, in the draws it has had: less often as it goes on
+        // landing nothing -- and its deposit is held to the plan's
+        // heaviest (`runs`), so what it would put in the frame beyond that
+        // weight is withheld. Negligible: the words drawn under that
+        // least rate by their shares whose light comes to under
+        // `NEGLIGIBLE_LIGHT` of the picture's, the least first -- each
+        // counted at its upper bound, three hits more than it has had, so
+        // a word is not written off for want of draws.
+        let least = (1.0 / self.heaviest).max(rate_floor());
+        let total: f64 = (0..n).map(|i| self.prob[i] * share[i].unwrap_or(0.0)).sum();
+        let bound = |i: usize| self.prob[i] * ((hits[i] as f64 + 3.0) / expected[i]).min(1.0);
+        let mut low: Vec<usize> = (0..n).filter(|&i| share[i].is_some_and(|s| (s.sqrt() as f32) < least)).collect();
+        low.sort_by(|&a, &b| bound(a).total_cmp(&bound(b)));
+        let mut negligible = vec![false; n];
+        let mut room = crate::scene::cylinder::NEGLIGIBLE_LIGHT * total;
+        for i in low {
+            if bound(i) > room {
+                break;
+            }
+            room -= bound(i);
+            negligible[i] = true;
+        }
+        let mut held = (0.0f64, 0.0f64, 0.0f64);
+        for i in 0..n {
+            let Some(s) = share[i] else { continue };
+            let own = self.draw[i] as f32;
+            let against = if negligible[i] {
+                (((hits[i] as f64).max(0.5) / expected[i]).sqrt() as f32).clamp(1e-6, 1.0)
+            } else if hits[i] == 0 {
+                own.min(least)
+            } else {
+                (s.sqrt() as f32).clamp(least, 1.0)
+            };
+            #[cfg(test)]
+            if RATES_COMPOUND.with(|c| c.get()) {
+                rate[i] = against;
+                continue;
+            }
+            rate[i] = against / own;
+            if 1.0 / against > self.cap {
+                held.0 += hits[i] as f64;
+                held.1 += expected[i];
+                held.2 += self.prob[i] * s * (1.0 - (self.cap * against) as f64);
+            }
+        }
+        self.held = (held.0, held.1, held.2 / total.max(f64::MIN_POSITIVE));
+        #[cfg(test)]
+        if std::env::var_os("RATE_DEBUG").is_some() {
+            let mass: f64 = self.prob.iter().sum();
+            let own_low: Vec<usize> = (0..n).filter(|&i| self.draw[i] < 0.05).collect();
+            let measured = share.iter().filter(|s| s.is_some()).count();
+            println!(
+                "    rates read {}: {} words, {} measured, mass {:.4e}, total light {:.4e}; negligible {} (bounds {:.3e}); the plan's rare words: {:?}",
+                self.reads,
+                n,
+                measured,
+                mass,
+                total,
+                negligible.iter().filter(|x| **x).count(),
+                (0..n).filter(|&i| negligible[i]).map(bound).sum::<f64>(),
+                own_low.iter().map(|&i| (i, self.prob[i] / mass, self.draw[i], hits[i], expected[i], rate[i], negligible[i])).collect::<Vec<_>>()
+            );
+        }
+        self.landing = if drawn > 0.0 { landed / drawn } else { 0.0 };
+        self.reads += 1;
+        if rate.iter().zip(&self.rate).any(|(a, b)| (a - b).abs() > 0.05 * b) {
+            self.next = Some(rate);
+        }
+        // The counters are u32 and run on: a word half the plan's draws
+        // would pass 2^32 in a few minutes. Past 2^30 the count starts
+        // again -- the rates learned stay in force until it is believed
+        // again (`RATE_AFTER`).
+        if hits.iter().any(|h| *h > 1 << 30) {
+            self.expected.iter_mut().for_each(|e| *e = 0.0);
+            self.snapshot = None;
+            self.clear = true;
+        }
+    }
+
+    /// The table's two runs under `rate`: each word's cumulative chance
+    /// (the count rounded up to even, the last of them one), then each
+    /// word's deposit.
+    fn runs(&self, rate: &[f32]) -> Vec<f32> {
+        let n = rate.len();
+        let total: f64 = self.base.iter().zip(rate).map(|(b, r)| b * *r as f64).sum::<f64>().max(f64::MIN_POSITIVE);
+        let mut out = Vec::with_capacity(self.deposits_at - self.chances_at + n);
+        let mut acc = 0.0f64;
+        for i in 0..n {
+            acc += self.base[i] * rate[i] as f64 / total;
+            out.push(if i + 1 == n { 1.0 } else { acc as f32 });
+        }
+        out.resize(self.deposits_at - self.chances_at, 1.0);
+        // One over the rate the word is drawn at against its probability,
+        // held to the plan's heaviest.
+        out.extend((0..n).map(|i| if self.deposits[i] < 0.0 { self.deposits[i] } else { ((1.0 / (self.draw[i] * rate[i] as f64)) as f32).min(self.cap) }));
+        out
+    }
+}
+
+/// **How long a view a wide plan draws must hold still before its tight
+/// plan is made** (docs/projects/plan-reuse.md, part B). A move the wide
+/// plan covers is lit by it at once and loses nothing when a tighter plan
+/// replaces it (part A), so the tight plan is no longer urgent: started
+/// 250 ms after every move, it was nine seconds of planning beside the
+/// render on Julian Disc at 80,000, begun again at each move and thrown
+/// away by the next. It waits for the view to be left alone.
+const TIGHTEN_AFTER: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// A plan counts as a view's wide plan while its disc is at most this many
+/// times the view's radius: past it (a deep zoom in on an old plan) so few
+/// of its samples land that the tight plan is wanted now.
+const WIDE_AT_MOST: f64 = 2.5;
+
+/// The share of a wide plan's radius the view must stay inside for the
+/// plan to have room left; outside it, the next wide plan is made around
+/// the view before this one is left.
+const WIDE_ROOM: f64 = 0.75;
+
 /// Whether disc `inner` lies wholly inside disc `outer`.
 fn disc_contains(outer: crate::scene::cylinder::View, inner: crate::scene::cylinder::View) -> bool {
     let d = (outer.centre[0] - inner.centre[0]).hypot(outer.centre[1] - inner.centre[1]);
     d + inner.radius <= outer.radius
+}
+
+/// Whether a plan for disc `wide` has room left around `view`
+/// (`WIDE_ROOM`).
+fn has_room(wide: crate::scene::cylinder::View, view: crate::scene::cylinder::View) -> bool {
+    disc_contains(crate::scene::cylinder::View { radius: wide.radius * WIDE_ROOM, ..wide }, view)
 }
 
 /// Accumulate passes after which a render's density is counted exactly
@@ -463,6 +783,25 @@ pub struct FlameRenderer {
     /// stays put → tonemap reads scale-mismatched data → preview
     /// mode goes ~N× dimmer than steady-state for N drag frames.
     samples_in_buffer: u64,
+    /// **What the buffer holds, in iterations of the plain chaos game**
+    /// (docs/projects/plan-reuse.md, part A): each dispatch's samples
+    /// times the scale of the plan it was drawn with
+    /// (`Cylinders::iteration_scale`; 1 with no plan), summed. A pixel's
+    /// density is its hits over this. Counted a dispatch at a time, and
+    /// not as the samples times the CURRENT plan's scale, so that samples
+    /// drawn under one plan stay what they are when another replaces it:
+    /// hits are counts, and counts drawn at different rates pool as the
+    /// sum of hits over the sum of what each dispatch stood for. With one
+    /// plan throughout it is the product it was.
+    equivalent_in_buffer: f64,
+    /// Whether every dispatch in the buffer was drawn complete for the
+    /// view: by the plain game, or through a plan made for a disc that
+    /// holds the view (not a plan on the way, not an older view's plan
+    /// lighting part of this one). Then a plan that replaces what is
+    /// drawing need not restart the picture (`plan_replaced`).
+    picture_complete: bool,
+    /// The same of the dispatch about to be made; `sync_cylinders` says.
+    drawing_complete: bool,
     /// Samples of the most recent compute batch — the unit for the
     /// auto-refit's "how many batches deep are we" estimate.
     last_batch_samples: u64,
@@ -547,7 +886,7 @@ pub struct FlameRenderer {
     /// `None` whenever the flame cannot be targeted or the view is
     /// too shallow for it to pay -- which is most of the time, and is
     /// the state that leaves the shader byte-identical.
-    cylinders: Option<crate::scene::cylinder::Cylinders>,
+    cylinders: Option<std::sync::Arc<crate::scene::cylinder::Cylinders>>,
     surface_thickness: f32, // Solid rendering: depth shell (world units)
     needs_depth_prime: bool, // Next compute batch records depth only (set on reset while solid)
     solid_shading: crate::config::SolidShadingSettings, // Phase 1 lighting (shade pass); active() => depth capture even at solid_strength 0
@@ -571,6 +910,27 @@ pub struct FlameRenderer {
     /// A view change seen but not yet planned for, and when it was
     /// first seen. See `targeting_settle_delay`.
     cylinder_key_pending: Option<(u64, web_time::Instant)>,
+    /// The view (its key) a wide plan has been drawing whole, and since
+    /// when: its tight plan is made after `TIGHTEN_AFTER` of it.
+    covered_since: Option<(u64, web_time::Instant)>,
+    /// The plan being made is a wide plan made ahead of the view
+    /// (`keep_a_wide_plan_ahead`), which the next move may need: the
+    /// render gives way to it as to a tight plan (`plan_caps_the_render`).
+    plan_ahead: bool,
+    /// Whether a wide plan made ahead caps the render (the default). For
+    /// the measurement that chose it.
+    cap_for_plans_ahead: bool,
+    /// The machine's settings for plans about the view
+    /// (`set_plan_pacing`; docs/projects/plan-controls.md, section 4): how
+    /// many of the view's radii a plan in reserve is made for, whether a
+    /// wide plan is kept ahead of the view at all, and how long the view
+    /// rests under one before its exact plan is made.
+    plan_margin: f64,
+    wide_plans: bool,
+    tighten_after: std::time::Duration,
+    /// The heaviest a hit may be from a word that lands
+    /// (`Cylinders::evened`, `Rates::learn`): 1 is even.
+    heaviest: f32,
     /// What targeting decided for the current view — reported to the
     /// panel, never read by the render path (which asks `cylinders`).
     targeting_state: TargetingState,
@@ -629,7 +989,7 @@ pub struct FlameRenderer {
     /// The plan as made, before trim (`docs/archive/deep-zoom/word-editing.md`);
     /// `cylinders` is what is drawn. Kept so moving the trim slider
     /// retrims without replanning.
-    cylinders_full: Option<crate::scene::cylinder::Cylinders>,
+    cylinders_full: Option<std::sync::Arc<crate::scene::cylinder::Cylinders>>,
     /// The trim and its depth `cylinders` was cut with.
     applied_trim: (f32, u32),
     /// The removals `cylinders` was filtered with
@@ -672,6 +1032,22 @@ pub struct FlameRenderer {
     /// samples drawn under the previous plan (or none), which carry a
     /// different weight, so the app resets on this.
     plan_arrived: bool,
+    /// A plan was applied that the picture cannot be kept under
+    /// (`plan_replaced`): the app's cue to start it again.
+    picture_restart: bool,
+    /// Whether a whole plan replacing a whole plan keeps the picture
+    /// (`plan_replaced`); off, every plan applied restarts it, as before
+    /// docs/projects/plan-reuse.md. For telling a glitch's cause apart
+    /// (`FAE_PLAN_RESTARTS`).
+    keeps_picture: bool,
+    /// Whether a replayed plan's draw rates are learned from the render
+    /// (`Rates`; docs/projects/plan-reuse.md, part D).
+    rate_learning: bool,
+    /// Whether the table on the GPU has the run of chances the kernel
+    /// then draws by (`CYLINDER_RATES`): the plan drawn learns its rates.
+    cylinder_rated: bool,
+    rates: Option<Rates>,
+    rate_stats: Option<crate::renderer::density_stats::WordsTracker>,
     /// The plan on screen is a plan on the way (tracker P8): a later one
     /// may replace it, whatever it covers.
     showing_on_the_way: bool,
@@ -684,6 +1060,19 @@ pub struct FlameRenderer {
     /// The disc the plan on screen was made for. A view that moves but
     /// stays inside it is still fully covered by the plan.
     applied_view: Option<crate::scene::cylinder::View>,
+    /// **The disc a run of a video's frames shares a plan for**
+    /// (`set_plan_disc`, docs/projects/video-plans.md): `load_config`
+    /// plans for it and not for the frame's view, once, and every frame
+    /// of the run draws through that plan.
+    run_disc: Option<crate::scene::cylinder::View>,
+    /// The run the plan on screen was made for: its key (`run_key`), its
+    /// disc, and whether its frames share the plan -- a composed plan is
+    /// packed about one view's centre and is made again for each frame,
+    /// as it always was (under a millisecond).
+    applied_run: Option<(u64, crate::scene::cylinder::View, bool)>,
+    /// Plans asked of a planner inline (`update_cylinders_at`): what a
+    /// video export counts.
+    plans_made: u64,
     /// The plan held in reserve. See [`STANDBY_MARGIN`].
         standby: Option<Standby>,
     /// The planner threads' GPU evaluator (`gpu-cylinder-planning.md`),
@@ -878,6 +1267,9 @@ impl FlameRenderer {
             total_iterations: 0,
             effective_iterations: 0,
             samples_in_buffer: 0,
+            equivalent_in_buffer: 0.0,
+            picture_complete: true,
+            drawing_complete: true,
             last_batch_samples: 0,
             bounds_stats: crate::renderer::density_stats::BoundsTracker::new(device),
             coverage_stats: crate::renderer::density_stats::BoundsTracker::new(device),
@@ -933,6 +1325,13 @@ impl FlameRenderer {
             leak_fraction: None,
             targeting_state: TargetingState::default(),
             cylinder_key_pending: None,
+            covered_since: None,
+            plan_ahead: false,
+            cap_for_plans_ahead: true,
+            plan_margin: STANDBY_MARGIN,
+            wide_plans: true,
+            tighten_after: TIGHTEN_AFTER,
+            heaviest: crate::scene::cylinder::HEAVIEST as f32,
             cylinder_relative: false,
             cylinder_offsets: false,
             persistent_orbits: true,
@@ -961,9 +1360,18 @@ impl FlameRenderer {
             background_planning: false,
             plan_job: None,
             plan_arrived: false,
+            picture_restart: false,
+            keeps_picture: true,
+            rate_learning: false,
+            cylinder_rated: false,
+            rates: None,
+            rate_stats: None,
             showing_on_the_way: false,
             applied_flame_key: None,
             applied_view: None,
+            run_disc: None,
+            applied_run: None,
+            plans_made: 0,
             standby: None,
             gpu_planner: None,
             plan_on_gpu: cfg!(target_arch = "wasm32") || crate::env_vars::var_os("PLAN_CPU").is_none(),
@@ -1030,7 +1438,17 @@ impl FlameRenderer {
             let mut packed = if c.composable {
                 crate::scene::cylinder::pack(c, flame, &crate::variations::global_registry())
             } else {
-                crate::scene::cylinder::pack_words(c, flame)
+                let carried = crate::scene::cylinder::Cylinders::carries_colour(flame, &crate::variations::global_registry());
+                // As it was packed: with the run of chances, where the
+                // plan learns its rates -- which start again, the table
+                // being the plan's own again and the counters new.
+                let (table, has_run) = crate::scene::cylinder::pack_words_with(c, flame, carried, self.cylinder_rated);
+                debug_assert_eq!(has_run, self.cylinder_rated);
+                if self.cylinder_rated {
+                    self.buffers.ensure_rate_counters(device);
+                    self.rates = Some(Rates::new(c, &table, self.heaviest));
+                }
+                table
             };
             if let Some(colours) = &self.path_colours {
                 crate::scene::word_tree::recolour(&mut packed, c.composable, colours);
@@ -1106,6 +1524,11 @@ impl FlameRenderer {
         self.total_iterations = 0;
         self.effective_iterations = 0; // Reset for new accumulation phase
         self.samples_in_buffer = 0; // Buffer's contents will be replaced/regrown after the reset
+        self.equivalent_in_buffer = 0.0;
+        self.picture_complete = true;
+        if let Some(r) = &mut self.rates {
+            r.restart();
+        }
         self.frame_counter = 0; // Reset frame counter for deterministic seed progression
         self.accum_passes = 0;
     }
@@ -1185,6 +1608,10 @@ impl FlameRenderer {
             cylinder_replay: self.cylinders.as_ref().is_some_and(|c| !c.composable),
             cylinder_relative: self.cylinder_relative,
             cylinder_offsets: self.cylinder_offsets,
+            cylinder_derived: self.cylinder_derived(),
+            cylinder_colour: self.cylinders.as_ref().is_some_and(|c| !c.composable)
+                && crate::scene::cylinder::Cylinders::carries_colour(flame, &crate::variations::global_registry()),
+            cylinder_rates: self.cylinder_rated,
             persistent_orbits: self.persistent_orbits,
             frame_coverage: self.auto_exposure || self.leak_probe[2] > 0.0,
             flatten_z_per_iter: matches!(render_mode, crate::scene::transforms::RenderMode::ThreeD)
@@ -1248,6 +1675,16 @@ impl FlameRenderer {
         // Buffers replaced before the previous dispatch are in no
         // unsubmitted encoder now; destroy them (`gpu::buffers::Retired`).
         self.buffers.release_retired();
+        // The rates are of a view (`Rates::view`): another, and they
+        // start again before this dispatch.
+        if let Some(r) = &mut self.rates {
+            let view = [zoom.to_bits(), pan_x.to_bits(), pan_y.to_bits(), rotation.to_bits()];
+            if r.view != view {
+                r.view = view;
+                r.restart();
+            }
+        }
+        self.apply_rates(queue, encoder);
 
         // Where orbits are reset, a dispatch is an orbit, and a variation
         // that sets the orbits' length sets it here, on every path, over
@@ -1419,6 +1856,11 @@ impl FlameRenderer {
         } else {
             num_workgroups as u64 * threads_per_workgroup * plotted_per_thread
         };
+        // The words' counters count every dispatch, folded into the
+        // picture or not; so does what each word was expected to be drawn.
+        if let Some(r) = &mut self.rates {
+            r.count(samples_this_frame);
+        }
         // In overwrite mode, total_iterations reflects only this frame's
         // samples — matches how the accumulator works (prev cleared
         // each frame in the overwrite branch of accumulate.wgsl). Keeps
@@ -1550,12 +1992,19 @@ impl FlameRenderer {
         // reflect cumulative compute work while bucket_count in the
         // shader only reflects one frame — preview-mode brightness
         // would drop ~N× across N drag frames.
+        // ...and what this dispatch stood for, by the plan it was drawn
+        // with (`equivalent_in_buffer`).
+        let standing_for = samples_this_frame as f64 * self.cylinder_iteration_scale();
         if self.overwrite_mode {
             self.samples_in_buffer = samples_this_frame;
+            self.equivalent_in_buffer = standing_for;
+            self.picture_complete = self.drawing_complete;
             self.last_batch_samples = samples_this_frame;
             self.accum_passes = 1;
         } else {
             self.samples_in_buffer += samples_this_frame;
+            self.equivalent_in_buffer += standing_for;
+            self.picture_complete &= self.drawing_complete;
             self.last_batch_samples = samples_this_frame;
             self.accum_passes += 1;
         }
@@ -1831,10 +2280,13 @@ impl FlameRenderer {
         // is the plain `samples / pixels`. That cancellation is not a
         // coincidence -- it is the two halves (the estimator's weight,
         // and the exposure policy) agreeing.
-        ((self.samples_in_buffer as f32)
+        //
+        // Counted a dispatch at a time (`equivalent_in_buffer`), so a
+        // plan that replaces another mid-picture leaves the samples
+        // already drawn at what they stood for.
+        ((self.equivalent_in_buffer as f32)
             * self.solid_density_fraction
             * self.frame_coverage_fraction
-            * self.cylinder_iteration_scale() as f32
             / total_pixels.max(1.0))
             .max(1e-6)
     }
@@ -2439,6 +2891,7 @@ impl FlameRenderer {
     /// frames while occlusion is actively culling. Call once per frame,
     /// after accumulate and before tonemap.
     pub fn update_density_stats(&mut self, device: &Device, _queue: &Queue, encoder: &mut CommandEncoder) {
+        self.learn_rates(device, encoder);
         // Attractor-bounds tick (shadow-map auto-fit): async readback of
         // the 8-word tail. Applied to `measured_bounds` immediately; the
         // frozen fit only picks it up at the next reset (frozen per run).
@@ -2530,8 +2983,8 @@ impl FlameRenderer {
     /// Which kernel the plan on screen needs: composed or replayed, and
     /// with offsets or without. A change of either is a new shader, so
     /// every before-and-after of a plan compares this.
-    fn cylinder_arm(&self) -> Option<(bool, bool)> {
-        self.cylinders.as_ref().map(|c| (c.composable, !c.refs.is_empty()))
+    fn cylinder_arm(&self) -> Option<(bool, bool, bool)> {
+        self.cylinders.as_ref().map(|c| (c.composable, !c.refs.is_empty(), self.cylinder_rated))
     }
 
     /// Write the replay table's shift for `config`'s view: the plan's
@@ -2542,6 +2995,12 @@ impl FlameRenderer {
             let shift = [(c.view_centre[0] - config.pan_x) as f32, (c.view_centre[1] - config.pan_y) as f32];
             self.buffers.write_cylinder_shift(queue, shift);
         }
+    }
+
+    /// Whether the drawn plan's offset rows are sums of derived
+    /// differences (`scene::carried`), which the shader then holds.
+    fn cylinder_derived(&self) -> bool {
+        self.cylinder_offsets && self.cylinders.as_ref().is_some_and(|c| c.derived)
     }
 
     fn relative_is_safe(&self, config: &FractalConfig) -> bool {
@@ -2557,7 +3016,11 @@ impl FlameRenderer {
         // Final transforms are safe where the plan carries them into its
         // offsets (`Cylinders::final_rows`): the replay applies them there,
         // and to the absolute point before taking the pan off elsewhere.
+        // A flame whose variations write the colour replays every step
+        // absolutely: the offset steps run a map's difference form, which
+        // has no colour in it (general-deep-zoom.md, step 2).
         (cyl.composable || !cyl.refs.is_empty())
+            && !crate::scene::cylinder::Cylinders::carries_colour(&config.flame, &registry)
             && (!config.flame.has_attachments() || (!cyl.composable && !cyl.final_rows.is_empty()))
             && config.flame.post_symmetry.ty
                 == crate::scene::transforms::PostSymmetryType::None
@@ -2587,16 +3050,37 @@ impl FlameRenderer {
         });
         // A flame with final or linked transforms is planned by the same
         // walk (`Cylinders::walked`), affine or not.
+        // And any flame the walk was chosen for (`PlanChoice::Walk`).
         if armed
             || config.flame.has_attachments()
+            || config.cylinder_planner == crate::scene::cylinder::PlanChoice::Walk
             || crate::scene::mobius::MobiusFlame::is_family_m(&config.flame, &reg)
         {
+            std::time::Duration::from_millis(250)
+        } else if Self::planned_by_sampling(&config.flame, &reg, config.cylinder_planner) {
+            // The ladder (`scene::ladder`) takes a second or so on the
+            // GPU: it waits for the view to settle, and plans in the
+            // background.
             std::time::Duration::from_millis(250)
         } else {
             // The affine and bounded paths cost well under a
             // millisecond; making them wait would only add latency to
             // something that was never the problem.
             std::time::Duration::ZERO
+        }
+    }
+
+    /// Whether the ladder is what plans this flame (`Cylinders::sampled`):
+    /// the desktop's, where the planner's kernel can be read.
+    fn planned_by_sampling(flame: &crate::scene::transforms::Flame, registry: &crate::variations::VariationRegistry, planner: crate::scene::cylinder::PlanChoice) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            crate::scene::cylinder::Cylinders::sampled_as(flame, registry, planner)
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (flame, registry, planner);
+            false
         }
     }
 
@@ -2792,6 +3276,30 @@ impl FlameRenderer {
             // planning again was the second of two identical plans on the
             // UI thread.
             false
+        } else if let Some(disc) = self.plan_disc(config) {
+            // **A frame of a run** (docs/projects/video-plans.md): the
+            // run's plan, made for its disc when its first frame comes
+            // and drawn by every frame after -- a replay plots in the
+            // world's coordinates, so all a frame's view changes is the
+            // shift its offsets are taken about.
+            self.cancel_plan_job();
+            let run = self.run_key(config);
+            let mut changed = false;
+            if !matches!(self.applied_run, Some((k, d, _)) if k == run && d == disc) {
+                changed = self.update_cylinders_at(device, queue, config, disc);
+                let shared = !self.cylinders.as_ref().is_some_and(|c| c.composable);
+                self.applied_run = Some((run, disc, shared));
+            }
+            if self.applied_run.is_some_and(|r| r.2) {
+                // The same plan at this frame's view.
+                self.write_cylinder_shift(queue, config);
+            } else {
+                // Composed: this frame's own, as without a run.
+                changed |= self.update_cylinders(device, queue, config);
+            }
+            self.cylinder_key = Some(key);
+            self.applied_flame_key = Some(Self::flame_key(config));
+            changed
         } else if self.plans_in_background(config) {
             // Left to the worker, which `sync_cylinders` starts on the
             // next frame. A plan for another flame cannot stay on screen
@@ -2799,6 +3307,7 @@ impl FlameRenderer {
             self.drop_stale_flame_plan(device, queue, config)
         } else {
             self.cancel_plan_job();
+            self.applied_run = None;
             let changed = self.update_cylinders(device, queue, config);
             self.cylinder_key = Some(key);
             self.applied_flame_key = Some(Self::flame_key(config));
@@ -2815,6 +3324,8 @@ impl FlameRenderer {
             self.cylinders.as_ref().is_some_and(|c| !c.composable),
             self.cylinder_relative,
             self.cylinder_offsets,
+            self.cylinder_derived(),
+            self.cylinder_rated,
             self.leak_probe[2] > 0.0,
             self.persistent_orbits,
         );
@@ -4272,11 +4783,18 @@ impl FlameRenderer {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         config.flame.has_xaos().hash(&mut h);
-        // Post-symmetry: the planner declines it (`NoCylinders::PostSymmetry`),
-        // so toggling it must replan. Unhashed, a live plan kept drawing
-        // after symmetry was turned on -- its copies turned about the
-        // view, not the world -- and a decline outlived turning it off.
-        (config.flame.post_symmetry.ty != crate::scene::transforms::PostSymmetryType::None).hash(&mut h);
+        // Which planner and how complete (docs/projects/plan-controls.md):
+        // each is another plan.
+        (config.cylinder_planner, config.cylinder_completeness).hash(&mut h);
+        // Post-symmetry, all of it: a plan holds the words some copy of
+        // whose image reaches the view (`scene::copies`), so its kind,
+        // order, centre, shift and turn are each a different plan.
+        // (Unhashed, a live plan kept drawing after symmetry was turned
+        // on, and a decline outlived turning it off.)
+        if let Some(copies) = crate::scene::copies::Copies::of(&config.flame) {
+            let s = &config.flame.post_symmetry;
+            (s.ty.as_u32(), copies.count(), s.center_x.to_bits(), s.center_y.to_bits(), s.distance.to_bits(), s.rotation_deg.to_bits()).hash(&mut h);
+        }
         // The finals and linked transforms too: the walk pulls the view
         // back through the finals, and refuses a linked transform.
         let pools = [&config.flame.transforms, &config.flame.final_transforms, &config.flame.linked_transforms];
@@ -4348,6 +4866,22 @@ impl FlameRenderer {
         queue: &Queue,
         config: &FractalConfig,
     ) -> bool {
+        let reload = self.sync_cylinders_inner(device, queue, config);
+        // What the next dispatch draws: all of the view (the plain game,
+        // or a whole plan whose disc holds the view), or part of it --
+        // and a picture with part of a view in it is partial from here,
+        // whether or not the dispatch is folded in.
+        self.drawing_complete = self.cylinders.is_none() || (self.on_screen_covers(config) && !self.drawing_part_of_a_plan());
+        self.picture_complete &= self.drawing_complete;
+        reload
+    }
+
+    fn sync_cylinders_inner(
+        &mut self,
+        device: &Device,
+        queue: &Queue,
+        config: &FractalConfig,
+    ) -> bool {
         // Targeting off, and nothing of it held: nothing to sync. Every
         // flame reaches here every frame, and the key below hashes the
         // whole flame.
@@ -4392,9 +4926,13 @@ impl FlameRenderer {
         {
             if solo_moved {
                 self.plan_arrived = true;
+                self.picture_restart = true;
             }
             let before = self.cylinder_arm();
-            let full = self.cylinders_full.take();
+            // The plan as made, out of its share with the plan drawn
+            // (`apply_plan`): the one copy an edit of the words costs.
+            self.cylinders = None;
+            let full = self.cylinders_full.take().map(|p| std::sync::Arc::try_unwrap(p).unwrap_or_else(|p| (*p).clone()));
             let buffers_changed = self.apply_plan(device, queue, config, full.map(Ok));
             if buffers_changed {
                 self.compute_bind_group = self.pipelines.create_compute_bind_group(device, &self.buffers);
@@ -4452,6 +4990,28 @@ impl FlameRenderer {
                 }
             }
         }
+        // **A wide plan draws all of this view: its tight plan waits for
+        // the view to be left alone** (`TIGHTEN_AFTER`), and meanwhile the
+        // next wide plan is made if this one is running out of room.
+        if self.wide_plans && self.plans_in_background(config) && self.wide_plan_draws(config) {
+            let since = match self.covered_since {
+                Some((k, since)) if k == key => since,
+                _ => {
+                    self.covered_since = Some((key, now));
+                    now
+                }
+            };
+            // ...and for a wide plan being made around it to be done: the
+            // tight plan is the less urgent of the two, and starting it
+            // would stop the other part-made.
+            let view = self.cylinder_view(config);
+            let wide_coming = self.plan_job.as_ref().is_some_and(|j| j.kind == PlanKind::Standby && has_room(j.view, view));
+            if now.duration_since(since) < self.tighten_after || wide_coming {
+                self.keep_a_wide_plan_ahead(device, queue, config, key);
+                return false;
+            }
+        }
+        self.covered_since = None;
         self.cylinder_key_pending = None;
 
         // **Planned on a background thread** where the plan is the
@@ -4506,11 +5066,19 @@ impl FlameRenderer {
     /// overhead -- `Cylinders::speedup` reads under one there and
     /// this leaves the feature off. It is a decision about the view,
     /// so it is remade whenever the view moves.
-    fn update_cylinders(
+    fn update_cylinders(&mut self, device: &Device, queue: &Queue, config: &FractalConfig) -> bool {
+        let view = self.cylinder_view(config);
+        self.update_cylinders_at(device, queue, config, view)
+    }
+
+    /// [`Self::update_cylinders`] for a disc that holds the view and is
+    /// not it: a run's (`set_plan_disc`).
+    fn update_cylinders_at(
         &mut self,
         device: &Device,
         queue: &Queue,
         config: &FractalConfig,
+        view: crate::scene::cylinder::View,
     ) -> bool {
         // The enumeration is PLANAR -- it asks whether a word's
         // image disc meets a disc in the xy plane -- and in 3D what
@@ -4519,7 +5087,9 @@ impl FlameRenderer {
         // only, rather than quietly answering a question it was not
         // asked.
         let two_d = matches!(config.render_mode, crate::scene::transforms::RenderMode::TwoD);
-        let view = self.cylinder_view(config);
+        if config.cylinder_targeting && two_d {
+            self.plans_made += 1;
+        }
         // Inline plans (export, the command line, tests) ask the GPU too.
         #[cfg(not(target_arch = "wasm32"))]
         let gpu = if config.cylinder_targeting && two_d { self.gpu_planner(device, queue) } else { None };
@@ -4538,13 +5108,79 @@ impl FlameRenderer {
                     removals: &removals,
                     refine: &refine,
                     min_len,
+                    planner: config.cylinder_planner,
+                    work: crate::scene::cylinder::Work::of(config.cylinder_completeness),
+                    heaviest: self.heaviest as f64,
                     ..Default::default()
                 },
             )
         });
         let changed = self.apply_plan(device, queue, config, outcome);
-        self.applied_view = self.cylinders.is_some().then(|| self.cylinder_view(config));
+        self.applied_view = self.cylinders.is_some().then_some(view);
         changed
+    }
+
+    /// **The frames after this are a run's** (docs/projects/video-plans.md):
+    /// they share one plan, made for `disc` -- which holds each of their
+    /// views (`scene::runs::schedule`) -- when the first of them is
+    /// loaded. A frame whose view the disc does not hold is planned for
+    /// itself. `None`: every frame its own plan again.
+    pub fn set_plan_disc(&mut self, disc: Option<crate::scene::cylinder::View>) {
+        if self.run_disc != disc {
+            self.run_disc = disc;
+            // What is on screen was planned for another disc, or none.
+            self.cylinder_key = None;
+        }
+    }
+
+    /// Whether the frame loaded last is drawn through its run's plan --
+    /// one made for a disc that is not its own view's.
+    pub fn draws_run_plan(&self) -> bool {
+        self.cylinders.is_some() && self.run_disc.is_some_and(|d| matches!(self.applied_run, Some((_, a, true)) if a == d))
+    }
+
+    /// Plans asked of a planner inline since the renderer was made.
+    pub fn plans_made(&self) -> u64 {
+        self.plans_made
+    }
+
+    /// The run's disc, where this config's frame is one of its frames.
+    fn plan_disc(&self, config: &FractalConfig) -> Option<crate::scene::cylinder::View> {
+        let two_d = matches!(config.render_mode, crate::scene::transforms::RenderMode::TwoD);
+        self.run_disc.filter(|d| config.cylinder_targeting && two_d && disc_contains(*d, self.cylinder_view(config)))
+    }
+
+    /// **A frame as a video's schedule reads it** (`scene::runs`): its
+    /// view at this size, and what its plan is made from besides the
+    /// view -- `None` where it draws through no plan.
+    pub fn run_frame(config: &FractalConfig, width: u32, height: u32) -> crate::scene::runs::Frame {
+        use std::hash::{Hash, Hasher};
+        let two_d = matches!(config.render_mode, crate::scene::transforms::RenderMode::TwoD);
+        let key = (config.cylinder_targeting && two_d).then(|| {
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            Self::flame_key(config).hash(&mut h);
+            config.word_removals.hash(&mut h);
+            Self::keeps_plan(config).hash(&mut h);
+            Self::path_min_len(config).hash(&mut h);
+            // What is cut from a plan and how its words are coloured, as
+            // it is applied: a frame that changes either applies again.
+            (config.cylinder_trim.to_bits(), config.cylinder_trim_levels, config.auto_exposure).hash(&mut h);
+            format!("{:?}", Self::path_colouring(config)).hash(&mut h);
+            h.finish()
+        });
+        let view = crate::scene::cylinder::View::of(config.zoom.max(1e-6) as f64, [config.pan_x as f64, config.pan_y as f64], width.max(1), height.max(1));
+        crate::scene::runs::Frame { key, view }
+    }
+
+    /// What a run's plan is made from besides its disc: the frame's key
+    /// and what is the renderer's own.
+    fn run_key(&self, config: &FractalConfig) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        Self::run_frame(config, self.width, self.height).key.hash(&mut h);
+        self.split_for(config).hash(&mut h);
+        self.heaviest.to_bits().hash(&mut h);
+        h.finish()
     }
 
     /// Whether the picture is being edited by its words -- trimmed or
@@ -4580,11 +5216,17 @@ impl FlameRenderer {
     /// The word table for the shader. Two packings, because there are two
     /// kernels: a flame whose maps are all affine folds each word into one
     /// matrix, and anything else is handed the symbols to walk.
-    fn pack_plan(c: &crate::scene::cylinder::Cylinders, config: &FractalConfig) -> Vec<f32> {
+    ///
+    /// `rated`: with the run of chances a plan that learns its rates is
+    /// drawn by (`pack_words_with`), where it is replayed and there is
+    /// room. Returns the table and whether it has the run.
+    fn pack_plan(c: &crate::scene::cylinder::Cylinders, config: &FractalConfig, rated: bool) -> (Vec<f32>, bool) {
         if c.composable {
-            crate::scene::cylinder::pack(c, &config.flame, &crate::variations::global_registry())
+            (crate::scene::cylinder::pack(c, &config.flame, &crate::variations::global_registry()), false)
         } else {
-            crate::scene::cylinder::pack_words(c, &config.flame)
+            let carried = crate::scene::cylinder::Cylinders::carries_colour(&config.flame, &crate::variations::global_registry());
+            let rated = rated && c.words.len() <= crate::gpu::buffers::RATE_WORDS;
+            crate::scene::cylinder::pack_words_with(c, &config.flame, carried, rated)
         }
     }
 
@@ -4674,10 +5316,23 @@ impl FlameRenderer {
         // takes the piece out until the replan lands.
         let trim = (config.cylinder_trim, config.cylinder_trim_levels);
         let removals = crate::scene::word_tree::parse_removals(&config.word_removals);
-        let full = planned;
+        //
+        // **One plan, shared, where nothing is cut from it** (the usual
+        // case: no removals, no trim, no solo). The plan as made, the plan
+        // trimmed and the plan drawn were three copies of it, made on the
+        // render's thread each time a plan was applied: 160 to 240 ms of
+        // the frame a plan of 50,000 to 95,000 words of 96 symbols landed
+        // on (docs/projects/plan-reuse.md).
+        use std::sync::Arc;
+        let full = planned.map(Arc::new);
+        let cuts = !removals.is_empty() || (trim.0 > 0.0 && trim.1 > 0);
         let trimmed = full.as_ref().map(|c| {
-            let c = crate::scene::word_tree::remove(c, &removals);
-            crate::scene::word_tree::trim_to(&c, trim.0 as f64, trim.1 as usize)
+            if cuts {
+                let c = crate::scene::word_tree::remove(c, &removals);
+                Arc::new(crate::scene::word_tree::trim_to(&c, trim.0 as f64, trim.1 as usize))
+            } else {
+                c.clone()
+            }
         });
         let planned = trimmed.as_ref().map(|c| {
             // **Solo** (§6): one branch alone, while its button is held
@@ -4688,7 +5343,7 @@ impl FlameRenderer {
                     if s.words.is_empty() {
                         c.clone()
                     } else {
-                        s
+                        Arc::new(s)
                     }
                 }
                 None => c.clone(),
@@ -4725,8 +5380,12 @@ impl FlameRenderer {
         self.applied_removals.clone_from(&config.word_removals);
         self.applied_solo.clone_from(&self.word_solo);
         self.word_tree = std::sync::OnceLock::new();
+        let mut rated = false;
         let packed = planned.as_ref().map(|c| {
-            let mut table = Self::pack_plan(c, config);
+            // Not under auto exposure, whose measured coverage the rates
+            // would move (as a plan replaced restarts the picture there).
+            let (mut table, has_run) = Self::pack_plan(c, config, self.rate_learning && !config.auto_exposure);
+            rated = has_run;
             if let Some(colours) = &colours {
                 crate::scene::word_tree::recolour(&mut table, c.composable, colours);
             }
@@ -4734,8 +5393,21 @@ impl FlameRenderer {
         });
         self.applied_path_colouring = colouring;
         self.path_colours = colours;
-        let changed = self.buffers.update_cylinders(device, queue, packed.as_deref());
+        let mut changed = self.buffers.update_cylinders(device, queue, packed.as_deref());
+        // A plan that learns its rates: its counters' room, their reader,
+        // and the count begun (`Rates`).
+        self.rates = match (&planned, &packed) {
+            (Some(c), Some(table)) if rated => Some(Rates::new(c, table, self.heaviest)),
+            _ => None,
+        };
+        if rated {
+            changed |= self.buffers.ensure_rate_counters(device);
+            if self.rate_stats.is_none() {
+                self.rate_stats = Some(crate::renderer::density_stats::WordsTracker::new(device, crate::gpu::buffers::RATE_WORDS));
+            }
+        }
         let was = self.cylinder_arm();
+        self.cylinder_rated = rated;
         self.cylinders = planned;
         self.write_cylinder_shift(queue, config);
         let now = self.cylinder_arm();
@@ -4790,10 +5462,18 @@ impl FlameRenderer {
         self.plan_job.as_ref().filter(|j| j.kind == PlanKind::Tight).map(|j| j.started.elapsed())
     }
 
-    /// Whether a background plan was applied since the last call. The
-    /// accumulation must be reset when it was: see `plan_arrived`.
+    /// Whether a background plan was applied since the last call. (Not
+    /// whether the picture starts again for it: `take_picture_restart`.)
     pub fn take_plan_arrived(&mut self) -> bool {
         std::mem::take(&mut self.plan_arrived)
+    }
+
+    /// Whether a plan was applied since the last call that the picture
+    /// cannot be kept under, so the accumulation must be reset
+    /// (`plan_replaced`): a partial picture before it, a shader change, no
+    /// plan after it. A whole plan in place of a whole plan keeps it.
+    pub fn take_picture_restart(&mut self) -> bool {
+        std::mem::take(&mut self.picture_restart)
     }
 
     /// Whether a plan of either kind -- the view's own, or the standby
@@ -4853,12 +5533,12 @@ impl FlameRenderer {
         }
         let sb = self.standby.take()?;
         let before = self.cylinder_arm();
-        let buffers_changed = self.apply_plan(device, queue, config, Some(Ok(sb.plan)));
+        let plan = std::sync::Arc::try_unwrap(sb.plan).unwrap_or_else(|p| (*p).clone());
+        let buffers_changed = self.apply_plan(device, queue, config, Some(Ok(plan)));
         let after = self.cylinder_arm();
         self.applied_view = Some(sb.view);
         self.applied_flame_key = Some(flame_key);
-        // Samples drawn under the previous plan carry its weight.
-        self.plan_arrived = true;
+        self.plan_replaced(config, before != after);
         if buffers_changed {
             self.compute_bind_group = self.pipelines.create_compute_bind_group(device, &self.buffers);
             self.init_bind_group = self.pipelines.create_init_bind_group(device, &self.buffers);
@@ -4892,7 +5572,7 @@ impl FlameRenderer {
 
     /// **The accumulated density of each pixel, per iteration of the
     /// unbiased chaos game it stands for**: the accumulator's weighted hit
-    /// count over `samples_in_buffer` times `cylinder_iteration_scale`. The
+    /// count over `equivalent_in_buffer`. The
     /// picture's measure, before any tone map, so a targeted render and an
     /// untargeted one can be compared number for number. Row-major.
     #[cfg(test)]
@@ -4931,7 +5611,7 @@ impl FlameRenderer {
         buffer.slice(..).map_async(MapMode::Read, |_| {});
         let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
         let data = buffer.slice(..).get_mapped_range();
-        let per = 1.0 / (self.samples_in_buffer.max(1) as f64 * self.cylinder_iteration_scale());
+        let per = 1.0 / self.equivalent_in_buffer.max(1.0);
         let mut out = Vec::with_capacity((self.width * self.height) as usize);
         for y in 0..self.height {
             let at = (y * padded) as usize;
@@ -4951,9 +5631,148 @@ impl FlameRenderer {
             && self.applied_view.is_some_and(|v| disc_contains(v, view))
     }
 
+    /// What the buffer holds in iterations of the plain game
+    /// (`equivalent_in_buffer`). For the gates.
+    #[cfg(test)]
+    pub(crate) fn equivalent_in_buffer(&self) -> f64 {
+        self.equivalent_in_buffer
+    }
+
+    /// The radius of the disc the plan drawn now was made for. For the
+    /// gates.
+    #[cfg(test)]
+    pub(crate) fn applied_plan_radius(&self) -> Option<f64> {
+        self.applied_view.filter(|_| self.cylinders.is_some()).map(|v| v.radius)
+    }
+
+    /// Whether the plan drawn now is this flame's and covers `config`'s
+    /// view. For the gates.
+    #[cfg(test)]
+    pub(crate) fn plan_covers_view(&self, config: &FractalConfig) -> bool {
+        self.on_screen_covers(config)
+    }
+
+    /// **A whole plan was put in place of what was drawing: must the
+    /// picture start again?** (docs/projects/plan-reuse.md, part A.) Not
+    /// where everything in the buffer was drawn complete for this view and
+    /// a plan is drawn now: the buffer counts each dispatch at what it
+    /// stood for (`equivalent_in_buffer`), so the standby's samples stay
+    /// good when the tight plan lands, where the picture used to restart
+    /// and the seconds drawn meanwhile were thrown away.
+    ///
+    /// It starts again, as it did, where the buffer holds a partial
+    /// picture (a plan on the way, an older view's plan); where the shader
+    /// changes (`reload`: the load clears the buffer); where no plan is
+    /// drawn now; under PathMap, whose per-pixel paths are a plan's; and
+    /// under auto exposure, whose measured coverage is of one plan.
+    fn plan_replaced(&mut self, config: &FractalConfig, reload: bool) {
+        let keeps = self.keeps_picture
+            && self.picture_complete
+            && !reload
+            && self.cylinders.is_some()
+            && !self.drawing_part_of_a_plan()
+            && !self.auto_exposure
+            && config.color_mode != ColorMode::PathMap;
+        self.plan_arrived = true;
+        if !keeps {
+            self.picture_restart = true;
+        }
+    }
+
+    /// Whether what is drawn is a plan on the way that is not the whole
+    /// of its view: a sampled planner's (the ladder's), which says what
+    /// share it is estimated to miss. A proving planner's plan on the way
+    /// is whole, only coarser.
+    fn drawing_part_of_a_plan(&self) -> bool {
+        self.showing_on_the_way && self.cylinders.as_ref().is_some_and(|c| c.unfound > 0.0)
+    }
+
+    /// Whether a whole plan made for a disc a little wider than the view
+    /// -- a standby swapped in, or the plan of a view since zoomed into a
+    /// little -- is what draws it.
+    fn wide_plan_draws(&self, config: &FractalConfig) -> bool {
+        let view = self.cylinder_view(config);
+        // "A little wider": a plan in reserve's margin and a quarter
+        // (2.5 radii at the default margin of 2, `WIDE_AT_MOST`).
+        let at_most = WIDE_AT_MOST / STANDBY_MARGIN * self.plan_margin;
+        !self.showing_on_the_way && self.on_screen_covers(config) && self.applied_view.is_some_and(|v| v.radius <= at_most * view.radius)
+    }
+
+    /// **Keep a wide plan ahead of the view** (plan-reuse.md, part B):
+    /// where neither the plan on screen nor a standby held or being made
+    /// has room left around the view, start one around it. A tight plan
+    /// still being made for a view since left is stopped: nobody will see
+    /// it.
+    fn keep_a_wide_plan_ahead(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, key: u64) {
+        if self.plan_job.as_ref().is_some_and(|j| j.kind == PlanKind::Tight && j.key != key) {
+            self.cancel_plan_job();
+        }
+        let view = self.cylinder_view(config);
+        let flame_key = Self::flame_key(config);
+        if self.applied_view.is_some_and(|v| has_room(v, view))
+            || self.standby.as_ref().is_some_and(|s| s.flame_key == flame_key && has_room(s.view, view))
+            || self.plan_job.as_ref().is_some_and(|j| j.flame_key == flame_key && (j.kind == PlanKind::Tight || has_room(j.view, view)))
+        {
+            return;
+        }
+        self.cancel_plan_job();
+        let wide = crate::scene::cylinder::View { radius: view.radius * self.plan_margin, ..view };
+        let gpu = self.gpu_planner(device, queue);
+        self.plan_job = self.spawn_plan(config, PlanKind::Standby, wide, 0, gpu).ok();
+        self.plan_ahead = self.plan_job.is_some();
+    }
+
     fn cancel_plan_job(&mut self) {
         // Dropping it stops it.
         self.plan_job = None;
+        self.plan_ahead = false;
+    }
+
+    /// **Whether the render should give way to the plan being made**
+    /// (tracker P10: the planner's round trips wait behind the render's
+    /// dispatches, and a long plan behind full ones takes twice to four
+    /// times as long): a tight plan, or a wide plan made ahead of the
+    /// view. Not a standby made behind a tight plan, which nothing waits
+    /// for.
+    pub fn plan_caps_the_render(&self) -> bool {
+        self.plan_job.as_ref().is_some_and(|j| j.kind == PlanKind::Tight || (self.plan_ahead && self.cap_for_plans_ahead))
+    }
+
+    /// **The machine's settings for plans about the view**
+    /// (docs/projects/plan-controls.md, section 4): `margin`, the view's
+    /// radii a plan in reserve is made for; `wide_plans`, whether one is
+    /// kept ahead of the view at all (off, every stop is planned for
+    /// exactly, and a held reserve is let go); `tighten_after`, how long
+    /// the view rests under a wide plan before its exact one is made;
+    /// `yields`, whether the render gives way to a plan made ahead;
+    /// `heaviest`, the most a hit may weigh from a word that lands (1 is
+    /// even: every such word drawn at its probability). None changes what
+    /// a finished picture is -- `heaviest` changes where its grain is
+    /// until it is finished.
+    pub fn set_plan_pacing(&mut self, margin: f64, wide_plans: bool, tighten_after: std::time::Duration, yields: bool, heaviest: f32) {
+        let margin = if margin.is_finite() { margin.clamp(1.25, 4.0) } else { STANDBY_MARGIN };
+        let most = crate::scene::cylinder::HEAVIEST as f32;
+        let heaviest = if heaviest.is_finite() { heaviest.clamp(1.0, most) } else { most };
+        if !wide_plans && self.wide_plans {
+            self.standby = None;
+        }
+        // Another weight is another plan's draw rates: plan again.
+        if heaviest != self.heaviest {
+            self.heaviest = heaviest;
+            self.cancel_plan_job();
+            self.standby = None;
+            self.cylinder_key = None;
+        }
+        self.plan_margin = margin;
+        self.wide_plans = wide_plans;
+        self.tighten_after = tighten_after;
+        self.cap_for_plans_ahead = yields;
+    }
+
+    /// For the measurement: a wide plan made ahead caps the render, or not.
+    #[cfg(test)]
+    pub(crate) fn set_cap_for_plans_ahead(&mut self, on: bool) {
+        self.cap_for_plans_ahead = on;
     }
 
     /// The worker's side of `sync_cylinders`. `Some(reload)` when this
@@ -4988,7 +5807,13 @@ impl FlameRenderer {
                     self.showing_on_the_way = self.cylinders.is_some();
                     self.applied_flame_key = Some(job_flame);
                     self.applied_view = self.cylinders.is_some().then_some(job_view);
-                    self.plan_arrived = true;
+                    // A proving planner's plan on the way is a whole plan
+                    // of the view, coarser (tracker P8;
+                    // `a_plan_on_the_way_draws_the_same_picture`): the
+                    // picture is kept under it as under any whole plan,
+                    // and under the plans that follow. A sampled plan on
+                    // the way says how much it misses, and restarts.
+                    self.plan_replaced(config, before != after);
                     log::info!("plan on the way after {:.2} s: {words} words", started.elapsed().as_secs_f64());
                     if buffers_changed {
                         self.compute_bind_group = self.pipelines.create_compute_bind_group(device, &self.buffers);
@@ -5001,6 +5826,7 @@ impl FlameRenderer {
             Some(Delivery::Done(outcome)) => outcome,
         };
         let job = self.plan_job.take()?;
+        self.plan_ahead = false;
         if job.kind == PlanKind::Standby {
             // Held, not shown -- and only if it is for this flame and
             // worth using at all.
@@ -5008,7 +5834,7 @@ impl FlameRenderer {
                 if let Ok(plan) = outcome {
                     if plan.speedup() > 1.0 || Self::keeps_plan(config) {
                         log::info!("standby plan ready after {:.2} s", job.started.elapsed().as_secs_f64());
-                        self.standby = Some(Standby { view: job.view, flame_key: job.flame_key, plan });
+                        self.standby = Some(Standby { view: job.view, flame_key: job.flame_key, plan: std::sync::Arc::new(plan) });
                     }
                 }
             }
@@ -5018,22 +5844,36 @@ impl FlameRenderer {
             // Made for a view the user has left.
             return None;
         }
+        // **The wide plan this one replaces goes back in reserve**
+        // (docs/projects/plan-reuse.md, part B): it still holds the view
+        // with room to spare, and making another like it was eleven
+        // seconds of planning on Julian Disc at 80,000, after every view
+        // left alone long enough to be given its tight plan.
+        let reserve = (outcome.is_ok() && !self.showing_on_the_way && self.standby.is_none() && self.applied_flame_key == Some(job.flame_key))
+            .then(|| self.applied_view.zip(self.cylinders_full.clone()))
+            .flatten()
+            .filter(|(wide, _)| wide.radius > 1.5 * job.view.radius && has_room(*wide, job.view));
         let before = self.cylinder_arm();
         let buffers_changed = self.apply_plan(device, queue, config, Some(outcome));
         let after = self.cylinder_arm();
+        if let (true, Some((view, plan))) = (self.cylinders.is_some(), reserve) {
+            self.standby = Some(Standby { view, flame_key: job.flame_key, plan });
+        }
         self.cylinder_key = Some(key);
         self.applied_flame_key = Some(job.flame_key);
         self.applied_view = self.cylinders.is_some().then_some(job.view);
-        self.plan_arrived = true;
+        self.plan_replaced(config, before != after);
         log::info!("cylinder plan ready after {:.2} s", job.started.elapsed().as_secs_f64());
         if buffers_changed {
             self.compute_bind_group = self.pipelines.create_compute_bind_group(device, &self.buffers);
             self.init_bind_group = self.pipelines.create_init_bind_group(device, &self.buffers);
         }
-        // The tight plan is up: now the standby around it, in reserve.
-        if self.cylinders.is_some() {
+        // The tight plan is up: now the standby around it, in reserve --
+        // unless one with room for this view is held already.
+        let held = self.standby.as_ref().is_some_and(|s| s.flame_key == job.flame_key && has_room(s.view, job.view));
+        if self.cylinders.is_some() && !held && self.wide_plans {
             let wide = crate::scene::cylinder::View {
-                radius: job.view.radius * STANDBY_MARGIN,
+                radius: job.view.radius * self.plan_margin,
                 ..job.view
             };
             let gpu = self.gpu_planner(device, queue);
@@ -5057,6 +5897,8 @@ impl FlameRenderer {
         let removals = crate::scene::word_tree::parse_removals(&config.word_removals);
         let refine = self.split_for(config).to_vec();
         let min_len = Self::path_min_len(config);
+        // Which planner, and what the plan may take: the config's.
+        let ask = (config.cylinder_planner, crate::scene::cylinder::Work::of(config.cylinder_completeness), self.heaviest as f64);
         let slicer = std::rc::Rc::new(crate::scene::backward::Slicer::every(WEB_PLAN_SLICE));
         let s = slicer.clone();
         let on_the_way: std::rc::Rc<std::cell::RefCell<Option<crate::scene::cylinder::Cylinders>>> = Default::default();
@@ -5076,9 +5918,9 @@ impl FlameRenderer {
                     let mut g = g.borrow_mut();
                     #[cfg(not(target_arch = "wasm32"))]
                     let mut g = g.lock().unwrap_or_else(|e| e.into_inner());
-                    crate::scene::cylinder::Cylinders::plan_sliced(&flame, &registry, view, Some(&mut g), &removals, &refine, min_len, deliver, &s).await
+                    crate::scene::cylinder::Cylinders::plan_sliced(&flame, &registry, view, Some(&mut g), &removals, &refine, min_len, deliver, ask, &s).await
                 }
-                None => crate::scene::cylinder::Cylinders::plan_sliced(&flame, &registry, view, None, &removals, &refine, min_len, deliver, &s).await,
+                None => crate::scene::cylinder::Cylinders::plan_sliced(&flame, &registry, view, None, &removals, &refine, min_len, deliver, ask, &s).await,
             }
         });
         PlanJob {
@@ -5124,6 +5966,8 @@ impl FlameRenderer {
         let removals = crate::scene::word_tree::parse_removals(&config.word_removals);
         let refine = self.split_for(config).to_vec();
         let min_len = Self::path_min_len(config);
+        // Which planner, and what the plan may take: the config's.
+        let ask = (config.cylinder_planner, crate::scene::cylinder::Work::of(config.cylinder_completeness), self.heaviest as f64);
         let cancel = Arc::new(AtomicBool::new(false));
         let flag = cancel.clone();
         let (tx, rx) = std::sync::mpsc::channel();
@@ -5141,7 +5985,10 @@ impl FlameRenderer {
                 &registry,
                 view,
                 crate::scene::backward::PlanOptions {
-                    budget: crate::scene::backward::TIME_BUDGET,
+                    planner: ask.0,
+                    work: ask.1,
+                    // A thread of its own: nothing blocks.
+                    inline: None,
                     cancel: Some(&flag),
                     gpu: gpu.as_deref(),
                     removals: &removals,
@@ -5149,6 +5996,7 @@ impl FlameRenderer {
                     min_len,
                     deliver: on_the_way.is_some().then_some(&send as &dyn Fn(crate::scene::cylinder::Cylinders)),
                     deliver_after: PLAN_ON_THE_WAY,
+                    heaviest: ask.2,
                 },
             );
             let _ = tx.send(Delivery::Done(result));
@@ -5265,7 +6113,84 @@ impl FlameRenderer {
     /// (`Cylinder::draw`) deposits `1 / S` per draw on average, which is
     /// `N / (P(A_V) · S)` iterations' worth.
     pub fn cylinder_iteration_scale(&self) -> f64 {
-        self.cylinders.as_ref().map_or(1.0, |c| c.iteration_scale())
+        match (&self.rates, &self.cylinders) {
+            // Under learned rates a forced sample stands for what they
+            // say (`Rates::scale`); before any is learned, the same.
+            (Some(r), Some(_)) => r.scale,
+            (_, c) => c.as_ref().map_or(1.0, |c| c.iteration_scale()),
+        }
+    }
+
+    /// Keep the picture where a whole plan replaces a whole plan (the
+    /// default), or restart it at every plan applied.
+    pub fn set_keeps_picture(&mut self, on: bool) {
+        self.keeps_picture = on;
+    }
+
+    /// Learn a replayed plan's draw rates from the render
+    /// (docs/projects/plan-reuse.md, part D), from the next plan applied.
+    pub fn set_rate_learning(&mut self, on: bool) {
+        self.rate_learning = on;
+    }
+
+    /// The share of the forced samples that landed in the frame by the
+    /// last read of the words' counters, and how many reads there have
+    /// been since the picture last started; none where the plan drawn
+    /// does not learn its rates.
+    pub fn rate_landing(&self) -> Option<(f64, u32)> {
+        self.rates.as_ref().map(|r| (r.landing, r.reads))
+    }
+
+    /// **What the weight cap holds** (`Cylinders::heaviest`), by the last
+    /// read of the words' counters: the hits landed by the words whose
+    /// deposits it holds, the draws they have had, and the share of the
+    /// picture's measured light it withholds.
+    pub fn rate_held(&self) -> Option<(f64, f64, f64)> {
+        self.rates.as_ref().map(|r| r.held)
+    }
+
+    /// The rates in force, a word each. For the gates.
+    #[cfg(test)]
+    pub(crate) fn rates_in_force(&self) -> Option<Vec<f32>> {
+        self.rates.as_ref().map(|r| r.rate.clone())
+    }
+
+    /// **Before a dispatch: the rates and the counters it runs with.**
+    /// Rates learned since the last one are put in force here -- written
+    /// to the table and taken as the scale together, so the dispatch, its
+    /// count (`Rates::count`) and what the buffer says it stood for all
+    /// use the same ones -- and the counters are zeroed where the picture
+    /// started again. (A write made after this frame's dispatch was
+    /// encoded would still reach the GPU before it ran.)
+    fn apply_rates(&mut self, queue: &Queue, encoder: &mut CommandEncoder) {
+        let Some(r) = &mut self.rates else { return };
+        if std::mem::take(&mut r.clear) {
+            self.buffers.clear_rate_counters(encoder);
+        }
+        if let Some(next) = r.next.take() {
+            let runs = r.runs(&next);
+            r.scale = 1.0 / r.base.iter().zip(&next).map(|(b, x)| b * *x as f64).sum::<f64>().max(f64::MIN_POSITIVE);
+            r.rate = next;
+            if let Some(buffer) = self.buffers.cylinder_buffer.as_ref() {
+                queue.write_buffer(buffer, (r.chances_at * 4) as u64, bytemuck::cast_slice(&runs));
+            }
+        }
+    }
+
+    /// **After a dispatch: read the words' counters** now and then, and
+    /// learn the rates from a read that has come back.
+    fn learn_rates(&mut self, device: &Device, encoder: &mut CommandEncoder) {
+        let (Some(r), Some(stats)) = (&mut self.rates, &mut self.rate_stats) else { return };
+        let (hits, copied) = stats.tick(device, encoder, &self.buffers.coverage_buffer, 16, r.rate.len(), RATE_INTERVAL);
+        // A read is of the copy before this frame's, if there is one.
+        if let Some(hits) = hits {
+            if let Some(expected) = r.snapshot.take() {
+                r.learn(&hits, &expected);
+            }
+        }
+        if copied {
+            r.snapshot = Some(r.expected.clone());
+        }
     }
 
     fn update_xaos_buffer(&mut self, device: &Device, queue: &Queue, flame: &crate::scene::transforms::Flame) -> bool {
@@ -6973,7 +7898,7 @@ mod exact_count_tests {
     /// Pixel 0's texel, raw.
     fn texel(r: &FlameRenderer, device: &wgpu::Device, queue: &wgpu::Queue) -> [f32; 4] {
         let p = r.read_accumulator_blocking(device, queue)[0];
-        let per = 1.0 / (r.samples_in_buffer.max(1) as f64 * r.cylinder_iteration_scale());
+        let per = 1.0 / r.equivalent_in_buffer.max(1.0);
         [p[0] as f32, p[1] as f32, p[2] as f32, (p[3] / per) as f32]
     }
 

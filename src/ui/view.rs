@@ -8,7 +8,6 @@ pub fn render_view_content(
     _flame: &Flame,
     fly_mode_active: bool,
     fly_mode_toggle_requested: &mut bool,
-    deep_zoom: &super::DeepZoom,
     escape_aa: Option<super::EscapeAa>,
     open_lighting_panel: &mut bool,
     screen: Option<(u32, u32)>,
@@ -91,11 +90,8 @@ pub fn render_view_content(
         return;
     }
 
-    // ── Deep zoom ────────────────────────────────────────────────
-    // Both controls are REQUESTS; the renderer decides per view and
-    // the readout says what it decided. A ticked box that silently
-    // does nothing is the failure mode worth designing against here,
-    // because declining is the common case.
+    // ── Deep zoom: the Off / Auto / Always switch alone, the same control
+    // as the Rendering panel's Deep Zoom section, where the rest is.
     if crate::ui::visibility::control(
         crate::ui::visibility::Control::DeepZoom,
         config.render_mode,
@@ -103,34 +99,7 @@ pub fn render_view_content(
     )
     .is_show()
     {
-        egui::CollapsingHeader::new(t!("view.deep_zoom").as_ref())
-            .default_open(false)
-            .show(ui, |ui| {
-                let mut auto_exposure = config.auto_exposure;
-                if ui
-                    .checkbox(&mut auto_exposure, t!("view.auto_exposure").as_ref())
-                    .on_hover_text(t!("view.tooltip_auto_exposure"))
-                    .changed()
-                {
-                    let _ =
-                        config_manager.update_param(ConfigPath::AutoExposure, auto_exposure.into());
-                }
-                if config.auto_exposure {
-                    // The measured number, not the request. Shown as a
-                    // percentage because that is what it is: the share
-                    // of plotted samples the frame is holding.
-                    ui.label(t!(
-                        "view.coverage_reading",
-                        percent = format!("{:.3}", deep_zoom.coverage * 100.0)
-                    ));
-                }
-
-                ui.add_space(4.0);
-
-                // Focused Rendering (cylinder targeting): the switch and
-                // what it is doing, shared with the Paths panel.
-                super::paths_panel::focused_rendering(ui, config_manager, &config, deep_zoom);
-            });
+        super::paths_panel::focus_switch(ui, config_manager, &config);
     }
 
     ui.separator();
@@ -292,13 +261,12 @@ mod tests {
             let ctx = egui::Context::default();
             let mut manager = ConfigManager::new(config);
             let flame = manager.active_config().flame.clone();
-            let deep = super::super::DeepZoom::default();
             let mut toggle = false;
             for _ in 0..2 {
                 let _ = ctx.run_ui(Default::default(), |ui| {
                     egui::CentralPanel::default().show_inside(ui, |ui| {
                         let mut open = false;
-                        render_view_content(ui, &mut manager, &flame, false, &mut toggle, &deep, None, &mut open, None);
+                        render_view_content(ui, &mut manager, &flame, false, &mut toggle, None, &mut open, None);
                         ui.separator();
                         use super::super::view_controls as vc;
                         vc::atmosphere_3d(ui, &mut manager);
@@ -375,13 +343,12 @@ mod tests {
             let mut manager = ConfigManager::new(config);
             manager.clear_pending_actions();
             let flame = manager.active_config().flame.clone();
-            let deep = super::super::DeepZoom::default();
             let mut toggle = false;
             for _ in 0..2 {
                 let _ = ctx.run_ui(Default::default(), |ui| {
                     egui::CentralPanel::default().show_inside(ui, |ui| {
                         let mut open = false;
-                        render_view_content(ui, &mut manager, &flame, false, &mut toggle, &deep, None, &mut open, None);
+                        render_view_content(ui, &mut manager, &flame, false, &mut toggle, None, &mut open, None);
                         super::super::lighting_panel::render_lighting_panel_content(ui, &mut manager);
                     });
                 });

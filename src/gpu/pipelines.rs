@@ -518,6 +518,8 @@ impl FlamePipelines {
         cylinder_replay: bool,
         cylinder_relative: bool,
         cylinder_offsets: bool,
+        cylinder_derived: bool,
+        cylinder_rates: bool,
         leak_probe: bool,
         persistent_orbits: bool,
     ) -> bool {
@@ -540,12 +542,22 @@ impl FlamePipelines {
         constants.cylinder_replay = cylinder_replay;
         constants.cylinder_relative = cylinder_relative;
         constants.cylinder_offsets = cylinder_offsets;
+        // Whose rows the offsets' are: the plan's fact (`Cylinders::derived`).
+        constants.cylinder_derived = cylinder_derived && cylinder_offsets;
+        // The replay carries the colour where the flame's variations
+        // write it: the flame's own fact, read here beside the arm so the
+        // shader and the packed fold (`pack_words_carried`) agree.
+        constants.cylinder_colour =
+            cylinder_replay && crate::scene::cylinder::Cylinders::carries_colour(&config.flame, &crate::variations::global_registry());
         // The leak probe rides the frame-coverage counters, and like
         // the two above it is renderer state: a `.fflame` cannot ask
         // to be measured. Without this the probe is set, the params
         // carry the region, and the shader simply has no counters to
         // add to -- which reads as "no leak" rather than as an error.
         constants.frame_coverage = constants.frame_coverage || leak_probe;
+        // Whether the table on the GPU has the run of chances the kernel
+        // then draws words by: the renderer's to say, as the arm is.
+        constants.cylinder_rates = cylinder_rates && cylinder_replay;
         // Renderer state too, until it is on for every render
         // (docs/archive/projects/persistent-orbits.md step 5).
         constants.persistent_orbits = persistent_orbits;

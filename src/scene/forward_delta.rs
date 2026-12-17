@@ -479,10 +479,15 @@ pub const ROW_FLOATS: usize = 24;
 /// writes both, `Backward::forward_rows`). `ct_fwd_diff`'s call of
 /// `fd_kernel` becomes `fd_kernel_user`'s, which passes such a row to
 /// `fd_user` with the row's offset and the arm's forced draw.
-pub fn replay_delta_wgsl<'a>(keys: impl IntoIterator<Item = &'a str>) -> String {
+///
+/// With `derived`, the built-ins' derived differences too
+/// (`variations::derived`), for a plan whose rows are sums of them
+/// (`scene::carried`, kernel 10): [`replay_delta_derived`].
+pub fn replay_delta_wgsl<'a>(keys: impl IntoIterator<Item = &'a str>, derived: bool) -> String {
     use crate::variations::user_inverse::{difference_id, of};
+    let keys: Vec<&str> = keys.into_iter().collect();
     let mut forms: Vec<(u32, String)> = Vec::new();
-    for key in keys {
+    for &key in &keys {
         let Some(Ok(inv)) = of(key) else { continue };
         let Some(w) = inv.difference_wgsl.as_ref() else { continue };
         let id = difference_id(key);
@@ -490,7 +495,57 @@ pub fn replay_delta_wgsl<'a>(keys: impl IntoIterator<Item = &'a str>) -> String 
             forms.push((id, w.clone()));
         }
     }
-    replay_delta_with(&mut forms, include_str!("../../shaders/core/replay_delta.wgsl"))
+    let text = replay_delta_with(&mut forms, include_str!("../../shaders/core/replay_delta.wgsl"));
+    if derived {
+        replay_delta_derived(text, &keys)
+    } else {
+        text
+    }
+}
+
+/// `text` (the offset replay, with or without Rhai variations' forms) with
+/// **kernel 10: a transform as a sum of its variations' derived
+/// differences** (docs/projects/general-deep-zoom.md, section 13). Each of
+/// `keys` a replay may carry (`Derived::carried`) brings its function,
+/// named by its id; a row of kernel 10 has, at its own offset plus its
+/// slot 3, `[parts, (id, weight, values' offset) a part, the values]`
+/// (`Carried::rows`), and `fd_derived_sum` adds the parts up. A part at a
+/// pole, or not finite, is the sum's pole. With no such key, `text` as it
+/// came.
+pub fn replay_delta_derived(text: String, keys: &[&str]) -> String {
+    const CALL: &str = "let kd = fd_kernel(u32(cylinders[o + 1u]), kp, kq, v, e, arm);";
+    const USER_CALL: &str = "let kd = fd_kernel_user(o, u32(cylinders[o + 1u]), kp, kq, v, e, arm);";
+    let mut forms: Vec<std::sync::Arc<crate::variations::derived::Derived>> = Vec::new();
+    for key in keys {
+        let Some(v) = crate::variations::derived::Derived::cached(key).filter(|v| v.carried) else { continue };
+        if !forms.iter().any(|f| f.id == v.id) {
+            forms.push(v);
+        }
+    }
+    if forms.is_empty() {
+        return text;
+    }
+    forms.sort_by_key(|f| f.id);
+    let user = text.contains(USER_CALL);
+    assert!(user || text.contains(CALL), "replay_delta.wgsl's kernel call moved: the derived forms have nowhere to go");
+    let mut out = text.replace(if user { USER_CALL } else { CALL }, "let kd = fd_kernel_derived(o, u32(cylinders[o + 1u]), kp, kq, v, e, arm);");
+    if !user {
+        out.push_str("\nfn fd_user_param(xform_id: u32, variation_id: u32, slot: u32) -> f32 {\n    return cylinders[xform_id + variation_id + slot];\n}\n");
+    }
+    let mut cases = String::new();
+    for f in &forms {
+        out.push_str(&f.wgsl.replace("get_param(", "fd_user_param("));
+        cases.push_str(&format!("        case {}u: {{ return {}(v, e, base, 0.0); }}\n", f.id, crate::variations::derived::wgsl_name(f.id)));
+    }
+    let rest = if user { "fd_kernel_user(o, k, p, q, v, e, arm)" } else { "fd_kernel(k, p, q, v, e, arm)" };
+    out.push_str(&format!(
+        "\n// Kernel 10 (general-deep-zoom.md, section 13): a sum of derived differences.\n\
+         fn fd_derived_one(id: u32, v: vec2<f32>, e: vec2<f32>, base: u32) -> vec2<f32> {{\n    switch id {{\n{cases}        default: {{}}\n    }}\n    return FD_POLE;\n}}\n\n\
+         fn fd_derived_sum(o: u32, v: vec2<f32>, e: vec2<f32>) -> vec2<f32> {{\n    let base = o + u32(cylinders[o + 3u]);\n    let parts = min(u32(cylinders[base]), {max}u);\n    var sum = vec2<f32>(0.0, 0.0);\n    for (var i = 0u; i < parts; i = i + 1u) {{\n        let at = base + 1u + 3u * i;\n        let k = fd_derived_one(u32(cylinders[at]), v, e, base + u32(cylinders[at + 2u]));\n        if (!(abs(k.x) <= 1.0e29) || !(abs(k.y) <= 1.0e29)) {{\n            return FD_POLE;\n        }}\n        sum = sum + cylinders[at + 1u] * k;\n    }}\n    return sum;\n}}\n\n\
+         fn fd_kernel_derived(o: u32, k: u32, p: vec3<f32>, q: vec4<f32>, v: vec2<f32>, e: vec2<f32>, arm: u32) -> vec2<f32> {{\n    if (k == 10u) {{\n        return fd_derived_sum(o, v, e);\n    }}\n    return {rest};\n}}\n",
+        max = crate::scene::carried::MAX_PARTS,
+    ));
+    out
 }
 
 /// [`replay_delta_wgsl`] for the forms `(id, wgsl)`, over `base`, the
