@@ -466,6 +466,8 @@ async fn export_animation_async(
         signals: std::collections::HashMap::new(),
         rung,
         plans: Default::default(),
+        // Alone on the card: its dispatches stay queued.
+        shares_gpu: false,
     };
     // The exporter logs these too, but the CLI's logger shows errors
     // only unless RUST_LOG says otherwise.

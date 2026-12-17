@@ -551,6 +551,9 @@ pub struct AnimationExportConfig {
     pub rung: ExportRung,
     /// How Focused Rendering's plans are shared between frames.
     pub plans: VideoPlans,
+    /// The export runs beside the app's window, on the same card: its
+    /// frames leave the window room (`RenderJob::shares_gpu`).
+    pub shares_gpu: bool,
 }
 
 /// **One plan for a run of frames** (docs/projects/video-plans.md): a
@@ -1445,7 +1448,8 @@ pub async fn export_animation(
                 // `engines`' effect chain (docs/archive/projects/multipass-effects.md).
                 .with_effect_clock(crate::renderer::effect_chain::EffectClock::video(frame as u64, export_config.fps))
                 .with_pixel_scale(render_h as f32 / height.max(1) as f32)
-                .with_run_budget(run_budget);
+                .with_run_budget(run_budget)
+                .with_shared_gpu(export_config.shares_gpu);
             match crate::renderer::render_with(&mut renderer, &device, &queue, job, &mut progress).await {
                 // Drawn up to the video's size (`ExportRung`).
                 Ok(mut o) if drawn_up => {
@@ -1924,6 +1928,7 @@ mod tests {
                 signals: Default::default(),
                 rung: ExportRung::default(),
                 plans,
+                shares_gpu: false,
             };
             let out = pollster::block_on(export_animation(config, &mut Quiet)).expect("the export");
             println!("  {name}: {} frames, {} plans, {:.1} s", out.total_frames, out.plans_made, out.total_time_ms / 1000.0);
@@ -1983,6 +1988,7 @@ mod tests {
             signals: Default::default(),
             rung: ExportRung::default(),
             plans: VideoPlans::default(),
+            shares_gpu: false,
         };
         // `MEM_BYSTANDER=1`: a second device in this process, as the
         // app's is beside an export, submitting a small clear every 16 ms
@@ -2010,7 +2016,26 @@ mod tests {
                 });
                 let view = tex.create_view(&Default::default());
                 let (mut frames, mut slowest) = (0u64, 0.0f64);
+                // `MEM_BYSTANDER=plan`: the second device plans as the app
+                // does for its viewport (Julian Disc at 1e5, the walk on its
+                // own GPU planner), plan after plan, beside the export.
+                let plans = std::env::var("MEM_BYSTANDER").is_ok_and(|v| v == "plan");
+                let planner = plans.then(|| std::sync::Mutex::new(crate::scene::plan_gpu::GpuPlanner::new(&device, &queue)));
+                let mut vc = crate::renderer::plan_gates::preset("Julian Disc").expect("the preset");
+                vc.render_mode = crate::scene::transforms::RenderMode::TwoD;
                 while !stop.load(std::sync::atomic::Ordering::Acquire) && lost.lock().unwrap().is_empty() {
+                    if let Some(planner) = &planner {
+                        let t = std::time::Instant::now();
+                        let reg = crate::variations::global_registry();
+                        let at = crate::scene::backward::Backward::read(&vc.flame, &reg).expect("walked").sample_point(0.3 + 0.01 * (frames % 40) as f64);
+                        let v = crate::scene::cylinder::View::of(1e5, at, 1280, 720);
+                        let p = crate::scene::cylinder::Cylinders::plan_opts(&vc.flame, &reg, v, crate::scene::backward::PlanOptions { gpu: Some(planner), ..Default::default() });
+                        drop(reg);
+                        slowest = slowest.max(t.elapsed().as_secs_f64());
+                        frames += 1;
+                        println!("  [the second device] plan {frames} at {:.1} s: {} words in {:.1} s", t0.elapsed().as_secs_f64(), p.map(|p| p.words.len()).unwrap_or(0), t.elapsed().as_secs_f64());
+                        continue;
+                    }
                     let t = std::time::Instant::now();
                     let mut enc = device.create_command_encoder(&Default::default());
                     {

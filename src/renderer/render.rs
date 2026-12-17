@@ -91,6 +91,20 @@ pub struct RenderJob<'a> {
     /// would have. 1 by default.
     pub run_budget: f64,
 
+    /// **The GPU is shared with the app's window** (a video export started
+    /// from the app): each dispatch is waited on before the next is
+    /// submitted, so nothing is queued behind it. With dispatches queued,
+    /// the window's next frame could not be had within wgpu's second
+    /// (`FRAME_TIMEOUT_MS`), and wgpu-hal reports that timeout -- the
+    /// fence wait in its swapchain acquire -- as an unexpected error, so
+    /// the device is lost: the app's device was rebuilt every few seconds
+    /// through a video export that drew through shared plans, which keep
+    /// the card busy without a break (2026-12-16). Two queued: 7 losses
+    /// in 70 s; none queued: 0; dispatches a quarter as long, still queued:
+    /// 7. It costs a render about 2.5% (a 2-billion-sample frame, 5.0 s to
+    /// 5.1 s), so the command line, alone on the card, keeps its queue.
+    pub shares_gpu: bool,
+
     /// Where the picture is in an animation, for the effects that read
     /// it and a temporal effect's history (`EffectClock`; a still by
     /// default). A history carries over only with `engines`, whose effect
@@ -148,6 +162,7 @@ impl<'a> RenderJob<'a> {
             engines: None,
             pixel_scale: 1.0,
             run_budget: 1.0,
+            shares_gpu: false,
             effect_clock: EffectClock::STILL,
             moments: &[],
             raw: false,
@@ -190,6 +205,12 @@ impl<'a> RenderJob<'a> {
 
     /// Measure sizes in pixels at `s` render pixels an output pixel (an
     /// export at a render scale).
+    /// See [`Self::shares_gpu`].
+    pub fn with_shared_gpu(mut self, shared: bool) -> Self {
+        self.shares_gpu = shared;
+        self
+    }
+
     /// See [`Self::run_budget`].
     pub fn with_run_budget(mut self, times: f64) -> Self {
         self.run_budget = if times.is_finite() { times.max(1.0) } else { 1.0 };
@@ -715,6 +736,8 @@ pub async fn render_with(
     // long as the export ran (crash.log, 2026-12-16). Waiting on the
     // submission before last keeps the GPU as busy and the queue short.
     let mut in_flight: std::collections::VecDeque<wgpu::SubmissionIndex> = std::collections::VecDeque::new();
+    // Beside the app's window, none: see `RenderJob::shares_gpu`.
+    let most_in_flight = if job.shares_gpu { 0 } else { IN_FLIGHT };
     // The samples the batch plotted, which the tone map normalises by:
     // what the renderer says plotted, as the app counts -- a thread's
     // burn-in is paid once, not every dispatch.
@@ -794,7 +817,7 @@ pub async fn render_with(
         }
 
         in_flight.push_back(queue.submit(std::iter::once(encoder.finish())));
-        if in_flight.len() > IN_FLIGHT {
+        if in_flight.len() > most_in_flight {
             let oldest = in_flight.pop_front();
             let _ = device.poll(PollType::Wait { submission_index: oldest, timeout: None });
         }

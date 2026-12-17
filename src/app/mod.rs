@@ -2373,6 +2373,8 @@ impl App {
                 let focused = self.config_manager.system_settings().focused.clamped();
                 let export_config = AnimationExportConfig {
                     plans: crate::animation::export::VideoPlans { shared: focused.video_shared, even: focused.video_even, margin: focused.margin as f64 },
+                    // Beside the app's window (`RenderJob::shares_gpu`).
+                    shares_gpu: true,
                     config,
                     animation: animation.clone(),
                     output_path: export_settings.output_path.clone(),

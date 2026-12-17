@@ -330,3 +330,38 @@ crash.log now says, at each loss, how long the device had lived and the
 export's frame and step (`gpu::activity::export_note`), and records the
 rebuilds a surface error asks for, which went only to a console the
 release build does not have. Open until the next export says more.
+
+**Found and fixed (the same evening).** With the user's leave, the
+export was run inside the app itself (a startup hook, kept out of the
+code: `output/debug-export-hook.patch`): a Julian Disc zoom from 3,000
+at 1080p, 150 frames -- 25 losses of the app's device, every one about a
+second into a frame's drawing. Bisected, 70 s each:
+
+| | losses |
+|---|---|
+| as it was (shared plans, NVENC) | 7 |
+| CPU encoder | 7 |
+| plans not shared (a plan a frame) | 0 |
+| Focused Rendering off | 0 |
+| dispatches a quarter as long, two queued | 7 |
+| each dispatch waited on before the next | **0** |
+
+**The cause** is in wgpu. The app's window asks for its next image
+with a timeout of one second (`wgpu-core`'s `FRAME_TIMEOUT_MS`), and
+`wgpu-hal`'s swapchain acquire maps a TIMEOUT from its fence wait through
+`map_host_device_oom_and_lost_err`, which has no case for it: "Unexpected
+error variant", and wgpu-core loses the device. The image is late only
+while another device keeps the card busy with work queued behind work
+for over a second -- what shared plans do, a frame of up to four times
+the samples after another with no plan made on the CPU between them.
+
+**The fix**: a video export started from the app waits on each
+dispatch before it submits the next (`RenderJob::shares_gpu`,
+`AnimationExportConfig::shares_gpu`), so the window's frame is never
+behind a queue. In the app, the same export: 0 losses, 189 s (188 s
+with the losses). It costs a render about 2.5% alone on the card (a
+2-billion-sample frame, 5.0 s to 5.1 s), so the command line keeps two
+queued.
+
+Not reported to wgpu yet; any work that keeps the card busy past a
+second beside a window can meet it (an escape export, a heavy flame).
