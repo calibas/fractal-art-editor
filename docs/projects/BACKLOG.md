@@ -478,14 +478,10 @@ tracker's P9 has the table).
   grid, paced so it no longer loses the device). Fetch the API's, and
   render on the device only what the API lacks (a local file, an edited
   entry).
-- **`ship`'s order**, found in the 0.6.0 run. A fix committed after
-  `build` fails `deploy-web`'s builds-match-HEAD gate, so 0.6.0's fixes
-  waited outside the tree until `publish` was done. Either let the gate
-  accept a HEAD whose only changes since the builds' commit are in
-  `scripts/` and `docs/`, or keep the rule (in RELEASE.md §4) of
-  committing nothing between `build` and `deploy-web`. Also not stages
-  yet: the previews upload, and a curated sync that `deploy-api` skipped
-  for want of `FFAPI_TOKEN`.
+- **`ship`'s stages**, found in the 0.6.0 run: not stages yet, the
+  previews upload, and a curated sync that `deploy-api` skipped for want
+  of `FFAPI_TOKEN`. (Its order is fixed: `deploy-web` accepts builds
+  whose HEAD changed only `scripts/` and `docs/`, 2026-12-17.)
   [v0.6.0-release.md](../archive/projects/v0.6.0-release.md) §"After `ship`".
 
 ## Python (pyfae)
