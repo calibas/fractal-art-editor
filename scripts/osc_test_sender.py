@@ -59,7 +59,15 @@ def run_udp(target):
         time.sleep(1.0 / RATE)
 
 
-WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC11B85"
+# RFC 6455's GUID; `ws_accept` checks it against the RFC's worked example.
+WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+
+def ws_accept(key):
+    return base64.b64encode(hashlib.sha1((key + WS_GUID).encode()).digest()).decode()
+
+
+assert ws_accept("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
 
 
 def ws_frame(payload):
@@ -89,7 +97,7 @@ def serve_client(conn, addr):
         if key is None:
             conn.sendall(b"HTTP/1.1 400 Bad Request\r\n\r\n")
             return
-        accept = base64.b64encode(hashlib.sha1((key + WS_GUID).encode()).digest()).decode()
+        accept = ws_accept(key)
         conn.sendall(
             "HTTP/1.1 101 Switching Protocols\r\n"
             "Upgrade: websocket\r\nConnection: Upgrade\r\n"
