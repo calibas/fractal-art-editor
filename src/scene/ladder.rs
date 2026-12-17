@@ -2456,7 +2456,7 @@ mod gates {
             state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
             ((state >> 11) as f64) / ((1u64 << 53) as f64)
         };
-        let mut draw = |unit: &mut dyn FnMut() -> f64| {
+        let draw = |unit: &mut dyn FnMut() -> f64| {
             let u = unit() * 3.5;
             if u < 2.0 { 0 } else if u < 3.0 { 1 } else { 2 }
         };
