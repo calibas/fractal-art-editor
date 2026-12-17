@@ -421,9 +421,7 @@ tracker's P9 has the table).
 - **Plan controls, small** ([plan-controls.md](../archive/projects/plan-controls.md)): the
   web's blocking forward search is still cut after 1.5 s; a capped plan's
   line does not say how far through its limit a finished plan got.
-- **Small**: Metal and Firefox never run; new strings English only;
-  flaky timing tests
-  `a_standby_plan_covers_a_move`, `the_web_plan_job_plans_a_slice_a_frame`.
+- **Small**: Metal and Firefox never run; new strings English only.
 
 ## Web app and builds
 

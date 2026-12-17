@@ -5759,19 +5759,40 @@ mod gpu_tests {
     #[test]
     #[ignore = "needs a GPU; reads output/flame-zoom"]
     fn the_web_plan_job_plans_a_slice_a_frame() {
-        let [cold, warm] = standby_flow(true);
+        let (cold, mut warm) = standby_flow(true);
         // Until the first plan is up the frames include building the
         // planner's kernel, one piece no tick can split: a native driver
         // compiles it on this thread, 11-21 ms measured, where a browser
         // compiles it in its GPU process instead (and what that costs is
         // the browser's own gate's to measure: tests/visual/wasm/
         // test_plan.py, gpu-cylinder-planning.md §17). Reported, not gated.
+        //
+        // After it, every frame's planning is a slice (`WEB_PLAN_SLICE`, 6
+        // ms) and what applies a plan. What this guards against is a piece
+        // of planning no slice splits, which would show as a frame tens of
+        // milliseconds long every time it ran -- not as the odd frame over
+        // 16 ms that a loaded machine's scheduler makes of a 7 ms one (the
+        // longest frame was the gate until 2026-12-17, and failed so when
+        // other tests ran beside it). So: 98% of frames within a 60 Hz
+        // frame, and none past three.
+        if warm.is_empty() {
+            return;
+        }
+        warm.sort();
+        let at = |q: f64| warm[((warm.len() - 1) as f64 * q).round() as usize];
+        let frame = std::time::Duration::from_millis(16);
+        let (p98, longest) = (at(0.98), *warm.last().unwrap());
         println!(
-            "  longest sync_cylinders in task mode: {:.1} ms to the first plan (kernel build included), {:.1} ms after",
+            "  sync_cylinders in task mode: {:.1} ms longest to the first plan (kernel build included); after it, \
+             {} frames, median {:.1} ms, 98th percentile {:.1} ms, longest {:.1} ms",
             cold.as_secs_f64() * 1e3,
-            warm.as_secs_f64() * 1e3
+            warm.len(),
+            at(0.5).as_secs_f64() * 1e3,
+            p98.as_secs_f64() * 1e3,
+            longest.as_secs_f64() * 1e3
         );
-        assert!(warm < std::time::Duration::from_millis(16), "a frame's planning took {warm:?}");
+        assert!(p98 < frame, "2% of frames' planning past a 60 Hz frame: the 98th percentile is {p98:?}");
+        assert!(longest < 3 * frame, "a frame's planning took {longest:?}: a piece of the plan no slice splits");
     }
 
     /// The share of a plan's forced samples landing in its view, as it
@@ -6394,12 +6415,14 @@ mod gpu_tests {
     /// The standby flow, with plans on a worker thread or in a task.
     /// Returns the longest single `sync_cylinders` up to the first plan,
     /// and after it.
-    fn standby_flow(task: bool) -> [std::time::Duration; 2] {
+    /// The flow, and how long `sync_cylinders` took: the longest frame
+    /// before the first plan, and every frame after it.
+    fn standby_flow(task: bool) -> (std::time::Duration, Vec<std::time::Duration>) {
         use crate::renderer::TargetingState as TS;
         use std::time::{Duration, Instant};
         let Ok(text) = std::fs::read_to_string("output/flame-zoom/grand-julian.fflame") else {
             println!("  no grand-julian.fflame");
-            return [Duration::ZERO; 2];
+            return (Duration::ZERO, Vec::new());
         };
         let (device, queue) = device();
         let mut cfg: FractalConfig = serde_json::from_str(&text).expect("a config");
@@ -6425,7 +6448,8 @@ mod gpu_tests {
         );
         r.set_background_planning(true);
         r.set_plan_in_task(task);
-        let longest = std::cell::Cell::new([Duration::ZERO; 2]);
+        let cold = std::cell::Cell::new(Duration::ZERO);
+        let warm_frames = std::cell::RefCell::new(Vec::new());
         let warm = std::cell::Cell::new(false);
         let load = |r: &mut crate::renderer::FlameRenderer, cfg: &FractalConfig| {
             let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -6439,10 +6463,11 @@ mod gpu_tests {
             let reload = r.sync_cylinders(&device, &queue, cfg);
             // The planning alone: a reload recompiles the shader, which
             // is not the planner's time.
-            let mut l = longest.get();
-            let i = warm.get() as usize;
-            l[i] = l[i].max(s.elapsed());
-            longest.set(l);
+            if warm.get() {
+                warm_frames.borrow_mut().push(s.elapsed());
+            } else {
+                cold.set(cold.get().max(s.elapsed()));
+            }
             if reload {
                 load(r, cfg);
             }
@@ -6517,7 +6542,7 @@ mod gpu_tests {
         r.take_plan_arrived();
         wait(&mut r, &cfg, "a fresh plan after the pans mid-plan", &|r| r.take_plan_arrived());
         assert!(matches!(r.targeting_state(), TS::Active { .. }), "{:?}", r.targeting_state());
-        longest.get()
+        (cold.get(), warm_frames.take())
     }
 
     /// **The gate for a bug the whole suite missed.** `sync_cylinders`
