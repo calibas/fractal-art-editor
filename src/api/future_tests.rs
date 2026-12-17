@@ -194,15 +194,18 @@ fn a_current_config_has_nothing_unread_and_round_trips() {
     assert_eq!(back.to_json_value().unwrap(), v);
 }
 
-/// An animation from a newer app: a generator of a newer waveform is set
-/// aside (the others kept and played), a field it does not know is kept,
-/// and a save puts both back where they were. Before, the one generator
-/// emptied the list, and a save erased them.
+/// An animation from a newer app: a field it does not know is kept, and a
+/// save puts it back. Its generators -- the list files before 2026-12-17
+/// held -- go into the tracks that read them
+/// (docs/projects/signals-in-tracks.md): one this build cannot read (a newer
+/// waveform) is dropped with the list, and its track plays nothing, as it
+/// did when the list was kept.
 #[test]
 fn a_newer_animation_keeps_what_it_cannot_read() {
-    use crate::animation::Animation;
+    use crate::animation::{Animation, SignalSource, TrackSource};
+    let sig = |name: &str| json!({ "target": "Zoom", "source": { "type": "Signal", "signal_name": name, "min_output": 0.0, "max_output": 1.0 } });
     let anim = json!({
-        "name": "a", "duration": 2.0, "loop_mode": "Loop", "tracks": [],
+        "name": "a", "duration": 2.0, "loop_mode": "Loop", "tracks": [sig("slow"), sig("odd")],
         "generators": [
             {"name": "slow", "waveform": "Sine", "frequency": 0.5},
             {"name": "odd", "waveform": "Fractal", "frequency": 3.0, "octaves": 4},
@@ -211,16 +214,19 @@ fn a_newer_animation_keeps_what_it_cannot_read() {
         "camera_shake": {"amount": 0.1},
     });
     let loaded = Animation::from_json_value(anim.clone()).expect("loads");
-    let names: Vec<&str> = loaded.generators.iter().map(|g| g.name.as_str()).collect();
-    assert_eq!(names, ["slow", "fast"]);
+    assert!(loaded.generators.is_empty());
+    let source = |i: usize| match &loaded.tracks[i].source {
+        TrackSource::Signal { source, .. } => source.clone(),
+        _ => panic!(),
+    };
+    assert!(matches!(source(0), Some(SignalSource::Waveform { .. })), "a readable generator is its track's");
+    assert_eq!(source(1), Some(SignalSource::File), "an unreadable one's track reads by name, and finds nothing");
     let out = loaded.to_json_value().unwrap();
-    let names: Vec<&str> = out["generators"].as_array().unwrap().iter().map(|g| g["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["slow", "odd", "fast"], "the set-aside generator goes back at its index");
-    assert_eq!(out["generators"][1], anim["generators"][1], "as it was read");
+    assert!(out.get("generators").is_none(), "no generators written, and nothing malformed in their place");
     assert_eq!(out["camera_shake"], json!({"amount": 0.1}));
     // A file's own round trip.
     let again = Animation::from_json(&loaded.to_json().unwrap()).unwrap();
-    assert_eq!(again.to_json_value().unwrap()["generators"], out["generators"]);
+    assert_eq!(again.to_json_value().unwrap(), out);
 }
 
 /// Twice round an older build: it re-saves a newer config with its own

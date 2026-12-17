@@ -53,6 +53,8 @@ pub struct TrackEditorState {
 #[derive(Clone)]
 pub struct SignalParams {
     pub signal_name: String,
+    /// Where the values come from (`animation::SignalSource`).
+    pub source: Option<crate::animation::SignalSource>,
     pub min_output: f64,
     pub max_output: f64,
     pub smoothing: f64,
@@ -68,6 +70,7 @@ impl Default for SignalParams {
     fn default() -> Self {
         Self {
             signal_name: String::new(),
+            source: None,
             min_output: 0.0,
             max_output: 1.0,
             smoothing: 0.0,
@@ -1419,6 +1422,7 @@ fn update_or_create_track(
                     track.flame_target = state.new_track_flame_target;
                     track.source = TrackSource::Signal {
                         signal_name: state.signal_params.signal_name.clone(),
+                        source: state.signal_params.source.clone(),
                         min_output: state.signal_params.min_output,
                         max_output: state.signal_params.max_output,
                         smoothing: state.signal_params.smoothing,
@@ -1438,6 +1442,7 @@ fn update_or_create_track(
                     state.new_track_target.clone(),
                     TrackSource::Signal {
                         signal_name: state.signal_params.signal_name.clone(),
+                        source: state.signal_params.source.clone(),
                         min_output: state.signal_params.min_output,
                         max_output: state.signal_params.max_output,
                         smoothing: state.signal_params.smoothing,
@@ -1503,11 +1508,12 @@ pub fn open_edit_track_panel(state: &mut TrackEditorState, track_index: usize, t
     state.new_track_type = match &track.source {
         TrackSource::Keyframes { .. } => NewTrackType::Keyframe,
         TrackSource::Signal {
-            signal_name, min_output, max_output, smoothing,
+            signal_name, source, min_output, max_output, smoothing,
             start_time, end_time, fade_in, fade_in_easing, fade_out, fade_out_easing,
         } => {
             state.signal_params = SignalParams {
                 signal_name: signal_name.clone(),
+                source: source.clone(),
                 min_output: *min_output,
                 max_output: *max_output,
                 smoothing: *smoothing,

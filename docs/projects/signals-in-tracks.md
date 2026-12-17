@@ -1,7 +1,7 @@
 # Signals in the track editor, and OSC
 
-**Status 2026-12-17:** planned; the user's four decisions made (section
-8). Branch `signals-in-tracks`. Nothing built.
+**Status 2026-12-17:** the user's four decisions made (section 8);
+stage 1 built (section 10). Branch `signals-in-tracks`.
 
 Asked by the user: "get rid of the Signals panel, but not any of the
 functionality ... roll it all into the Add/Edit Track panel ... select
@@ -186,3 +186,33 @@ Confirm.
 
 OSC output (sending); OSC query; MIDI directly (the bridge script stands
 in); several soundtracks; a WebSocket server in the desktop app.
+
+## 10. As built
+
+### Stage 1, the model (2026-12-17)
+
+- `animation::SignalSource` (Audio, Live, File, Osc with its input range,
+  Waveform, Recorded) on `TrackSource::Signal` as `source`, optional: a
+  file from before reads `None`, which reads by name as before, until
+  `Animation::adopt_generators` (called by `from_json_value`, so every
+  loader: the app, the CLI, the gallery and Python modules) names it.
+- **A waveform is computed where it is read**, not rendered into the
+  manager: `GeneratorConfig::value_at(t, duration)` is the two samples
+  about `t`, linearly mixed, as the rendered signal is read; noise jumps
+  its generator ahead to the sample (`lcg_advance`). Equal to the
+  rendered reading at every time tried, every waveform
+  (`a_waveform_read_directly_is_the_rendered_one`), so a converted track
+  plays its generator's values exactly
+  (`a_waveform_track_plays_its_generators_values`). The track's
+  `signal_name` is the noise seed, as the generator's name was.
+- `signal_raw_value` is the one reading: the controller's evaluation, its
+  held values, and so every export, use it. The export no longer warns of
+  a waveform or recording "missing" its signal.
+- **A generator this build cannot read** (a newer waveform kind, set aside
+  on load) is dropped with the list after the move: it had a place in the
+  list to go back to, and the list is not written again. Its track plays
+  nothing, as before. `a_newer_animation_keeps_what_it_cannot_read`
+  changed to say this; an unknown top-level field is still kept.
+- Generators that no track read are dropped too (the Signals panel was
+  their only home).
+

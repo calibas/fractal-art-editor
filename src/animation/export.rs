@@ -627,8 +627,10 @@ pub fn tracks_missing_signals(
         .tracks
         .iter()
         .filter_map(|track| match &track.source {
-            crate::animation::TrackSource::Signal { signal_name, .. }
-                if !signals.contains_key(signal_name) =>
+            // A waveform or a recording holds its own values.
+            crate::animation::TrackSource::Signal { signal_name, source, .. }
+                if !matches!(source, Some(crate::animation::SignalSource::Waveform { .. } | crate::animation::SignalSource::Recorded { .. }))
+                    && !signals.contains_key(signal_name) =>
             {
                 Some((track.target.clone(), signal_name.clone()))
             }

@@ -77,65 +77,101 @@ impl GeneratorConfig {
         }
     }
 
+    /// The noise generator's starting state, from the name.
+    fn noise_seed(&self) -> u32 {
+        self.name.bytes().fold(0x12345678u32, |acc, b| acc.wrapping_mul(31).wrapping_add(b as u32))
+    }
+
+    /// **Sample `i`** at `sample_rate`, alone: what `generate_signal`
+    /// stores there. Noise jumps its generator ahead `i + 1` steps
+    /// (`lcg_advance`), so a sample costs no more than its index's bits.
+    pub fn sample(&self, i: u64, sample_rate: f64) -> f32 {
+        let t = i as f64 / sample_rate;
+        let phase = t * self.frequency + self.phase;
+        let wave = match self.waveform {
+            // Sine: -1..1 -> 0..1
+            WaveformType::Sine => ((phase * std::f64::consts::TAU).sin() + 1.0) * 0.5,
+            WaveformType::Triangle => {
+                let t_mod = phase - phase.floor();
+                if t_mod < 0.5 {
+                    t_mod * 2.0
+                } else {
+                    2.0 - t_mod * 2.0
+                }
+            }
+            WaveformType::Sawtooth => phase - phase.floor(),
+            WaveformType::Square => {
+                if phase.fract() < 0.5 {
+                    0.0
+                } else {
+                    1.0
+                }
+            }
+            WaveformType::Noise => {
+                // A PCG-like generator, one step a sample.
+                let state = lcg_advance(self.noise_seed(), i + 1, NOISE_MULT, NOISE_INC);
+                let word = ((state >> ((state >> 28).wrapping_add(4))) ^ state).wrapping_mul(277803737);
+                let result = (word >> 22) ^ word;
+                (result as f64) / (u32::MAX as f64)
+            }
+        };
+        wave as f32
+    }
+
     /// Generate a Signal from this config.
     ///
     /// Pre-computes the entire waveform at the given sample rate and duration.
     /// Output range: 0.0 to 1.0
     pub fn generate_signal(&self, duration: f64, sample_rate: f64) -> Signal {
-        let num_samples = (duration * sample_rate).ceil() as usize;
-        let mut data = Vec::with_capacity(num_samples);
-
-        // For noise, we need a deterministic seed based on the name
-        let mut noise_state: u32 = self.name.bytes().fold(0x12345678u32, |acc, b| {
-            acc.wrapping_mul(31).wrapping_add(b as u32)
-        });
-
-        for i in 0..num_samples {
-            let t = i as f64 / sample_rate;
-            let phase = t * self.frequency + self.phase;
-
-            let wave = match self.waveform {
-                WaveformType::Sine => {
-                    // Sine: -1..1 → 0..1
-                    ((phase * std::f64::consts::TAU).sin() + 1.0) * 0.5
-                }
-                WaveformType::Triangle => {
-                    let t_mod = phase - phase.floor();
-                    if t_mod < 0.5 {
-                        t_mod * 2.0
-                    } else {
-                        2.0 - t_mod * 2.0
-                    }
-                }
-                WaveformType::Sawtooth => {
-                    phase - phase.floor()
-                }
-                WaveformType::Square => {
-                    if phase.fract() < 0.5 { 0.0 } else { 1.0 }
-                }
-                WaveformType::Noise => {
-                    // Simple PCG-like PRNG for deterministic noise
-                    noise_state = noise_state.wrapping_mul(747796405).wrapping_add(2891336453);
-                    let word = ((noise_state >> ((noise_state >> 28).wrapping_add(4))) ^ noise_state).wrapping_mul(277803737);
-                    let result = (word >> 22) ^ word;
-                    (result as f64) / (u32::MAX as f64)
-                }
-            };
-
-            data.push(wave as f32);
-        }
-
-        Signal::new(
-            self.name.clone(),
-            sample_rate,
-            if self.waveform == WaveformType::Noise {
-                SignalType::Continuous
-            } else {
-                SignalType::Continuous
-            },
-            data,
-        )
+        let num_samples = (duration * sample_rate).ceil() as u64;
+        let data = (0..num_samples).map(|i| self.sample(i, sample_rate)).collect();
+        Signal::new(self.name.clone(), sample_rate, SignalType::Continuous, data)
     }
+
+    /// **The value at `time`** of an animation `duration` long, as
+    /// `generate_signal(duration, SAMPLE_RATE).value_at(time)` reads it --
+    /// computed from the two samples about `time`, nothing rendered. What a
+    /// waveform track plays (docs/projects/signals-in-tracks.md). None
+    /// where the animation is too short to have a sample.
+    pub fn value_at(&self, time: f64, duration: f64) -> Option<f32> {
+        let n = (duration * SAMPLE_RATE).ceil() as u64;
+        if n == 0 {
+            return None;
+        }
+        // As `Signal::value_at` reads a continuous signal.
+        let pos = time * SAMPLE_RATE;
+        let i0 = pos.floor() as u64;
+        if i0 >= n {
+            return Some(self.sample(n - 1, SAMPLE_RATE));
+        }
+        if i0 + 1 >= n {
+            return Some(self.sample(i0, SAMPLE_RATE));
+        }
+        let t = pos.fract() as f32;
+        let (v0, v1) = (self.sample(i0, SAMPLE_RATE), self.sample(i0 + 1, SAMPLE_RATE));
+        Some(v0 + (v1 - v0) * t)
+    }
+}
+
+const NOISE_MULT: u32 = 747796405;
+const NOISE_INC: u32 = 2891336453;
+
+/// A 32-bit LCG `x -> x * mult + inc` advanced `delta` steps, in steps of
+/// powers of two (Brown, "Random number generation with arbitrary
+/// strides", 1994; PCG's `advance`).
+fn lcg_advance(state: u32, mut delta: u64, mult: u32, inc: u32) -> u32 {
+    let (mut acc_mult, mut acc_plus) = (1u32, 0u32);
+    let (mut cur_mult, mut cur_plus) = (mult, inc);
+    while delta > 0 {
+        if delta & 1 == 1 {
+            acc_mult = acc_mult.wrapping_mul(cur_mult);
+            acc_plus = acc_plus.wrapping_mul(cur_mult).wrapping_add(cur_plus);
+        }
+        cur_plus = cur_mult.wrapping_add(1).wrapping_mul(cur_plus);
+        cur_mult = cur_mult.wrapping_mul(cur_mult);
+        delta >>= 1;
+    }
+    acc_mult.wrapping_mul(state).wrapping_add(acc_plus)
 }
 
 impl Default for GeneratorConfig {
@@ -180,6 +216,25 @@ mod tests {
         assert!((signal.data[0] - 0.0).abs() < 0.02);
         // Values should ramp up
         assert!(signal.data[50] > signal.data[10]);
+    }
+
+    /// **A waveform read directly is the waveform rendered**: every kind,
+    /// at sample instants, between them, past the end and before the
+    /// start, as `generate_signal(..).value_at(..)` reads it.
+    #[test]
+    fn a_waveform_read_directly_is_the_rendered_one() {
+        for waveform in WaveformType::ALL {
+            let g = GeneratorConfig { name: "gen_1".to_string(), waveform: *waveform, frequency: 1.7, phase: 0.3 };
+            for duration in [2.0, 3.333] {
+                let rendered = g.generate_signal(duration, SAMPLE_RATE);
+                for k in -3..800 {
+                    let t = k as f64 * 0.00737;
+                    assert_eq!(g.value_at(t, duration), rendered.value_at(t), "{waveform:?} at {t} of {duration}");
+                }
+            }
+        }
+        let g = GeneratorConfig::new("x".into());
+        assert_eq!(g.value_at(0.5, 0.0), None, "no samples, no value");
     }
 
     #[test]

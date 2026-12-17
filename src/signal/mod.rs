@@ -24,6 +24,22 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::Path;
 
+/// **The soundtrack's analysis signals' names**
+/// (`audio::analyzer`): what a signal track reading the audio file picks
+/// from, and how an old track by name is told to be one.
+pub const AUDIO_FEATURES: &[&str] = &[
+    "amplitude",
+    "energy_low",
+    "energy_mid",
+    "energy_high",
+    "spectral_centroid",
+    "spectral_flux",
+    "onset",
+    "bpm",
+    "beat",
+    "beat_phase",
+];
+
 /// Magic bytes for .signal file format
 const SIGNAL_MAGIC: &[u8; 4] = b"FSIG";
 
