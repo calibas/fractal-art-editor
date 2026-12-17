@@ -1,6 +1,10 @@
 # What the histogram stores of a colour
 
-**Status 2026-12-15:** planned, nothing built. For 0.7.0
+**Status 2026-12-16:** decisions 1 and 2 of section 9 made (after the
+deep-zoom branches, which merged; the unit stays 100); the direct path
+built on branch `colour-deposit`, measured and pictured for the user to
+judge (section 10) -- the baselines, the dumps, the tile scatter and
+the CPU's copy not yet. For 0.7.0
 ([v0.7.0-release.md](v0.7.0-release.md)). The measurements below were made
 on the branch `deep-zoom-symmetry`, where the fault was found; the code
 references are `main`'s.
@@ -218,3 +222,42 @@ as it stands, which would conflict line for line.
    no longer ends where its weight passes 0.01 -- it goes on, fainter.
    That is the formula as written; if the hard edge was liked, it is a
    threshold to add on purpose.
+
+## 10. First results (2026-12-16)
+
+Built in the direct path only: the plain deposit, importance sampling's,
+a forced sample's (`ct_round` no longer called) and the analytic blur's
+two, each channel and the density through `deposit` (`rng.wgsl`) on one
+draw a plot. Not yet: the tile scatter, the CPU's copy, the gates, the
+baselines and the dumps.
+
+**The draw and the rounding, as measured.** `time_ordinary_flames`, 14
+flames, eight placements, each build bracketed by a run of `main`'s
+shader (four `main` runs: a flame's median moved 1.8% between them, the
+GPU warming):
+
+| version | median, against `main` | the worst flame |
+|---|---|---|
+| a PCG step a plot, `floor` + compare | 1.018 | Square Tile 1.057 |
+| a Weyl sequence (one add a plot), `floor` + compare | 1.010 | Square Tile 1.044 |
+| **a Weyl sequence, `u32(v + u)`** | **1.001** | Julian Disc 1.015 (its runs spread 1.0%) |
+
+So the draw is a per-thread Weyl sequence from a hashed start (one add
+a plot) and the rounding one add before the truncation the old code did:
+`u32(v + u)` passes the next whole number with the chance of the
+fraction. Every flame is within the spread of `main` against itself.
+
+**Pictures** (`output/colour-compare/`, before and after side by side,
+1280 x 720, 300 million samples, fixed seeds):
+
+| config | mean colour of the lit pixels, 8-bit | pixels moved past 8 levels |
+|---|---|---|
+| the reported Grand Julian at 4e8 (`gj-deepzoom-wrong-colors`) | (0, 0, 96) to (0, 80, 96): blue to its palette's teal | 88% |
+| Julian Disc (preset) | up 0.6 to 0.9 a channel | 4.1% |
+| Spherical3 (preset) | up 0.6 to 1.7 | 1.8% |
+| Plastic (preset) | within 0.4 | 0.6% |
+| Square Tile (preset) | within 1.0 | 0.0% |
+
+Ordinary presets do not change to the eye; a dark palette under a
+strong saturation, as reported, changes completely, to the palette's
+own colour.
