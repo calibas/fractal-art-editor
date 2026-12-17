@@ -2950,8 +2950,8 @@ pub fn pack_standalone(def: &IfsDef, escape: &crate::config::escape::EscapeConfi
     let radius = standalone_radius(def, escape);
     let ball2 = crate::scene::ifs_analysis::Ball { centre: [0.0, 0.0], radius };
     let ball3 = crate::scene::ifs_analysis::Ball { centre: [0.0, 0.0, 0.0], radius };
-    let ifs = crate::scene::ifs_analysis::Ifs { maps: Vec::new(), final_map: None, frame_radius: ball2.radius, ball: ball2, aux_centre: 0.0, xaos: None };
-    let ifs3 = crate::scene::ifs_analysis::Ifs { maps: Vec::new(), final_map: None, frame_radius: ball3.radius, ball: ball3, aux_centre: 0.0, xaos: None };
+    let ifs = crate::scene::ifs_analysis::Ifs { maps: Vec::new(), final_map: None, frame_radius: ball2.radius, ball: ball2, aux_centre: 0.0, xaos: None, plots: Vec::new() };
+    let ifs3 = crate::scene::ifs_analysis::Ifs { maps: Vec::new(), final_map: None, frame_radius: ball3.radius, ball: ball3, aux_centre: 0.0, xaos: None, plots: Vec::new() };
     let mut globals = [[0.0f32; 4]; 4];
     pack_globals(&ifs, &mut globals);
     PackedIfs {
@@ -2963,6 +2963,7 @@ pub fn pack_standalone(def: &IfsDef, escape: &crate::config::escape::EscapeConfi
             prob: Vec::new(),
             step: None,
             colour: Vec::new(),
+            plots: Vec::new(),
         },
         xaos: vec![0.0; 4],
         user: UserKernels::default(),
@@ -3616,6 +3617,7 @@ pub fn pack_flame(
             // No maps, so no transitions: the plane is empty here and
             // the solid's own graph is on `ifs3`.
             xaos: None,
+            plots: Vec::new(),
         },
     };
     let mut globals = [[0.0f32; 4]; 4];
@@ -5549,7 +5551,10 @@ pub fn pack_xaos(
     // Element 0 is the map count, and ZERO there is what the shader
     // reads as "no graph" -- the ordinary case, where every map may
     // follow every map and a step's probability is the map's own.
-    if ifs.xaos.is_none() || ifs.maps.is_empty() {
+    // A hidden transform needs the graph too: its stationary entry is
+    // zero, which the shader's first level reads as "not admitted"
+    // (`Ifs::plots`), and every later step is the map's own, as without.
+    if (ifs.xaos.is_none() && ifs.plots.is_empty()) || ifs.maps.is_empty() {
         return vec![0.0; 4];
     }
     let n = ifs.maps.len();
@@ -7802,6 +7807,7 @@ mod tests {
                 prob: Vec::new(),
                 step: None,
                 colour: Vec::new(),
+                plots: Vec::new(),
             },
             globals: [[0.0; 4]; 4],
             rows: pack_maps(&ifs, &colors, None),
@@ -9052,6 +9058,7 @@ mod tests {
             prob: vec![1.0; ifs.maps.len()],
             step: None,
             colour: vec![(0.0, 0.0); ifs.maps.len()],
+            plots: Vec::new(),
         };
         pack_seeds(&measure, &seeds, ifs.maps.len(), &[0.1, 0.4, 0.7], &mut out);
 
@@ -9814,6 +9821,46 @@ mod gpu_tests {
             inside.len(),
             outside.len()
         );
+    }
+
+    /// **A hidden transform draws nothing in mode D, on the GPU too**:
+    /// the gasket with its third map hidden, rendered and classified by
+    /// the CPU walk (which reads the hidden third as off the set). The
+    /// shader's first level reads the hidden map's zero in the packed
+    /// graph's stationary row (`pack_xaos`).
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_hidden_transform_draws_nothing_on_the_gpu() {
+        let mut flame = sierpinski_flame();
+        flame.transforms[2].opacity = 0.0;
+        let config = config_for(flame);
+        let rgba = render(&config);
+        let guard = global_registry();
+        let ifs = crate::scene::ifs_analysis::analyse_2d(&config.flame, &guard).expect("qualifies");
+        let full = crate::scene::ifs_analysis::analyse_2d(&sierpinski_flame(), &guard).expect("qualifies");
+        drop(guard);
+        let px = (4.0 / 2f64.powf(ZOOM_LOG2)) / H as f64;
+        // The pixels the hidden map alone drew: on the full gasket, far
+        // from the visible part.
+        let (mut hidden, mut visible) = (Vec::new(), Vec::new());
+        for y in 0..H {
+            for x in 0..W {
+                let p = pixel_to_plane(x, y);
+                let on_full = estimate(&full, p, LEVELS, BEAM).distance < 0.25 * px;
+                let d = estimate(&ifs, p, LEVELS, BEAM).distance;
+                if on_full && d > 3.0 * px {
+                    hidden.push(brightness(&rgba, x, y));
+                } else if d < 0.25 * px {
+                    visible.push(brightness(&rgba, x, y));
+                }
+            }
+        }
+        println!("hidden {} / visible {} pixels", hidden.len(), visible.len());
+        assert!(hidden.len() > 50 && visible.len() > 100, "too few pixels to judge");
+        let mean = |v: &Vec<f64>| v.iter().sum::<f64>() / v.len() as f64;
+        let (mh, mv) = (mean(&hidden), mean(&visible));
+        assert!(mv > 0.05, "the visible part rendered dark ({mv:.4})");
+        assert!(mv > mh * 8.0 + 0.02, "the hidden map's part is drawn: {mh:.4} against the visible {mv:.4}");
     }
 
     /// Two julia transforms, `±sqrt(p − c₁)` and `±sqrt(p − c₂)`: the

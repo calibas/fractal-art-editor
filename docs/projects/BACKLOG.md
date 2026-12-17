@@ -254,7 +254,6 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
   (unmeasured against BLA); row banding of the perturbed path; NTT GPU
   reference orbits (go/no-go never run); spectral rendering.
   [escape-sim-followups.md](../archive/projects/escape-sim-followups.md) §"The escape engine: not built".
-- **Mode D ignores opacity**: a bug, fix and test planned.
 - **`timeline_of_a_cached_revisit`** fails, since before 2026-09-02.
 - **Deep rung BLA** costs a little in chaotic views.
 - **Motion-blur leftovers**: the viewport's path-traced solid, per-thread

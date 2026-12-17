@@ -299,8 +299,11 @@ struct Cand<P> {
 /// order: the transition to admit is `child -> last`.
 /// [`XaosGraph`](crate::scene::ifs_analysis::XaosGraph) holds it that
 /// way round.
+///
+/// **A hidden map** (opacity 0) is never an address's FIRST: the chaos
+/// game does not plot the points it makes (`Ifs::plots`).
 pub fn admits<A, P>(ifs: &Ifs<A, P>, child: usize, last: Option<u32>) -> bool {
-    ifs.xaos.as_ref().is_none_or(|g| g.admits(child, last))
+    (last.is_some() || ifs.plots(child)) && ifs.xaos.as_ref().is_none_or(|g| g.admits(child, last))
 }
 
 /// Which quantity the beam keeps by.
@@ -1659,6 +1662,9 @@ pub struct MeasureMaps {
     pub step: Option<Vec<f64>>,
     /// Per map, its transform's palette colour and colour speed.
     pub colour: Vec<(f64, f64)>,
+    /// Per map, whether it plots ([`Ifs::plots`](crate::scene::ifs_analysis::Ifs::plots));
+    /// empty when all do. A hidden map's FIRST step carries nothing.
+    pub plots: Vec<bool>,
 }
 
 impl MeasureMaps {
@@ -1720,12 +1726,15 @@ impl MeasureMaps {
                     .map_or((0.5, 0.0), |t| (t.color as f64, t.color_speed as f64))
             })
             .collect();
-        Self { prob, step, colour }
+        Self { prob, step, colour, plots: ifs.plots.clone() }
     }
 
     /// The factor the walk's probability gains when `child` is
     /// appended to a path whose last map is `last`.
     pub fn step_probability(&self, child: usize, last: Option<u32>) -> f64 {
+        if last.is_none() && !self.plots.get(child).copied().unwrap_or(true) {
+            return 0.0;
+        }
         match (&self.step, last) {
             (Some(step), Some(l)) => {
                 let n = self.prob.len();
@@ -4255,6 +4264,54 @@ mod tests {
         );
         println!("  the four-cycle rejects {off_far} of 2000 free-chaos points");
         let _ = flame;
+    }
+
+    /// **A hidden transform draws nothing in mode D** (BACKLOG, found
+    /// with level flames, whose hidden levels mode D drew over the
+    /// picture). The chaos game plots only the points a visible map
+    /// made, so with the square's fourth map hidden the drawn set is the
+    /// other three quadrants: the walk must read the hidden quadrant's
+    /// inside as off the set, the rest as on it, and the measure must
+    /// give the hidden quadrant nothing.
+    #[test]
+    fn a_hidden_transform_draws_nothing_in_mode_d() {
+        let (mut flame, full) = square4(None);
+        flame.transforms[3].opacity = 0.0;
+        let guard = crate::variations::global_registry();
+        let ifs = crate::scene::ifs_analysis::analyse_2d(&flame, &guard).expect("qualifies");
+        drop(guard);
+        assert_eq!(ifs.plots, vec![true, true, true, false]);
+        assert!(!admits(&ifs, 3, None), "a hidden map is never an address's first");
+        assert!(admits(&ifs, 3, Some(0)), "but the orbit passes through it");
+
+        let px = ifs.ball.radius / 256.0;
+        let sample = chaos_sample(&full, 6000);
+        // The hidden map's image of the attractor, clear of the seams it
+        // shares with the visible quadrants.
+        let hidden: Vec<[f64; 2]> = sample
+            .iter()
+            .map(|p| full.maps[3].forward.apply(*p))
+            .filter(|p| p[0].min(p[1]) > 0.5 + 8.0 * px)
+            .take(1500)
+            .collect();
+        let visible: Vec<[f64; 2]> =
+            sample.iter().flat_map(|p| (0..3).map(|i| full.maps[i].forward.apply(*p))).take(1500).collect();
+        assert!(hidden.len() > 1000, "{} hidden-quadrant points", hidden.len());
+        let far = |pts: &[[f64; 2]], ifs: &Ifs2| pts.iter().filter(|p| estimate(ifs, **p, 40, 8).distance > 4.0 * px).count();
+        assert_eq!(far(&visible, &ifs), 0, "a visible quadrant's point read as off the set");
+        assert_eq!(far(&hidden, &ifs), hidden.len(), "the hidden quadrant drawn");
+        // Without the opacity, the same points are on the set.
+        assert_eq!(far(&hidden, &full), 0);
+
+        // The measure: nothing in the hidden quadrant, as in the chaos game.
+        let maps = MeasureMaps::of(&ifs, &flame);
+        assert_eq!(maps.step_probability(3, None), 0.0);
+        assert!(maps.step_probability(3, Some(0)) > 0.0);
+        let coarse = chaos_measure(&ifs, &flame, 200_000, 128, 0x1234_5678_9abc_def1);
+        for p in hidden.iter().take(50) {
+            let m = estimate_measure(&ifs, &maps, &coarse, *p, px, 8, 4.0, 40);
+            assert_eq!(m.density, 0.0, "density {} at {p:?}", m.density);
+        }
     }
 
     /// The two walks side by side, level by level, on one pixel.

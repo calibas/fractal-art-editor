@@ -4079,6 +4079,28 @@ pub struct Ifs<A, P> {
     /// necessary, and sound. Per-node balls wait for a flame that
     /// shows the single one too loose.
     pub xaos: Option<XaosGraph>,
+    /// Per map, whether its transform PLOTS (opacity above 0); empty
+    /// when every one does, the ordinary case. The chaos game plots a
+    /// point only if the map that made it is visible, so the drawn set
+    /// is the images of the attractor under the visible maps alone:
+    /// an address's FIRST map (the last applied) must plot, while a
+    /// hidden map is free deeper in it -- the orbit passes through it
+    /// unseen (`ifs_estimate::admits`, `MeasureMaps::step_probability`).
+    pub plots: Vec<bool>,
+}
+
+impl<A, P> Ifs<A, P> {
+    /// Whether map `i`'s transform plots (see [`Ifs::plots`]).
+    pub fn plots(&self, i: usize) -> bool {
+        self.plots.get(i).copied().unwrap_or(true)
+    }
+}
+
+/// Per map, whether its transform plots; empty when all do.
+fn plotting<A>(flame: &Flame, maps: &[IfsMap<A>]) -> Vec<bool> {
+    let plots: Vec<bool> =
+        maps.iter().map(|m| flame.transforms.get(m.transform_index).is_none_or(|t| t.opacity > 0.0)).collect();
+    if plots.iter().all(|&p| p) { Vec::new() } else { plots }
 }
 
 impl Ifs2 {
@@ -4517,7 +4539,8 @@ async fn analyse_2d_with_sliced(
         set_holes(&mut maps, &ball);
     }
     let xaos = XaosGraph::of(flame, &maps);
-    Ok(Ifs { maps, final_map, frame_radius: ball.radius, ball, aux_centre, xaos })
+    let plots = plotting(flame, &maps);
+    Ok(Ifs { maps, final_map, frame_radius: ball.radius, ball, aux_centre, xaos, plots })
 }
 
 /// Each inversion's hole, once the ball's reach in its pre-frame is
@@ -4610,7 +4633,8 @@ pub fn analyse_3d(flame: &Flame, registry: &VariationRegistry) -> Result<Ifs3, V
         return Err(errs);
     };
     let xaos = XaosGraph::of(flame, &maps);
-    Ok(Ifs { maps, final_map, frame_radius: ball.radius, ball, aux_centre, xaos })
+    let plots = plotting(flame, &maps);
+    Ok(Ifs { maps, final_map, frame_radius: ball.radius, ball, aux_centre, xaos, plots })
 }
 
 /// The 3D map a transform composes to -- affine, or a nonlinear map

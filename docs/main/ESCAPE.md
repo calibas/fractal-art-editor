@@ -2377,7 +2377,14 @@ the CPU: the shader starts from a handover state where the delta is small
 enough to carry as one f32 point (`pack_seeds`), and the centre is read
 at the precision the zoom asks for (`centre_at_precision`). A flame that
 does not qualify draws nothing, and the panel says which condition
-failed. Xaos flames walk their transition graph.
+failed. Xaos flames walk their transition graph. **A hidden transform**
+(opacity 0) is never an address's first map, the one whose points the
+chaos game plots, and is free deeper in it, where the orbit passes
+through unseen (`Ifs::plots`, `ifs_estimate::admits`); so mode D draws
+what the flame draws, not every map's attractor (until 2026-12-17 it drew
+a level flame's hidden levels over the picture). The shader reads it as a
+zero in the packed graph's stationary row (`pack_xaos`), packed for such
+a flame even without xaos.
 
 **Where it hands over** is free for an affine flame (the deepest level:
 its delta is exact) and chosen for a nonlinear one, whose delta is a
