@@ -78,7 +78,7 @@ impl App {
         is_controller_playing
     }
 
-    /// **The animation's soundtrack loaded** (docs/projects/signals-in-tracks.md,
+    /// **The animation's soundtrack loaded** (docs/archive/projects/signals-in-tracks.md,
     /// section 3): an animation that names one has it loaded and analysed,
     /// once a path -- so its audio tracks have their signals. A path that is
     /// not there is said so once. The web cannot reopen a path: there the

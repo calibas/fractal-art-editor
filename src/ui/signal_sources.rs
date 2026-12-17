@@ -1,5 +1,5 @@
 //! **A signal track's sources**, as the track editor shows them
-//! (docs/projects/signals-in-tracks.md): what the Signals panel held --
+//! (docs/archive/projects/signals-in-tracks.md): what the Signals panel held --
 //! the audio file and its analysis, live capture, `.signal` files, the
 //! values at the playhead -- for the source a track reads, and the
 //! soundtrack's row in the Animation panel.

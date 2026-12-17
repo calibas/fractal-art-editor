@@ -2274,7 +2274,7 @@ impl EguiLayer {
 
             // Show Track Editor panel (unified Add/Edit track panel)
             // A signal track's sources (the Signals panel's, until 2026-12-17)
-            // (docs/projects/signals-in-tracks.md).
+            // (docs/archive/projects/signals-in-tracks.md).
             let mut sources = signal_sources::SourcesContext {
                 audio_manager,
                 audio_capture,

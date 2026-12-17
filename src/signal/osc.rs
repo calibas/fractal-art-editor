@@ -1,4 +1,4 @@
-//! **OSC input** (docs/projects/signals-in-tracks.md, section 4): Open
+//! **OSC input** (docs/archive/projects/signals-in-tracks.md, section 4): Open
 //! Sound Control messages as live signals, one an address.
 //!
 //! Every message's first number is the value of the signal its address
@@ -178,7 +178,7 @@ pub use web::OscInput;
 
 /// **The web's OSC input**: a WebSocket client, the browser's own. A page
 /// cannot receive UDP, so a bridge on this machine or the network relays
-/// (docs/projects/signals-in-tracks.md, section 4).
+/// (docs/archive/projects/signals-in-tracks.md, section 4).
 #[cfg(target_arch = "wasm32")]
 mod web {
     use super::*;

@@ -597,7 +597,7 @@ impl AnimationExportConfig {
 ///
 /// A loaded animation has no generators: `Animation::adopt_generators`
 /// moves each into the tracks that read it, as a waveform source each
-/// track computes itself (docs/projects/signals-in-tracks.md). The list is
+/// track computes itself (docs/archive/projects/signals-in-tracks.md). The list is
 /// rendered here for an animation built without that load (a test, a
 /// caller deserializing directly), so its tracks still play. A signal
 /// handed over wins.

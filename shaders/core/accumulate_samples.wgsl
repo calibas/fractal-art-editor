@@ -241,7 +241,7 @@ fn accumulate_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     // All four channels carry the sample's weight so the color
     // recovery ratio Σcolor/Σdensity is weight-invariant, and each is
     // rounded by chance (`sample_round`, the direct path's `deposit`;
-    // docs/projects/colour-deposit.md), on one draw for the four: a hash of
+    // docs/archive/projects/colour-deposit.md), on one draw for the four: a hash of
     // the sample itself -- where it landed and its colour -- never its slot,
     // which the order samples arrive in decides, so an export is the same
     // twice (and folded or not). Truncated, a dark palette lost up to a

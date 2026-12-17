@@ -421,7 +421,7 @@ follow.
   per-thread Weyl sequence (one add a plot, its own stream: the chaos
   game is untouched), a multiple of 2^-16 so the sum is exact for any
   word under 256. It replaced truncation (2026-12-16;
-  [colour-deposit.md](../projects/colour-deposit.md)): the colour is
+  [colour-deposit.md](../archive/projects/colour-deposit.md)): the colour is
   linear when stored, so a dark palette colour is a few hundredths a
   channel, and truncating every sample alike lost up to a quarter of a
   channel and moved the hue (a teal Grand Julian rendered blue); a

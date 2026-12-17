@@ -76,7 +76,7 @@ pub struct Animation {
 
     /// **The soundtrack**: the audio file the analysis signals come from,
     /// its path (the desktop reloads and analyses it with the animation:
-    /// docs/projects/signals-in-tracks.md, section 3). None: no file named.
+    /// docs/archive/projects/signals-in-tracks.md, section 3). None: no file named.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub soundtrack: Option<String>,
 
@@ -377,7 +377,7 @@ impl<'de> Deserialize<'de> for Track {
 }
 
 /// **Where a signal track's values come from**
-/// (docs/projects/signals-in-tracks.md, section 2). The named kinds read
+/// (docs/archive/projects/signals-in-tracks.md, section 2). The named kinds read
 /// `SignalManager` by the track's `signal_name`; a waveform and a recording
 /// hold their own.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -441,7 +441,7 @@ impl SignalSource {
 /// A signal track's raw value at `time` by its source, or by name for a
 /// track from before sources (`None`).
 /// **A take**: a live source's values recorded as the animation plays
-/// (docs/projects/signals-in-tracks.md, section 5), into samples at
+/// (docs/archive/projects/signals-in-tracks.md, section 5), into samples at
 /// `TAKE_RATE` from the animation's start -- what a `Recorded` source
 /// holds, so a video export reads what was live.
 #[derive(Debug, Clone)]
@@ -536,7 +536,7 @@ pub enum TrackSource {
         /// `.signal`'s name, the OSC address); a waveform's noise seed and
         /// label; a recording's label. What an older version reads by.
         signal_name: String,
-        /// Where the values come from (docs/projects/signals-in-tracks.md,
+        /// Where the values come from (docs/archive/projects/signals-in-tracks.md,
         /// section 2). None only in a file from before it, until
         /// `Animation::adopt_generators` sets it on load; read by name.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -773,7 +773,7 @@ impl Animation {
     }
 
     /// **Every signal track names its source**, from a file that read
-    /// signals by name (before 2026-12-17; docs/projects/signals-in-tracks.md,
+    /// signals by name (before 2026-12-17; docs/archive/projects/signals-in-tracks.md,
     /// section 2): a generator's name becomes a waveform of the track's own,
     /// with that generator's settings (every track that read it gets its
     /// copy), an analysis feature the soundtrack, a `live_*` name live
@@ -1596,7 +1596,7 @@ mod tests {
     }
 
     /// **A file that read signals by name names their sources on load**
-    /// (docs/projects/signals-in-tracks.md, section 2): a generator's
+    /// (docs/archive/projects/signals-in-tracks.md, section 2): a generator's
     /// name becomes that generator's waveform in every track that read it,
     /// an analysis feature the soundtrack, `live_*` live capture, the rest
     /// a `.signal`'s; the generators go, and a save writes the sources and

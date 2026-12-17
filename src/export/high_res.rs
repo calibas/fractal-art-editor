@@ -39,7 +39,7 @@ pub struct Sample {
     pub depth: f32,
     /// A forced sample's own share of `weight` (Focused Rendering's
     /// `ct_weight`); 0 from the plain render. No longer read: every
-    /// deposit is rounded by chance alike (docs/projects/colour-deposit.md).
+    /// deposit is rounded by chance alike (docs/archive/projects/colour-deposit.md).
     pub _pad3: f32,
 }
 
@@ -2236,7 +2236,7 @@ impl HighResExporter {
                                     // export "subtly brighter / more
                                     // saturated" in f64 then); both are
                                     // exact in the mean now
-                                    // (docs/projects/colour-deposit.md).
+                                    // (docs/archive/projects/colour-deposit.md).
                                     let ws = (color_scale_f * sample.weight) as f64;
                                     pixel.r += sample.r.clamp(0.0, 1.0) as f64 * ws / cs;
                                     pixel.g += sample.g.clamp(0.0, 1.0) as f64 * ws / cs;
@@ -4095,7 +4095,7 @@ mod fold_tests {
     }
 
     /// **The export's tile scatter stores a colour as the render does**
-    /// (docs/projects/colour-deposit.md, gate 3): a gasket of one dark
+    /// (docs/archive/projects/colour-deposit.md, gate 3): a gasket of one dark
     /// colour exported through the scatter and rendered by the direct
     /// path, the same size, the same tone map -- their lit pixels' mean
     /// colour agrees within a level, and is the palette's.

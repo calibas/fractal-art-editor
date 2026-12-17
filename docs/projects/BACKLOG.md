@@ -505,13 +505,13 @@ tracker's P9 has the table).
 
 ## App, UI and code health
 
-- **Signals in tracks** (branch `signals-in-tracks`, built 2026-12-17,
-  tried in the desktop app by the user): left -- OSC on the web tried in browsers (Chrome
-  from the deployed page and localhost; Safari; Firefox untried); a web
+- **Signals in tracks** (merged 2026-12-17, PR #199; OSC over WebSocket
+  tried by the user in Firefox and Chrome): left -- Safari untried (it
+  refuses `ws://` from an https page); a web
   soundtrack is not named (the browser's picker hands over bytes only);
   a take records only while the track editor is open; OSC output, OSC
   query and direct MIDI are not in it (the bridge script stands in).
-  [signals-in-tracks.md](signals-in-tracks.md) §"9", §"10".
+  [signals-in-tracks.md](../archive/projects/signals-in-tracks.md) §"9", §"10".
 
 - **A lost GPU device aborts the desktop app** (found 2026-12-10). The app
   rebuilds the GPU context after a loss (the device-lost callback raises

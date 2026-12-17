@@ -1,10 +1,12 @@
 # What the histogram stores of a colour
 
-**Status 2026-12-17:** built on branch `colour-deposit` (section 11),
-unmerged. The user looked at the pictures (2026-12-16): "Looks better
+> **Archived 2026-12-17** -- finished: merged (PR #198). Reference: [RENDERER.md](../../main/RENDERER.md) (the compute step's `deposit`).
+
+**Status 2026-12-17: DONE**, merged (PR #198), for 0.7.0; built on branch
+`colour-deposit` (section 11). The user looked at the pictures (2026-12-16): "Looks better
 visually, especially with deep zoom, though I think most fractals will
 barely change at all." For 0.7.0
-([v0.7.0-release.md](v0.7.0-release.md)). The measurements below were made
+([v0.7.0-release.md](../../projects/v0.7.0-release.md)). The measurements below were made
 on the branch `deep-zoom-symmetry`, where the fault was found; the code
 references are `main`'s.
 

@@ -93,7 +93,7 @@ pub struct SystemSettings {
     #[serde(default)]
     pub focused: FocusedSettings,
 
-    /// OSC input's transports (docs/projects/signals-in-tracks.md,
+    /// OSC input's transports (docs/archive/projects/signals-in-tracks.md,
     /// section 4): what is enabled starts with the app.
     #[serde(default, skip_serializing_if = "OscSettings::is_default")]
     pub osc: OscSettings,

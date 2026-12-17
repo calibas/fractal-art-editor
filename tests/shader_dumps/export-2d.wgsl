@@ -376,7 +376,7 @@ fn rng_nextf(rng: ptr<function, RngState>) -> f32 {
     return f32(rng_next(rng) >> 8u) * (1.0 / 16777216.0);
 }
 
-// **A deposit rounded by chance** (docs/projects/colour-deposit.md): `v`
+// **A deposit rounded by chance** (docs/archive/projects/colour-deposit.md): `v`
 // down to a whole number, or up with the chance of its fraction, `u` in
 // [0, 1) -- so the mean is `v` exactly. The histogram is u32, a hundred
 // to a sample; truncating there cut every sample's colour to whole

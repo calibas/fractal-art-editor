@@ -32,7 +32,7 @@ pub struct TrackEditorState {
     pub target_selector_state: TargetSelectorState,
     /// Signal track parameters for editing
     pub signal_params: SignalParams,
-    /// A live source's recording (docs/projects/signals-in-tracks.md,
+    /// A live source's recording (docs/archive/projects/signals-in-tracks.md,
     /// section 5).
     pub takes: Takes,
     /// Preview keyframes for Add Track mode (before track is created)

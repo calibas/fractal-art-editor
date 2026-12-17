@@ -197,7 +197,7 @@ fn a_current_config_has_nothing_unread_and_round_trips() {
 /// An animation from a newer app: a field it does not know is kept, and a
 /// save puts it back. Its generators -- the list files before 2026-12-17
 /// held -- go into the tracks that read them
-/// (docs/projects/signals-in-tracks.md): one this build cannot read (a newer
+/// (docs/archive/projects/signals-in-tracks.md): one this build cannot read (a newer
 /// waveform) is dropped with the list, and its track plays nothing, as it
 /// did when the list was kept.
 #[test]

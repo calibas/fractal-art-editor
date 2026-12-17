@@ -1,7 +1,10 @@
 # Signals in the track editor, and OSC
 
-**Status 2026-12-17:** the user's four decisions made (section 8);
-stage 1 built (section 10). Branch `signals-in-tracks`.
+> **Archived 2026-12-17** -- finished: merged (PR #199), tried by the user in the desktop app and in Firefox and Chrome. Reference: [ANIMATION.md](../../main/ANIMATION.md) (*Track editor*, *Signal sources*, *OSC input*, *Recording*).
+
+**Status 2026-12-17: DONE**, merged (PR #199): all six stages (section
+10). The user tried it on the desktop and the web: OSC over WebSocket
+works in Firefox and Chrome; Safari untried.
 
 Asked by the user: "get rid of the Signals panel, but not any of the
 functionality ... roll it all into the Add/Edit Track panel ... select
@@ -13,9 +16,9 @@ depending on the browser." (The two small Add Track changes asked with
 it -- the section named "Scripts" without an icon, and New in the Rhai
 Editor keeping the dialog open -- are on `main`, 88be6475.)
 
-The reference for what exists is [ANIMATION.md](../main/ANIMATION.md)
+The reference for what exists is [ANIMATION.md](../../main/ANIMATION.md)
 (*Signals*, *The Signals panel*, *Audio*). An earlier idea for OSC,
-UDP only, is [osc-input.md](../archive/experimental/osc-input.md); this plan
+UDP only, is [osc-input.md](../experimental/osc-input.md); this plan
 takes its listener and producer design and replaces it.
 
 ## 1. What the Signals panel does today, and where each part goes

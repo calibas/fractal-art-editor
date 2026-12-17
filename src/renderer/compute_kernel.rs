@@ -7659,7 +7659,7 @@ mod fog_tests {
         (weight, sum.map(|s| s / weight.max(f64::MIN_POSITIVE)))
     }
 
-    /// **A dark colour is stored as it is** (docs/projects/colour-deposit.md,
+    /// **A dark colour is stored as it is** (docs/archive/projects/colour-deposit.md,
     /// gate 1). Every sample of a one-colour palette is that colour, so the
     /// picture's mean colour is the palette's, decoded to linear. Each
     /// sample used to be cut to whole hundredths of a channel, always

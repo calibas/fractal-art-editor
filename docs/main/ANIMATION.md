@@ -586,7 +586,7 @@ layout docks it under the viewport.
   take; it records while the animation plays and ends when playback
   stops or loops, or at **Stop**.
   (This was the Signals panel until 2026-12-17:
-  [signals-in-tracks.md](../projects/signals-in-tracks.md).)
+  [signals-in-tracks.md](../archive/projects/signals-in-tracks.md).)
 
 **Auto-fill.** Picking a target for a new keyframe track fills two
 keyframes from the parameter's current value
@@ -1023,4 +1023,4 @@ simulation itself*).
 (further audio features and small models),
 and [osc-input.md](../archive/experimental/osc-input.md) (OSC hardware control as a
 signal source; superseded by
-[signals-in-tracks.md](../projects/signals-in-tracks.md), which built it).
+[signals-in-tracks.md](../archive/projects/signals-in-tracks.md), which built it).

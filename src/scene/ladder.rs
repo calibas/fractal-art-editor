@@ -2242,7 +2242,7 @@ mod gates {
     /// word's weight: a view of a Grand Julian at 4e8 drew teal where its
     /// words weighed more and blue where they weighed one (reported
     /// 2026-12-15). Every deposit is now rounded by chance (`deposit`,
-    /// docs/projects/colour-deposit.md), so a forced sample's mean is its
+    /// docs/archive/projects/colour-deposit.md), so a forced sample's mean is its
     /// weight times the plain render's, colour and all.
     #[test]
     #[ignore = "needs a GPU"]

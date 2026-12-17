@@ -1,7 +1,7 @@
 # OSC Input (Hardware Control)
 
 > **Superseded** (2026-12-17) by
-> [signals-in-tracks.md](../../projects/signals-in-tracks.md), which built OSC
+> [signals-in-tracks.md](../projects/signals-in-tracks.md), which built OSC
 > input over UDP and WebSocket (desktop) and WebSocket (web) as a signal
 > track's source, without the Signals panel this note assumed. Kept as
 > the record; the reference is [ANIMATION.md](../../main/ANIMATION.md), *OSC input*.

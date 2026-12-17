@@ -131,7 +131,7 @@ impl GeneratorConfig {
     /// **The value at `time`** of an animation `duration` long, as
     /// `generate_signal(duration, SAMPLE_RATE).value_at(time)` reads it --
     /// computed from the two samples about `time`, nothing rendered. What a
-    /// waveform track plays (docs/projects/signals-in-tracks.md). None
+    /// waveform track plays (docs/archive/projects/signals-in-tracks.md). None
     /// where the animation is too short to have a sample.
     pub fn value_at(&self, time: f64, duration: f64) -> Option<f32> {
         let n = (duration * SAMPLE_RATE).ceil() as u64;
