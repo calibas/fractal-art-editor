@@ -254,3 +254,36 @@ in); several soundtracks; a WebSocket server in the desktop app.
   Animation panel, track editor, signal sources and generators sections;
   UI.md; ARCHITECTURE.md; CLAUDE.md's panel count) -- stage 6 keeps the
   rest (BACKLOG, osc-input.md, the bridge script).
+
+### Stage 3, OSC on the desktop (2026-12-17)
+
+- `signal/osc.rs`, gated on `web-app` (so are `rosc` 0.11 and
+  `tungstenite` 0.30, optional dependencies the feature turns on; the
+  gallery and Python modules build neither). `OscValues` (address ->
+  latest value, the message count it arrived at, Learn); `OscProducer`
+  in the `SignalManager`, registered at startup beside live capture, for
+  names starting `/` only; `OscInput` (the desktop's) runs a UDP thread
+  and a WebSocket-client thread as `SystemSettings::osc` enables them,
+  restarting a transport only when its own settings change.
+- **Settings**: UDP on/off, port, **Other devices** (every interface, on
+  by default so a phone's controller can send; off binds 127.0.0.1), and
+  WebSocket on/off with its address -- `OscSettings` in
+  `storage::settings`, written only once changed. No separate "connect
+  on start": what is enabled is started with the app. The dock saves
+  them when the track editor changes them.
+- **The OSC source** in the track editor: the transports with their
+  states (off, connecting, listening on N, connected, the error), the
+  address combo of those seen with values, Learn, the input range. The
+  editor repaints every 50 ms while an OSC source is shown, as values
+  arrive between frames.
+- tungstenite without TLS: `wss://` is refused on the desktop (a bridge
+  is local). A connect to an unreachable host may block for long; the
+  thread is left to end by itself rather than joined. The UDP thread is
+  joined (up to 200 ms) so its port is free for a restart.
+- Gates: `messages_and_bundles_become_values` (packets built by rosc's
+  encoder: first number, booleans, nested bundles, garbage),
+  `learn_takes_the_next_address_that_moves`,
+  `the_producer_reads_addresses_only`, `a_udp_packet_on_loopback_arrives`
+  (port 0, 127.0.0.1), `a_websocket_frame_arrives` (a tungstenite server
+  in the test).
+- On the web, `OscInput` is a stub keeping the settings until stage 4.

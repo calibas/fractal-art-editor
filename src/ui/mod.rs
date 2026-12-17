@@ -1394,6 +1394,7 @@ impl EguiLayer {
         audio_manager: &mut crate::audio::AudioManager,
         audio_player: &mut crate::audio::AudioPlayer,
         audio_capture: &mut crate::audio::AudioCapture,
+        osc: &mut crate::signal::osc::OscInput,
         signal_manager: &mut crate::signal::SignalManager,
         api_state: &crate::app::ApiContentState,
         current_user_id: Option<&str>,
@@ -2278,6 +2279,7 @@ impl EguiLayer {
                 audio_manager,
                 audio_capture,
                 signal_manager,
+                osc,
                 state: &mut self.signal_sources_state,
                 load_audio_file: &mut load_audio_file,
                 load_signal_file: &mut load_signal_file,
@@ -2291,6 +2293,12 @@ impl EguiLayer {
                 animation_controller.current_time,
                 &mut sources,
             );
+            // OSC's transports are the machine's: kept when they change.
+            if *sources.osc.settings() != config_manager.system_settings().osc {
+                let settings = config_manager.system_settings_mut();
+                settings.osc = sources.osc.settings().clone();
+                let _ = settings.save();
+            }
             // A script track's window, and its Edit in the Formula Editor.
             track_editor::render_script_track_panel(ctx, animation_controller, &mut self.track_editor_state);
             if let Some(source) = self.track_editor_state.open_in_formula_editor.take() {

@@ -572,6 +572,12 @@ layout docks it under the viewport.
     `live_*` feature. Switching device while capturing restarts on it.
   - **Signal file** — the loaded `.signal`s by name, **Load Signal…**,
     and for the one chosen **Save** and **Remove** (desktop).
+  - **OSC** — the transports (below, [OSC input](#osc-input)): **UDP
+    port** with **Other devices**, and **WebSocket** with its address,
+    each with its state; the **address** from those seen (each with its
+    value, the latest first); **Learn**, which takes the next address
+    whose value moves; and the **input range**, the values that read as
+    0 and 1.
   - **Recorded** — not offered; a recorded track shows what it was
     recorded from and its length.
   (This was the Signals panel until 2026-12-17:
@@ -647,7 +653,7 @@ reader (the controller, held values, the editor's meter).
 | `live` | `live_amplitude`, `live_energy_low/mid/high`, `live_spectral_centroid`, `live_spectral_flux`, `live_onset`, `live_bpm`, `live_beat_phase` | the live capture producer, registered at startup; values only while capturing |
 | `file` | the name inside the file | **Load Signal…** (desktop) |
 | `waveform` | a label, and noise's seed | the track's own `waveform`, `frequency`, `phase`, computed at *t* (`GeneratorConfig::value_at`) |
-| `osc` | the OSC address | planned (stage 3); `in_min`–`in_max` read as 0–1 |
+| `osc` | the OSC address (`/1/fader1`) | the OSC producer ([OSC input](#osc-input)); `in_min`–`in_max` read as 0–1, clamped |
 | `recorded` | a label | a take of a live source: `rate` samples a second from the animation's start, and `from` (planned, stage 5) |
 
 All but `bpm` / `live_bpm` (beats per minute) are normalized to 0–1.
@@ -665,6 +671,30 @@ it matches what `generate_signal` renders. `Noise` draws a new value per sample 
 LCG seeded by the name, so it is reproducible and ignores the
 frequency; reading it at *t* jumps the generator ahead (`lcg_advance`)
 rather than stepping through every sample.
+
+### OSC input
+
+[src/signal/osc.rs](../../src/signal/osc.rs) (the editor's alone: the
+`web-app` feature, with `rosc` and `tungstenite`). Every Open Sound
+Control message's first number (float, double, int, long, or a boolean
+as 0 or 1) is the value of the signal its address names; a bundle's
+messages are taken in turn, nested ones too; a message with no number,
+and a packet that does not decode, are dropped. `OscValues` keeps the
+latest value an address; `OscProducer` is it in the `SignalManager`,
+answering addresses (names starting `/`) only.
+
+Two transports feed it, the machine's settings (`SystemSettings::osc`,
+written once changed from the default; what is enabled starts with the
+app):
+
+| | desktop | web |
+| --- | --- | --- |
+| UDP | listens on a port (default 9000), on every interface (**Other devices**) or this machine only; a thread, its reads timing out every 200 ms to see a stop | -- |
+| WebSocket | a client to an address (default `ws://localhost:8080`), each binary frame one OSC packet; reconnects 2 s after a failure; plain `ws://` only (no TLS) | planned (stage 4) |
+
+A port or an address takes effect when its field is left, not at each
+keystroke. Live values reach a video export only as a recording
+(planned, stage 5).
 
 ### The `.signal` file
 

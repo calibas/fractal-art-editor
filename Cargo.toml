@@ -47,6 +47,8 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 png = "0.18"
 futures = "0.3"
 quick-xml = "0.36"
+# OSC input's packets (src/signal/osc.rs): the editor's alone (`web-app`).
+rosc = { version = "0.11", optional = true }
 rayon = "1.10"
 sha2 = "0.10"
 
@@ -197,6 +199,9 @@ egui-wgpu = { version = "0.34", default-features = false, features = ["macos-win
 # anyway (see Backends::VULKAN forcing for SwiftShader compat).
 wgpu = { version = "29.0", default-features = false, features = ["std", "parking_lot", "vulkan", "metal", "gles", "wgsl"] }
 ureq = "2"
+# OSC input's WebSocket client (src/signal/osc.rs; `web-app`): plain ws://
+# only, no TLS -- a bridge runs on this machine or the local network.
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"], optional = true }
 aes-gcm = "0.10"
 base64 = "0.22"
 
@@ -217,7 +222,7 @@ base64 = "0.22"
 # the single-engine gallery modules did (one gallery renderer: the
 # engines use each other).
 default = ["web-app", "terrain"]
-web-app = []
+web-app = ["dep:rosc", "dep:tungstenite"]
 # The 3D terrain view (docs/main/TERRAIN.md): an escape or simulation
 # picture as a lit height field on the escape engine's solid camera.
 # ON by default; the gallery modules build without it (the plan's H2)

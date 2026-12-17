@@ -1335,6 +1335,7 @@ enum SourceKind {
     Audio,
     Live,
     File,
+    Osc,
     Recorded,
 }
 
@@ -1346,9 +1347,9 @@ impl SourceKind {
             Some(S::Audio) => Self::Audio,
             Some(S::Live) => Self::Live,
             Some(S::Recorded { .. }) => Self::Recorded,
-            // OSC is offered by its stage (docs/projects/signals-in-tracks.md);
-            // a track by name reads like a file's.
-            Some(S::File) | Some(S::Osc { .. }) | None => Self::File,
+            Some(S::Osc { .. }) => Self::Osc,
+            // A track by name (never after a load) reads like a file's.
+            Some(S::File) | None => Self::File,
         }
     }
 
@@ -1358,6 +1359,7 @@ impl SourceKind {
             Self::Audio => t!("track_editor.source_audio"),
             Self::Live => t!("track_editor.source_live"),
             Self::File => t!("track_editor.source_file"),
+            Self::Osc => t!("track_editor.source_osc"),
             Self::Recorded => t!("track_editor.source_recorded"),
         }
     }
@@ -1381,7 +1383,7 @@ fn render_signal_source(
     ui.horizontal(|ui| {
         ui.label(t!("track_editor.source"));
         egui::ComboBox::from_id_salt("signal_source_kind").selected_text(kind.label()).show_ui(ui, |ui| {
-            for k in [SourceKind::Waveform, SourceKind::Audio, SourceKind::Live, SourceKind::File] {
+            for k in [SourceKind::Waveform, SourceKind::Audio, SourceKind::Live, SourceKind::File, SourceKind::Osc] {
                 ui.selectable_value(&mut chosen, k, k.label());
             }
             // A take is made by recording, not chosen.
@@ -1397,6 +1399,11 @@ fn render_signal_source(
             SourceKind::Audio => (S::Audio, "amplitude".to_string()),
             SourceKind::Live => (S::Live, "live_amplitude".to_string()),
             SourceKind::File => (S::File, sources.state.loaded_signal_files.first().cloned().unwrap_or_default()),
+            // The address that moved last, if any; 0 to 1 until set.
+            SourceKind::Osc => (
+                S::Osc { in_min: 0.0, in_max: 1.0 },
+                sources.osc.values.addresses().first().map(|(a, _)| a.clone()).unwrap_or_default(),
+            ),
             SourceKind::Recorded => unreachable!("not offered"),
         };
         p.source = Some(source);
@@ -1470,6 +1477,43 @@ fn render_signal_source(
             if super::signal_sources::signal_files(ui, sources, &selected).is_some() {
                 p.signal_name.clear();
             }
+        }
+        SourceKind::Osc => {
+            super::signal_sources::osc_connection(ui, sources.osc, sources.state);
+            let values = sources.osc.values.clone();
+            let names: Vec<String> = values.addresses().into_iter().map(|(a, _)| a).collect();
+            ui.horizontal(|ui| {
+                ui.label(t!("track_editor.osc_address"));
+                if names.is_empty() && p.signal_name.is_empty() {
+                    ui.weak(t!("track_editor.osc_nothing_yet"));
+                } else {
+                    name_combo(ui, "signal_osc_address", &mut p.signal_name, &names, &|n| values.value(n));
+                }
+                // Learn: the next address that moves.
+                let learning = values.is_learning();
+                let text = if learning { t!("track_editor.osc_learning") } else { t!("track_editor.osc_learn") };
+                if ui.selectable_label(learning, text).on_hover_text(t!("track_editor.osc_learn_tip")).clicked() {
+                    values.set_learning(!learning);
+                }
+                if learning {
+                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+                }
+            });
+            if let Some(address) = values.take_learned() {
+                p.signal_name = address;
+            }
+            if let Some(S::Osc { in_min, in_max }) = &mut p.source {
+                ui.horizontal(|ui| {
+                    ui.label(t!("track_editor.osc_input_range"));
+                    ui.add(super::VkbDragValue::new(in_min).speed(0.01));
+                    ui.label("–");
+                    ui.add(super::VkbDragValue::new(in_max).speed(0.01));
+                })
+                .response
+                .on_hover_text(t!("track_editor.osc_input_range_tip"));
+            }
+            // Values arrive between frames.
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
         }
         SourceKind::Recorded => {
             if let Some(S::Recorded { from, rate, data }) = &p.source {

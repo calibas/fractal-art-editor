@@ -738,6 +738,8 @@ pub struct App {
     pub(super) audio_manager: crate::audio::AudioManager,
     pub(super) audio_player: crate::audio::AudioPlayer,
     pub(super) audio_capture: crate::audio::AudioCapture,
+    /// OSC input: its values and the transports the settings enable.
+    pub(super) osc: crate::signal::osc::OscInput,
     pub(super) signal_manager: crate::signal::SignalManager,
     /// The soundtrack path last loaded or tried (`sync_soundtrack`).
     pub(super) soundtrack_tried: Option<String>,
@@ -1043,6 +1045,7 @@ impl App {
             audio_manager: crate::audio::AudioManager::new(),
             audio_player: crate::audio::AudioPlayer::new(),
             audio_capture: crate::audio::AudioCapture::new(),
+            osc: crate::signal::osc::OscInput::default(),
             signal_manager: crate::signal::SignalManager::new(),
             soundtrack_tried: None,
             api_state: ApiContentState::default(),
@@ -1114,6 +1117,10 @@ impl App {
         // Register live audio capture as a signal producer so live_* signals
         // appear in the animation track signal dropdown
         app.signal_manager.add_producer(app.audio_capture.create_producer());
+        // OSC's addresses too, its enabled transports started.
+        let osc_settings = app.config_manager.system_settings().osc.clone();
+        app.osc.apply(&osc_settings);
+        app.signal_manager.add_producer(app.osc.producer());
 
         // Initialize GPU state with initial config (ensures shaders are compiled with correct variations)
         app.import_config(initial_config, true);
@@ -2010,6 +2017,7 @@ impl App {
             &mut self.audio_manager,
             &mut self.audio_player,
             &mut self.audio_capture,
+            &mut self.osc,
             &mut self.signal_manager,
             &self.api_state,
             self.current_user_id.as_deref(),

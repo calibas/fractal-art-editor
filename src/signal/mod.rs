@@ -18,6 +18,9 @@
 //! - Body: name (UTF-8), data (f32 array), optional metadata (JSON)
 
 pub mod generator;
+/// OSC input (docs/projects/signals-in-tracks.md, section 4): the editor's.
+#[cfg(feature = "web-app")]
+pub mod osc;
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

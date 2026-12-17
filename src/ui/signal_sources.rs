@@ -10,6 +10,9 @@ use crate::audio::{AudioCapture, AudioManager, AudioPlayer, CaptureState, Playba
 /// over the detected one, the `.signal` files loaded.
 #[derive(Default)]
 pub struct SignalSourcesState {
+    /// The OSC settings being edited: a port or address takes effect
+    /// when its field is left, not at each keystroke.
+    pub osc_edit: Option<crate::signal::osc::OscSettings>,
     /// The device live capture uses, and the list it is chosen from.
     pub selected_device_index: usize,
     pub device_list: Vec<String>,
@@ -35,6 +38,7 @@ pub struct SourcesContext<'a> {
     pub audio_manager: &'a mut AudioManager,
     pub audio_capture: &'a mut AudioCapture,
     pub signal_manager: &'a mut crate::signal::SignalManager,
+    pub osc: &'a mut crate::signal::osc::OscInput,
     pub state: &'a mut SignalSourcesState,
     pub load_audio_file: &'a mut bool,
     pub load_signal_file: &'a mut bool,
@@ -155,6 +159,58 @@ pub fn live_capture(ui: &mut egui::Ui, audio_capture: &mut AudioCapture, state: 
             ui.label(format!("{:.0} dB", 20.0 * amplitude.max(0.001).log10()));
         });
     }
+}
+
+/// A transport's state, said.
+fn link_label(ui: &mut egui::Ui, link: &crate::signal::osc::Link, udp: bool) {
+    use crate::signal::osc::Link;
+    match link {
+        Link::Off => {
+            ui.weak(t!("track_editor.osc_off"));
+        }
+        Link::Connecting => {
+            ui.weak(t!("track_editor.osc_connecting"));
+        }
+        Link::Up(port) if udp => {
+            ui.label(t!("track_editor.osc_listening", port = port));
+        }
+        Link::Up(_) => {
+            ui.label(t!("track_editor.osc_connected"));
+        }
+        Link::Failed(e) => {
+            ui.colored_label(egui::Color32::from_rgb(255, 120, 120), e);
+        }
+    }
+}
+
+/// **OSC's transports**: UDP (desktop) and a WebSocket bridge, each on or
+/// off with its state. The machine's settings (`SystemSettings::osc`),
+/// saved by the dock when they change.
+pub fn osc_connection(ui: &mut egui::Ui, osc: &mut crate::signal::osc::OscInput, state: &mut SignalSourcesState) {
+    let running = osc.settings().clone();
+    let mut s = state.osc_edit.clone().unwrap_or_else(|| running.clone());
+    let mut apply = false;
+    #[cfg(not(target_arch = "wasm32"))]
+    ui.horizontal(|ui| {
+        apply |= ui.checkbox(&mut s.udp, t!("track_editor.osc_udp")).changed();
+        let port = ui.add(egui::DragValue::new(&mut s.udp_port).range(1..=65535).speed(0.0));
+        apply |= port.lost_focus() || port.drag_stopped();
+        apply |= ui
+            .checkbox(&mut s.udp_any_host, t!("track_editor.osc_any_host"))
+            .on_hover_text(t!("track_editor.osc_any_host_tip"))
+            .changed();
+        link_label(ui, &osc.udp_state(), true);
+    });
+    ui.horizontal(|ui| {
+        apply |= ui.checkbox(&mut s.websocket, t!("track_editor.osc_websocket")).changed();
+        let url = ui.add(egui::TextEdit::singleline(&mut s.websocket_url).desired_width(180.0));
+        apply |= url.lost_focus();
+        link_label(ui, &osc.websocket_state(), false);
+    });
+    if apply && s != running {
+        osc.apply(&s);
+    }
+    state.osc_edit = if apply { None } else { Some(s) };
 }
 
 /// `.signal` files: Load (desktop), and for `selected`, Save and Remove.
