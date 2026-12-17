@@ -450,7 +450,7 @@ tracker's P9 has the table).
     colouring collected on wasm.
 
 - **Web gaps against the desktop**: video (WebCodecs on `FrameSource`);
-  signal file load/save (greyed in the Signals panel; to build, phones included); HDRI skies (none on the web,
+  signal file load/save (greyed in a signal track's Signal file source; to build, phones included); HDRI skies (none on the web,
   `environment.rs`); CJK fonts; deep zoom's orbit worker and store;
   Detect Period; the planner budget at 8M; naga validation and derived
   bounds; 2x supersample and terrain background export; persistent
@@ -504,6 +504,14 @@ tracker's P9 has the table).
 - **The copied-code review** (decision 18).
 
 ## App, UI and code health
+
+- **Signals in tracks** (branch `signals-in-tracks`, built 2026-12-17, not
+  yet seen in the app): left -- OSC on the web tried in browsers (Chrome
+  from the deployed page and localhost; Safari; Firefox untried); a web
+  soundtrack is not named (the browser's picker hands over bytes only);
+  a take records only while the track editor is open; OSC output, OSC
+  query and direct MIDI are not in it (the bridge script stands in).
+  [signals-in-tracks.md](signals-in-tracks.md) §"9", §"10".
 
 - **A lost GPU device aborts the desktop app** (found 2026-12-10). The app
   rebuilds the GPU context after a loss (the device-lost callback raises

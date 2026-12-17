@@ -712,7 +712,10 @@ neither. Firefox is untried.
 **Trying it**: `python scripts/osc_test_sender.py` sends `/test/sine`,
 `/test/saw` (0–1) and `/test/cc` (0–127) over UDP to port 9000;
 `--ws 8080` serves them as a WebSocket at `ws://localhost:8080` instead,
-for the desktop's client or the web's (standard library only). Live values reach a video export only as a recording.
+for the desktop's client or the web's (standard library only).
+`scripts/osc_bridge.py` forwards a MIDI controller's control changes as
+`/midi/cc/<n>` (0–1, or 0–127 with `--raw`) over UDP (`mido` and
+`python-rtmidi`). Live values reach a video export only as a recording.
 
 ### Recording
 
@@ -1018,5 +1021,6 @@ simulation itself*).
 **Research, not built:**
 [audio-analysis-dsp-ml.md](../experimental/audio-analysis-dsp-ml.md)
 (further audio features and small models),
-[osc-input.md](../experimental/osc-input.md) (OSC hardware control as a
-signal source).
+and [osc-input.md](../archive/experimental/osc-input.md) (OSC hardware control as a
+signal source; superseded by
+[signals-in-tracks.md](../projects/signals-in-tracks.md), which built it).

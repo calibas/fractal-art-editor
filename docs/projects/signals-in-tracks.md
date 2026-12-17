@@ -15,7 +15,7 @@ Editor keeping the dialog open -- are on `main`, 88be6475.)
 
 The reference for what exists is [ANIMATION.md](../main/ANIMATION.md)
 (*Signals*, *The Signals panel*, *Audio*). An earlier idea for OSC,
-UDP only, is [osc-input.md](../experimental/osc-input.md); this plan
+UDP only, is [osc-input.md](../archive/experimental/osc-input.md); this plan
 takes its listener and producer design and replaces it.
 
 ## 1. What the Signals panel does today, and where each part goes
@@ -336,3 +336,15 @@ in); several soundtracks; a WebSocket server in the desktop app.
   frame, a ramp within 1e-5, the start reads the first value, a loop
   ends the take, and an animation with the recorded track evaluates with
   no signals and is missing none.
+
+### Stage 6, docs (2026-12-17)
+
+- ANIMATION.md: the Signals panel's sections rewritten as each stage
+  landed (the Animation panel's soundtrack; the track editor's sources;
+  *Signal sources*, *OSC input*, *Recording*); UI.md, ARCHITECTURE.md,
+  CLAUDE.md (30 panels; `SystemSettings::osc`; rosc and tungstenite).
+- osc-input.md archived as superseded
+  (`docs/archive/experimental/osc-input.md`).
+- `scripts/osc_bridge.py`: MIDI control changes to `/midi/cc/<n>` over
+  UDP (mido; OSC encoded by hand, as the test sender does).
+- BACKLOG: what is left (above, and *App, UI and code health*).

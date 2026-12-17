@@ -26,7 +26,6 @@ it goes to [docs/archive/](../archive/) with a banner saying so.
 | [3d-volume-surface-planning.md](3d-volume-surface-planning.md) | Research on volume and surface rendering for 3D flames. Its depth-buffer route became solid rendering; the volume part was built and removed. |
 | [cpu-rendering-research.md](cpu-rendering-research.md) | A software (CPU / SwiftShader) fallback renderer. Stalled: the partial work is on the `experimental/swiftshader-cpu-fallback` branch, far behind main. |
 | [new-shaders.md](new-shaders.md) | A survey of 18 WGSL post-processing techniques, the research behind the effect chain. |
-| [osc-input.md](osc-input.md) | OSC input for live control. Not started. |
 | [audio-analysis-dsp-ml.md](audio-analysis-dsp-ml.md) | Audio analysis beyond FFT, including ML features (the audio system's phase 9). Research. |
 | [android-native-app.md](android-native-app.md), [ios-native-app.md](ios-native-app.md) | Native mobile apps. Never started; the web app's compact layout serves phones meanwhile. |
 | [other-spaces.md](other-spaces.md) | A conversation on a taxonomy of geometries; the hyperbolic part became `hyperbolic_camera`. |
