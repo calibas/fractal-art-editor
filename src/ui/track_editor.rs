@@ -32,6 +32,9 @@ pub struct TrackEditorState {
     pub target_selector_state: TargetSelectorState,
     /// Signal track parameters for editing
     pub signal_params: SignalParams,
+    /// A live source's recording (docs/projects/signals-in-tracks.md,
+    /// section 5).
+    pub takes: Takes,
     /// Preview keyframes for Add Track mode (before track is created)
     pub preview_keyframes: Vec<Keyframe>,
     /// Interpolation mode for preview keyframes
@@ -47,6 +50,15 @@ pub struct TrackEditorState {
     /// there, or a new one from an example. Taken by the caller, which
     /// holds the editor.
     pub open_in_formula_editor: Option<String>,
+}
+
+/// **Recording a live source**: the take being recorded (armed until the
+/// animation plays), and the source a finished take replaced, for Back to
+/// live.
+#[derive(Default)]
+pub struct Takes {
+    pub take: Option<crate::animation::Take>,
+    pub before: Option<(Option<crate::animation::SignalSource>, String)>,
 }
 
 /// Signal track parameters for track editor
@@ -892,6 +904,7 @@ fn render_track_editor_panel_content(
     current_time: f64,
     sources: &mut super::signal_sources::SourcesContext,
 ) {
+    let playing = controller.is_playing();
     let Some(ref mut animation) = controller.animation else {
         ui.label(t!("track_editor.no_animation"));
         return;
@@ -1005,7 +1018,7 @@ fn render_track_editor_panel_content(
         }
         NewTrackType::Signal => {
             let n = animation.tracks.len();
-            render_signal_subpanel(ui, state, sources, duration, current_time, n);
+            render_signal_subpanel(ui, state, sources, duration, current_time, n, playing);
         }
     }
 
@@ -1262,9 +1275,10 @@ fn render_signal_subpanel(
     duration: f64,
     current_time: f64,
     tracks: usize,
+    playing: bool,
 ) {
     ui.label(t!("track_editor.signal_section"));
-    render_signal_source(ui, &mut state.signal_params, sources, duration, current_time, tracks);
+    render_signal_source(ui, &mut state.signal_params, &mut state.takes, sources, duration, current_time, tracks, playing);
     ui.separator();
 
     ui.horizontal(|ui| {
@@ -1368,13 +1382,16 @@ impl SourceKind {
 /// **Where a signal track's values come from**: the source, its own
 /// controls (what the Signals panel held: a waveform, the audio file and
 /// its tempo, live capture, `.signal` files), and the value now.
+#[allow(clippy::too_many_arguments)]
 fn render_signal_source(
     ui: &mut Ui,
     p: &mut SignalParams,
+    takes: &mut Takes,
     sources: &mut super::signal_sources::SourcesContext,
     duration: f64,
     current_time: f64,
     tracks: usize,
+    playing: bool,
 ) {
     use crate::animation::SignalSource as S;
     use crate::signal::generator::WaveformType;
@@ -1393,6 +1410,8 @@ fn render_signal_source(
         });
     });
     if chosen != kind {
+        // A take armed for the old source is dropped with it.
+        takes.take = None;
         // Each kind starts from what it most likely reads.
         let (source, name) = match chosen {
             SourceKind::Waveform => (S::Waveform { waveform: WaveformType::Sine, frequency: 1.0, phase: 0.0 }, format!("wave_{}", tracks + 1)),
@@ -1461,6 +1480,7 @@ fn render_signal_source(
                 ui.label(t!("track_editor.signal_name"));
                 name_combo(ui, "signal_live_feature", &mut p.signal_name, &names, &|n| capture.get_live_value(n));
             });
+            render_record(ui, p, takes, sources, duration, current_time, playing);
         }
         SourceKind::File => {
             let names = sources.state.loaded_signal_files.clone();
@@ -1512,12 +1532,32 @@ fn render_signal_source(
                 .response
                 .on_hover_text(t!("track_editor.osc_input_range_tip"));
             }
+            render_record(ui, p, takes, sources, duration, current_time, playing);
             // Values arrive between frames.
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
         }
         SourceKind::Recorded => {
             if let Some(S::Recorded { from, rate, data }) = &p.source {
                 ui.label(t!("track_editor.recorded_from", from = from, seconds = format!("{:.1}", data.len() as f64 / rate.max(f64::MIN_POSITIVE))));
+                let signal = crate::signal::Signal::new(p.signal_name.clone(), *rate, crate::signal::SignalType::Continuous, data.clone());
+                ui.horizontal(|ui| {
+                    // A .signal of the take, for another animation or tool.
+                    if ui
+                        .add_enabled(!cfg!(target_arch = "wasm32"), egui::Button::new(t!("track_editor.save_take")))
+                        .on_disabled_hover_text(t!("signal.files_not_on_web"))
+                        .clicked()
+                    {
+                        sources.signal_manager.insert(signal);
+                        *sources.save_signal_file = Some(p.signal_name.clone());
+                    }
+                    if let Some((source, name)) = &takes.before {
+                        if ui.button(t!("track_editor.back_to_live")).on_hover_text(t!("track_editor.back_to_live_tip")).clicked() {
+                            p.source = source.clone();
+                            p.signal_name = name.clone();
+                            takes.before = None;
+                        }
+                    }
+                });
             }
         }
     }
@@ -1532,6 +1572,58 @@ fn render_signal_source(
             }
         }
     });
+}
+
+/// **Record** a live source (Live capture, OSC): armed by the button, the
+/// take records the source's value at each frame while the animation
+/// plays, and ends when it stops, loops, or Stop is pressed -- the track
+/// then reads the take (`SignalSource::Recorded`), which a video export
+/// can. Back to live returns to the source it replaced.
+fn render_record(
+    ui: &mut Ui,
+    p: &mut SignalParams,
+    takes: &mut Takes,
+    sources: &mut super::signal_sources::SourcesContext,
+    duration: f64,
+    current_time: f64,
+    playing: bool,
+) {
+    let mut end = false;
+    ui.horizontal(|ui| match &takes.take {
+        None => {
+            if ui.button(t!("track_editor.record")).on_hover_text(t!("track_editor.record_tip")).clicked() && !p.signal_name.is_empty() {
+                takes.take = Some(crate::animation::Take::new(p.signal_name.clone()));
+            }
+        }
+        Some(take) => {
+            end = ui.button(t!("track_editor.stop_recording")).clicked();
+            if take.seconds() > 0.0 {
+                ui.colored_label(egui::Color32::from_rgb(255, 90, 90), t!("track_editor.recording", seconds = format!("{:.1}", take.seconds())));
+            } else {
+                ui.weak(t!("track_editor.record_armed"));
+            }
+        }
+    });
+    if let Some(take) = &mut takes.take {
+        if playing {
+            let value = crate::animation::signal_raw_value(&p.source, &p.signal_name, current_time, duration, Some(sources.signal_manager));
+            if let Some(v) = value {
+                end |= !take.record(current_time, v);
+            }
+        } else if take.seconds() > 0.0 {
+            // Playback stopped or paused: the take is done.
+            end = true;
+        }
+    }
+    if end {
+        if let Some(recorded) = takes.take.take().and_then(crate::animation::Take::finish) {
+            takes.before = Some((p.source.clone(), p.signal_name.clone()));
+            if let crate::animation::SignalSource::Recorded { from, .. } = &recorded {
+                p.signal_name = crate::animation::take_name(from);
+            }
+            p.source = Some(recorded);
+        }
+    }
 }
 
 /// Render an easing function combo box
@@ -1661,6 +1753,7 @@ fn update_or_create_track(
 /// Close the track editor panel and reset state
 fn close_track_editor_panel(state: &mut TrackEditorState) {
     state.track_editor_panel_open = false;
+    state.takes = Takes::default();
     state.editing_track_index = None;
     state.new_track_target.clear();
     state.new_track_flame_target = EditingTarget::Main;
@@ -1672,6 +1765,7 @@ fn close_track_editor_panel(state: &mut TrackEditorState) {
 /// Open the track editor panel to add a new track
 pub fn open_add_track_panel(state: &mut TrackEditorState) {
     state.track_editor_panel_open = true;
+    state.takes = Takes::default();
     state.script_choices = None;
     state.editing_track_index = None;
     state.new_track_target.clear();
@@ -1697,6 +1791,7 @@ pub fn open_edit_track_panel(state: &mut TrackEditorState, track_index: usize, t
         return;
     }
     state.track_editor_panel_open = true;
+    state.takes = Takes::default();
     state.editing_track_index = Some(track_index);
     state.new_track_target = track.target.clone();
     state.new_track_flame_target = track.flame_target;

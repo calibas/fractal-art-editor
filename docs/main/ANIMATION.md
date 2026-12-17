@@ -578,8 +578,13 @@ layout docks it under the viewport.
     value, the latest first); **Learn**, which takes the next address
     whose value moves; and the **input range**, the values that read as
     0 and 1.
-  - **Recorded** — not offered; a recorded track shows what it was
-    recorded from and its length.
+  - **Recorded** — not offered (a take is made by recording): what it
+    was recorded from and its length, **Save as .signal…** (desktop),
+    and **Back to live** while the source it replaced is known.
+
+  **Record** (Live capture and OSC; [Recording](#recording)) arms a
+  take; it records while the animation plays and ends when playback
+  stops or loops, or at **Stop**.
   (This was the Signals panel until 2026-12-17:
   [signals-in-tracks.md](../projects/signals-in-tracks.md).)
 
@@ -707,8 +712,27 @@ neither. Firefox is untried.
 **Trying it**: `python scripts/osc_test_sender.py` sends `/test/sine`,
 `/test/saw` (0–1) and `/test/cc` (0–127) over UDP to port 9000;
 `--ws 8080` serves them as a WebSocket at `ws://localhost:8080` instead,
-for the desktop's client or the web's (standard library only). Live values reach a video export only as a recording
-(planned, stage 5).
+for the desktop's client or the web's (standard library only). Live values reach a video export only as a recording.
+
+### Recording
+
+A video renders from stored values, not from what arrives while it
+renders, so a live source (Live capture, OSC) is recorded into the track
+first: a **take** (`animation::Take`). Record arms it; while the
+animation plays, each frame's raw value (after OSC's input range, before
+the track's smoothing and mapping) is written at its time into samples
+at `TAKE_RATE` (100 Hz) from the animation's start, each sample between
+two frames on the line between their values, every sample before the
+first frame that frame's value, and one more after the last on its
+line's way -- so playback, reading between samples, gives each frame's
+value back (`a_take_plays_back_the_live_values_and_exports`). Playback
+stopping or paused, the time going back (a loop, a seek), or **Stop**
+ends the take: the track's source becomes `Recorded { from, rate, data }`
+(inline in the `.anim`; a minute is 6,000 numbers) and its name
+`take_name(from)` (`/1/fader1` -> `1_fader1_take`, never a live name the
+producers would answer). **Back to live** restores the source it
+replaced, while the editor stays on that track. A recorded track needs
+no signals to export.
 
 ### The `.signal` file
 

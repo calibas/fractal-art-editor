@@ -309,3 +309,30 @@ in); several soundtracks; a WebSocket server in the desktop app.
 - **Not yet tried in a browser** (the stage's gate: Chrome, Firefox and
   Safari, from the deployed page and from localhost). The web build
   compiles (`cargo check --target wasm32-unknown-unknown`).
+
+### Stage 5, recording (2026-12-17)
+
+- `animation::Take`: `record(time, value)` writes each frame's value at
+  its time into 100 Hz samples, the samples between frames on the line
+  between them (first written at the rounded sample, which read a ramp
+  back 0.3% off: a frame between two samples read toward a sample not
+  on its line); before the first frame, its value; `finish` adds one
+  sample on the last line's way (the held value would have read the
+  last frame short), the value itself when the frame is within 1% of a
+  sample (the division would magnify rounding). A time going back ends
+  it.
+- The track editor's **Record** on Live and OSC sources (`render_record`):
+  armed until the animation plays, recording each UI frame the
+  animation plays, ended by playback stopping or pausing, a loop, or
+  Stop; the take becomes the track's source, named `take_name(from)`.
+  `Takes` keeps the take and the source it replaced (**Back to live**),
+  reset when the editor opens or closes; changing the source kind drops
+  an armed take. A take is recorded only while the editor is open (it
+  records as the editor draws).
+- **Save as .signal…** puts the take in the `SignalManager` under its
+  name and asks the app's existing save (desktop).
+- Gate: `a_take_plays_back_the_live_values_and_exports` -- a sine
+  recorded at 60 fps from mid-animation reads back within 0.01 at every
+  frame, a ramp within 1e-5, the start reads the first value, a loop
+  ends the take, and an animation with the recorded track evaluates with
+  no signals and is missing none.

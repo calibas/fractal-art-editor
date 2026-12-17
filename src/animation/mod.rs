@@ -440,6 +440,79 @@ impl SignalSource {
 
 /// A signal track's raw value at `time` by its source, or by name for a
 /// track from before sources (`None`).
+/// **A take**: a live source's values recorded as the animation plays
+/// (docs/projects/signals-in-tracks.md, section 5), into samples at
+/// `TAKE_RATE` from the animation's start -- what a `Recorded` source
+/// holds, so a video export reads what was live.
+#[derive(Debug, Clone)]
+pub struct Take {
+    /// What it records (a `live_*` feature, an OSC address).
+    pub from: String,
+    data: Vec<f32>,
+    /// The last time recorded and its value.
+    last: Option<(f64, f32)>,
+}
+
+/// A take's samples a second (a waveform's rate).
+pub const TAKE_RATE: f64 = 100.0;
+
+impl Take {
+    pub fn new(from: String) -> Self {
+        Self { from, data: Vec::new(), last: None }
+    }
+
+    /// The source's `value` at animation `time`. Each sample between the
+    /// last time and this one is the line between their values at its
+    /// own time, so playback, which reads between samples, gives each
+    /// frame's value back. Before the first value, every sample from the
+    /// start is that value. `false` when the time went back (a loop, a
+    /// seek): the take is over, this value unwritten.
+    pub fn record(&mut self, time: f64, value: f32) -> bool {
+        let time = time.max(0.0);
+        // The samples at or before `time`.
+        let upto = (time * TAKE_RATE).floor() as usize + 1;
+        match self.last {
+            Some((t, _)) if time < t => return false,
+            Some((t, v)) => {
+                let span = time - t;
+                for k in self.data.len()..upto {
+                    let u = if span > 0.0 { ((k as f64 / TAKE_RATE - t) / span).clamp(0.0, 1.0) as f32 } else { 1.0 };
+                    self.data.push(v + (value - v) * u);
+                }
+            }
+            None => self.data = vec![value; upto],
+        }
+        self.last = Some((time, value));
+        true
+    }
+
+    /// Seconds recorded, from the animation's start.
+    pub fn seconds(&self) -> f64 {
+        self.data.len() as f64 / TAKE_RATE
+    }
+
+    /// The take as a track's source; None if nothing was recorded. One
+    /// sample more, on the last line's way, so the last frame -- between
+    /// the last sample and it -- reads its own value.
+    pub fn finish(mut self) -> Option<SignalSource> {
+        let (t, v) = self.last?;
+        let frac = t * TAKE_RATE - (t * TAKE_RATE).floor();
+        let a = *self.data.last()?;
+        // Near a sample, the division would magnify rounding; the value
+        // itself is as good there.
+        self.data.push(if frac > 0.01 { a + (v - a) / frac as f32 } else { v });
+        Some(SignalSource::Recorded { from: self.from, rate: TAKE_RATE, data: self.data })
+    }
+}
+
+/// A take's name for a track and a `.signal` file: what it was recorded
+/// from, `/` made `_`, then `_take` (never a live source's own name, which
+/// the live producers would answer first).
+pub fn take_name(from: &str) -> String {
+    let base: String = from.trim_start_matches('/').chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect();
+    format!("{base}_take")
+}
+
 pub fn signal_raw_value(source: &Option<SignalSource>, name: &str, time: f64, duration: f64, signals: Option<&crate::signal::SignalManager>) -> Option<f32> {
     match source {
         Some(s) => s.raw_value(name, time, duration, signals),
@@ -1592,5 +1665,54 @@ mod tests {
         assert_eq!((at(0.0), at(0.1), at(0.2), at(0.3)), (Some(0.0), Some(0.5), Some(1.0), Some(1.0)));
         let take = Some(SignalSource::Recorded { from: "/fader".into(), rate: 2.0, data: vec![0.0, 1.0] });
         assert_eq!(signal_raw_value(&take, "take", 0.25, 1.0, None), Some(0.5));
+    }
+
+    /// **A take plays back what was live at each frame** (the plan's stage
+    /// 5 gate): frames at 60 fps, a live value at each, recorded; the take
+    /// reads each frame's value back to within the 100 Hz samples'
+    /// rounding, a ramp exactly; and an export, handed no signals, reads
+    /// the track. A loop ends the take.
+    #[test]
+    fn a_take_plays_back_the_live_values_and_exports() {
+        let live = |t: f64| (0.5 + 0.5 * (t * 2.0).sin()) as f32;
+        let mut take = Take::new("/1/fader1".into());
+        // Armed mid-animation: the start reads the first value.
+        let frames: Vec<f64> = (30..240).map(|k| k as f64 / 60.0).collect();
+        for &t in &frames {
+            assert!(take.record(t, live(t)));
+        }
+        assert!(!take.record(0.1, 0.0), "the time went back: the take is over");
+        let source = Some(take.finish().unwrap());
+        for &t in &frames {
+            let v = signal_raw_value(&source, "x", t, 4.0, None).unwrap();
+            assert!((v - live(t)).abs() < 0.01, "at {t}: {v} against {}", live(t));
+        }
+        assert_eq!(signal_raw_value(&source, "x", 0.0, 4.0, None), Some(live(0.5)));
+        let mut ramp = Take::new("live_amplitude".into());
+        for &t in &frames {
+            ramp.record(t, t as f32);
+        }
+        let ramp = Some(ramp.finish().unwrap());
+        for &t in &frames {
+            let v = signal_raw_value(&ramp, "x", t, 4.0, None).unwrap();
+            assert!((v - t as f32).abs() < 1e-5, "a ramp at {t}: {v}");
+        }
+
+        // An export: the track's value at a frame, with no signals at all.
+        let mut anim = Animation::new("Take".into(), 4.0);
+        let mut track = Track::signal("Escape.ZoomLog2".into(), take_name("/1/fader1"), 0.0, 10.0);
+        if let TrackSource::Signal { source: s, .. } = &mut track.source {
+            *s = source.clone();
+        }
+        anim.add_track(track);
+        assert!(crate::animation::export::tracks_missing_signals(&anim, &std::collections::HashMap::new()).is_empty());
+        let mut controller = crate::animation::AnimationController::new();
+        controller.load(anim);
+        let base = crate::config::FractalConfig::default();
+        let values = controller.evaluate_at_time_with_signals(2.0, None, &base);
+        let zoom = values.iter().find(|(_, p, _)| p == "Escape.ZoomLog2").and_then(|(_, _, v)| v.as_f64()).unwrap();
+        assert!((zoom - 10.0 * live(2.0) as f64).abs() < 0.1, "{zoom}");
+        assert_eq!(take_name("/1/fader1"), "1_fader1_take");
+        assert_eq!(take_name("live_amplitude"), "live_amplitude_take");
     }
 }
