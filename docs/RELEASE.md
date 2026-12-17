@@ -264,10 +264,14 @@ What the 0.6.0 run taught:
 - **Back up the production database** (`pg_dump` on the server) before
   a release whose API has new migrations. They run on `deploy-api`'s
   first start, on live data, and nothing in `release.py` takes a backup.
-- **Commit nothing between `build` and `deploy-web`.** `deploy-web`
-  refuses builds whose `version.json` names a commit other than HEAD. A
-  fix found in those stages waits in the working tree (or a stash) until
-  `publish` is done. It goes in afterwards, or before the next `build`.
+- **Between `build` and `deploy-web`, commit only to `scripts/` and
+  `docs/`.** `deploy-web` refuses builds whose `version.json` names a
+  commit other than HEAD unless everything changed since is in those two
+  folders, which no build reads -- save `docs/generated/` (the engine
+  catalog is compiled in) and `scripts/write_version_json.py` (the web
+  builds run it) (`NOT_BUILT`, `BUILT_ANYWAY` in `release.py`; until
+  0.7.0 it refused any later commit, so 0.6.0's fixes waited in the
+  working tree until `publish`). A fix anywhere else needs `build` again.
 - **The server's checkouts are of private repositories.** `deploy-api`
   and `deploy-web` skip the pull when the server is already at the
   commit being deployed. Otherwise they pull in a terminal, and Git asks

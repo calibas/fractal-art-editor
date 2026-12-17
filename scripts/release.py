@@ -1007,8 +1007,10 @@ def copy_builds(browser, dry_run):
             return False
         info = json.loads(info_path.read_text(encoding="utf-8"))
         built = f"{info.get('version')} {info.get('git_hash')} {info.get('profile')}, {info.get('built')}"
-        if info.get("git_hash") != head.strip():
+        if info.get("git_hash") != head.strip() and not only_unbuilt_changes(info.get("git_hash"))[0]:
             note = f"  {YELLOW}(not HEAD {head.strip()}: rebuild it){RESET}"
+        elif info.get("git_hash") != head.strip():
+            note = f"  {DIM}(HEAD {head.strip()} changes only {' and '.join(NOT_BUILT)}){RESET}"
         elif info.get("git_dirty"):
             note = f"  {YELLOW}(built with uncommitted changes){RESET}"
         else:
@@ -1070,9 +1072,32 @@ def cmd_sync_web(args):
     return 0
 
 
+# What no build reads: a commit after `build` that changes only these
+# leaves the builds what HEAD would build (the 0.6.0 run's lesson: a fix
+# to the release script or the docs found mid-release had to wait outside
+# the tree until `publish`; RELEASE.md section 4).
+NOT_BUILT = ("scripts/", "docs/")
+# ...except what a build does read: the engine catalog is compiled in
+# (`include_str!` in src/catalog.rs), and the web builds run the script
+# that writes their version.json.
+BUILT_ANYWAY = ("docs/generated/", "scripts/write_version_json.py")
+
+
+def only_unbuilt_changes(commit):
+    """(ok, files): whether everything changed from `commit` to HEAD is
+    in `NOT_BUILT`, and the files that are not."""
+    ok, out = run(["git", "diff", "--name-only", f"{commit}..HEAD"])
+    if not ok:
+        return False, [f"git cannot compare {commit} with HEAD"]
+    built = [f for f in out.split() if not f.startswith(NOT_BUILT) or f.startswith(BUILT_ANYWAY)]
+    return not built, built
+
+
 def build_matches_head(rel):
     """(ok, why) for a web build's version.json against this checkout:
-    the version and commit it says, and not built from a dirty tree."""
+    the version it says, built from HEAD or from a commit whose only
+    changes since are ones no build reads (`NOT_BUILT`), and not from a
+    dirty tree."""
     path = ROOT / rel / "version.json"
     if not path.exists():
         return False, f"{rel}/version.json missing: `release.py build`"
@@ -1081,11 +1106,17 @@ def build_matches_head(rel):
     _, head = run(["git", "rev-parse", "--short=8", "HEAD"])
     want = (read_version(), head.strip())
     have = (info.get("version"), info.get("git_hash"))
-    if have != want:
+    if have[0] != want[0]:
         return False, f"{rel} is {have[0]} {have[1]}, this checkout {want[0]} {want[1]}: `release.py build`"
+    if have[1] != want[1]:
+        same, built = only_unbuilt_changes(have[1])
+        if not same:
+            shown = ", ".join(built[:3]) + (f" and {len(built) - 3} more" if len(built) > 3 else "")
+            return False, f"{rel} is {have[0]} {have[1]}, this checkout {want[1]}, changed since in {shown}: `release.py build`"
     if info.get("git_dirty"):
         return False, f"{rel} was built from a tree with uncommitted changes"
-    return True, f"{info['version']} {info['git_hash']} {info.get('profile')}"
+    since = "" if have[1] == want[1] else f", HEAD {want[1]} changes only {' and '.join(NOT_BUILT)}"
+    return True, f"{info['version']} {info['git_hash']} {info.get('profile')}{since}"
 
 
 def changed_typings(site):
