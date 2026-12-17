@@ -159,6 +159,10 @@ web-sys = { version = "0.3", features = [
     # Screen/Tab audio capture via getDisplayMedia
     "DisplayMediaStreamConstraints",
     "MediaStreamTrack",
+    # OSC input's WebSocket client (src/signal/osc.rs)
+    "WebSocket",
+    "MessageEvent",
+    "BinaryType",
 ] }
 js-sys = "0.3"
 console_error_panic_hook = "0.1"

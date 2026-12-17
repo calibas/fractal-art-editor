@@ -176,17 +176,70 @@ pub use desktop::OscInput;
 #[cfg(target_arch = "wasm32")]
 pub use web::OscInput;
 
-/// **The web's OSC input**: a WebSocket client in the browser, built by
-/// stage 4 (docs/projects/signals-in-tracks.md); until then the settings
-/// are kept and nothing connects.
+/// **The web's OSC input**: a WebSocket client, the browser's own. A page
+/// cannot receive UDP, so a bridge on this machine or the network relays
+/// (docs/projects/signals-in-tracks.md, section 4).
 #[cfg(target_arch = "wasm32")]
 mod web {
     use super::*;
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+    use wasm_bindgen::{closure::Closure, JsCast};
 
-    #[derive(Default)]
+    /// The wait before trying again after a connection ends.
+    const RETRY_MS: f64 = 2000.0;
+
+    /// A socket and the handlers it calls, which must live as long.
+    struct Socket {
+        ws: web_sys::WebSocket,
+        _open: Closure<dyn FnMut(web_sys::Event)>,
+        _error: Closure<dyn FnMut(web_sys::Event)>,
+        _close: Closure<dyn FnMut(web_sys::Event)>,
+        _message: Closure<dyn FnMut(web_sys::MessageEvent)>,
+    }
+
+    impl Drop for Socket {
+        fn drop(&mut self) {
+            self.ws.set_onopen(None);
+            self.ws.set_onerror(None);
+            self.ws.set_onclose(None);
+            self.ws.set_onmessage(None);
+            let _ = self.ws.close();
+        }
+    }
+
     pub struct OscInput {
         pub values: OscValues,
         settings: OscSettings,
+        socket: Option<Socket>,
+        state: Rc<RefCell<Link>>,
+        /// The socket closed (or never opened); `tick` tries again.
+        closed: Rc<Cell<bool>>,
+        retry_at: Option<f64>,
+    }
+
+    impl Default for OscInput {
+        fn default() -> Self {
+            Self {
+                values: OscValues::default(),
+                settings: OscSettings::default(),
+                socket: None,
+                state: Rc::new(RefCell::new(Link::Off)),
+                closed: Rc::new(Cell::new(false)),
+                retry_at: None,
+            }
+        }
+    }
+
+    /// Why a connection may fail in a browser, as far as a page can tell:
+    /// the browser says nothing of the reason.
+    fn failure(url: &str) -> String {
+        let https = web_sys::window().and_then(|w| w.location().protocol().ok()).is_some_and(|p| p == "https:");
+        if https && url.starts_with("ws://") {
+            t!("track_editor.osc_web_failed_https").to_string()
+        } else {
+            t!("track_editor.osc_web_failed").to_string()
+        }
     }
 
     impl OscInput {
@@ -194,8 +247,84 @@ mod web {
             &self.settings
         }
 
+        /// Run by `settings`: the WebSocket reconnected if its settings
+        /// changed. UDP is the desktop's.
         pub fn apply(&mut self, settings: &OscSettings) {
-            self.settings = settings.clone();
+            let old = std::mem::replace(&mut self.settings, settings.clone());
+            let same = old.websocket == settings.websocket && old.websocket_url == settings.websocket_url;
+            if same && (self.socket.is_some() || !settings.websocket) {
+                return;
+            }
+            self.socket = None;
+            self.retry_at = None;
+            self.closed.set(false);
+            *self.state.borrow_mut() = Link::Off;
+            if settings.websocket {
+                self.connect();
+            }
+        }
+
+        /// Each frame: a connection that ended is tried again after a wait.
+        pub fn tick(&mut self) {
+            if !self.settings.websocket || !self.closed.get() {
+                return;
+            }
+            let now = js_sys::Date::now();
+            match self.retry_at {
+                None => self.retry_at = Some(now + RETRY_MS),
+                Some(at) if now >= at => {
+                    self.retry_at = None;
+                    self.connect();
+                }
+                Some(_) => {}
+            }
+        }
+
+        fn connect(&mut self) {
+            self.socket = None;
+            self.closed.set(false);
+            let url = self.settings.websocket_url.clone();
+            *self.state.borrow_mut() = Link::Connecting;
+            let ws = match web_sys::WebSocket::new(&url) {
+                Ok(ws) => ws,
+                Err(e) => {
+                    // A malformed address: no retry will mend it.
+                    let why = e.as_string().unwrap_or_else(|| format!("{e:?}"));
+                    *self.state.borrow_mut() = Link::Failed(why);
+                    return;
+                }
+            };
+            ws.set_binary_type(web_sys::BinaryType::Arraybuffer);
+            let state = self.state.clone();
+            let open = Closure::<dyn FnMut(web_sys::Event)>::new(move |_| {
+                *state.borrow_mut() = Link::Up(0);
+            });
+            let (state, u) = (self.state.clone(), url.clone());
+            let error = Closure::<dyn FnMut(web_sys::Event)>::new(move |_| {
+                *state.borrow_mut() = Link::Failed(failure(&u));
+            });
+            let (state, closed) = (self.state.clone(), self.closed.clone());
+            let close = Closure::<dyn FnMut(web_sys::Event)>::new(move |_| {
+                let mut s = state.borrow_mut();
+                if *s == Link::Up(0) {
+                    *s = Link::Failed(t!("track_editor.osc_closed").to_string());
+                } else if *s == Link::Connecting {
+                    *s = Link::Failed(failure(&url));
+                }
+                closed.set(true);
+            });
+            let values = self.values.clone();
+            let message = Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |e: web_sys::MessageEvent| {
+                // One OSC packet a binary frame; text frames are not OSC.
+                if let Ok(buffer) = e.data().dyn_into::<js_sys::ArrayBuffer>() {
+                    values.receive(&js_sys::Uint8Array::new(&buffer).to_vec());
+                }
+            });
+            ws.set_onopen(Some(open.as_ref().unchecked_ref()));
+            ws.set_onerror(Some(error.as_ref().unchecked_ref()));
+            ws.set_onclose(Some(close.as_ref().unchecked_ref()));
+            ws.set_onmessage(Some(message.as_ref().unchecked_ref()));
+            self.socket = Some(Socket { ws, _open: open, _error: error, _close: close, _message: message });
         }
 
         pub fn udp_state(&self) -> Link {
@@ -203,7 +332,7 @@ mod web {
         }
 
         pub fn websocket_state(&self) -> Link {
-            Link::Off
+            if self.settings.websocket { self.state.borrow().clone() } else { Link::Off }
         }
 
         pub fn producer(&self) -> Box<dyn SignalProducer> {
@@ -293,6 +422,9 @@ mod desktop {
                 }
             }
         }
+
+        /// Each frame: nothing (the threads retry by themselves).
+        pub fn tick(&mut self) {}
 
         pub fn udp_state(&self) -> Link {
             self.udp.as_ref().map_or(Link::Off, Worker::state)

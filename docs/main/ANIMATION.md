@@ -690,10 +690,24 @@ app):
 | | desktop | web |
 | --- | --- | --- |
 | UDP | listens on a port (default 9000), on every interface (**Other devices**) or this machine only; a thread, its reads timing out every 200 ms to see a stop | -- |
-| WebSocket | a client to an address (default `ws://localhost:8080`), each binary frame one OSC packet; reconnects 2 s after a failure; plain `ws://` only (no TLS) | planned (stage 4) |
+| WebSocket | a client to an address (default `ws://localhost:8080`), each binary frame one OSC packet; reconnects 2 s after a failure; plain `ws://` only (no TLS) | the browser's `WebSocket`, binary frames as `ArrayBuffer`s, text frames ignored; reconnects 2 s after the socket closes (`OscInput::tick`, each frame); `ws://` and `wss://` |
 
 A port or an address takes effect when its field is left, not at each
-keystroke. Live values reach a video export only as a recording
+keystroke.
+
+**Browsers and localhost.** A page is told nothing of why a WebSocket
+failed, so the web's message says what may be in the way when the page
+is `https:` and the address `ws://`: Safari refuses `ws://` from an
+`https` page as mixed content (`wss://` with a certificate it trusts, or
+the app served from localhost, works), and Chrome asks the user to allow
+access to devices on the local network (Local Network Access; covering
+WebSockets from about Chrome 147). A page served from localhost is asked
+neither. Firefox is untried.
+
+**Trying it**: `python scripts/osc_test_sender.py` sends `/test/sine`,
+`/test/saw` (0–1) and `/test/cc` (0–127) over UDP to port 9000;
+`--ws 8080` serves them as a WebSocket at `ws://localhost:8080` instead,
+for the desktop's client or the web's (standard library only). Live values reach a video export only as a recording
 (planned, stage 5).
 
 ### The `.signal` file

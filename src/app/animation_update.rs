@@ -18,6 +18,7 @@ impl App {
     /// Returns whether animation is currently playing (for overwrite mode calculation).
     pub(super) fn update_animation(&mut self, delta_time: f64) -> bool {
         self.sync_soundtrack();
+        self.osc.tick();
 
         // Detect animation state transitions and update FSM accordingly
         let was_fsm_animating = self.render_mode.is_animating();

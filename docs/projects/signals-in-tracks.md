@@ -287,3 +287,25 @@ in); several soundtracks; a WebSocket server in the desktop app.
   (port 0, 127.0.0.1), `a_websocket_frame_arrives` (a tungstenite server
   in the test).
 - On the web, `OscInput` is a stub keeping the settings until stage 4.
+
+### Stage 4, OSC on the web (2026-12-17)
+
+- The web's `OscInput` (`signal/osc.rs`, `mod web`): a `web_sys::WebSocket`
+  with `binaryType = arraybuffer`, its four handlers kept with it and
+  cleared when it is dropped; each binary frame to `OscValues::receive`.
+  The state is set by the handlers (connecting, connected, the failure);
+  `OscInput::tick`, called each frame from `update_animation` (a no-op
+  on the desktop, whose threads retry by themselves), opens a new socket
+  2 s after one closed. A malformed address (the constructor throws) is
+  not retried. The UDP row is not drawn on the web.
+- **The failure message** cannot say why (a browser tells a page
+  nothing): on an `https:` page with a `ws://` address it names Safari's
+  mixed-content refusal and Chrome's local-network permission; otherwise
+  it asks whether the bridge is running.
+- `scripts/osc_test_sender.py` (standard library only): a sine, a saw and
+  a 0-127 ramp over UDP, or served as a WebSocket (`--ws PORT`), each
+  frame one binary OSC packet -- checked against a raw-socket client (the
+  101 handshake and a decoded frame).
+- **Not yet tried in a browser** (the stage's gate: Chrome, Firefox and
+  Safari, from the deployed page and from localhost). The web build
+  compiles (`cargo check --target wasm32-unknown-unknown`).
