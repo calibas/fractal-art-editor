@@ -424,8 +424,7 @@ tracker's P9 has the table).
   line does not say how far through its limit a finished plan got.
 - **Small**: Metal and Firefox never run; new strings English only;
   flaky timing tests
-  `a_standby_plan_covers_a_move`, `the_web_plan_job_plans_a_slice_a_frame`;
-  pie/pie3D rotation labelled degrees, shader uses radians (`shapes.rs`).
+  `a_standby_plan_covers_a_move`, `the_web_plan_job_plans_a_slice_a_frame`.
 
 ## Web app and builds
 
