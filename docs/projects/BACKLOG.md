@@ -505,8 +505,8 @@ tracker's P9 has the table).
 
 ## App, UI and code health
 
-- **Signals in tracks** (branch `signals-in-tracks`, built 2026-12-17, not
-  yet seen in the app): left -- OSC on the web tried in browsers (Chrome
+- **Signals in tracks** (branch `signals-in-tracks`, built 2026-12-17,
+  tried in the desktop app by the user): left -- OSC on the web tried in browsers (Chrome
   from the deployed page and localhost; Safari; Firefox untried); a web
   soundtrack is not named (the browser's picker hands over bytes only);
   a take records only while the track editor is open; OSC output, OSC
