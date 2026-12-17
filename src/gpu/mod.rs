@@ -1,6 +1,21 @@
 /// The app's window and its surface; WASI (wasm/python) has no window.
 #[cfg(not(target_os = "wasi"))]
 pub mod device;
+/// WASI's stand-in: what code shared with the app asks of the app's
+/// device, which pyfae does not have. Its absence broke the WASI build
+/// once the lost-device and resumable-window code began asking
+/// (c8c6e865, ce0644ca).
+#[cfg(target_os = "wasi")]
+pub mod device {
+    /// No app device, so none lost.
+    pub fn lost_pending() -> bool {
+        false
+    }
+    /// Asked only in a browser.
+    pub fn apple_gpu() -> bool {
+        false
+    }
+}
 pub mod activity;
 pub mod buffers;
 pub mod pipelines;
