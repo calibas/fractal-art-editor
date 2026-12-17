@@ -1,7 +1,9 @@
 # Renaming "formula": Escape formula
 
+> **Moved to experimental 2026-12-16** -- planned, not built, and tabled; a plan not started.
+
 **Status 2026-11-27:** planned, not built. Before the 0.6 release, like
-[rename.md](rename.md): the API's names change free while no released
+[rename.md](../archive/projects/rename.md): the API's names change free while no released
 client uses them.
 
 **Why, in the user's words:** "formula is a terrible and confusing name.

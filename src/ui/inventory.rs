@@ -1243,7 +1243,7 @@ fn list_file(e: &Entry) -> Option<(String, bool, String)> {
 }
 
 /// A Rhai file of the formula store compiled, for the lists and Use
-/// (docs/projects/one-list.md, L1): a shipped example or a file of the
+/// (docs/archive/projects/one-list.md, L1): a shipped example or a file of the
 /// user's, of a kind a list can use, compiled once per version
 /// (`library::compile_file`). Not compiled yet, it is asked for (compiled
 /// before the next frame: [`TO_COMPILE`]) and says so, `Err`
@@ -1296,7 +1296,7 @@ pub(crate) fn applied_name(e: &Entry) -> Option<String> {
     }
 }
 
-/// Whether a picker may offer an entry (docs/projects/one-list.md): a
+/// Whether a picker may offer an entry (docs/archive/projects/one-list.md): a
 /// built-in or a download, installed, or a file that compiles; or, not
 /// installed, what can be downloaded (L3: the picker shows those only when
 /// the user's setting offers them). A file a list cannot use -- a UF or

@@ -86,7 +86,7 @@ document (91 paths; refreshed 2026-11-16 from a local server on ffapi's
 `catalog-api` branch), committed here as the wire authority for both
 repositories. The client implements a subset of it. Every route is
 under `/api/v1`, and lists are pages (`{items, next}`): the
-conventions are [catalog-api.md](../projects/catalog-api.md)'s.
+conventions are [catalog-api.md](../archive/projects/catalog-api.md)'s.
 
 **Transport** ([client.rs](../../src/api/client.rs)). Every call is an
 `async fn` with the same signature on both platforms:
@@ -345,7 +345,7 @@ A fractal or an animation from the server can carry Rhai: custom
 variations, escape-time formulas and colourings, simulation models,
 effects (shaders, on the GPU) and script tracks (on the CPU). All of it
 runs as soon as it loads, so a load from the server passes a gate first
-(`app::trust`, `curated::trust`; [curated-content.md](../projects/curated-content.md),
+(`app::trust`, `curated::trust`; [curated-content.md](../archive/projects/curated-content.md),
 *Trust*):
 
 - **What passes through it:** the Catalog's loads, *Open by ID or link*,
@@ -540,7 +540,7 @@ and timeouts are notified. Updating from the Catalog is the
 same fetch again; names held by a built-in or the user's own are
 filtered out first. A newer version is told by `version`, which the
 API's sync moves whenever a variation's content hash does
-([curated-content.md](../projects/curated-content.md), step 2); the
+([curated-content.md](../archive/projects/curated-content.md), step 2); the
 hash itself is served (`content_hash`) for a client that wants it.
 
 ### Missing effects
@@ -569,7 +569,7 @@ notice (stderr headless) for one release and leaves them in place
 (`storage::retired_plugin_files`). Their replacement is local: a Rhai
 file of the user's formulas, in the lists as it is in the Catalog
 ([VARIATIONS.md](VARIATIONS.md#downloaded-variations)); the later *Load
-at start* flag is retired too ([one-list.md](../projects/one-list.md)).
+at start* flag is retired too ([one-list.md](../archive/projects/one-list.md)).
 
 ---
 
@@ -632,7 +632,7 @@ generates on demand. Each is large and written to the gitignored
 | `cargo run --release --bin export_variations_json [out.json]` | `output/variations-corpus.json` | every shipped variation: WGSL, parameters, features, and the description and authors recovered from `///` doc comments |
 | `cargo run --release --bin export_scripts_json [out.json]` | `output/scripts-corpus.json` | every built-in script: declared name, kind and flags, description, and the source verbatim |
 | `cargo run --release --bin export_effects_json [out.json]` | `output/effects-corpus.json` | every built-in effect: WGSL, parameters, category, `requires_blend_modes` |
-| `cargo run --release --bin export_curated_json [out.json]` | `output/curated-manifest.json` | everything the app ships as the seeding sync's records -- presets, palettes, shipped scripts and Rhai examples, the variation and effect corpora -- each with its canonical name and content hash (`src/curated.rs`, defined as the API defines it; [curated-content.md](../projects/curated-content.md)) |
+| `cargo run --release --bin export_curated_json [out.json]` | `output/curated-manifest.json` | everything the app ships as the seeding sync's records -- presets, palettes, shipped scripts and Rhai examples, the variation and effect corpora -- each with its canonical name and content hash (`src/curated.rs`, defined as the API defines it; [curated-content.md](../archive/projects/curated-content.md)) |
 
 Each stamps the current `contract_shape`. The variation and script
 exporters refuse to write a corpus with a missing description (or, for

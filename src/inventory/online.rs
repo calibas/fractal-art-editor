@@ -195,7 +195,7 @@ pub fn fractal_category(engine: Option<&str>, dimension: Option<i16>, render_mod
     }
 }
 
-/// The sorts a resource takes (docs/projects/catalog-api.md, *The
+/// The sorts a resource takes (docs/archive/projects/catalog-api.md, *The
 /// routes*), the first its default; each with its label's locale key.
 pub fn sorts(kind: Kind) -> &'static [(&'static str, &'static str)] {
     match kind {

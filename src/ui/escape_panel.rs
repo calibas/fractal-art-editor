@@ -246,7 +246,7 @@ pub fn render_escape_content(
     ui.horizontal(|ui| {
         ui.label(t!("escape_panel.formula"));
         // The Catalog's escape kinds (docs/archive/projects/catalog.md, *The
-        // picker*; docs/projects/one-list.md): the iterated formulas, the
+        // picker*; docs/archive/projects/one-list.md): the iterated formulas, the
         // fields, the solids (mode D: `ifs_flame` reads the LOADED FLAME, so
         // the flame's own extent decides where to stand), and every Rhai
         // file of those kinds -- the examples, the user's, the adopted.

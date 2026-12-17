@@ -103,7 +103,7 @@ pub enum ParamKind {
     /// A script's alone, as text.
     Color { default: [f32; 3] },
     /// Half of a 32-bit integer parameter (a script's `u32(...)` or
-    /// `i32(...)` value; docs/projects/exact-u32-parameters.md): an f32
+    /// `i32(...)` value; docs/archive/projects/exact-u32-parameters.md): an f32
     /// slot holds an integer exactly only to 2^24, so the word is two
     /// parameters, `name.hi` and `name.lo` (`name_hi`, `name_lo` in a
     /// variation, whose keys hold a dot already), each 16 bits in a slot

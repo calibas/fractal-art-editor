@@ -151,7 +151,7 @@ pub(crate) struct Run<'a> {
     /// where the transient is what is measured.
     pub warm: bool,
     /// A plan drawn in place of `plan` from this frame of each replicate
-    /// on, the picture kept (docs/projects/plan-reuse.md, part A). Both
+    /// on, the picture kept (docs/archive/projects/plan-reuse.md, part A). Both
     /// must draw with one shader.
     pub then: Option<(&'a Cylinders, usize)>,
 }

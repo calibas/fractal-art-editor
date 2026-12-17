@@ -403,7 +403,7 @@ fn your_own_items_publish_rename_and_change_visibility() {
     block(author.delete_palette(&made.id)).unwrap();
 }
 
-/// Curated browsing (docs/projects/curated-content.md, step 4): the
+/// Curated browsing (docs/archive/projects/curated-content.md, step 4): the
 /// curated lists hold curated items only; a canonical name resolves (a
 /// built-in variation's too); and what *Open by ID or link* reads --
 /// a palette by id, whether an item exists, a public animation for a

@@ -1,5 +1,7 @@
 # Plans that follow the view: reuse, margin, and no restarts
 
+> **Archived 2026-12-16** -- finished: parts A, B (first step) and D, the wedge and firefly fixes and the heaviest sample, merged with `deep-zoom-symmetry` (PR #197). Reference: [FOCUSED-RENDERING.md](../../main/FOCUSED-RENDERING.md). Not started, now in [BACKLOG.md](../../projects/BACKLOG.md) (*Flame deep zoom*): the cut, the ladder's kept levels, pacing.
+
 **Status (2026-12-14): decided -- this first, a margin of 2, a drag drawn
 through the plan. Step 0 measured and part A built (section 5); branch
 `plan-reuse`.**
@@ -9,7 +11,7 @@ instead of competing with it and then throwing away what was drawn.
 
 This is about Focused Rendering's planners that are slow enough to plan in
 the background: the inverse walk, family M, and the ladder
-([general-deep-zoom.md](general-deep-zoom.md)). The forward planner's
+([general-deep-zoom.md](../../projects/general-deep-zoom.md)). The forward planner's
 affine plans cost under a millisecond and are made inline every frame;
 nothing here changes them.
 

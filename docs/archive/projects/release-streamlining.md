@@ -19,7 +19,7 @@ synced ffapi on its branch `app-latest-github`. The remote stages
 (`deploy-api`, `deploy-web`, `publish`) have only run as dry runs and
 against stand-ins; their first real run is 0.6.0 (step 4). What is
 left before that run is §5. **Paused 2026-11-26 for the rename**
-([rename.md](../../projects/rename.md)), which touches `release.py` and comes first.
+([rename.md](rename.md)), which touches `release.py` and comes first.
 
 **The goal, in the user's words:** "smaller, more frequent updates,
 different from the enormous changes we've made between 0.5.0 and 0.6.0."

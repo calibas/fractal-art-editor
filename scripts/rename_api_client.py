@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One-shot: the client's API calls follow ffapi's flames -> fractals rename.
 
-docs/projects/rename.md, step 2. The API's routes, resource segments and
+docs/archive/projects/rename.md, step 2. The API's routes, resource segments and
 wire fields; the resolution of a curated name (`resource` "fractal" ->
 "fractals"); the hints that read a pasted link (the browser's old
 `?flame=` links still open, as fractals). `AnimationListItem` is also

@@ -427,7 +427,7 @@ pub struct ShaderConstants {
 
     /// Whether the kernel counts, per word, the forced samples that land
     /// in the frame, and draws words by the run of chances beside their
-    /// deposits (docs/projects/plan-reuse.md, part D): the renderer
+    /// deposits (docs/archive/projects/plan-reuse.md, part D): the renderer
     /// learns each word's landing share from the counts and draws it by
     /// that. Only with the replay; it brings the frame-coverage counters'
     /// buffer with it, which the word counters live in.
@@ -4545,7 +4545,6 @@ mod tests {
             assert!(with.contains("fn bias_ratio"), "xaos={xaos}: no ratio accessor");
             assert!(with.contains("is_weight = is_weight * bias_ratio"), "xaos={xaos}: no accumulation");
             assert!(with.contains("params.importance_window"), "xaos={xaos}: no window gate");
-            assert!(with.contains("rng_nextf(&is_rng)"), "xaos={xaos}: no stochastic deposit");
             let want = if xaos { "select_transform_biased_xaos(" } else { "select_transform_biased(" };
             assert!(with.contains(want), "xaos={xaos}: the walk does not call {want}");
             // The UNBIASED selection must be gone from the walk when

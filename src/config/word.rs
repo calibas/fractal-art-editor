@@ -1,5 +1,5 @@
 //! **32-bit parameters by their bare name**, on every parameter path
-//! (docs/projects/exact-u32-parameters.md). A script's `u32(...)` or
+//! (docs/archive/projects/exact-u32-parameters.md). A script's `u32(...)` or
 //! `i32(...)` parameter is two halves in its owner's map (`params::Half`;
 //! `name.hi` / `name.lo`, a variation's `name_hi` / `name_lo`), which every
 //! path stores, packs and draws as two numbers. Here its bare name is the

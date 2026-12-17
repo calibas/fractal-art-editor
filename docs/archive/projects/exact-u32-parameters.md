@@ -1,13 +1,15 @@
 # Exact 32-bit parameters (and the exact integer plane)
 
+> **Archived 2026-12-16** -- finished: merged (branch `exact-u32-parameters`), for 0.7.0. Reference: [VARIATIONS.md](../../main/VARIATIONS.md) and [UI.md](../../main/UI.md) (*Parameters*).
+
 **Status 2026-12-12:** built on branch `exact-u32-parameters`, for 0.7.0
-([v0.7.0-release.md](v0.7.0-release.md)): `u32` and `i32`, for every
+([v0.7.0-release.md](../../projects/v0.7.0-release.md)): `u32` and `i32`, for every
 script kind (the user, 2026-12-12: "If we're fully supporting Rhai
 scripts, wouldn't it make sense to support i32 and u32 for all script
 types?"); how it was built: section 6.
 From the engine-work handoff's B1 and B3
-([engine-work-plan.md](../archive/projects/engine-work-plan.md) §3.4;
-[ENGINE_WORK.md](../archive/projects/ENGINE_WORK.md)). Size: small to medium,
+([engine-work-plan.md](engine-work-plan.md) §3.4;
+[ENGINE_WORK.md](ENGINE_WORK.md)). Size: small to medium,
 mostly the parameter system and one control.
 
 ## 1. The need

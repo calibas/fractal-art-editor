@@ -38,7 +38,8 @@ pub struct Sample {
     /// meaningful when the iterate shader was built with SOLID; 0 otherwise.
     pub depth: f32,
     /// A forced sample's own share of `weight` (Focused Rendering's
-    /// `ct_weight`), which the scatter rounds by; 0 from the plain render.
+    /// `ct_weight`); 0 from the plain render. No longer read: every
+    /// deposit is rounded by chance alike (docs/projects/colour-deposit.md).
     pub _pad3: f32,
 }
 
@@ -2200,11 +2201,13 @@ impl HighResExporter {
                                             continue;
                                         }
                                         let pixel = &mut row_pixels[xi];
-                                        let ws = color_scale_f * w;
-                                        pixel.r += (sample.r.clamp(0.0, 1.0) * ws).floor() as f64 / cs;
-                                        pixel.g += (sample.g.clamp(0.0, 1.0) * ws).floor() as f64 / cs;
-                                        pixel.b += (sample.b.clamp(0.0, 1.0) * ws).floor() as f64 / cs;
-                                        pixel.count += ws.floor() as f64 / cs;
+                                        // What the GPU's deposit rounds by
+                                        // chance to, exactly (`deposit`).
+                                        let ws = (color_scale_f * w) as f64;
+                                        pixel.r += sample.r.clamp(0.0, 1.0) as f64 * ws / cs;
+                                        pixel.g += sample.g.clamp(0.0, 1.0) as f64 * ws / cs;
+                                        pixel.b += sample.b.clamp(0.0, 1.0) as f64 * ws / cs;
+                                        pixel.count += ws / cs;
                                     }
                                 }
                                 occ_num.fetch_add(row_occ, std::sync::atomic::Ordering::Relaxed);
@@ -2223,30 +2226,22 @@ impl HighResExporter {
                                 let x = sample.x as i32;
                                 if x >= 0 && x < width {
                                     let pixel = &mut row_pixels[x as usize];
-                                    // Replicate the GPU scatter
-                                    // (accumulate_samples.wgsl) EXACTLY so the
-                                    // CPU/SerialTiles path matches ParallelTiles
-                                    // and the in-app/FlameRenderer paths: clamp,
-                                    // scale by color_scale·weight, then TRUNCATE
-                                    // per sample (the GPU's `u32(...)`), then
-                                    // divide back by color_scale. Binning exact
-                                    // f64 here instead made the series export
-                                    // subtly brighter / more saturated than the
-                                    // (truncating) GPU paths.
-                                    //
-                                    // A forced sample whose weight is not
-                                    // one (Focused Rendering; the scatter's
-                                    // `s.forced`) is that weight times what
-                                    // a plain sample writes, each channel
-                                    // truncated first: the scatter rounds
-                                    // that by chance, and its mean is this.
-                                    let ws = color_scale_f * sample.weight;
-                                    let forced = sample._pad3;
-                                    let (plain, k) = if forced > 0.0 && forced != 1.0 { (ws / forced, forced as f64) } else { (ws, 1.0) };
-                                    pixel.r += (sample.r.clamp(0.0, 1.0) * plain).floor() as f64 * k / cs;
-                                    pixel.g += (sample.g.clamp(0.0, 1.0) * plain).floor() as f64 * k / cs;
-                                    pixel.b += (sample.b.clamp(0.0, 1.0) * plain).floor() as f64 * k / cs;
-                                    pixel.count += plain.floor() as f64 * k / cs;
+                                    // The GPU scatter's mean, exactly: it
+                                    // rounds each channel by chance
+                                    // (accumulate_samples.wgsl, `sample_round`),
+                                    // so a channel's mean is what it was
+                                    // before rounding. This copy truncated
+                                    // once, to match the scatter when the
+                                    // scatter truncated (it made a series
+                                    // export "subtly brighter / more
+                                    // saturated" in f64 then); both are
+                                    // exact in the mean now
+                                    // (docs/projects/colour-deposit.md).
+                                    let ws = (color_scale_f * sample.weight) as f64;
+                                    pixel.r += sample.r.clamp(0.0, 1.0) as f64 * ws / cs;
+                                    pixel.g += sample.g.clamp(0.0, 1.0) as f64 * ws / cs;
+                                    pixel.b += sample.b.clamp(0.0, 1.0) as f64 * ws / cs;
+                                    pixel.count += ws / cs;
                                 }
                             }
                         });
@@ -4097,6 +4092,42 @@ mod fold_tests {
         assert!(wrapped < 0.9 * samples_w as f64, "unfolded, the count {wrapped:.4e} of {samples_w} samples should have wrapped -- if not, this test no longer shows it");
         assert!(folds >= 1, "the export should have folded");
         assert_eq!(counted, samples as f64, "folded {folds} times, the histogram counts {counted} of {samples} samples");
+    }
+
+    /// **The export's tile scatter stores a colour as the render does**
+    /// (docs/projects/colour-deposit.md, gate 3): a gasket of one dark
+    /// colour exported through the scatter and rendered by the direct
+    /// path, the same size, the same tone map -- their lit pixels' mean
+    /// colour agrees within a level, and is the palette's.
+    #[test]
+    fn the_exports_scatter_stores_a_colour_as_the_render_does() {
+        use crate::renderer::render::NoProgress;
+        use crate::renderer::{render_with, RenderJob};
+        let mut cfg = flame();
+        for t in cfg.flame.transforms.iter_mut() {
+            t.color = 0.5;
+        }
+        let stop = |position: f32| crate::scene::palette::ColorStop { position, color: [0.19, 0.21, 0.35] };
+        cfg.palette = crate::scene::palette::Palette::new("one colour", vec![stop(0.0), stop(1.0)]);
+        cfg.levels_enabled = false;
+        let Some((exported, _)) = export(&cfg, crate::export::fold::LIMIT) else {
+            eprintln!("no GPU adapter; skipping");
+            return;
+        };
+        let (device, queue) = crate::renderer::plan_gates::device();
+        let mut r = crate::renderer::FlameRenderer::with_palette_size(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, 96, 64, &cfg.flame, cfg.palette_size);
+        let job = RenderJob::new(&cfg, 96, 64).with_iterations(40_000_000).with_iterations_per_thread(64);
+        let rendered = pollster::block_on(render_with(&mut r, &device, &queue, job, &mut NoProgress)).expect("the render").rgba_data;
+        let mean = |px: &[u8]| -> [f64; 3] {
+            let lit: Vec<&[u8]> = px.chunks(4).filter(|p| p[0].max(p[1]).max(p[2]) > 8).collect();
+            assert!(lit.len() > 100, "too little lit to judge: {}", lit.len());
+            std::array::from_fn(|k| lit.iter().map(|p| p[k] as f64).sum::<f64>() / lit.len() as f64)
+        };
+        let (e, d) = (mean(&exported), mean(&rendered));
+        println!("one dark colour: exported {e:.2?}, rendered {d:.2?}");
+        for k in 0..3 {
+            assert!((e[k] - d[k]).abs() < 1.0, "the export's colour {e:?} against the render's {d:?}");
+        }
     }
 
     #[test]

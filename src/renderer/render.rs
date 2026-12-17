@@ -82,7 +82,7 @@ pub struct RenderJob<'a> {
     pub pixel_scale: f32,
 
     /// **What a frame drawn through its run's plan draws for one drawn
-    /// through its own** (docs/projects/video-plans.md, stage 3): the
+    /// through its own** (docs/archive/projects/video-plans.md, stage 3): the
     /// target is multiplied by this where the renderer shares a run's
     /// plan (`FlameRenderer::draws_run_plan`), and only there. A plan for
     /// a disc lands its samples in a view inside it by their areas, near

@@ -53,3 +53,22 @@ fn rng_next(rng: ptr<function, RngState>) -> u32 {
 fn rng_nextf(rng: ptr<function, RngState>) -> f32 {
     return f32(rng_next(rng) >> 8u) * (1.0 / 16777216.0);
 }
+
+// **A deposit rounded by chance** (docs/projects/colour-deposit.md): `v`
+// down to a whole number, or up with the chance of its fraction, `u` in
+// [0, 1) -- so the mean is `v` exactly. The histogram is u32, a hundred
+// to a sample; truncating there cut every sample's colour to whole
+// hundredths, always down, and on a dark palette a channel lost up to a
+// quarter of itself and the hue moved. One `u` is shared by a sample's
+// four words, so the ratio colour recovery reads rounds the same way in
+// numerator and denominator.
+//
+// `v + u` truncated is that rounding in one add: it passes the next whole
+// number exactly when `u` is at least one less the fraction, which it is
+// with the chance of the fraction. `u` is a multiple of 2^-16, so for any
+// `v` under 256 -- every sample of a weight under 2.56 -- the sum is exact
+// in f32. With a 24-bit `u` it was not: 100 + 0.99999994 rounds to 101,
+// and a long export counted 48 samples too many in 1.2 billion.
+fn deposit(v: f32, u: f32) -> u32 {
+    return u32(max(v, 0.0) + u);
+}

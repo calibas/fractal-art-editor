@@ -1,5 +1,5 @@
 //! **A solid's distance from its nearest pass to a trap**
-//! (docs/projects/solid-trap-distance.md). Every solid with an orbit --
+//! (docs/archive/projects/solid-trap-distance.md). Every solid with an orbit --
 //! the Mandelbox, the Mandelbulb, the quaternion Julia, the KIFS and a Rhai
 //! solid that keeps `dr` -- can draw its surface from the closest its orbit
 //! comes to a shape, through the running derivative, instead of from its

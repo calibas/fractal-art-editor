@@ -1,4 +1,4 @@
-//! Curated items a config names (docs/projects/curated-content.md,
+//! Curated items a config names (docs/archive/projects/curated-content.md,
 //! *Names in configs*; D9, D10, D11).
 //!
 //! A config carries the Rhai it uses as sources (`CustomSource`:

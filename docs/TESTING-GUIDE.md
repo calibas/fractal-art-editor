@@ -337,6 +337,7 @@ ones are metadata-stripped thumbnails, so every desktop delta was 0%.)
 python tests/visual/wasm/test_wasm.py
 python tests/visual/wasm/test_wasm.py --category 2d
 python tests/visual/wasm/test_wasm.py --update-baseline
+python tests/visual/wasm/test_wasm.py --baselined --update-baseline   # re-make the committed baselines, add none
 ```
 
 `test_wasm.py`:
@@ -356,7 +357,10 @@ python tests/visual/wasm/test_wasm.py --update-baseline
    `tests/visual/current/wasm/<name>.png` (deleting the old one first)
    and compares an **exact** SHA-256 of the pixels against
    `tests/visual/baseline/wasm/<name>.png`. Seven baselines are
-   committed. A config with no baseline is reported as `[NONE]` and
+   committed (re-made 2026-12-17; until then six had not been looked at
+   since October: configs are found as `.fae` and `.fflame`, and after
+   the rename the suite looked for `.fflame` alone and found only the 2d
+   category's six). `--baselined` runs only the configs with a baseline. A config with no baseline is reported as `[NONE]` and
    counted as "no baseline", not as a pass, and the run exits 1 unless
    `--update-baseline` wrote it; `--update-baseline` writes baselines
    only for the configs that rendered in that run.

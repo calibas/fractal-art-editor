@@ -46,6 +46,12 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
 
     // Initialize RNG
     var rng = rng_init(thread_id, params.seed);
+    // The draws that round the deposits (`deposit`): a Weyl sequence, one
+    // add a plot, from a start hashed per thread and dispatch. Each draw is
+    // uniform and owes nothing to the sample's colour, so every deposit's
+    // mean is exact; the walk's `rng` is not touched, so the same samples
+    // land on the same pixels. (A PCG step a plot measured 1.8% slower.)
+    var dep_state = pcg_hash(thread_id ^ (params.seed * 0x9E3779B9u));
 
     // Starting point (random in [-1, 1])
 {{#if RENDER_3D}}
@@ -127,13 +133,6 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
     // which is what a deposit carries instead of 1.
     var is_weight = 1.0;
     var is_window = 0u;
-    // A stream of its own for the stochastic deposit below. Drawing
-    // from the walk's own `rng` would shift every later draw, so
-    // turning the feature on would reshuffle which points the opacity
-    // test plots -- a change to the picture for a reason that has
-    // nothing to do with the mechanism. Offset by a constant so two
-    // threads with adjacent seeds do not share a stream.
-    var is_rng = rng_init(thread_id, params.seed ^ 0x9E3779B9u);
 {{/if}}
 {{#if HAS_ANALYTIC_BLUR}}
     // Residual analytic-blur state, persists ACROSS iterations: after a blur
@@ -1095,10 +1094,11 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                     // unchanged): >1 makes the smooth blur dominate overlapping
                     // regions.
                     let scale = 100.0 * xform.analytic_blur_strength;
-                    let r_u32 = u32(clamp(base_final_color.r, 0.0, 1.0) * scale);
-                    let g_u32 = u32(clamp(base_final_color.g, 0.0, 1.0) * scale);
-                    let b_u32 = u32(clamp(base_final_color.b, 0.0, 1.0) * scale);
-                    let density_u32 = u32(scale);
+                    dep_state = dep_state + 0x9E3779B9u; let dep_u = f32(dep_state >> 16u) * (1.0 / 65536.0);
+                    let r_u32 = deposit(clamp(base_final_color.r, 0.0, 1.0) * scale, dep_u);
+                    let g_u32 = deposit(clamp(base_final_color.g, 0.0, 1.0) * scale, dep_u);
+                    let b_u32 = deposit(clamp(base_final_color.b, 0.0, 1.0) * scale, dep_u);
+                    let density_u32 = deposit(scale, dep_u);
                     atomicAdd(&blur_histograms[mbase + 0u], r_u32);
                     atomicAdd(&blur_histograms[mbase + 1u], g_u32);
                     atomicAdd(&blur_histograms[mbase + 2u], b_u32);
@@ -1127,10 +1127,11 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                     let rslot = u32(ab_residual_slot);
                     let rbase = (rslot * plane + ly * blur_params.lowres_width + lx) * 4u;
                     let color_scale = 100.0;
-                    let r_u32 = u32(clamp(base_final_color.r, 0.0, 1.0) * color_scale);
-                    let g_u32 = u32(clamp(base_final_color.g, 0.0, 1.0) * color_scale);
-                    let b_u32 = u32(clamp(base_final_color.b, 0.0, 1.0) * color_scale);
-                    let density_u32 = u32(color_scale);
+                    dep_state = dep_state + 0x9E3779B9u; let dep_u = f32(dep_state >> 16u) * (1.0 / 65536.0);
+                    let r_u32 = deposit(clamp(base_final_color.r, 0.0, 1.0) * color_scale, dep_u);
+                    let g_u32 = deposit(clamp(base_final_color.g, 0.0, 1.0) * color_scale, dep_u);
+                    let b_u32 = deposit(clamp(base_final_color.b, 0.0, 1.0) * color_scale, dep_u);
+                    let density_u32 = deposit(color_scale, dep_u);
                     atomicAdd(&blur_histograms[rbase + 0u], r_u32);
                     atomicAdd(&blur_histograms[rbase + 1u], g_u32);
                     atomicAdd(&blur_histograms[rbase + 2u], b_u32);
@@ -1334,41 +1335,25 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 // channels carry the same density_weight so the color
                 // recovery ratio Σcolor/Σdensity is weight-invariant.
 {{#if IMPORTANCE_SAMPLING}}
-                // The deposit's SCALE rounds stochastically. The
-                // histogram is u32, so the shipped path truncates,
-                // and a corrected weight below `1/color_scale` would
-                // vanish rather than being rare-and-large -- exactly
-                // the bias the correction exists to remove.
-                //
-                // Rounding each CHANNEL instead was tried and is
-                // WORSE, which is not what the theory says and is why
-                // it is recorded: per-channel rounding is unbiased in
-                // isolation, but the reference it has to agree with
-                // truncates its colour channels too, so matching that
-                // convention is what agrees. Measured at q = p, mean
-                // colour against the feature off: 0.0048 rounding the
-                // scale, 0.0130 rounding every channel.
-                //
-                // Scale-only also keeps the deposit EXACT at a window
-                // of 1, where the rate factor below is 1 and the
-                // scale is `color_scale` on the nose -- which is what
-                // lets `a_neutral_bias_renders_what_the_feature_off_renders`
-                // assert bit-identity rather than a tolerance.
                 let weighted_scale = color_scale * density_weight;
-                // One draw for all four channels, so Sigma colour /
-                // Sigma density -- the ratio colour recovery reads --
-                // rounds the same way in numerator and denominator.
-                let is_scale = f32(is_deposit(weighted_scale, rng_nextf(&is_rng)));
-                let r_u32 = u32(clamp(final_color.r, 0.0, 1.0) * is_scale);
-                let g_u32 = u32(clamp(final_color.g, 0.0, 1.0) * is_scale);
-                let b_u32 = u32(clamp(final_color.b, 0.0, 1.0) * is_scale);
-                let density_u32 = u32(is_scale);
+                // Every channel rounded by chance (`deposit`), on the plain
+                // path's draw: at a neutral window the weight is one and
+                // the deposit is the plain path's word for word.
+                dep_state = dep_state + 0x9E3779B9u; let dep_u = f32(dep_state >> 16u) * (1.0 / 65536.0);
+                let r_u32 = deposit(clamp(final_color.r, 0.0, 1.0) * weighted_scale, dep_u);
+                let g_u32 = deposit(clamp(final_color.g, 0.0, 1.0) * weighted_scale, dep_u);
+                let b_u32 = deposit(clamp(final_color.b, 0.0, 1.0) * weighted_scale, dep_u);
+                let density_u32 = deposit(weighted_scale, dep_u);
 {{else}}
-                let weighted_scale = color_scale * density_weight;{{#if CYLINDER_TARGETING}} let ct_u = ct_draw(ct_weight, &ct_rng);{{/if}}
-                let r_u32 = {{#if CYLINDER_TARGETING}}ct_round(clamp(final_color.r, 0.0, 1.0) * weighted_scale, ct_weight, ct_u){{else}}u32(clamp(final_color.r, 0.0, 1.0) * weighted_scale){{/if}};
-                let g_u32 = {{#if CYLINDER_TARGETING}}ct_round(clamp(final_color.g, 0.0, 1.0) * weighted_scale, ct_weight, ct_u){{else}}u32(clamp(final_color.g, 0.0, 1.0) * weighted_scale){{/if}};
-                let b_u32 = {{#if CYLINDER_TARGETING}}ct_round(clamp(final_color.b, 0.0, 1.0) * weighted_scale, ct_weight, ct_u){{else}}u32(clamp(final_color.b, 0.0, 1.0) * weighted_scale){{/if}};
-                let density_u32 = {{#if CYLINDER_TARGETING}}ct_round(weighted_scale, ct_weight, ct_u){{else}}u32(weighted_scale){{/if}};  // Density includes scale (u32 prevents overflow)
+                let weighted_scale = color_scale * density_weight;
+                // Rounded by chance (`deposit`): the mean of what a sample
+                // writes is the sample, whatever its colour and weight -- a
+                // forced sample's weight included.
+                dep_state = dep_state + 0x9E3779B9u; let dep_u = f32(dep_state >> 16u) * (1.0 / 65536.0);
+                let r_u32 = deposit(clamp(final_color.r, 0.0, 1.0) * weighted_scale, dep_u);
+                let g_u32 = deposit(clamp(final_color.g, 0.0, 1.0) * weighted_scale, dep_u);
+                let b_u32 = deposit(clamp(final_color.b, 0.0, 1.0) * weighted_scale, dep_u);
+                let density_u32 = deposit(weighted_scale, dep_u);  // Density includes scale
 {{/if}}
 
                 // Atomic add to histogram (4 separate u32 words)

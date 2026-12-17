@@ -108,8 +108,7 @@ struct AccumulateParams {
 // `v` rounded to a whole number by chance, `u` in [0, 1): down, or up
 // with the chance of its fraction, so the mean is `v`.
 fn sample_round(v: f32, u: f32) -> u32 {
-    let fl = floor(max(v, 0.0));
-    return u32(fl + select(0.0, 1.0, u < (v - fl)));
+    return u32(max(v, 0.0) + u);
 }
 
 @group(0) @binding(0) var<storage, read> samples: array<Sample>;
@@ -240,32 +239,22 @@ fn accumulate_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     // All four channels carry the sample's weight so the color
-    // recovery ratio Σcolor/Σdensity is weight-invariant. Weight is
-    // 1.0 unless depth-density compensation produced it.
+    // recovery ratio Σcolor/Σdensity is weight-invariant, and each is
+    // rounded by chance (`sample_round`, the direct path's `deposit`;
+    // docs/projects/colour-deposit.md), on one draw for the four: a hash of
+    // the sample itself -- where it landed and its colour -- never its slot,
+    // which the order samples arrive in decides, so an export is the same
+    // twice (and folded or not). Truncated, a dark palette lost up to a
+    // quarter of a channel and its hue moved.
     let weighted_scale = ap.color_scale * s.weight * solid_weight;
-    var r_u32 = u32(clamp(s.r, 0.0, 1.0) * weighted_scale);
-    var g_u32 = u32(clamp(s.g, 0.0, 1.0) * weighted_scale);
-    var b_u32 = u32(clamp(s.b, 0.0, 1.0) * weighted_scale);
-    var density_u32 = u32(weighted_scale);
-    // **A forced sample whose weight is not one** (Focused Rendering;
-    // `ct_round` in header.wgsl, whose copy this is): its weight times
-    // what a plain sample writes -- each channel truncated as above --
-    // rounded down, or up with the chance of the fraction, on one draw for
-    // all four. Truncating the product instead makes the colour depend on
-    // the weight (a dark palette drew teal under heavy words and blue
-    // under the others). The draw is a hash of the sample: its slot and
-    // where it landed.
-    if (s.forced > 0.0 && s.forced != 1.0) {
-        var h = (idx ^ bitcast<u32>(s.x)) ^ (bitcast<u32>(s.y) * 0x85EBCA6Bu);
-        h = h * 747796405u + 2891336453u;
-        let w = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
-        let u = f32((w ^ (w >> 22u)) >> 8u) * (1.0 / 16777216.0);
-        let plain = weighted_scale / s.forced;
-        r_u32 = sample_round(floor(clamp(s.r, 0.0, 1.0) * plain) * s.forced, u);
-        g_u32 = sample_round(floor(clamp(s.g, 0.0, 1.0) * plain) * s.forced, u);
-        b_u32 = sample_round(floor(clamp(s.b, 0.0, 1.0) * plain) * s.forced, u);
-        density_u32 = sample_round(floor(plain) * s.forced, u);
-    }
+    var h = bitcast<u32>(s.x) ^ (bitcast<u32>(s.y) * 0x85EBCA6Bu) ^ (bitcast<u32>(s.r) * 0xC2B2AE35u) ^ (bitcast<u32>(s.g) * 0x27D4EB2Fu) ^ bitcast<u32>(s.b);
+    h = h * 747796405u + 2891336453u;
+    let w = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
+    let u = f32((w ^ (w >> 22u)) >> 16u) * (1.0 / 65536.0);
+    let r_u32 = sample_round(clamp(s.r, 0.0, 1.0) * weighted_scale, u);
+    let g_u32 = sample_round(clamp(s.g, 0.0, 1.0) * weighted_scale, u);
+    let b_u32 = sample_round(clamp(s.b, 0.0, 1.0) * weighted_scale, u);
+    let density_u32 = sample_round(weighted_scale, u);
 
     atomicAdd(&histogram[base + 0u], r_u32);
     atomicAdd(&histogram[base + 1u], g_u32);

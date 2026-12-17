@@ -1,5 +1,5 @@
 //! Render every app built-in's preview and upload it to the API
-//! (docs/projects/previews.md; `fae::preview_export`).
+//! (docs/archive/projects/previews.md; `fae::preview_export`).
 //!
 //! ```text
 //! cargo run --release --bin export_previews                    # render what is missing or stale

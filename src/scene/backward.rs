@@ -304,7 +304,7 @@ pub const NEIGHBOURS_BELOW: usize = 24;
 
 /// What a caller can ask of one plan beyond the view.
 ///
-/// **No budget that is a time** (docs/projects/plan-controls.md). A plan
+/// **No budget that is a time** (docs/archive/projects/plan-controls.md). A plan
 /// used to stop after 20 s (`TIME_BUDGET`), which made it the machine's:
 /// the walk and the forward search came out complete but as efficient as
 /// the machine was fast, and the ladder's plan lacked words by how slow it

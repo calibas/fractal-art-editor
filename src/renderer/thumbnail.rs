@@ -69,7 +69,7 @@ pub async fn render_preview_async(device: &Device, queue: &Queue, config: &Fract
 /// A preview `size` pixels a side: lit as every preview is
 /// ([`render_preview_async`]), at the thumbnail's sample density -- the
 /// gallery's at 256 ([`PREVIEW_ITERATIONS`]), the server's previews at 512
-/// (docs/projects/previews.md).
+/// (docs/archive/projects/previews.md).
 pub async fn render_preview_at_async(device: &Device, queue: &Queue, config: &FractalConfig, size: u32) -> image::RgbaImage {
     render_preview_sized_async(device, queue, config, size, size).await
 }

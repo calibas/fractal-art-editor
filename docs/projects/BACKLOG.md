@@ -16,8 +16,7 @@ exact 32-bit parameters, three small items), the exploration session's
 requests with an answer each, the user's decisions and the checks before
 shipping.
 
-**Active elsewhere:** exact 32-bit
-parameters ([exact-u32-parameters.md](exact-u32-parameters.md), 0.7.0), the
+**Active elsewhere:** the
 API update plan ([api-updates.md](../archive/projects/api-updates.md); step 4 built on
 branches, [rhai-scripts-online.md](../archive/projects/rhai-scripts-online.md)) and
 the size study ([size-study.md](size-study.md)).
@@ -83,14 +82,6 @@ Each blocks the items it names; most carry a recommendation in their doc.
     twins: possible later work. [rhai-plugins.md](../archive/projects/rhai-plugins.md) §"P7".
 18. **pyfae's copied code**: the review the user will detail
     (six copies). [pyfflame.md](../archive/projects/pyfflame.md) §"4".
-19. **What the histogram stores of a colour**: every sample's channels
-    are truncated to whole hundredths, so a dark palette loses a share of
-    each channel (measured: a quarter of a red of 0.027, a tenth of a
-    green of 0.033) and its hue shifts -- in every flame render, by
-    Apophysis's float accumulation wrong. Rounding each deposit by chance
-    or a finer unit fixes it and changes every flame's picture a little
-    (the visual baselines, the bit-exact gates). Found on a deep view.
-    [general-deep-zoom.md](general-deep-zoom.md) §14.
 
 The API's own decisions (variation slot cap, `simulation` in
 `render_modes`, which effect WGSL the API holds) belong to the API plan
@@ -176,7 +167,7 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 - **Many resources in one file**, as palette packs: a UF or Fractint
   file's entries in the pickers, an entry each; the pickers hide such
   files for now (L2).
-  [one-list.md](one-list.md) §"Later".
+  [one-list.md](../archive/projects/one-list.md) §"Later".
 - **Per-kind registries**: registry, failure memory and provenance are
   still per kind; a track naming a variation key a later Use replaced;
   subflame transforms not re-keyed by Use.
@@ -248,7 +239,7 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 - **Held structural keyframes** (formula source and name as one target);
   a formula randomiser. §"Phase 4 … step 8".
 - **An API formula corpus**: curated formulas online, now part of
-  [curated-content.md](curated-content.md). (The formula library itself
+  [curated-content.md](../archive/projects/curated-content.md). (The formula library itself
   is in the Catalog: [catalog.md](../archive/projects/catalog.md).)
   §"Phase 5: distribution".
 
@@ -361,7 +352,7 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 
 ## Flame deep zoom (Focused Rendering)
 
-**In progress (2026-12-14): a general planner**, the ladder
+**A general planner, merged 2026-12-16 (PR #197)**, the ladder
 ([general-deep-zoom.md](general-deep-zoom.md), branch
 `general-deep-zoom`): step 1 built (the third planner, desktop, f32,
 deterministic maps) and step 2 (colour carried through the replay; xaos
@@ -378,9 +369,9 @@ long words -- the CPU's share of a sweep is the next thing to cut). Next:
 item 5, the colour beside the offsets; an arm or a draw in a carried
 plan; then the inverses for the Flame Attractor only. **The planner by
 choice, a plan's limit counted in work instead of time, and the
-machine's settings** are built ([plan-controls.md](plan-controls.md)),
+machine's settings** are built ([plan-controls.md](../archive/projects/plan-controls.md)),
 not seen in the app. Before these, plans that follow the view
-([plan-reuse.md](plan-reuse.md)).
+([plan-reuse.md](../archive/projects/plan-reuse.md)).
 
 Opt-in, the older coverage work paused. Agreed order: **C14, then C13, C15**;
 C16 unplaced. Detail: [deep-zoom-tracker.md](../archive/deep-zoom/deep-zoom-tracker.md).
@@ -414,12 +405,23 @@ tracker's P9 has the table).
 - **Seen 2026-12-16, not chased**: on a Grand Julian at 4.5 million a
   render through a GPU-made plan and a CPU-made one (`FAE_PLAN_CPU=1`)
   differ by over half in 59 of 10,080 lit 8x8 blocks, total light equal
-  ([plan-reuse.md](plan-reuse.md), the last section). And the heaviest
+  ([plan-reuse.md](../archive/projects/plan-reuse.md), the last section). And the heaviest
   sample's cap withholds light by a bound where no rates are learned (an
   export): the bound could be reported in the Paths panel.
-- **Video** ([video-plans.md](video-plans.md)): learned rates through a
+- **Video** ([video-plans.md](../archive/projects/video-plans.md)): learned rates through a
   run of frames (stage 4); motion blur under Focused Rendering; flags
-  for `export-animation`.
+  for `export-animation`; the grain still shifts at each run's start with
+  even grain on (seen by the user; not looked into, by choice).
+- **Plans that follow the view, not started** ([plan-reuse.md](../archive/projects/plan-reuse.md)):
+  the cut (a view's plan filtered from the wide one; for the walk it
+  needs a per-word landing mask), the ladder's kept levels, pacing; the
+  ~150 ms frame a large plan lands on (packed on the render's thread); a
+  drag that outruns the wide plan. `max_iterations` counts samples drawn,
+  not landed, so how finished a picture is at its limit depends on how
+  much of its plan lands.
+- **Plan controls, small** ([plan-controls.md](../archive/projects/plan-controls.md)): the
+  web's blocking forward search is still cut after 1.5 s; a capped plan's
+  line does not say how far through its limit a finished plan got.
 - **Small**: Metal and Firefox never run; new strings English only;
   flaky timing tests
   `a_standby_plan_covers_a_move`, `the_web_plan_job_plans_a_slice_a_frame`;
@@ -436,7 +438,7 @@ tracker's P9 has the table).
     own points or write colour (`julian3Dx`, `pre_dcztransl`,
     `sphere_volume`, `polyhedron_volume`, `pointgrid3d_wf`,
     `polarplot3d_wf`, `lsystem_path_3D`, and the others listed in
-    [previews.md](previews.md) §5), `image_trap` (needs an image) and
+    [previews.md](../archive/projects/previews.md) §5), `image_trap` (needs an image) and
     `frothy-basin-coloring`: a recipe each, or a description line.
   - **Weak previews**: Pickover Attractor reads as grain under every
     colouring (its orbits are chaotic); the 3D Flame Attractor draws dark
@@ -472,7 +474,7 @@ tracker's P9 has the table).
   device on Safari*.
 - **Catalog previews from the API.** The server has every built-in's and
   curated item's preview already (`export_previews --upload`,
-  [previews.md](previews.md)); the Catalog renders its own on the device
+  [previews.md](../archive/projects/previews.md)); the Catalog renders its own on the device
   instead, one at a time. On an iPhone the Coupled Turing Lattice's
   preview takes 35-40 s (a 17 x 17 kernel on the preview's 512 x 512
   grid, paced so it no longer loses the device). Fetch the API's, and
@@ -583,6 +585,14 @@ tracker's P9 has the table).
   for escape and simulation pictures; es/ja/zh mostly English.
   [escape-sim-followups.md](../archive/projects/escape-sim-followups.md) §"Known gaps".
 
+- **64 blank Catalog previews** ([previews.md](../archive/projects/previews.md), section 5):
+  z-only and 3D variations drawn flat, variations that draw their own
+  points or colours, and the Rhai orbit examples; the server's previews
+  and the desktop Catalog share the recipe, so both show them blank.
+- **Left from the rename, elsewhere** ([rename.md](../archive/projects/rename.md)): ffbrowser's
+  changes (the browser session's), and the macOS clone's
+  `git remote set-url origin https://github.com/calibas/fractal-art-editor.git`.
+
 ## Plans not started
 
 Each is a plan, kept in [docs/experimental/](../experimental/); move it
@@ -631,11 +641,16 @@ back to `docs/projects/` when work starts.
   orbits (they survive a pan by that assumption) and Focused Rendering's
   plans.
 
+- **Trap distance, open** ([solid-trap-distance.md](../archive/projects/solid-trap-distance.md),
+  section 7): an unbounded trap (a plane, a cylinder) is cut off by the
+  ball it is drawn in; whether the mode wants its own colouring (the
+  iteration of the nearest pass).
+
 - **The flame walks' distance from a trap** (Flame, Flame 3D; the user,
   2026-12-13: eventually, not the `solid-trap-distance` branch). Their
   distance comes from a walk over the inverse maps, not an orbit with a
   running derivative, so the nearest-pass estimate needs its own version
-  there ([solid-trap-distance.md](solid-trap-distance.md), section 3).
+  there ([solid-trap-distance.md](../archive/projects/solid-trap-distance.md), section 3).
 
 ## Decided: will not do
 

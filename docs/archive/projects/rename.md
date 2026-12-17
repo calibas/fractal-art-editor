@@ -1,5 +1,7 @@
 # Renaming: fractals, Fractal Art Editor, `.fae`
 
+> **Archived 2026-12-16** -- finished here and in ffapi (2026-11-26). What was left elsewhere (ffbrowser's changes, the macOS clone's remote) is in [BACKLOG.md](../../projects/BACKLOG.md).
+
 **Status 2026-11-26: done here and in ffapi.** Steps 1-5 merged (ffapi
 `fractals`, this repository's `rename`); the GitHub repository and the
 local folder are renamed (step 6). Left, elsewhere:

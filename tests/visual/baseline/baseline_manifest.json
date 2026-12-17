@@ -4,7 +4,7 @@
     120
   ],
   "generated_by": "tests/visual/run_tests.py --update-baseline",
-  "git_hash": "5f8f39f7",
+  "git_hash": "a88cab42",
   "images": {
     "2d-plastic-sierpinski.png": {
       "bytes": 35102,
@@ -591,8 +591,8 @@
       "sha256": "ca74f7984395b2590d71983e8466010f716190e6b3ed3dade1060cb0bf902570"
     },
     "general-warmup.png": {
-      "bytes": 35605,
-      "sha256": "b7237c6474131dd9ef1651fb040bd10daf254fbc9578641c8fb906eeb11ac459"
+      "bytes": 36633,
+      "sha256": "d46667b994713a6be96ad0a2f2ce98ff31cf33fe7f216fcfa25470ef4f195e8a"
     },
     "sim-ballistic-deposition.png": {
       "bytes": 8735,
@@ -970,6 +970,14 @@
       "bytes": 17688,
       "sha256": "095fa92cc2129f539cfbc08ba8d56c43a2fec83b25ceda2cb10783f75e2411b5"
     },
+    "sim-smoothlife-l-gliders.png": {
+      "bytes": 2392,
+      "sha256": "305fd663e441dd54683537df5a150111f64dbb90ebfc017dbd055d8354c99d10"
+    },
+    "sim-smoothlife-rafler-discrete.png": {
+      "bytes": 1113,
+      "sha256": "dc9c849efb51489f856a50e7c1588993b1fdc67e3df2bd26c17e3af9fc962535"
+    },
     "sim-snowfake-dendrite-ends.png": {
       "bytes": 15041,
       "sha256": "ba9ae477235ab7d2efe98dfc4a8583deff23abe2e5ddce39b7c1400146b28949"
@@ -1015,28 +1023,28 @@
       "sha256": "4f859c4c52df182fab7896e7465702cba49a32ec45c24bf4c36f1e65792b8bf9"
     },
     "solid-solid-depth-effects.png": {
-      "bytes": 15892,
-      "sha256": "578d6a90808496f1b04c8f80cded505440d674dc419c8e56499d95b8c0876333"
+      "bytes": 15919,
+      "sha256": "beece5ab171008401421088e88ea7fda0c7353301ce7c98d984d85c84c6f6e58"
     },
     "solid-solid-hard.png": {
-      "bytes": 21707,
-      "sha256": "91c08a0d60ef16389d170e7cdffb183d3c94ca5d2385eb76e87015fbb0010e6e"
+      "bytes": 21659,
+      "sha256": "d4c21b45a436a2356b172937c53a9e46bc258b66b77392b7b62fe936376fc15c"
     },
     "solid-solid-lit-transparent.png": {
       "bytes": 22875,
       "sha256": "436fce03e8cd4d53e58237d13bd8eb90abbced1c4118cb81796fab277f9b604c"
     },
     "solid-solid-lit.png": {
-      "bytes": 23216,
-      "sha256": "ca7afee8dbedcd6899ff583289baeefa46a2be5f0e3ab1b33817519d17a1c1fa"
+      "bytes": 23232,
+      "sha256": "dc1bf24dd2640bb47ef3da93066343373ce25e19fb34193ecb60f3cb03318f6b"
     },
     "solid-solid-shadows.png": {
       "bytes": 23002,
       "sha256": "69f936695f313e5908da4b74783685f2bfb7535cd38f9f64c6f8ad89a468fa8a"
     },
     "solid-solid-translucent.png": {
-      "bytes": 21236,
-      "sha256": "196ed501fe15d9959ee91e41af004bdbb456897bc414652d34dabc834a545086"
+      "bytes": 21285,
+      "sha256": "104d3545eab1d5f49760b6eddc7728dbdb1ea13a8659e2fe83c893f4c379ca60"
     },
     "tonemap-black-curve.png": {
       "bytes": 136,
@@ -1051,8 +1059,8 @@
       "sha256": "c43f4e0a7d10cc754015afc9c5505aaee68a97700baf9bb2e79fb8551f0c45bf"
     },
     "variations-apo-misc-smoke.png": {
-      "bytes": 25673,
-      "sha256": "596abfd06c41f7ed34500157d08c79625fcc7dcb6dcd9f678bd739c3bb64fc4c"
+      "bytes": 26431,
+      "sha256": "c0364c9bb1331720747dab9f17df865e98e32c4328244dc5770aa96b608132e9"
     },
     "variations-apo-misc10-smoke.png": {
       "bytes": 34737,
@@ -1119,16 +1127,16 @@
       "sha256": "34bab10b8c90a9d6a3d810c31759a8dac45ded514f9774318649423a6165cf38"
     },
     "variations-bipolar-series-smoke.png": {
-      "bytes": 20139,
-      "sha256": "f938a611396375d1def7ce02e618c59ed86bceed062cdbbf91d1055a9d3654a0"
+      "bytes": 20603,
+      "sha256": "c357eda9f14d766db87f676974a765823eb42d0cfae5d8b31092da120d35de9a"
     },
     "variations-blur-extras-smoke.png": {
       "bytes": 4630,
       "sha256": "7cbc57bc40a2e884910f794a65216be167c46cdc9ddfff930b87c3712b8dcbc6"
     },
     "variations-boarders-smoke.png": {
-      "bytes": 26048,
-      "sha256": "6ac4165257d9027169c5376859a425a5ee0d95aa17072b3c343bc345680e6bfc"
+      "bytes": 26679,
+      "sha256": "16fce7c09a9187a4639a568a7480c00bf5657e415b1dff7feabb55ad1b11e86a"
     },
     "variations-bubblet3d-smoke.png": {
       "bytes": 1302,
@@ -1167,8 +1175,8 @@
       "sha256": "28c2010e60c7f86aa519afa48607594f84e4daf8749e03c51a91f8b935b06060"
     },
     "variations-classic-blades-misc-smoke.png": {
-      "bytes": 26120,
-      "sha256": "efd313d180f1f2281102e887add8ece2d5e1d7737ec42d1aca09022defe7381c"
+      "bytes": 27291,
+      "sha256": "e6aeb786f74f3f2648436e712bbd5dbe729b96d1d7b57920dbfa904ebed3f68f"
     },
     "variations-complex-smoke.png": {
       "bytes": 583,
@@ -1191,8 +1199,8 @@
       "sha256": "78c8b313c82521d8f3babcb41a75f65209d6fabc8c92548e31acf87fd425ed53"
     },
     "variations-curliecue2-smoke.png": {
-      "bytes": 21538,
-      "sha256": "efad7d40dea4e6f5386d3bf291c9df43e80264b3da53c07cbde3206c90a536e5"
+      "bytes": 23234,
+      "sha256": "5685a45294e023d7390054ce17f1ccc0dad4f64c421d5e2b160ec0eb1955204a"
     },
     "variations-dc-smoke.png": {
       "bytes": 588,
@@ -1211,8 +1219,8 @@
       "sha256": "b3bb8db982245d45aebbc64a5c057f7dfc357aa74b1d9f9433bd7a1608774ead"
     },
     "variations-erf-misc-smoke.png": {
-      "bytes": 21392,
-      "sha256": "87cc955458bfdfeb119e750e5b8139cd0660c8d1f85ca649805f7310331307f4"
+      "bytes": 22795,
+      "sha256": "ea763e3771abab9130dfc07c5a2d7d8d28956469f01607678c08cf0e5a307e71"
     },
     "variations-extrude-smoke.png": {
       "bytes": 444,
@@ -1343,8 +1351,8 @@
       "sha256": "755619e4feed24050680fd70e4a38ac89ffcc10208907d23c5d42476318a0e29"
     },
     "variations-misc-variations.png": {
-      "bytes": 29889,
-      "sha256": "b394dbc8cabee38417d79c1d7ed8a213a4180395e49cc22919023fadb2f086c1"
+      "bytes": 30383,
+      "sha256": "063f5c15812c14c4b0d82a714df9ade5ea9dd330f4d3e1e16006d2a065a8e1e8"
     },
     "variations-misc-variations2.png": {
       "bytes": 28218,
@@ -1375,8 +1383,8 @@
       "sha256": "e33c512393d6f00e1d9881bbdc7a2adf0495a1e6a749ec5fe02fad2cdf7e2a3e"
     },
     "variations-pointgrid_misc-smoke.png": {
-      "bytes": 34902,
-      "sha256": "68bebc5437fb7c9e3f3d5d67581791f24fbb2ee7d1b09e2cf9efea9b51c172bf"
+      "bytes": 35007,
+      "sha256": "f4ff177748d72ac2b08825b2feaa5bbfc396f8e43db084ff454df15ccf768807"
     },
     "variations-popcorn2_3d-smoke.png": {
       "bytes": 633,
@@ -1435,8 +1443,8 @@
       "sha256": "f5680ada07d8409d199985bb7ee7df977294c07b8d2aed5efed41cb2f2c352de"
     },
     "variations-sosa_attractors-smoke.png": {
-      "bytes": 27631,
-      "sha256": "279da554633bebd8f013446e394d3c35befb41dc3e801c6673ff02db286b0d44"
+      "bytes": 27890,
+      "sha256": "13043f9738dd91de88bcb0e9aa1771b99c0d74af707c7df9a6a64c4a458f0abc"
     },
     "variations-sosa_attractors2-smoke.png": {
       "bytes": 3410,
@@ -1451,8 +1459,8 @@
       "sha256": "655ede5795b7239c94f2718fb4fd4f607772f89ca372269d1a19ab365e971162"
     },
     "variations-spin-phase-smoke.png": {
-      "bytes": 19035,
-      "sha256": "c42faffd527e7faf3fd0aec0c7dc64815591e88e5f603abaf710e1e9992971d1"
+      "bytes": 20586,
+      "sha256": "ac80141fecfbeb7719963ac69b07d15e80e60c45ba8caa9690fbc8ec3a182fa2"
     },
     "variations-spray_blur-normal-xform-smoke.png": {
       "bytes": 2459,
@@ -1463,8 +1471,8 @@
       "sha256": "4048693a98a9bdfb31f11998a7b8744ca52b862fc37ebea817d5c5b38b9c7233"
     },
     "variations-standalone-exotics-smoke.png": {
-      "bytes": 27494,
-      "sha256": "577ed63257ad35af535a32eb4ecd2835476eba1f08aeaa959397ca41748e8fa1"
+      "bytes": 28465,
+      "sha256": "53fe1974f5f9344a18b757933c70bd1ec08a748aec23077531486b115e0a6ef6"
     },
     "variations-stub-recoveries-smoke.png": {
       "bytes": 22721,

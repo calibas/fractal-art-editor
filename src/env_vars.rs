@@ -3,7 +3,7 @@
 //! `SystemSettings`).
 //!
 //! Each is `FAE_<NAME>`. They were `FFLAME_<NAME>` until 2026-11-26
-//! (docs/projects/rename.md), and the old spelling is still read, for one
+//! (docs/archive/projects/rename.md), and the old spelling is still read, for one
 //! release, so a script or shell profile written before the rename keeps
 //! working while it is updated. Build-time ones (`FAE_API_BASE_URL`,
 //! `FAE_SKIP_GIT_PROVENANCE`) are read by build.rs, which does the same.

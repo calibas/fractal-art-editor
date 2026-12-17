@@ -84,7 +84,7 @@ impl App {
         }
 
         // Handle config save to file. A curated item's source is left out
-        // and named instead (docs/projects/curated-content.md, D10-D11;
+        // and named instead (docs/archive/projects/curated-content.md, D10-D11;
         // `curated::refs`), unless the save is for offline use.
         if ui_response.config_save_file_requested || ui_response.config_save_offline_requested {
             let include_sources = ui_response.config_save_offline_requested;

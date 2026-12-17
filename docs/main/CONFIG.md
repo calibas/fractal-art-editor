@@ -162,7 +162,7 @@ version bump and a migration arm that restores the old value (see
   (the pan) are left alone.
 
 **The app's File ▸ Save As writes `curated::refs::for_saving`**, not
-`to_json()` ([curated-content.md](../projects/curated-content.md),
+`to_json()` ([curated-content.md](../archive/projects/curated-content.md),
 D9-D11):
 
 - **What it changes:** each carried Rhai source (`CustomSource`,

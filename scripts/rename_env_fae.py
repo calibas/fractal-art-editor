@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """One-shot: the FFLAME_* environment variables become FAE_* (the old name
-still read, for one release; src/env_vars.rs). docs/projects/rename.md,
+still read, for one release; src/env_vars.rs). docs/archive/projects/rename.md,
 step 3.
 
 Text everywhere says FAE_; the Rust reads go through `env_vars::var` /
@@ -13,7 +13,7 @@ import re
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SKIP = {"docs/projects/rename.md", "scripts/rename_env_fae.py", "src/env_vars.rs", "build.rs"}
+SKIP = {"docs/archive/projects/rename.md", "scripts/rename_env_fae.py", "src/env_vars.rs", "build.rs"}
 
 files = subprocess.run(["git", "grep", "-l", "FFLAME_"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
 for rel in files:

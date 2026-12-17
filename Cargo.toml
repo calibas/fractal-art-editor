@@ -5,7 +5,7 @@ edition = "2021"
 # The shipped executable is named for the product (Fractal Art Editor);
 # the crate is its short name, `fae`, which also names the web build
 # (`pkg/fae.js`) and the config files (`.fae`). It was
-# `fractal_flame_wgpu` until 2026-11-26 (docs/projects/rename.md).
+# `fractal_flame_wgpu` until 2026-11-26 (docs/archive/projects/rename.md).
 default-run = "FractalArtEditor"
 
 [[bin]]

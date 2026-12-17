@@ -149,7 +149,8 @@ transform, applies it, and — once the thread's burn-in has run out and
 the transform's opacity test passes — plots a point that lands in
 frame: four `atomicAdd`s of `(r·s, g·s, b·s, s)` into the pixel's
 histogram words, with `s = 100 × weight` (the weight being 1 unless a
-depth, occlusion, targeting or importance factor applies). The encoding is in
+depth, occlusion, targeting or importance factor applies), each rounded
+to a whole number by chance so its mean is exact. The encoding is in
 [COLOR.md](COLOR.md).
 
 **The count it returns** is the samples that plotted, and every caller

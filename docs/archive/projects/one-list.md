@@ -1,8 +1,10 @@
 # One list: the Catalog and the pickers
 
+> **Archived 2026-12-16** -- finished: merged with `curated-content` (PR #172). Reference: [CATALOG.md](../../main/CATALOG.md) (*The model*, *The picker*).
+
 **Status: built 2026-11-19 on branch `curated-content` (steps 1-4), not
 merged. What was built is under each step; the reference is
-[CATALOG.md](../main/CATALOG.md) (*The model*, *The picker*).**
+[CATALOG.md](../../main/CATALOG.md) (*The model*, *The picker*).**
 
 ## The problem
 

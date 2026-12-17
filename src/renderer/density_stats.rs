@@ -43,7 +43,7 @@ pub struct BoundsTracker {
 }
 
 /// **A run of u32 counters read back as the render goes**
-/// (docs/projects/plan-reuse.md, part D): the words' landing counters.
+/// (docs/archive/projects/plan-reuse.md, part D): the words' landing counters.
 /// `BoundsTracker`'s shape -- copy on one frame, map on a later one, never
 /// touch the buffer after the device erred -- for a run of any length up
 /// to its capacity.

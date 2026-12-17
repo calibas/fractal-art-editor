@@ -727,7 +727,7 @@ const WORDS: [usize; 4] = [WORD, 48, 64, LONG_WORD];
 /// The most words a plan is given.
 const WORD_CAP: usize = 12_000;
 // **What stops the search is the plan's work** (`cylinder::Work`, from
-// the flame's completeness; docs/projects/plan-controls.md), where it
+// the flame's completeness; docs/archive/projects/plan-controls.md), where it
 // was four constants and a clock:
 //
 // - `unfound_done` (0.02% at Normal): the share of the view's light under
@@ -2241,9 +2241,9 @@ mod gates {
     /// The colour is what a deposit rounded as a whole made depend on the
     /// word's weight: a view of a Grand Julian at 4e8 drew teal where its
     /// words weighed more and blue where they weighed one (reported
-    /// 2026-12-15). A forced sample now writes its weight times what the
-    /// plain render writes, truncated as the plain render truncates
-    /// (`ct_round`).
+    /// 2026-12-15). Every deposit is now rounded by chance (`deposit`,
+    /// docs/projects/colour-deposit.md), so a forced sample's mean is its
+    /// weight times the plain render's, colour and all.
     #[test]
     #[ignore = "needs a GPU"]
     fn what_a_word_deposits_does_not_change_the_picture() {
@@ -2339,7 +2339,7 @@ mod gates {
     }
 
     /// **A chosen planner's render is the untargeted render**
-    /// (docs/projects/plan-controls.md). An affine flame, which Auto
+    /// (docs/archive/projects/plan-controls.md). An affine flame, which Auto
     /// gives the forward search, planned by the inverse walk and by
     /// sampling because they were chosen; the nonlinear flame by sampling,
     /// chosen (what Auto does for it); each judged as every plan is, by

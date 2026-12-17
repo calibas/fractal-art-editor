@@ -556,7 +556,7 @@ pub struct AnimationExportConfig {
     pub shares_gpu: bool,
 }
 
-/// **One plan for a run of frames** (docs/projects/video-plans.md): a
+/// **One plan for a run of frames** (docs/archive/projects/video-plans.md): a
 /// video whose frames draw through Focused Rendering's plans makes a plan
 /// a run of them (`scene::runs::schedule`), not a plan a frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1359,7 +1359,7 @@ pub async fn export_animation(
     // temporal effect keeps its history.
     let mut engines = crate::renderer::RenderEngines::default();
 
-    // **Which frames share a plan** (docs/projects/video-plans.md): from
+    // **Which frames share a plan** (docs/archive/projects/video-plans.md): from
     // the frames' views and what their plans are made from, before
     // anything is drawn -- the same schedule on any machine.
     let plans = export_config.plans;
@@ -1892,7 +1892,7 @@ mod tests {
     use crate::scene::transforms::{Flame, Transform};
 
     /// **A zoom exported with a plan a run, and with a plan a frame**
-    /// (docs/projects/video-plans.md): Julian Disc from 1,500 to 6,000 in
+    /// (docs/archive/projects/video-plans.md): Julian Disc from 1,500 to 6,000 in
     /// 24 frames, written to `output/` both ways. The plans made, and the
     /// time. Needs a GPU and ffmpeg.
     #[test]

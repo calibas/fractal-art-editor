@@ -1,4 +1,4 @@
-//! **How a plan follows the view** (docs/projects/plan-reuse.md): the app's
+//! **How a plan follows the view** (docs/archive/projects/plan-reuse.md): the app's
 //! frame loop -- sync, a compute pass, a wait, with background planning --
 //! on a flame whose plan is made in the background, through a few moves of
 //! the view; what was on screen and when, and what was thrown away.
@@ -670,7 +670,7 @@ struct RunDrawn {
     state: String,
 }
 
-/// A video export's way of drawing (docs/projects/video-plans.md): one
+/// A video export's way of drawing (docs/archive/projects/video-plans.md): one
 /// renderer, planning inline, each of `frames` loaded in order under
 /// `disc` -- a run's -- or none; the LAST of them drawn at 512 by 288 in
 /// replicates.
@@ -717,7 +717,7 @@ fn run_drawn(device: &wgpu::Device, queue: &wgpu::Queue, frames: &[&FractalConfi
 }
 
 /// **A frame of a run, drawn through the run's plan, is the frame drawn
-/// through a plan of its own** (docs/projects/video-plans.md, stage 2).
+/// through a plan of its own** (docs/archive/projects/video-plans.md, stage 2).
 /// By density, in replicates:
 ///
 /// - Julian Disc at 3,000 (the inverse walk: a replayed plan with
@@ -826,7 +826,7 @@ fn a_runs_frame_is_its_own_plans_frame() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// **What a run's plan saves a zoom** (docs/projects/video-plans.md,
+/// **What a run's plan saves a zoom** (docs/archive/projects/video-plans.md,
 /// stage 2): Julian Disc from 1,500 to 6,000 in 24 frames, each loaded as
 /// a video export loads it -- one renderer, planning inline -- with every
 /// frame planned for itself, and with the frames' schedule
@@ -890,7 +890,7 @@ fn what_a_run_saves_a_zoom() {
 }
 
 /// **A frame drawn through its run's plan lands what its own plan would
-/// have** (docs/projects/video-plans.md, stage 3): the last frame of a
+/// have** (docs/archive/projects/video-plans.md, stage 3): the last frame of a
 /// zoom in by two on Julian Disc, rendered as a video export renders a
 /// frame (`render_with`) -- alone; through the run's plan with the same
 /// target (a quarter of the samples land: the grain that breathes); and
@@ -1403,7 +1403,7 @@ fn what_colours_a_deep_view_has() {
     }
 }
 
-/// **What plans take, counted** (docs/projects/plan-controls.md, section
+/// **What plans take, counted** (docs/archive/projects/plan-controls.md, section
 /// 5; a census that prints): the nodes the inverse walk takes up and the
 /// forward search expands, for the flames of `output/flame-zoom` and the
 /// presets the reports were about, at a point of each and zooms from 1e3

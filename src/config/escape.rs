@@ -177,7 +177,7 @@ pub struct EscapeConfig {
     pub solid_detail: f32,
 
     /// A solid's distance from its nearest pass to a trap
-    /// (docs/projects/solid-trap-distance.md; `escape::trap`): the block's
+    /// (docs/archive/projects/solid-trap-distance.md; `escape::trap`): the block's
     /// values by its parameters' names (`escape::trap::PARAMS`), for
     /// whichever solid renders; an unset one its default, so an empty
     /// block is the solid's own distance and not written.

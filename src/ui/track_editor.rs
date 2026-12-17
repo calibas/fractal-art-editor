@@ -685,7 +685,7 @@ fn script_row(animation: &Animation, index: usize) -> Option<ScriptRow> {
 /// The script tracks the Add Track dialog offers (its target selector's
 /// Scripted section): the shipped examples, then the user's or adopted
 /// track files (compiled as the lists compile every file:
-/// docs/projects/one-list.md). Listed when the dialog opens, not every
+/// docs/archive/projects/one-list.md). Listed when the dialog opens, not every
 /// frame it draws; the examples are found once (compiling every shipped
 /// formula to find the tracks cost 34 ms).
 fn script_choices() -> Vec<ScriptChoice> {

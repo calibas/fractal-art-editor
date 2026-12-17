@@ -1,5 +1,7 @@
 # Curated content
 
+> **Archived 2026-12-16** -- finished: built and merged here (PR #172) and in ffapi; the production sync ran with the 0.6.0 release (2026-12-09). Reference: [CATALOG.md](../../main/CATALOG.md).
+
 **Status: steps 1-6 built 2026-11-18 and merged** (ffapi's `curated-content`, migrations 119-121, and this repo's, PR #172; the production dry run waits on the API's deploy with the 0.6 release; what was built and decided is ffapi's `docs/curated-build.md`); every decision made (D1-D11). Both repositories: the
 client (this one) and the API server (`c:/projects/ffapi`). Built from a
 survey of both on 2026-11-18. The survey's findings are summarised in

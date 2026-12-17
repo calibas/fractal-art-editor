@@ -244,7 +244,7 @@ pub struct Online<'a> {
     pub variations: &'a [crate::api::types::VariationListItem],
     pub effects: &'a [crate::api::types::EffectListItem],
     /// The curated online scripts of the kinds a picker uses
-    /// (docs/projects/one-list.md, L3), offered until adopted.
+    /// (docs/archive/projects/one-list.md, L3), offered until adopted.
     pub scripts: &'a [crate::api::types::ScriptListItem],
 }
 

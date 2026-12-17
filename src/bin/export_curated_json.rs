@@ -1,5 +1,5 @@
 //! Write the curated manifest: everything the app ships, as the records
-//! the API's seeding sync imports (docs/projects/curated-content.md,
+//! the API's seeding sync imports (docs/archive/projects/curated-content.md,
 //! *Seeding and syncing*; `fae::curated`).
 //!
 //! ```text

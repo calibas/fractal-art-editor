@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One-shot: pyfae's docs, examples and tests say `.fae` (docs/projects/rename.md,
+"""One-shot: pyfae's docs, examples and tests say `.fae` (docs/archive/projects/rename.md,
 step 4). Loading and saving never looked at the extension; a `.fflame`
 still loads. References to the tests/visual/configs/2d fixtures, which
 stay `.fflame`, are untouched."""

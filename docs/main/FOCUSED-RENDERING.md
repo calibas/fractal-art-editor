@@ -141,7 +141,7 @@ shrinks.
 ### Choosing the planner, and what a plan may take
 
 Both are the flame's, saved with it and set in the Paths panel
-([plan-controls.md](../projects/plan-controls.md)).
+([plan-controls.md](../archive/projects/plan-controls.md)).
 
 **`cylinder_planner`** (`PlanChoice`): Auto is the planners in their
 order. Forward, Inverse walk and Sampling are that planner or its
@@ -182,7 +182,7 @@ share a plan and draw to even grain through it. None changes a finished
 picture but the heaviest sample's cap, by what it withholds.
 
 **A run of a video's frames shares a plan**
-([video-plans.md](../projects/video-plans.md); `VideoPlans`, on by
+([video-plans.md](../archive/projects/video-plans.md); `VideoPlans`, on by
 default). `scene::runs::schedule` groups consecutive frames whose views
 one disc holds within the plan margin of the smallest, from the views
 alone; `FlameRenderer::set_plan_disc` makes `load_config` plan for that
@@ -227,7 +227,7 @@ is always replayed. The inverse walk and family M do not plan xaos flames;
 the forward planner and the ladder do.
 
 **A plan learns its rates from the render**
-([plan-reuse.md](../projects/plan-reuse.md), part D; the desktop app). A
+([plan-reuse.md](../archive/projects/plan-reuse.md), part D; the desktop app). A
 plan holds every word that reaches the view's disc, and most of what it
 draws misses the frame: measured on Julian Disc, a tight plan landed 11%
 to 24% of its samples and a wide one 3% to 6%, over half the probability
@@ -257,7 +257,7 @@ one deposits one over it, and the part of the picture it carries is made
 of fewer, heavier hits: the same light, grainier until it has had that
 many times the samples -- a picture stopped at its iteration limit shows
 it as a patch of another shade
-([plan-reuse.md](../projects/plan-reuse.md), *The wedge again*). Lower,
+([plan-reuse.md](../archive/projects/plan-reuse.md), *The wedge again*). Lower,
 a word that lands is drawn at no less than one over it: at 1, its
 probability, the grain even and fewer samples landing (1.1 times the
 plan as made on Julian Disc, against 2.9 and 6.0).
@@ -270,16 +270,15 @@ deposit is HELD to the setting, where a long probe's word once deposited
 
 **A forced sample's weight is not always one**: a word drawn off its
 probability deposits `1 / draw`, a word at a learned rate one over the
-rate, and under xaos the ratio above. The
-histogram is u32 hundredths, so such a sample deposits whole numbers
-drawn by chance, a channel at a time: its weight times what the plain
-render writes, each channel truncated as the plain render truncates it
-(`ct_round`; the tile scatter rounds the same way from the sample's
-forced weight). Truncating the product dimmed a sample weighing 0.2258 by
-2.6%; rounding the scale and truncating the channels under it made the
-colour depend on the weight (a dark palette drew teal under heavy words
-and blue under the others). A weight of one draws nothing and deposits
-exactly what the plain render does.
+rate, and under xaos the ratio above. Every deposit is rounded to whole
+hundredths by chance, a forced sample's as a plain one's (`deposit`;
+[COLOR.md](COLOR.md)), so its mean is its weight times the sample,
+colour and all. (Before the plain render rounded so, 2026-12-16, a
+forced sample had its own rounding, `ct_round`, matched to the plain
+render's truncation: truncating the product dimmed a sample weighing
+0.2258 by 2.6%, and rounding the scale and truncating the channels
+under it made the colour depend on the weight -- a dark palette drew
+teal under heavy words and blue under the others.)
 
 ---
 
@@ -307,7 +306,7 @@ Two consequences:
   buffer counts each dispatch at what it stood for -- its samples times
   the scale of the plan it was drawn with (`equivalent_in_buffer`) -- so
   the standby's samples stay good when the tight plan lands
-  ([plan-reuse.md](../projects/plan-reuse.md), part A; this was
+  ([plan-reuse.md](../archive/projects/plan-reuse.md), part A; this was
   considered and dropped as tracker P7, and is measured there against
   that entry's reasons). A proving planner's plan on the way is a whole
   plan too, and keeps it. The picture still restarts
@@ -644,7 +643,7 @@ swapped in on that frame. A plan for the view itself is never made with
 a margin: that would cost the picture you stop on its efficiency.
 
 **A move a wide plan covers starts no tight plan at once**
-([plan-reuse.md](../projects/plan-reuse.md), part B). While a plan made
+([plan-reuse.md](../archive/projects/plan-reuse.md), part B). While a plan made
 for a disc up to 2.5 times the view's radius draws all of the view, the
 tight plan waits until the view has been still for `TIGHTEN_AFTER` (3 s),
 and replaces the wide one without a restart. Meanwhile, if neither the

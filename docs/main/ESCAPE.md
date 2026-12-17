@@ -587,7 +587,7 @@ fn escaped(s, p) {
   exactly** (`key: #{ value: u32(0x9abcdef0) }`, `n: #{ value:
   i32(-123456789) }`; since 0.7.0, every kind: formulas, colourings,
   solids, fields, variations, effects, simulation models and colourings;
-  [exact-u32-parameters.md](../projects/exact-u32-parameters.md)): a
+  [exact-u32-parameters.md](../archive/projects/exact-u32-parameters.md)): a
   float slot holds an integer exactly only to 2^24, so it is two, `key.hi`
   and `key.lo` (a variation's `key_hi` / `key_lo`), its 16-bit halves, and
   the script reads `p.key` as the `u32` they make (`(hi << 16) | lo` on
@@ -2295,7 +2295,7 @@ polar angle for the bulb (kept by its turns about z). The tests hold both
 to CPU twins (`gpu_tests::Solid`), pixel for pixel on the GPU.
 
 **A solid's distance from its nearest pass to a trap**
-(`escape::trap`; [solid-trap-distance.md](../projects/solid-trap-distance.md)).
+(`escape::trap`; [solid-trap-distance.md](../archive/projects/solid-trap-distance.md)).
 Every solid with an orbit -- the Mandelbox, the Mandelbulb, the
 quaternion Julia, the KIFS, and a Rhai solid whose state keeps `dr` -- can
 draw its surface from the closest its orbit comes to a shape instead of

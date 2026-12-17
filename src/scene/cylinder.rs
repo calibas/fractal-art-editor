@@ -262,7 +262,7 @@ pub const ROOT_PROBE_SHRINK: f64 = 1e-2;
 /// and it costs a few hundred bound evaluations.
 pub const ROOT_PROBE_PASS: f64 = 0.5;
 
-/// **Which planner plans a flame** (docs/projects/plan-controls.md): the
+/// **Which planner plans a flame** (docs/archive/projects/plan-controls.md): the
 /// user's choice, saved with the flame. `Auto` is the planners in their
 /// order (`Cylinders::plan_inner`); any other is that planner or a refusal
 /// that says so (`NoCylinders::Chosen`), never another planner in its
@@ -295,7 +295,7 @@ impl PlanChoice {
 }
 
 /// **How complete a plan must be, and so how much work it may take**
-/// (docs/projects/plan-controls.md): the user's, saved with the flame.
+/// (docs/archive/projects/plan-controls.md): the user's, saved with the flame.
 /// `Normal` is what every plan was before there was a choice.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -320,7 +320,7 @@ impl Completeness {
 }
 
 /// **What a plan may take, counted in what the planner does**
-/// (docs/projects/plan-controls.md). It was a time (`TIME_BUDGET`, 20 s):
+/// (docs/archive/projects/plan-controls.md). It was a time (`TIME_BUDGET`, 20 s):
 /// a plan then depended on the machine, and for the ladder so did the
 /// picture -- a slower machine's plan held fewer of the view's words.
 /// Counted in work, the same flame and view give the same plan anywhere.
@@ -348,7 +348,7 @@ pub struct Work {
 
 /// [`Work::nodes`] and [`Work::points`] at `Normal`: past what any plan
 /// of the corpus takes that finished inside the old 20 s
-/// (docs/projects/plan-controls.md, section 5, where they were counted:
+/// (docs/archive/projects/plan-controls.md, section 5, where they were counted:
 /// `what_plans_take_in_nodes`). The walk's largest there pulled back 10.5
 /// million points, in 7 s; at 0.2 to 2 million points a second this limit
 /// is one to five minutes of planning. The forward search's largest
@@ -1736,7 +1736,7 @@ impl Cylinders {
         // expanded is kept as it stands, as the depth cap keeps its
         // frontier -- complete, less efficient. Counted, not timed, so the
         // same view gives the same plan on any machine
-        // (docs/projects/plan-controls.md); where a plan blocks the page
+        // (docs/archive/projects/plan-controls.md); where a plan blocks the page
         // it is cut by the clock as well (`PlanOptions::inline`), which
         // changes its efficiency and nothing else. Checked between nodes,
         // so each node is either expanded whole or kept whole; and not
@@ -2714,7 +2714,7 @@ pub fn pack_words_carried(cyl: &Cylinders, flame: &Flame, carried: bool) -> Vec<
 
 /// [`pack_words_carried`], and where `rated` and there is room, **the
 /// chances the words are drawn with as a run of their own**
-/// (docs/projects/plan-reuse.md, part D): each word's cumulative chance
+/// (docs/archive/projects/plan-reuse.md, part D): each word's cumulative chance
 /// again, the word count rounded up to even, ending where the deposits
 /// start (`out[6]`) -- so the renderer can rewrite chances and deposits
 /// in one write as it learns which words land, and the kernel reads them
@@ -10981,7 +10981,7 @@ mod tests {
     /// the outermost map applies last), none of its words extends
     /// another, and it carries at least the full plan's measure.
     /// **A plan's limit is work, and a plan at its limit is the same plan
-    /// twice** (docs/projects/plan-controls.md). The forward search
+    /// twice** (docs/archive/projects/plan-controls.md). The forward search
     /// stopped after 0, 5, 40 and 400 nodes: marked, complete (every word
     /// of the full plan extends one of its words, and it holds at least
     /// the full plan's measure), deeper with more work -- and made again,
@@ -11057,7 +11057,7 @@ mod tests {
     }
 
     /// **A planner chosen plans, or refuses by name**
-    /// (docs/projects/plan-controls.md): never another in its place.
+    /// (docs/archive/projects/plan-controls.md): never another in its place.
     #[test]
     fn a_chosen_planner_plans_or_says_why_not() {
         use crate::scene::backward::PlanOptions;

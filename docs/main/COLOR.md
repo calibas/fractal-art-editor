@@ -412,19 +412,28 @@ follow.
 - **Overflow** needs about 43 million unit-weight hits on one pixel
   within one batch (2³² / 100), since the histogram is cleared every
   batch.
-- **Truncation** costs each deposit less than one unit per channel, under
-  1/100 of full scale at weight 1. A weight under 1/100 deposits nothing
-  on the ordinary path. Under importance sampling the scale is instead
-  rounded stochastically (`is_deposit` in
-  [shaders/core/header.wgsl](../../shaders/core/header.wgsl): the floor,
-  plus one with probability equal to the fraction), with one draw shared
-  by all four channels, so the expected deposit is exact.
+- **Rounding.** Each of a sample's four words is rounded to a whole
+  number **by chance**: down, or up with the chance of its fraction
+  (`deposit` in [shaders/core/rng.wgsl](../../shaders/core/rng.wgsl),
+  `u32(v + u)`), on one draw `u` shared by the four, so the mean of what
+  a sample writes is exactly the sample -- its colour at any brightness,
+  its light at any weight, a weight under 1/100 included. The draw is a
+  per-thread Weyl sequence (one add a plot, its own stream: the chaos
+  game is untouched), a multiple of 2^-16 so the sum is exact for any
+  word under 256. It replaced truncation (2026-12-16;
+  [colour-deposit.md](../projects/colour-deposit.md)): the colour is
+  linear when stored, so a dark palette colour is a few hundredths a
+  channel, and truncating every sample alike lost up to a quarter of a
+  channel and moved the hue (a teal Grand Julian rendered blue); a
+  weight under 1/100 deposited nothing. It costs no measurable speed.
 
 The tiled sample-emit export path
 ([accumulate_samples.wgsl](../../shaders/core/accumulate_samples.wgsl))
-and the CPU-histogram path
-([src/export/high_res.rs](../../src/export/high_res.rs)) use the same
-scale and weighting.
+rounds the same way, its draw a hash of the sample itself (where it
+landed and its colour, never its slot, so an export is the same twice);
+the CPU-histogram path
+([src/export/high_res.rs](../../src/export/high_res.rs)) adds the exact
+value in f64, which is the rounding's mean.
 
 **Spatial filter.** Between the compute pass and the fold, an optional
 bilateral Gaussian ([shaders/histogram_blur.wgsl](../../shaders/histogram_blur.wgsl),

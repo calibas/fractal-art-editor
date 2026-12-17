@@ -3467,7 +3467,7 @@ impl App {
                 }
                 // **A plan the view waits for being made** (tracker P10; a
                 // tight plan, or a wide plan made ahead of the view:
-                // docs/projects/plan-reuse.md): the dispatch is capped so
+                // docs/archive/projects/plan-reuse.md): the dispatch is capped so
                 // the planner's round trips, queued behind it, wait for
                 // little, and the governor HOLDS -- the planner's GPU work
                 // lengthens these frames, and read as the render's cost it
@@ -5160,7 +5160,7 @@ mod governor_tests {
 }
 
 /// **The machine's Focused Rendering settings, handed to the renderer**
-/// (`SystemSettings::focused`; docs/projects/plan-controls.md, section 4).
+/// (`SystemSettings::focused`; docs/archive/projects/plan-controls.md, section 4).
 ///
 /// A replayed plan learns from the render which of its words land in the
 /// frame on the desktop only: it takes the frame-coverage buffer's

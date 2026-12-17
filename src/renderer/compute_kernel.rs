@@ -42,7 +42,7 @@ pub enum TargetingState {
     /// attractor has to admit it.
     ///
     /// `capped`: the plan stopped at its limit of work
-    /// (`Cylinders::capped`; docs/projects/plan-controls.md) -- complete
+    /// (`Cylinders::capped`; docs/archive/projects/plan-controls.md) -- complete
     /// and less efficient from a proving planner, short of what it was
     /// looking for from the ladder, whose `unfound` says by how much.
     Active { words: usize, depth: usize, speedup: f64, mass: f64, lost: f64, unfound: f64, capped: bool },
@@ -362,7 +362,7 @@ struct Standby {
 const STANDBY_MARGIN: f64 = 2.0;
 
 /// **A plan's draw rates, learned from the render**
-/// (docs/projects/plan-reuse.md, part D). A plan holds every word that
+/// (docs/archive/projects/plan-reuse.md, part D). A plan holds every word that
 /// reaches the view's disc; most of what it draws misses the frame, and
 /// the misses are in particular words (measured on Julian Disc: over half
 /// a tight plan's probability in words that land nothing). The kernel
@@ -647,7 +647,7 @@ impl Rates {
 }
 
 /// **How long a view a wide plan draws must hold still before its tight
-/// plan is made** (docs/projects/plan-reuse.md, part B). A move the wide
+/// plan is made** (docs/archive/projects/plan-reuse.md, part B). A move the wide
 /// plan covers is lit by it at once and loses nothing when a tighter plan
 /// replaces it (part A), so the tight plan is no longer urgent: started
 /// 250 ms after every move, it was nine seconds of planning beside the
@@ -784,7 +784,7 @@ pub struct FlameRenderer {
     /// mode goes ~N× dimmer than steady-state for N drag frames.
     samples_in_buffer: u64,
     /// **What the buffer holds, in iterations of the plain chaos game**
-    /// (docs/projects/plan-reuse.md, part A): each dispatch's samples
+    /// (docs/archive/projects/plan-reuse.md, part A): each dispatch's samples
     /// times the scale of the plan it was drawn with
     /// (`Cylinders::iteration_scale`; 1 with no plan), summed. A pixel's
     /// density is its hits over this. Counted a dispatch at a time, and
@@ -921,7 +921,7 @@ pub struct FlameRenderer {
     /// the measurement that chose it.
     cap_for_plans_ahead: bool,
     /// The machine's settings for plans about the view
-    /// (`set_plan_pacing`; docs/projects/plan-controls.md, section 4): how
+    /// (`set_plan_pacing`; docs/archive/projects/plan-controls.md, section 4): how
     /// many of the view's radii a plan in reserve is made for, whether a
     /// wide plan is kept ahead of the view at all, and how long the view
     /// rests under one before its exact plan is made.
@@ -1037,11 +1037,11 @@ pub struct FlameRenderer {
     picture_restart: bool,
     /// Whether a whole plan replacing a whole plan keeps the picture
     /// (`plan_replaced`); off, every plan applied restarts it, as before
-    /// docs/projects/plan-reuse.md. For telling a glitch's cause apart
+    /// docs/archive/projects/plan-reuse.md. For telling a glitch's cause apart
     /// (`FAE_PLAN_RESTARTS`).
     keeps_picture: bool,
     /// Whether a replayed plan's draw rates are learned from the render
-    /// (`Rates`; docs/projects/plan-reuse.md, part D).
+    /// (`Rates`; docs/archive/projects/plan-reuse.md, part D).
     rate_learning: bool,
     /// Whether the table on the GPU has the run of chances the kernel
     /// then draws by (`CYLINDER_RATES`): the plan drawn learns its rates.
@@ -1061,7 +1061,7 @@ pub struct FlameRenderer {
     /// stays inside it is still fully covered by the plan.
     applied_view: Option<crate::scene::cylinder::View>,
     /// **The disc a run of a video's frames shares a plan for**
-    /// (`set_plan_disc`, docs/projects/video-plans.md): `load_config`
+    /// (`set_plan_disc`, docs/archive/projects/video-plans.md): `load_config`
     /// plans for it and not for the frame's view, once, and every frame
     /// of the run draws through that plan.
     run_disc: Option<crate::scene::cylinder::View>,
@@ -3277,7 +3277,7 @@ impl FlameRenderer {
             // UI thread.
             false
         } else if let Some(disc) = self.plan_disc(config) {
-            // **A frame of a run** (docs/projects/video-plans.md): the
+            // **A frame of a run** (docs/archive/projects/video-plans.md): the
             // run's plan, made for its disc when its first frame comes
             // and drawn by every frame after -- a replay plots in the
             // world's coordinates, so all a frame's view changes is the
@@ -4783,7 +4783,7 @@ impl FlameRenderer {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         config.flame.has_xaos().hash(&mut h);
-        // Which planner and how complete (docs/projects/plan-controls.md):
+        // Which planner and how complete (docs/archive/projects/plan-controls.md):
         // each is another plan.
         (config.cylinder_planner, config.cylinder_completeness).hash(&mut h);
         // Post-symmetry, all of it: a plan holds the words some copy of
@@ -5120,7 +5120,7 @@ impl FlameRenderer {
         changed
     }
 
-    /// **The frames after this are a run's** (docs/projects/video-plans.md):
+    /// **The frames after this are a run's** (docs/archive/projects/video-plans.md):
     /// they share one plan, made for `disc` -- which holds each of their
     /// views (`scene::runs::schedule`) -- when the first of them is
     /// loaded. A frame whose view the disc does not hold is planned for
@@ -5322,7 +5322,7 @@ impl FlameRenderer {
         // trimmed and the plan drawn were three copies of it, made on the
         // render's thread each time a plan was applied: 160 to 240 ms of
         // the frame a plan of 50,000 to 95,000 words of 96 symbols landed
-        // on (docs/projects/plan-reuse.md).
+        // on (docs/archive/projects/plan-reuse.md).
         use std::sync::Arc;
         let full = planned.map(Arc::new);
         let cuts = !removals.is_empty() || (trim.0 > 0.0 && trim.1 > 0);
@@ -5653,7 +5653,7 @@ impl FlameRenderer {
     }
 
     /// **A whole plan was put in place of what was drawing: must the
-    /// picture start again?** (docs/projects/plan-reuse.md, part A.) Not
+    /// picture start again?** (docs/archive/projects/plan-reuse.md, part A.) Not
     /// where everything in the buffer was drawn complete for this view and
     /// a plan is drawn now: the buffer counts each dispatch at what it
     /// stood for (`equivalent_in_buffer`), so the standby's samples stay
@@ -5739,7 +5739,7 @@ impl FlameRenderer {
     }
 
     /// **The machine's settings for plans about the view**
-    /// (docs/projects/plan-controls.md, section 4): `margin`, the view's
+    /// (docs/archive/projects/plan-controls.md, section 4): `margin`, the view's
     /// radii a plan in reserve is made for; `wide_plans`, whether one is
     /// kept ahead of the view at all (off, every stop is planned for
     /// exactly, and a held reserve is let go); `tighten_after`, how long
@@ -5845,7 +5845,7 @@ impl FlameRenderer {
             return None;
         }
         // **The wide plan this one replaces goes back in reserve**
-        // (docs/projects/plan-reuse.md, part B): it still holds the view
+        // (docs/archive/projects/plan-reuse.md, part B): it still holds the view
         // with room to spare, and making another like it was eleven
         // seconds of planning on Julian Disc at 80,000, after every view
         // left alone long enough to be given its tight plan.
@@ -6128,7 +6128,7 @@ impl FlameRenderer {
     }
 
     /// Learn a replayed plan's draw rates from the render
-    /// (docs/projects/plan-reuse.md, part D), from the next plan applied.
+    /// (docs/archive/projects/plan-reuse.md, part D), from the next plan applied.
     pub fn set_rate_learning(&mut self, on: bool) {
         self.rate_learning = on;
     }
@@ -7601,6 +7601,113 @@ mod fog_tests {
         sum.map(|s| s / weight)
     }
 
+    /// The gasket of the fog gates, one colour, in 2D or 3D, `N` x `N`;
+    /// `edit` sets what a gate asks.
+    fn gasket_one_colour(srgb: [f32; 3], three_d: bool) -> FractalConfig {
+        let mut cfg = FractalConfig::default();
+        cfg.flame.transforms.clear();
+        for (e, f) in [(0.0f32, 0.0f32), (0.5, 0.0), (0.25, 0.5)] {
+            let mut t = crate::scene::transforms::Transform::default();
+            (t.a, t.b, t.c, t.d, t.e, t.f) = (0.5, 0.0, 0.0, 0.5, e, f);
+            t.weight = 1.0;
+            t.color = 0.5;
+            t.variations.clear();
+            t.variation_order.clear();
+            t.set_variation("linear", 1.0);
+            cfg.flame.transforms.push(t);
+        }
+        let stop = |position: f32| crate::scene::palette::ColorStop { position, color: srgb };
+        cfg.palette = crate::scene::palette::Palette::new("one colour", vec![stop(0.0), stop(1.0)]);
+        cfg.render_mode = if three_d { crate::scene::transforms::RenderMode::ThreeD } else { crate::scene::transforms::RenderMode::TwoD };
+        cfg.perspective_strength = 0.0;
+        cfg.zoom = 1.6;
+        (cfg.pan_x, cfg.pan_y) = (-0.25, -0.25);
+        if three_d {
+            cfg.camera_z = 2.0;
+        }
+        cfg.levels_enabled = false;
+        cfg
+    }
+
+    /// The accumulator's light (summed) and density-weighted mean colour,
+    /// after `frames` dispatches of `cfg`.
+    fn light_and_colour(device: &wgpu::Device, queue: &wgpu::Queue, cfg: &FractalConfig, frames: usize) -> (f64, [f64; 3]) {
+        const N: u32 = 64;
+        let mut r = FlameRenderer::with_palette_size(device, queue, wgpu::TextureFormat::Rgba8Unorm, N, N, &cfg.flame, cfg.palette_size);
+        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("load") });
+        r.load_config(device, &mut enc, queue, cfg, &cfg.palette, 64, 20);
+        queue.submit(Some(enc.finish()));
+        for _ in 0..frames {
+            let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
+            let k = r.compute_pass(
+                &mut enc, queue, device, 32, 64, 20, cfg.zoom, cfg.pan_x as f32, cfg.pan_y as f32, cfg.rotation,
+                cfg.camera_rotation_x, cfg.camera_rotation_y, cfg.camera_bank, cfg.camera_x, cfg.camera_y, cfg.camera_z,
+                cfg.speed_factor, true, false,
+            );
+            r.accumulate_pass(&mut enc, queue, device, k);
+            queue.submit(Some(enc.finish()));
+            let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        }
+        let (mut sum, mut weight) = ([0.0f64; 3], 0.0f64);
+        for p in r.read_accumulator_blocking(device, queue) {
+            for k in 0..3 {
+                sum[k] += p[k] * p[3];
+            }
+            weight += p[3];
+        }
+        r.destroy();
+        (weight, sum.map(|s| s / weight.max(f64::MIN_POSITIVE)))
+    }
+
+    /// **A dark colour is stored as it is** (docs/projects/colour-deposit.md,
+    /// gate 1). Every sample of a one-colour palette is that colour, so the
+    /// picture's mean colour is the palette's, decoded to linear. Each
+    /// sample used to be cut to whole hundredths of a channel, always
+    /// down: (0.19, 0.21, 0.35) in sRGB is (0.026, 0.032, 0.099) linear and
+    /// was stored as (0.02, 0.03, 0.09) -- 23% of the red gone, the hue
+    /// moved. Rounded by chance, its mean is the colour.
+    #[test]
+    fn a_dark_colour_is_stored_as_it_is() {
+        let Some((device, queue)) = super::memory_tests::device() else {
+            eprintln!("no GPU adapter; skipping");
+            return;
+        };
+        for srgb in [[0.19f32, 0.21, 0.35], [0.05, 0.14, 0.26]] {
+            let (_, got) = light_and_colour(&device, &queue, &gasket_one_colour(srgb, false), 4);
+            let want = srgb.map(|c| (c as f64).powf(2.2));
+            for k in 0..3 {
+                // Within 1% of the channel, or a hundredth of a unit where
+                // the channel is a unit or less.
+                let off = (got[k] - want[k]).abs();
+                assert!(off < 0.01 * want[k] + 1e-4, "sRGB {srgb:?}: stored {got:?}, the colour is {want:?} (channel {k} off by {:.2}%)", 100.0 * off / want[k]);
+            }
+        }
+    }
+
+    /// **A faint sample keeps its light** (gate 2). The far-density fade
+    /// weights every sample of a flat gasket two units in front of an
+    /// orthographic camera by `exp(-4 * fade)`; the picture's light, against
+    /// the fade off, is that weight. Truncated, a weight under a hundredth
+    /// deposited nothing at all, and the fade ended in a hard edge there.
+    #[test]
+    fn a_faint_sample_keeps_its_light() {
+        let Some((device, queue)) = super::memory_tests::device() else {
+            eprintln!("no GPU adapter; skipping");
+            return;
+        };
+        let base = gasket_one_colour([0.8, 0.6, 0.4], true);
+        let (full, _) = light_and_colour(&device, &queue, &base, 4);
+        assert!(full > 0.5, "the gasket put only {full:.3} in view");
+        for w in [0.3725f64, 0.004] {
+            let mut cfg = base.clone();
+            cfg.far_density_fade = (-(w.ln()) / 4.0) as f32;
+            cfg.far_density_fade_start = 0.0;
+            let (light, _) = light_and_colour(&device, &queue, &cfg, 4);
+            let ratio = light / full;
+            assert!((ratio / w - 1.0).abs() < 0.03, "a sample weighted {w} keeps {ratio:.5} of its light");
+        }
+    }
+
     /// A renderer that is only ever LOADED -- render() for exports, the
     /// CLI, thumbnails, the visual suite -- fogs toward the config's
     /// background. load_config set the renderer's background colour but
@@ -7623,8 +7730,8 @@ mod fog_tests {
     /// tonemap decodes it before compositing. Mixing toward the raw value
     /// made a 0.5 grey background's fog 0.5 linear -- about sRGB 0.73,
     /// visibly lighter than the background around it. (The histogram
-    /// truncates each deposit to 1/100, so the decoded 0.2176 reads back
-    /// as 0.21.)
+    /// truncated each deposit to 1/100, and the decoded 0.2176 read back as
+    /// 0.21; rounded by chance it reads back as itself.)
     #[test]
     fn fog_heads_for_the_decoded_background() {
         let Some((device, queue)) = super::memory_tests::device() else {
@@ -7635,7 +7742,7 @@ mod fog_tests {
         let decoded = 0.5f64.powf(2.2);
         for c in rgb {
             assert!(
-                (c - decoded).abs() < 0.015,
+                (c - decoded).abs() < 0.003,
                 "a fully fogged sample over a 0.5 grey background is {rgb:?}; the decoded background is {decoded:.4}"
             );
         }

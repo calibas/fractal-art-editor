@@ -1,5 +1,7 @@
 # Focused Rendering: a plan that does not depend on the clock, and controls
 
+> **Archived 2026-12-16** -- finished: merged with `deep-zoom-symmetry` (PR #197). Its settings moved the same day from the Rendering menu to the Rendering panel's Deep Zoom section. Reference: [FOCUSED-RENDERING.md](../../main/FOCUSED-RENDERING.md), [UI.md](../../main/UI.md) (*Rendering*). Leftovers in [BACKLOG.md](../../projects/BACKLOG.md) (*Flame deep zoom*).
+
 **Status 2026-12-15:** built on `deep-zoom-symmetry` (section 7), not seen in the app.
 Asked by the user: choose the planner (Auto as today), control how far
 beyond the view a plan reaches, how complete it must be and what it may

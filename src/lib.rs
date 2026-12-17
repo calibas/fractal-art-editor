@@ -32,7 +32,7 @@ pub(crate) const WEB_MAX_PIXEL_RATIO: f64 = 1.5;
 pub mod gpu;
 #[cfg(feature = "web-app")]
 mod ui;
-/// The server's previews (docs/projects/previews.md): render every app
+/// The server's previews (docs/archive/projects/previews.md): render every app
 /// built-in's Catalog preview and upload it (`src/bin/export_previews.rs`).
 #[cfg(all(feature = "web-app", not(target_arch = "wasm32")))]
 pub use ui::preview_export;

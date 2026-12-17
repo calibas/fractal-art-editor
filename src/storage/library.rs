@@ -290,7 +290,7 @@ fn formula_entry(file: &str, source: &str, origin: Origin, link: Link) -> Entry 
 }
 
 // ============================================================================
-// Compiled files (docs/projects/one-list.md; once the plug-ins, P3 step 2)
+// Compiled files (docs/archive/projects/one-list.md; once the plug-ins, P3 step 2)
 // ============================================================================
 
 /// A GPU Rhai file of the formula store -- a shipped example or a file of
@@ -995,7 +995,7 @@ fn value(t, p, ctx) { #{ rotation: t } }";
     /// An effect file compiles under its key, its source carried under it,
     /// and is offered; the second ask is the cache's (the source is not read
     /// again); forgetting stops the offer; a file of no list's kind is
-    /// refused (docs/projects/one-list.md).
+    /// refused (docs/archive/projects/one-list.md).
     #[test]
     fn an_effect_file_compiles_once_and_is_offered() {
         let src = "const INFO = #{ title: \"Tint test\", id: \"1d2e3f4a-5b6c-4d7e-8f9a-0b1c2d3e4f5a\" };\nfn effect(c, p) { c }\n";
