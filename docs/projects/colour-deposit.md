@@ -312,10 +312,15 @@ most in green and blue, curliecue2's bands smoother; re-made with
 `--update-baseline`, which rewrites only those. The library's 2,514
 tests pass.
 
-**Not done:** the WASM suite's seven exact-hash baselines
-(`tests/visual/wasm/test_wasm.py`): it drives Chrome through
-chromedriver, which is not installed here, and Selenium would download
-it; the user's call. Every flame one will move.
+**The WASM suite's seven exact-hash baselines**, re-made
+(`test_wasm.py --baselined --update-baseline`, after the user ran it
+once). On the way: the suite had found only the 2d category's configs
+since the `.fae` rename (it looked for `.fflame`), so six of its seven
+baselines had not been checked since October and were stale -- the old
+`2d-simple-linear` a solid square from before persistent orbits, where
+the desktop has drawn a speckle since 2026-10-01. Each new one is the
+desktop's render of the same config: five exactly (mean difference
+0.00), the two variations configs within 0.9 and 2.4 levels.
 
 **Decision 3, the far fade's edge:** the formula as written. On Cup (3D)
 no edge was seen either way, and with the density rounded by chance a

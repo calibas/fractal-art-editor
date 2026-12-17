@@ -75,7 +75,9 @@ class WasmTestRunner:
         # §7). cmd runs the .bat; anything else has bash for the .sh.
         if sys.platform == 'win32':
             script = 'build-wasm.bat'
-            cmd = ['cmd', '/c', script]
+            # By its full path: with NoDefaultCurrentDirectoryInExePath set,
+            # cmd does not look in the current folder for a bare name.
+            cmd = ['cmd', '/c', str((CONFIG['build_dir'] / script).resolve())]
         else:
             script = 'build-wasm.sh'
             cmd = ['bash', script]
@@ -142,7 +144,7 @@ class WasmTestRunner:
             raise Exception(f'Failed to launch Chrome: {e}\n'
                           'Make sure Chrome and chromedriver are installed.')
 
-    def discover_configs(self, category_filter: Optional[str] = None) -> List[Dict]:
+    def discover_configs(self, category_filter: Optional[str] = None, baselined: bool = False) -> List[Dict]:
         """Discover test configs"""
         configs = []
         categories = CATEGORIES if category_filter is None else [category_filter]
@@ -153,9 +155,17 @@ class WasmTestRunner:
             if not category_dir.exists():
                 continue
 
-            for config_file in sorted(category_dir.glob('*.fflame')):
+            # `.fae`, and `.fflame` (the configs' name until 2026-11-26).
+            # Globbing `.fflame` alone after the rename found only the 2d
+            # category's six: every other category, and six of the seven
+            # baselines, were skipped without a word.
+            files = list(category_dir.glob('*.fae')) + list(category_dir.glob('*.fflame'))
+            for config_file in sorted(files):
                 # Skip warmup config
-                if config_file.name == 'warmup.fae':
+                if config_file.stem == 'warmup':
+                    continue
+                # `--baselined`: only the configs that have a baseline.
+                if baselined and not (CONFIG['baseline_dir'] / f'{category}-{config_file.stem}.png').exists():
                     continue
 
                 # Load and validate config
@@ -357,9 +367,9 @@ class WasmTestRunner:
         except Exception as e:
             print(f'    Warning: Could not get browser logs: {e}')
 
-    def run_all_tests(self, category_filter: Optional[str] = None) -> bool:
+    def run_all_tests(self, category_filter: Optional[str] = None, baselined: bool = False) -> bool:
         """Run all tests"""
-        configs = self.discover_configs(category_filter)
+        configs = self.discover_configs(category_filter, baselined)
 
         if not configs:
             print('No test configs found!')
@@ -457,6 +467,9 @@ def main():
                         help='Write baselines for the configs that rendered in this run')
     parser.add_argument('--category', choices=CATEGORIES,
                         help='Run only the tests in this category')
+    parser.add_argument('--baselined', action='store_true',
+                        help='Run only the configs that already have a baseline '
+                             '(with --update-baseline: re-make those, add none)')
     args = parser.parse_args()
 
     runner = WasmTestRunner()
@@ -472,7 +485,7 @@ def main():
         runner.launch_browser()
 
         # Run tests
-        success = runner.run_all_tests(args.category)
+        success = runner.run_all_tests(args.category, args.baselined)
 
         # Update baselines if requested: only this run's renders (each
         # test deletes its old output first, so a PNG here is this run's).
