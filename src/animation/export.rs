@@ -1385,6 +1385,7 @@ pub async fn export_animation(
         (Vec::new(), Vec::new())
     };
     let mut run_at = 0usize;
+    let _note = crate::gpu::activity::export_running();
 
     let mut cancelled = false;
     for frame in 0..total_frames {
@@ -1412,6 +1413,8 @@ pub async fn export_animation(
         while runs.get(run_at).is_some_and(|r| !r.holds(frame as usize)) {
             run_at += 1;
         }
+        let starts_run = runs.get(run_at).is_some_and(|r| r.first == frame as usize && r.frames > 1);
+        crate::gpu::activity::set_export(Some((frame, total_frames, if starts_run { "planning a run and drawing" } else { "drawing" })));
         match runs.get(run_at) {
             Some(run) if run.frames > 1 => {
                 renderer.set_plan_disc(Some(run.disc));
@@ -1474,6 +1477,7 @@ pub async fn export_animation(
         };
         timing_stats.render_time_ms += render_start.elapsed().as_secs_f64() * 1000.0;
 
+        crate::gpu::activity::set_export(Some((frame, total_frames, "handing the frame to the encoder")));
         let send_start = Instant::now();
         if frame_tx.send(output.rgba_data).is_err() {
             // The writer is gone, which means FFmpeg failed. Its error
@@ -1931,6 +1935,114 @@ mod tests {
         let even = export("shared-even", VideoPlans::default());
         assert_eq!(each.plans_made, each.total_frames as u64);
         assert!(same.plans_made <= 3 && even.plans_made == same.plans_made, "{} and {} plans", same.plans_made, even.plans_made);
+    }
+
+    /// **A deep zoom exported the way the user's was** (a measurement:
+    /// watch the card's memory beside it). Julian Disc at 1920 by 1080
+    /// from `MEM_FROM` to `MEM_TO` in `MEM_FRAMES` frames of
+    /// `MEM_ITERS` samples, plans shared and even, to
+    /// `output/video-plans-memory.mp4`.
+    #[test]
+    #[ignore = "needs a GPU and ffmpeg"]
+    fn what_a_deep_video_export_does() {
+        struct Quiet;
+        impl crate::export::ExportReporter for Quiet {
+            fn progress(&mut self, _fraction: f32, _detail: &str) {}
+        }
+        let env = |k: &str, d: f64| std::env::var(k).ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(d);
+        let (from, to, frames, iters) = (env("MEM_FROM", 3e3), env("MEM_TO", 1e6), env("MEM_FRAMES", 60.0), env("MEM_ITERS", 2e7));
+        let mut cfg = crate::renderer::plan_gates::preset("Julian Disc").expect("the preset");
+        cfg.render_mode = crate::scene::transforms::RenderMode::TwoD;
+        cfg.cylinder_targeting = true;
+        cfg.max_iterations = iters as u64;
+        let at = {
+            let reg = crate::variations::global_registry();
+            crate::scene::backward::Backward::read(&cfg.flame, &reg).expect("walked").sample_point(0.75)
+        };
+        (cfg.pan_x, cfg.pan_y) = (at[0], at[1]);
+        cfg.zoom = from as f32;
+        let fps = 30u32;
+        let secs = frames / fps as f64;
+        let mut anim = Animation::new("Zoom".into(), secs);
+        anim.add_track(crate::animation::Track::linear("Zoom".into(), serde_json::json!(from), serde_json::json!(to), secs));
+        let config = AnimationExportConfig {
+            config: cfg,
+            animation: anim,
+            output_path: "output/video-plans-memory.mp4".into(),
+            width: 1920,
+            height: 1080,
+            fps,
+            iterations_per_thread: 1024,
+            // `MEM_NVENC=1`: the user's encoder (H.264 on NVENC, P6).
+            video_settings: if std::env::var_os("MEM_NVENC").is_some() {
+                VideoEncodingSettings { codec: VideoCodec::H264, hardware_accel: HardwareAccel::Nvenc, quality: 30, preset: EncodingPreset::NvencP6, tune: EncodingTune::Animation }
+            } else {
+                VideoEncodingSettings::default()
+            },
+            audio: None,
+            signals: Default::default(),
+            rung: ExportRung::default(),
+            plans: VideoPlans::default(),
+        };
+        // `MEM_BYSTANDER=1`: a second device in this process, as the
+        // app's is beside an export, submitting a small clear every 16 ms
+        // and waiting on it; whether it is lost, and when.
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let lost = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(f64, String)>::new()));
+        let t0 = std::time::Instant::now();
+        let bystander = std::env::var_os("MEM_BYSTANDER").map(|_| {
+            let (stop, lost) = (stop.clone(), lost.clone());
+            std::thread::spawn(move || {
+                let (device, queue) = crate::renderer::plan_gates::device();
+                let l = lost.clone();
+                device.set_device_lost_callback(move |reason, message| {
+                    l.lock().unwrap().push((t0.elapsed().as_secs_f64(), format!("{reason:?}: {message}")));
+                });
+                let tex = device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("bystander"),
+                    size: wgpu::Extent3d { width: 1920, height: 1080, depth_or_array_layers: 1 },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                    view_formats: &[],
+                });
+                let view = tex.create_view(&Default::default());
+                let (mut frames, mut slowest) = (0u64, 0.0f64);
+                while !stop.load(std::sync::atomic::Ordering::Acquire) && lost.lock().unwrap().is_empty() {
+                    let t = std::time::Instant::now();
+                    let mut enc = device.create_command_encoder(&Default::default());
+                    {
+                        let _pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("bystander"),
+                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                                view: &view,
+                                depth_slice: None,
+                                resolve_target: None,
+                                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
+                            })],
+                            ..Default::default()
+                        });
+                    }
+                    queue.submit(Some(enc.finish()));
+                    let _ = device.poll(wgpu::PollType::wait_indefinitely());
+                    slowest = slowest.max(t.elapsed().as_secs_f64());
+                    frames += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(16));
+                }
+                (frames, slowest)
+            })
+        });
+        let out = pollster::block_on(export_animation(config, &mut Quiet)).expect("the export");
+        println!("Julian Disc {from:e} to {to:e}, {} frames at 1080p: {} plans, {:.1} s", out.total_frames, out.plans_made, out.total_time_ms / 1000.0);
+        stop.store(true, std::sync::atomic::Ordering::Release);
+        if let Some(b) = bystander {
+            match b.join() {
+                Ok((frames, slowest)) => println!("  the second device: {frames} frames, the slowest {slowest:.2} s; lost: {:?}", lost.lock().unwrap()),
+                Err(_) => println!("  the second device's thread panicked; lost: {:?}", lost.lock().unwrap()),
+            }
+        }
     }
 
     /// A frame's motion-blur moments are its base config with the tracks

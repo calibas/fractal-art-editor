@@ -943,6 +943,60 @@ fn a_shared_plans_frame_lands_what_its_own_would() {
     assert!(same.1 / own.1 < 0.4, "without it, a quarter or so: {:.3}", same.1 / own.1);
 }
 
+/// **How long one dispatch of a video frame takes** (a measurement that
+/// prints): Julian Disc at 1920 by 1080, a frame drawn through a run's
+/// plan (the disc twice its view) as a video export draws it, at zooms
+/// from 3,000 deeper. Each dispatch timed alone (submitted and waited on)
+/// at `DISPATCH_IPT` iterations a thread (256: a quarter of the export's
+/// 1,024, so nothing here nears a driver's timeout), and scaled to 1,024.
+#[test]
+#[ignore = "needs a GPU"]
+fn how_long_a_video_frames_dispatch_takes() {
+    use crate::scene::cylinder::View;
+    const W: u32 = 1920;
+    const H: u32 = 1080;
+    let ipt: u32 = std::env::var("DISPATCH_IPT").ok().and_then(|v| v.parse().ok()).unwrap_or(256);
+    let zooms: Vec<f32> = std::env::var("DISPATCH_ZOOMS").ok().map(|v| v.split(',').filter_map(|z| z.parse().ok()).collect()).unwrap_or(vec![3e3, 3e4, 3e5]);
+    let (device, queue) = device();
+    let mut cfg = preset("Julian Disc").expect("the preset");
+    cfg.render_mode = RenderMode::TwoD;
+    cfg.cylinder_targeting = true;
+    let at = {
+        let reg = crate::variations::global_registry();
+        crate::scene::backward::Backward::read(&cfg.flame, &reg).expect("walked").sample_point(0.75)
+    };
+    (cfg.pan_x, cfg.pan_y) = (at[0], at[1]);
+    for zoom in zooms {
+        cfg.zoom = zoom;
+        let view = View::of(zoom as f64, at, W, H);
+        let mut r = FlameRenderer::with_palette_size(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, W, H, &cfg.flame, cfg.palette_size);
+        r.set_plan_disc(Some(View { radius: 2.0 * view.radius, ..view }));
+        let t = Instant::now();
+        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("load") });
+        r.load_config(&device, &mut enc, &queue, &cfg, &cfg.palette, ipt, 0);
+        queue.submit(Some(enc.finish()));
+        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        let planned = t.elapsed().as_secs_f64();
+        let mut ms = Vec::new();
+        for _ in 0..6 {
+            let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
+            r.compute_pass(&mut enc, &queue, &device, 128, ipt, 20, cfg.zoom, cfg.pan_x as f32, cfg.pan_y as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, cfg.speed_factor, true, false);
+            let t = Instant::now();
+            queue.submit(Some(enc.finish()));
+            let _ = device.poll(wgpu::PollType::wait_indefinitely());
+            ms.push(t.elapsed().as_secs_f64() * 1e3);
+        }
+        ms.sort_by(f64::total_cmp);
+        println!(
+            "Julian Disc at {zoom:e}: {}; planned in {planned:.1} s; a dispatch at {ipt} a thread {:.0} ms (most {:.0}), at 1,024 about {:.0} ms",
+            format!("{:?}", r.targeting_state()).chars().take(60).collect::<String>(),
+            ms[2],
+            ms[5],
+            ms[2] * 1024.0 / ipt as f64
+        );
+    }
+}
+
 /// **Rates learned of one view are not drawn with at another**
 /// (plan-reuse.md, part D). A pan in the app is drawn in overwrite mode
 /// and ends keeping its buffer: nothing resets the accumulation, and the

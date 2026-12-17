@@ -299,3 +299,34 @@ the time is the same: a 2-billion-sample 1280 by 720 frame took 5.7 to
 **Inferred, not reproduced**: the losses were not made again here (a
 driver timeout is not induced on purpose on this machine). That the
 bound ends them is to be seen in the next export.
+
+**The bound did not end it** (the user, the same evening: it "worked for
+a while", then the app's device was lost again and the UI kept resetting
+until the export ended; after it, recovery held). crash.log: from 18:07
+a loss every 4 to 5 s, in bursts of about 40 s with quiet gaps as long.
+What was found since, measured:
+
+- **Not a driver timeout.** Windows logged no display-driver reset
+  (event 4101) all day, through 400-odd losses. wgpu reports the loss as
+  "Unexpected error variant": a Vulkan call on the app's device returned
+  a result wgpu does not expect from it (a lost device, from a call whose
+  error mapping has no case for one, reads so).
+- **Not a long dispatch.** One dispatch of a 1080p Julian Disc frame
+  through a run's plan takes about 100 ms even at zoom a million
+  (`plan_gates::how_long_a_video_frames_dispatch_takes`; scaled up from
+  small dispatches it reads 90 to 460 ms, which overstates it). A
+  dispatch cap was tried and taken out again: nothing for it to cut.
+- **Not memory.** A deep 1080p export peaks at 1.46 GB of the card's
+  6 GB, the desktop included (`what_a_deep_video_export_does`, with
+  `nvidia-smi` beside it).
+- **Not reproduced without the app.** A second device in the same
+  process, clearing a 1080p target every 16 ms and waiting on it, beside
+  a 90-frame deep export with and without NVENC (the user's encoder): not
+  lost, its slowest frame 0.28 s (`MEM_BYSTANDER=1`).
+
+So it is something of the app's own device beside an export -- the
+window's swapchain is what the headless test lacks. **To find it**,
+crash.log now says, at each loss, how long the device had lived and the
+export's frame and step (`gpu::activity::export_note`), and records the
+rebuilds a surface error asks for, which went only to a console the
+release build does not have. Open until the next export says more.

@@ -1452,6 +1452,7 @@ impl App {
                                         std::panic::resume_unwind(payload);
                                     }
                                     log::error!("The GPU device was lost mid-frame; the frame is abandoned and the GPU rebuilt");
+                                    crate::gpu::device::note_gpu_event(&format!("a frame met the lost device: the GPU is rebuilt [{}]", crate::gpu::activity::export_note()));
                                     app.needs_surface_recreate = true;
                                     app.loss_rebuild = true;
                                     window.request_redraw();
@@ -1465,8 +1466,9 @@ impl App {
                             };
                             match frame {
                                 Ok(_) => {},
-                                Err(RenderError::Lost | RenderError::Outdated) => {
+                                Err(e @ (RenderError::Lost | RenderError::Outdated)) => {
                                     log::warn!("Surface lost/outdated, scheduling recovery...");
+                                    crate::gpu::device::note_gpu_event(&format!("surface {e:?}: the GPU is rebuilt [{}]", crate::gpu::activity::export_note()));
                                     #[cfg(not(target_arch = "wasm32"))]
                                     { app.needs_surface_recreate = true; }
                                     #[cfg(target_arch = "wasm32")]
@@ -1484,6 +1486,7 @@ impl App {
                                 }
                                 Err(e) => {
                                     log::error!("Surface error: {:?}, scheduling recovery...", e);
+                                    crate::gpu::device::note_gpu_event(&format!("surface error {e:?}: the GPU is rebuilt [{}]", crate::gpu::activity::export_note()));
                                     #[cfg(not(target_arch = "wasm32"))]
                                     { app.needs_surface_recreate = true; }
                                     #[cfg(target_arch = "wasm32")]
