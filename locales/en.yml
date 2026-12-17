@@ -167,7 +167,6 @@ menu:
   window_scripts: "📜 Scripts"
   window_xaos_editor: "🔀 Xaos Editor"
   window_settings: "⚙ Settings"
-  window_signal: "📊 Signals"
   window_account: "👤 Account"
 
   # Window Menu - Workspace layouts
@@ -313,7 +312,6 @@ panels:
   random_generator: "Random Generator"
   effects: "Effects"
   xaos_editor: "Xaos Editor"
-  signal: "Signals"
   solid_lighting: "Lighting"
   subflames: "Subflames"
   scripts: "Scripts"
@@ -1836,6 +1834,8 @@ animation_panel:
   # Audio sync
   sync_audio: "Sync Audio"
   sync_audio_tooltip: "Play loaded audio in sync with animation timeline"
+  soundtrack: "Soundtrack:"
+  soundtrack_not_loaded: "%{name} (not loaded)"
 
   # Motion blur
   motion_blur: "Motion Blur"
@@ -2066,6 +2066,14 @@ track_editor:
   # Signal track type and parameters
   type_signal: "Signal"
   signal_section: "Signal Mapping"
+  source: "Source:"
+  source_waveform: "Waveform"
+  source_audio: "Audio file"
+  source_live: "Live capture"
+  source_file: "Signal file"
+  source_recorded: "Recorded"
+  recorded_from: "Recorded from %{from} (%{seconds} s)"
+  value_now: "Value now:"
   signal_name: "Signal:"
   select_signal: "Select signal..."
   no_signals_available: "No signals (load audio first)"
@@ -2443,22 +2451,15 @@ effects:
 
 # Signal Panel
 signal:
-  generators_section: "Signal Generators"
-  files_section: "Signal Files"
-  no_generators: "No generators. Click '+' to add a waveform generator."
-  add_generator: "+"
-  generator_name: "Name"
-  generator_waveform: "Waveform"
   generator_frequency: "Freq (Hz)"
   generator_phase: "Phase"
-  generator_delete: "🗑"
-  generator_name_taken: "Another signal (audio analysis or a signal file) has this name, so this generator's signal is not in use. Rename it."
   no_signal_files: "No signal files loaded."
   load_signal_file: "Load Signal..."
   files_not_on_web: "Signal files can't be loaded or saved in the web app yet."
   save_signal: "Save"
+  remove_signal_file: "Remove"
 
-# Audio (sub-section of Signal Panel)
+# Audio (a signal track's audio sources)
 audio:
   # Section headers
   file_section: "Audio File"

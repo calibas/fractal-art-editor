@@ -69,8 +69,14 @@ pub struct SignalParams {
 impl Default for SignalParams {
     fn default() -> Self {
         Self {
-            signal_name: String::new(),
-            source: None,
+            signal_name: "wave".to_string(),
+            // A new signal track reads a waveform of its own: the one
+            // source always at hand.
+            source: Some(crate::animation::SignalSource::Waveform {
+                waveform: crate::signal::generator::WaveformType::Sine,
+                frequency: 1.0,
+                phase: 0.0,
+            }),
             min_output: 0.0,
             max_output: 1.0,
             smoothing: 0.0,
@@ -836,7 +842,7 @@ pub fn render_track_editor_panel(
     state: &mut TrackEditorState,
     config: &FractalConfig,
     current_time: f64,
-    signal_names: &[String],
+    sources: &mut super::signal_sources::SourcesContext,
 ) {
     if !state.track_editor_panel_open {
         return;
@@ -870,7 +876,7 @@ pub fn render_track_editor_panel(
         .default_height(450.0)
         .frame(highlight_frame)
         .show(ctx, |ui| {
-            render_track_editor_panel_content(ui, controller, state, config, current_time, signal_names);
+            render_track_editor_panel_content(ui, controller, state, config, current_time, sources);
         });
 
     // Close if either X button clicked (open=false) or explicitly closed by code
@@ -884,7 +890,7 @@ fn render_track_editor_panel_content(
     state: &mut TrackEditorState,
     config: &FractalConfig,
     current_time: f64,
-    signal_names: &[String],
+    sources: &mut super::signal_sources::SourcesContext,
 ) {
     let Some(ref mut animation) = controller.animation else {
         ui.label(t!("track_editor.no_animation"));
@@ -998,7 +1004,8 @@ fn render_track_editor_panel_content(
             render_keyframe_subpanel(ui, animation, state, current_time, duration, config);
         }
         NewTrackType::Signal => {
-            render_signal_subpanel(ui, state, signal_names, duration);
+            let n = animation.tracks.len();
+            render_signal_subpanel(ui, state, sources, duration, current_time, n);
         }
     }
 
@@ -1248,35 +1255,17 @@ fn render_keyframe_subpanel(
 }
 
 /// Render signal track-specific options subpanel
-fn render_signal_subpanel(ui: &mut Ui, state: &mut TrackEditorState, signal_names: &[String], duration: f64) {
+fn render_signal_subpanel(
+    ui: &mut Ui,
+    state: &mut TrackEditorState,
+    sources: &mut super::signal_sources::SourcesContext,
+    duration: f64,
+    current_time: f64,
+    tracks: usize,
+) {
     ui.label(t!("track_editor.signal_section"));
-
-    ui.horizontal(|ui| {
-        ui.label(t!("track_editor.signal_name"));
-
-        if signal_names.is_empty() {
-            ui.label(t!("track_editor.no_signals_available"));
-        } else {
-            let selected_text = if state.signal_params.signal_name.is_empty() {
-                t!("track_editor.select_signal").to_string()
-            } else {
-                state.signal_params.signal_name.clone()
-            };
-
-            egui::ComboBox::from_id_salt("signal_name_selector")
-                .selected_text(selected_text)
-                .show_ui(ui, |ui| {
-                    for name in signal_names {
-                        if ui.selectable_label(
-                            state.signal_params.signal_name == *name,
-                            name,
-                        ).clicked() {
-                            state.signal_params.signal_name = name.clone();
-                        }
-                    }
-                });
-        }
-    });
+    render_signal_source(ui, &mut state.signal_params, sources, duration, current_time, tracks);
+    ui.separator();
 
     ui.horizontal(|ui| {
         ui.label(t!("track_editor.signal_min_output"));
@@ -1336,6 +1325,168 @@ fn render_signal_subpanel(ui: &mut Ui, state: &mut TrackEditorState, signal_name
             .suffix("s")
             .min_decimals(1));
         render_easing_combo(ui, "fade_out_easing", &mut state.signal_params.fade_out_easing);
+    });
+}
+
+/// A signal source's kind, as the track editor offers them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SourceKind {
+    Waveform,
+    Audio,
+    Live,
+    File,
+    Recorded,
+}
+
+impl SourceKind {
+    fn of(source: &Option<crate::animation::SignalSource>) -> Self {
+        use crate::animation::SignalSource as S;
+        match source {
+            Some(S::Waveform { .. }) => Self::Waveform,
+            Some(S::Audio) => Self::Audio,
+            Some(S::Live) => Self::Live,
+            Some(S::Recorded { .. }) => Self::Recorded,
+            // OSC is offered by its stage (docs/projects/signals-in-tracks.md);
+            // a track by name reads like a file's.
+            Some(S::File) | Some(S::Osc { .. }) | None => Self::File,
+        }
+    }
+
+    fn label(self) -> std::borrow::Cow<'static, str> {
+        match self {
+            Self::Waveform => t!("track_editor.source_waveform"),
+            Self::Audio => t!("track_editor.source_audio"),
+            Self::Live => t!("track_editor.source_live"),
+            Self::File => t!("track_editor.source_file"),
+            Self::Recorded => t!("track_editor.source_recorded"),
+        }
+    }
+}
+
+/// **Where a signal track's values come from**: the source, its own
+/// controls (what the Signals panel held: a waveform, the audio file and
+/// its tempo, live capture, `.signal` files), and the value now.
+fn render_signal_source(
+    ui: &mut Ui,
+    p: &mut SignalParams,
+    sources: &mut super::signal_sources::SourcesContext,
+    duration: f64,
+    current_time: f64,
+    tracks: usize,
+) {
+    use crate::animation::SignalSource as S;
+    use crate::signal::generator::WaveformType;
+    let kind = SourceKind::of(&p.source);
+    let mut chosen = kind;
+    ui.horizontal(|ui| {
+        ui.label(t!("track_editor.source"));
+        egui::ComboBox::from_id_salt("signal_source_kind").selected_text(kind.label()).show_ui(ui, |ui| {
+            for k in [SourceKind::Waveform, SourceKind::Audio, SourceKind::Live, SourceKind::File] {
+                ui.selectable_value(&mut chosen, k, k.label());
+            }
+            // A take is made by recording, not chosen.
+            if kind == SourceKind::Recorded {
+                ui.selectable_value(&mut chosen, SourceKind::Recorded, SourceKind::Recorded.label());
+            }
+        });
+    });
+    if chosen != kind {
+        // Each kind starts from what it most likely reads.
+        let (source, name) = match chosen {
+            SourceKind::Waveform => (S::Waveform { waveform: WaveformType::Sine, frequency: 1.0, phase: 0.0 }, format!("wave_{}", tracks + 1)),
+            SourceKind::Audio => (S::Audio, "amplitude".to_string()),
+            SourceKind::Live => (S::Live, "live_amplitude".to_string()),
+            SourceKind::File => (S::File, sources.state.loaded_signal_files.first().cloned().unwrap_or_default()),
+            SourceKind::Recorded => unreachable!("not offered"),
+        };
+        p.source = Some(source);
+        p.signal_name = name;
+    }
+
+    let name_combo = |ui: &mut Ui, id: &str, current: &mut String, names: &[String], value: &dyn Fn(&str) -> Option<f32>| {
+        egui::ComboBox::from_id_salt(id)
+            .selected_text(if current.is_empty() { t!("track_editor.select_signal").to_string() } else { current.clone() })
+            .show_ui(ui, |ui| {
+                for name in names {
+                    // Each with its value now, to pick the one that moves.
+                    let text = match value(name) {
+                        Some(v) => format!("{name}  {v:.2}"),
+                        None => name.clone(),
+                    };
+                    if ui.selectable_label(current == name, text).clicked() {
+                        *current = name.clone();
+                    }
+                }
+            });
+    };
+
+    match SourceKind::of(&p.source) {
+        SourceKind::Waveform => {
+            if let Some(S::Waveform { waveform, frequency, phase }) = &mut p.source {
+                ui.horizontal(|ui| {
+                    egui::ComboBox::from_id_salt("signal_waveform").selected_text(waveform.display_name()).show_ui(ui, |ui| {
+                        for w in WaveformType::ALL {
+                            ui.selectable_value(waveform, *w, w.display_name());
+                        }
+                    });
+                    ui.label(t!("signal.generator_frequency"));
+                    ui.add(super::VkbDragValue::new(frequency).range(0.01..=100.0).speed(0.01).fixed_decimals(2).suffix(" Hz"));
+                    ui.label(t!("signal.generator_phase"));
+                    ui.add(super::VkbDragValue::new(phase).range(0.0..=1.0).speed(0.01).fixed_decimals(2));
+                });
+            }
+        }
+        SourceKind::Audio => {
+            super::signal_sources::audio_file(ui, sources.audio_manager, sources.load_audio_file);
+            let manager = &*sources.signal_manager;
+            let names: Vec<String> = crate::signal::AUDIO_FEATURES.iter().map(|s| s.to_string()).collect();
+            ui.horizontal(|ui| {
+                ui.label(t!("track_editor.signal_name"));
+                name_combo(ui, "signal_audio_feature", &mut p.signal_name, &names, &|n| manager.get_live_value(n, current_time));
+            });
+            super::signal_sources::bpm_row(ui, sources.audio_manager, sources.signal_manager, sources.state);
+        }
+        SourceKind::Live => {
+            super::signal_sources::live_capture(ui, sources.audio_capture, sources.state);
+            let names = sources.audio_capture.signal_names();
+            let capture = &*sources.audio_capture;
+            ui.horizontal(|ui| {
+                ui.label(t!("track_editor.signal_name"));
+                name_combo(ui, "signal_live_feature", &mut p.signal_name, &names, &|n| capture.get_live_value(n));
+            });
+        }
+        SourceKind::File => {
+            let names = sources.state.loaded_signal_files.clone();
+            let manager = &*sources.signal_manager;
+            ui.horizontal(|ui| {
+                ui.label(t!("track_editor.signal_name"));
+                if names.is_empty() {
+                    ui.weak(t!("signal.no_signal_files"));
+                } else {
+                    name_combo(ui, "signal_file_name", &mut p.signal_name, &names, &|n| manager.get_live_value(n, current_time));
+                }
+            });
+            let selected = p.signal_name.clone();
+            if super::signal_sources::signal_files(ui, sources, &selected).is_some() {
+                p.signal_name.clear();
+            }
+        }
+        SourceKind::Recorded => {
+            if let Some(S::Recorded { from, rate, data }) = &p.source {
+                ui.label(t!("track_editor.recorded_from", from = from, seconds = format!("{:.1}", data.len() as f64 / rate.max(f64::MIN_POSITIVE))));
+            }
+        }
+    }
+
+    // The value the track reads now, before its mapping.
+    ui.horizontal(|ui| {
+        ui.label(t!("track_editor.value_now"));
+        match crate::animation::signal_raw_value(&p.source, &p.signal_name, current_time, duration, Some(sources.signal_manager)) {
+            Some(v) => super::signal_sources::meter(ui, v),
+            None => {
+                ui.weak("--");
+            }
+        }
     });
 }
 

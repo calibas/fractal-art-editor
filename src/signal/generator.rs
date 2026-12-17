@@ -47,9 +47,9 @@ impl std::fmt::Display for WaveformType {
 }
 
 /// The rate generators render at. 100 Hz is plenty for a control
-/// signal, and every caller -- the Signals panel, an animation load, a
-/// video export -- must use the same one, or a generator would differ
-/// between the preview and the video.
+/// signal, and every caller that renders one into samples (a `.signal`
+/// file, an export of an animation never adopted) must use the same one.
+/// A waveform track reads `GeneratorConfig::value_at` directly.
 pub const SAMPLE_RATE: f64 = 100.0;
 
 /// Configuration for a procedural signal generator

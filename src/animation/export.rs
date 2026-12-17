@@ -595,12 +595,12 @@ impl AnimationExportConfig {
 /// the animation's generators that is not among them, rendered over the
 /// animation's duration.
 ///
-/// A generator is serialized in the `.anim` as its config, so the
-/// exporter can render it itself -- which the CLI, handing over no
-/// signals, needs: before this every signal track was skipped there,
-/// generator-driven ones included. A signal handed over wins: in the
-/// app that is the Signals panel's version, which is what the preview
-/// played.
+/// A loaded animation has no generators: `Animation::adopt_generators`
+/// moves each into the tracks that read it, as a waveform source each
+/// track computes itself (docs/projects/signals-in-tracks.md). The list is
+/// rendered here for an animation built without that load (a test, a
+/// caller deserializing directly), so its tracks still play. A signal
+/// handed over wins.
 pub fn export_signals(
     animation: &Animation,
     given: &std::collections::HashMap<String, Signal>,

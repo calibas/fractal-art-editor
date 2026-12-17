@@ -216,3 +216,41 @@ in); several soundtracks; a WebSocket server in the desktop app.
 - Generators that no track read are dropped too (the Signals panel was
   their only home).
 
+### Stage 2, the track editor (2026-12-17)
+
+- **The Signals panel is gone**: `PanelType::Signal` (now 30 panels), its
+  Window-menu row, its compact slot, `signal_panel.rs` and its locale
+  keys. Its controls are functions in `ui/signal_sources.rs`
+  (`audio_file`, `bpm_row`, `live_capture`, `signal_files`, `meter`,
+  `soundtrack_row`), drawn by the track editor through a
+  `SourcesContext` (the audio, the capture, the signals, the file
+  requests) the dock builds each frame; `SignalSourcesState` keeps the
+  capture devices, the BPM set over the detected one and the loaded
+  `.signal` names.
+- **The source picker** (`track_editor::render_signal_source`): Waveform,
+  Audio file, Live capture, Signal file; Recorded is shown only on a
+  recorded track (a take is made, not chosen); OSC waits for stage 3
+  (an OSC track shows as Signal file meanwhile, its name kept). Choosing
+  a kind starts it on what it most likely reads (a 1 Hz sine named
+  `wave_N`, `amplitude`, `live_amplitude`, the first loaded file). Each
+  named kind's list shows every name's value now; under every kind a
+  **value now** meter reads `signal_raw_value` at the playhead. A new
+  signal track starts on a 1 Hz sine.
+- **The BPM set over the detected one** now also re-imports the signals
+  into `SignalManager`: the panel regenerated `beat` and `beat_phase` in
+  the audio manager only, so a track read the old grid until the next
+  load.
+- **The soundtrack**: `Animation::soundtrack` (the path, written only when
+  set), set when the desktop loads an audio file with an animation open;
+  `App::sync_soundtrack` loads and analyses it once a path (each frame's
+  animation update and the video export's start), a missing file logged
+  once. The Animation panel's row shows it with Load and its own
+  play/pause, stop and position; the export window's audio starts as it.
+  **Not yet on the web**: the browser's picker hands over the bytes
+  without the name, so a web load names no soundtrack (section 3 wanted
+  its name). The API's copy of an animation never carries the path
+  (`api::sync`).
+- Comments and docs that named the panel were rewritten (ANIMATION.md's
+  Animation panel, track editor, signal sources and generators sections;
+  UI.md; ARCHITECTURE.md; CLAUDE.md's panel count) -- stage 6 keeps the
+  rest (BACKLOG, osc-input.md, the bridge script).

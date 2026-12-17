@@ -1,5 +1,5 @@
 pub mod animation_panel;
-pub mod signal_panel;
+pub mod signal_sources;
 mod config_dialog;
 mod effects_panel;
 mod export_panel;
@@ -1008,7 +1008,7 @@ pub struct EguiLayer {
     xaos_editor_state: xaos_editor::XaosEditorState,
 
     // Signal panel state
-    pub(crate) signal_panel_state: signal_panel::SignalPanelState,
+    pub(crate) signal_sources_state: signal_sources::SignalSourcesState,
 
     // Touch gesture tracking (for multi-touch on web)
     touch_tracker: panel_viewer::TouchTracker,
@@ -1170,7 +1170,7 @@ impl EguiLayer {
             governor_fps: 60.0,
             render_progress: RenderProgress::Idle,
             xaos_editor_state: xaos_editor::XaosEditorState::default(),
-            signal_panel_state: signal_panel::SignalPanelState::new(),
+            signal_sources_state: signal_sources::SignalSourcesState::default(),
             touch_tracker: panel_viewer::TouchTracker::default(),
             compact_mode: false,
             last_input_time: web_time::Instant::now(),
@@ -1395,7 +1395,6 @@ impl EguiLayer {
         audio_player: &mut crate::audio::AudioPlayer,
         audio_capture: &mut crate::audio::AudioCapture,
         signal_manager: &mut crate::signal::SignalManager,
-        signal_names: &[String],
         api_state: &crate::app::ApiContentState,
         current_user_id: Option<&str>,
         fly_mode_active: bool,
@@ -1713,8 +1712,6 @@ impl EguiLayer {
 
         // Get fractal texture ID before the closure (avoid borrow conflict)
         let fractal_texture_id = self.fractal_texture_id();
-        // Capture animation time before closure to avoid borrow conflict with animation_controller
-        let anim_current_time = animation_controller.current_time;
 
         // Fullscreen exit-hint fade clock. Updated OUTSIDE the ctx.run
         // closure: the closure only gets `&self` alongside the borrowed
@@ -2032,16 +2029,10 @@ impl EguiLayer {
                         // Xaos editor state
                         xaos_editor_state: &mut self.xaos_editor_state,
 
-                        // Signal panel state
-                        audio_manager,
+                        // The soundtrack (the Animation panel's row)
+                        audio_manager: &mut *audio_manager,
                         audio_player,
-                        audio_capture,
-                        signal_panel_state: &mut self.signal_panel_state,
-                        signal_manager,
-                        current_time: anim_current_time,
                         load_audio_file: &mut load_audio_file,
-                        load_signal_file: &mut load_signal_file,
-                        save_signal_file: &mut save_signal_file,
 
                         // API animation state
                         api_flame_id: &api_state.flame_id,
@@ -2281,13 +2272,24 @@ impl EguiLayer {
             }
 
             // Show Track Editor panel (unified Add/Edit track panel)
+            // A signal track's sources (the Signals panel's, until 2026-12-17)
+            // (docs/projects/signals-in-tracks.md).
+            let mut sources = signal_sources::SourcesContext {
+                audio_manager,
+                audio_capture,
+                signal_manager,
+                state: &mut self.signal_sources_state,
+                load_audio_file: &mut load_audio_file,
+                load_signal_file: &mut load_signal_file,
+                save_signal_file: &mut save_signal_file,
+            };
             track_editor::render_track_editor_panel(
                 ctx,
                 animation_controller,
                 &mut self.track_editor_state,
                 config_manager.active_config(),
                 animation_controller.current_time,
-                signal_names,
+                &mut sources,
             );
             // A script track's window, and its Edit in the Formula Editor.
             track_editor::render_script_track_panel(ctx, animation_controller, &mut self.track_editor_state);

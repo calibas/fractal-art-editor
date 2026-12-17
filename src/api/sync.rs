@@ -877,18 +877,23 @@ pub fn animation_response_to_animation(resp: &AnimationResponse) -> crate::anima
     let base_config = resp.base_config.as_ref()
         .and_then(|v| FractalConfig::from_json_value_with_default_version(v.clone(), 2).ok());
 
-    crate::animation::Animation {
+    let mut animation = crate::animation::Animation {
         name: resp.name.clone(),
         base_config,
         duration: resp.duration,
         tracks,
         generators,
+        // A local file's path: never sent to the server, so none back.
+        soundtrack: None,
         loop_mode: resp.loop_mode.clone().into(),
         // Stored from migration 105; an older server sends none.
         motion_blur: resp.motion_blur.as_ref().and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
         script_rest: Default::default(),
         unread,
-    }
+    };
+    // Its generators into the tracks that read them, as a file's are.
+    animation.adopt_generators();
+    animation
 }
 
 // ============================================================================

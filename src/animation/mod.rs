@@ -74,6 +74,12 @@ pub struct Animation {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub generators: Vec<crate::signal::generator::GeneratorConfig>,
 
+    /// **The soundtrack**: the audio file the analysis signals come from,
+    /// its path (the desktop reloads and analyses it with the animation:
+    /// docs/projects/signals-in-tracks.md, section 3). None: no file named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub soundtrack: Option<String>,
+
     /// Looping behavior
     pub loop_mode: LoopMode,
 
@@ -554,6 +560,7 @@ impl Animation {
             duration,
             tracks: Vec::new(),
             generators: Vec::new(),
+            soundtrack: None,
             loop_mode: LoopMode::Once,
             motion_blur: MotionBlur::default(),
             script_rest: Default::default(),
@@ -569,6 +576,7 @@ impl Animation {
             duration,
             tracks: Vec::new(),
             generators: Vec::new(),
+            soundtrack: None,
             loop_mode: LoopMode::Once,
             motion_blur: MotionBlur::default(),
             script_rest: Default::default(),
@@ -688,11 +696,6 @@ impl Animation {
         anim.unread = unread;
         anim.zoom_tracks_to_log10();
         anim.adopt_generators();
-        // A generator this build could not read (a newer waveform) was set
-        // aside to go back in the list at its place; the list is gone --
-        // its generators are the tracks' -- and nothing writes it again, so
-        // it has no place. A track that read it plays nothing, as before.
-        anim.unread.entries.retain(|e| !e.pointer.starts_with("/generators/"));
         Ok(anim)
     }
 
@@ -715,6 +718,11 @@ impl Animation {
                 });
             }
         }
+        // A generator this build could not read (a newer waveform) was set
+        // aside to go back in the list at its place; the list is gone --
+        // its generators are the tracks' -- and nothing writes it again, so
+        // it has no place. A track that read it plays nothing, as before.
+        self.unread.entries.retain(|e| !e.pointer.starts_with("/generators/"));
     }
 
     /// The animation as a file and the API write it, with what it could

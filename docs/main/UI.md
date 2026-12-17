@@ -14,7 +14,7 @@ bar with a single menu button (see [Compact (mobile) UI](#compact-mobile-ui)).
 - [CATALOG.md](CATALOG.md) - the Catalog: every resource, to browse and use
 - [PALETTE_LIBRARY.md](PALETTE_LIBRARY.md) - palette packs
 - [ESCAPE.md](ESCAPE.md), [SIMULATION.md](SIMULATION.md), [TERRAIN.md](TERRAIN.md) - the two non-flame engines and the 3D terrain view
-- [ANIMATION.md](ANIMATION.md) - the Animation and Signals panels
+- [ANIMATION.md](ANIMATION.md) - the Animation panel and the Add/Edit Track window (signal sources included)
 - [EFFECTS.md](EFFECTS.md), [FOCUSED-RENDERING.md](FOCUSED-RENDERING.md), [ONLINE.md](ONLINE.md), [EXPORT.md](EXPORT.md), [SCRIPTING-GUIDE.md](SCRIPTING-GUIDE.md)
 - Design records: [ui-render-modes.md](../archive/projects/ui-render-modes.md)
   (the render-mode survey, decisions, and the bugs it found but did not
@@ -471,8 +471,7 @@ contract.
 | Settings | [preferences.rs](../../src/ui/preferences.rs) | below |
 | Performance | [performance.rs](../../src/ui/performance.rs) | |
 | History | [undo_history.rs](../../src/ui/undo_history.rs) | the undo/redo history |
-| Animation | [animation_panel.rs](../../src/ui/animation_panel.rs), [track_editor.rs](../../src/ui/track_editor.rs) | see [ANIMATION.md](ANIMATION.md) |
-| Signals | [signal_panel.rs](../../src/ui/signal_panel.rs) | audio files, live capture, generators, signal files; see [ANIMATION.md](ANIMATION.md) |
+| Animation | [animation_panel.rs](../../src/ui/animation_panel.rs), [track_editor.rs](../../src/ui/track_editor.rs), [signal_sources.rs](../../src/ui/signal_sources.rs) | signal tracks' sources (audio, live capture, waveforms, signal files) in the track editor; see [ANIMATION.md](ANIMATION.md) |
 | Rhai Editor | [rhai_editor.rs](../../src/ui/rhai_editor.rs), [script_run.rs](../../src/ui/script_run.rs) | below |
 | Fractal Browser | [fractal_browser.rs](../../src/ui/fractal_browser.rs) | see [FRACTAL-BROWSER.md](FRACTAL-BROWSER.md) |
 | Random Generator | [random_generator.rs](../../src/ui/random_generator.rs) | batches land in the Fractal Browser |

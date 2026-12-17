@@ -1039,29 +1039,13 @@ impl App {
                     .add_filter("Audio Files", &["mp3", "wav", "flac", "ogg"])
                     .pick_file()
                 {
-                    match self.audio_manager.load_file(&path) {
-                        Ok(()) => {
-                            log::info!("Loaded audio file: {}", path.display());
-
-                            // Also load into AudioPlayer for playback
-                            if let Some(audio_data) = self.audio_manager.audio_data() {
-                                self.audio_player.load(audio_data.clone());
-                                log::info!("Audio loaded into player for playback");
-                            }
-
-                            // Auto-analyze after loading
-                            self.audio_manager.analyze();
-                            log::info!("Audio analysis complete: {} signals available",
-                                self.audio_manager.available_signals().len());
-
-                            // Import signals into SignalManager for animation access
-                            self.signal_manager.import_from_producer(&self.audio_manager);
-                            log::info!("Imported {} signals into SignalManager",
-                                self.signal_manager.len());
+                    if self.load_audio_path(&path) {
+                        // The animation's soundtrack now, saved with it.
+                        let named = path.to_string_lossy().to_string();
+                        if let Some(animation) = self.animation_controller.animation.as_mut() {
+                            animation.soundtrack = Some(named.clone());
                         }
-                        Err(e) => {
-                            log::error!("Failed to load audio file: {}", e);
-                        }
+                        self.soundtrack_tried = Some(named);
                     }
                 }
             }
@@ -1087,7 +1071,7 @@ impl App {
                         Ok(signal) => {
                             let name = signal.name.clone();
                             log::info!("Loaded signal file: {} ({})", name, path.display());
-                            self.egui_layer.signal_panel_state.loaded_signal_files.push(name);
+                            self.egui_layer.signal_sources_state.loaded_signal_files.push(name);
                         }
                         Err(e) => {
                             log::error!("Failed to load signal file: {}", e);
@@ -1340,8 +1324,6 @@ impl App {
                         log::error!("Failed to load animation's embedded config: {}", e);
                     }
                 }
-                let generators = animation.generators.clone();
-                let duration = animation.duration;
                 self.animation_controller.load(animation);
                 // Bind AFTER controller.load so we're binding
                 // the new animation that's now in the
@@ -1352,9 +1334,6 @@ impl App {
                 if let Some(anim) = self.animation_controller.animation.as_mut() {
                     anim.bind_to_config(self.config_manager.active_config());
                 }
-                self.egui_layer.signal_panel_state.restore_generators(
-                    generators, &mut self.signal_manager, duration,
-                );
             }
             Err(e) => {
                 log::error!("Failed to parse animation JSON: {}", e);
