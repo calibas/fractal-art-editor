@@ -17,7 +17,8 @@ impl App {
     ///
     /// Returns whether animation is currently playing (for overwrite mode calculation).
     pub(super) fn update_animation(&mut self, delta_time: f64) -> bool {
-        self.sync_generator_signals();
+        self.sync_soundtrack();
+        self.osc.tick();
 
         // Detect animation state transitions and update FSM accordingly
         let was_fsm_animating = self.render_mode.is_animating();
@@ -77,20 +78,47 @@ impl App {
         is_controller_playing
     }
 
-    /// Keep the Signals panel's generator signals rendered over the
-    /// animation's current duration. Every frame, so a duration change
-    /// reaches them whether or not the panel is open; it does nothing
-    /// unless the duration changed or a signal is missing.
-    pub(super) fn sync_generator_signals(&mut self) {
-        let duration = self
-            .animation_controller
-            .animation
-            .as_ref()
-            .map(|a| a.duration)
-            .unwrap_or(crate::ui::signal_panel::DEFAULT_GENERATOR_DURATION);
-        self.egui_layer
-            .signal_panel_state
-            .sync_generators(&mut self.signal_manager, duration);
+    /// **The animation's soundtrack loaded** (docs/projects/signals-in-tracks.md,
+    /// section 3): an animation that names one has it loaded and analysed,
+    /// once a path -- so its audio tracks have their signals. A path that is
+    /// not there is said so once. The web cannot reopen a path: there the
+    /// track editor's Load asks for the file.
+    pub(super) fn sync_soundtrack(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let Some(path) = self.animation_controller.animation.as_ref().and_then(|a| a.soundtrack.clone()) else { return };
+            if self.soundtrack_tried.as_deref() == Some(path.as_str()) {
+                return;
+            }
+            self.soundtrack_tried = Some(path.clone());
+            let p = std::path::PathBuf::from(&path);
+            if p.exists() {
+                self.load_audio_path(&p);
+            } else {
+                log::warn!("The animation's soundtrack is not there: {path}");
+            }
+        }
+    }
+
+    /// Load an audio file, analyse it, and put its signals in the manager.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn load_audio_path(&mut self, path: &std::path::Path) -> bool {
+        match self.audio_manager.load_file(path) {
+            Ok(()) => {
+                log::info!("Loaded audio file: {}", path.display());
+                if let Some(audio_data) = self.audio_manager.audio_data() {
+                    self.audio_player.load(audio_data.clone());
+                }
+                self.audio_manager.analyze();
+                self.signal_manager.import_from_producer(&self.audio_manager);
+                log::info!("Audio analysed: {} signals", self.audio_manager.available_signals().len());
+                true
+            }
+            Err(e) => {
+                log::error!("Failed to load audio file: {}", e);
+                false
+            }
+        }
     }
 
     /// Handle animation start transition.

@@ -67,10 +67,18 @@ pub struct Animation {
     #[serde(deserialize_with = "deserialize_tracks")]
     pub tracks: Vec<Track>,
 
-    /// Signal generator configs (procedural waveforms)
-    /// Regenerated into SignalManager on load; no binary data in .anim files.
-    #[serde(default)]
+    /// Signal generators, as files before 2026-12-17 held them: named
+    /// waveforms tracks read by name. Read only: on load each is copied
+    /// into every signal track that read it (`adopt_generators`), and
+    /// none is written.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub generators: Vec<crate::signal::generator::GeneratorConfig>,
+
+    /// **The soundtrack**: the audio file the analysis signals come from,
+    /// its path (the desktop reloads and analyses it with the animation:
+    /// docs/projects/signals-in-tracks.md, section 3). None: no file named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub soundtrack: Option<String>,
 
     /// Looping behavior
     pub loop_mode: LoopMode,
@@ -368,6 +376,150 @@ impl<'de> Deserialize<'de> for Track {
     }
 }
 
+/// **Where a signal track's values come from**
+/// (docs/projects/signals-in-tracks.md, section 2). The named kinds read
+/// `SignalManager` by the track's `signal_name`; a waveform and a recording
+/// hold their own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SignalSource {
+    /// The soundtrack's analysis (`signal::AUDIO_FEATURES`).
+    Audio,
+    /// Live capture (`live_*`).
+    Live,
+    /// A loaded `.signal`, by the name inside it.
+    File,
+    /// An OSC address; its raw values from `in_min` to `in_max` read as
+    /// 0 to 1.
+    Osc { in_min: f64, in_max: f64 },
+    /// A waveform of the track's own, rendered as a generator is.
+    Waveform {
+        waveform: crate::signal::generator::WaveformType,
+        frequency: f64,
+        #[serde(default)]
+        phase: f64,
+    },
+    /// A take recorded from a live source: `rate` samples a second from
+    /// the animation's start, and what it was recorded from.
+    Recorded { from: String, rate: f64, data: Vec<f32> },
+}
+
+impl SignalSource {
+    /// The waveform's generator, `name` its noise seed.
+    pub fn generator(&self, name: &str) -> Option<crate::signal::generator::GeneratorConfig> {
+        match self {
+            Self::Waveform { waveform, frequency, phase } => Some(crate::signal::generator::GeneratorConfig {
+                name: name.to_string(),
+                waveform: *waveform,
+                frequency: *frequency,
+                phase: *phase,
+            }),
+            _ => None,
+        }
+    }
+
+    /// **The raw value at `time`**, before the track's input range,
+    /// smoothing and output mapping: a waveform's and a recording's own,
+    /// the rest by `name` from `signals` (live producers first).
+    pub fn raw_value(&self, name: &str, time: f64, duration: f64, signals: Option<&crate::signal::SignalManager>) -> Option<f32> {
+        match self {
+            Self::Waveform { .. } => self.generator(name)?.value_at(time, duration),
+            Self::Recorded { rate, data, .. } => {
+                crate::signal::Signal::new(String::new(), *rate, crate::signal::SignalType::Continuous, data.clone()).value_at(time)
+            }
+            Self::Osc { in_min, in_max } => {
+                let v = signals?.get_live_value(name, time)? as f64;
+                let span = in_max - in_min;
+                let u = if span.abs() > f64::EPSILON { (v - in_min) / span } else { 0.0 };
+                Some(u.clamp(0.0, 1.0) as f32)
+            }
+            Self::Audio | Self::Live | Self::File => signals?.get_live_value(name, time),
+        }
+    }
+}
+
+/// A signal track's raw value at `time` by its source, or by name for a
+/// track from before sources (`None`).
+/// **A take**: a live source's values recorded as the animation plays
+/// (docs/projects/signals-in-tracks.md, section 5), into samples at
+/// `TAKE_RATE` from the animation's start -- what a `Recorded` source
+/// holds, so a video export reads what was live.
+#[derive(Debug, Clone)]
+pub struct Take {
+    /// What it records (a `live_*` feature, an OSC address).
+    pub from: String,
+    data: Vec<f32>,
+    /// The last time recorded and its value.
+    last: Option<(f64, f32)>,
+}
+
+/// A take's samples a second (a waveform's rate).
+pub const TAKE_RATE: f64 = 100.0;
+
+impl Take {
+    pub fn new(from: String) -> Self {
+        Self { from, data: Vec::new(), last: None }
+    }
+
+    /// The source's `value` at animation `time`. Each sample between the
+    /// last time and this one is the line between their values at its
+    /// own time, so playback, which reads between samples, gives each
+    /// frame's value back. Before the first value, every sample from the
+    /// start is that value. `false` when the time went back (a loop, a
+    /// seek): the take is over, this value unwritten.
+    pub fn record(&mut self, time: f64, value: f32) -> bool {
+        let time = time.max(0.0);
+        // The samples at or before `time`.
+        let upto = (time * TAKE_RATE).floor() as usize + 1;
+        match self.last {
+            Some((t, _)) if time < t => return false,
+            Some((t, v)) => {
+                let span = time - t;
+                for k in self.data.len()..upto {
+                    let u = if span > 0.0 { ((k as f64 / TAKE_RATE - t) / span).clamp(0.0, 1.0) as f32 } else { 1.0 };
+                    self.data.push(v + (value - v) * u);
+                }
+            }
+            None => self.data = vec![value; upto],
+        }
+        self.last = Some((time, value));
+        true
+    }
+
+    /// Seconds recorded, from the animation's start.
+    pub fn seconds(&self) -> f64 {
+        self.data.len() as f64 / TAKE_RATE
+    }
+
+    /// The take as a track's source; None if nothing was recorded. One
+    /// sample more, on the last line's way, so the last frame -- between
+    /// the last sample and it -- reads its own value.
+    pub fn finish(mut self) -> Option<SignalSource> {
+        let (t, v) = self.last?;
+        let frac = t * TAKE_RATE - (t * TAKE_RATE).floor();
+        let a = *self.data.last()?;
+        // Near a sample, the division would magnify rounding; the value
+        // itself is as good there.
+        self.data.push(if frac > 0.01 { a + (v - a) / frac as f32 } else { v });
+        Some(SignalSource::Recorded { from: self.from, rate: TAKE_RATE, data: self.data })
+    }
+}
+
+/// A take's name for a track and a `.signal` file: what it was recorded
+/// from, `/` made `_`, then `_take` (never a live source's own name, which
+/// the live producers would answer first).
+pub fn take_name(from: &str) -> String {
+    let base: String = from.trim_start_matches('/').chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect();
+    format!("{base}_take")
+}
+
+pub fn signal_raw_value(source: &Option<SignalSource>, name: &str, time: f64, duration: f64, signals: Option<&crate::signal::SignalManager>) -> Option<f32> {
+    match source {
+        Some(s) => s.raw_value(name, time, duration, signals),
+        None => signals?.get_live_value(name, time),
+    }
+}
+
 /// Source of track values
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type")]
@@ -379,8 +531,16 @@ pub enum TrackSource {
 
     /// Signal-driven track (audio analysis, generators, MIDI, sensors, etc.)
     Signal {
-        /// Name of the signal to read from SignalManager
+        /// The signal's name: what a named source reads from
+        /// `SignalManager` (the audio feature, the `live_*` feature, the
+        /// `.signal`'s name, the OSC address); a waveform's noise seed and
+        /// label; a recording's label. What an older version reads by.
         signal_name: String,
+        /// Where the values come from (docs/projects/signals-in-tracks.md,
+        /// section 2). None only in a file from before it, until
+        /// `Animation::adopt_generators` sets it on load; read by name.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source: Option<SignalSource>,
         /// Value when signal is at minimum (0.0)
         min_output: f64,
         /// Value when signal is at maximum (1.0)
@@ -473,6 +633,7 @@ impl Animation {
             duration,
             tracks: Vec::new(),
             generators: Vec::new(),
+            soundtrack: None,
             loop_mode: LoopMode::Once,
             motion_blur: MotionBlur::default(),
             script_rest: Default::default(),
@@ -488,6 +649,7 @@ impl Animation {
             duration,
             tracks: Vec::new(),
             generators: Vec::new(),
+            soundtrack: None,
             loop_mode: LoopMode::Once,
             motion_blur: MotionBlur::default(),
             script_rest: Default::default(),
@@ -606,7 +768,34 @@ impl Animation {
         }
         anim.unread = unread;
         anim.zoom_tracks_to_log10();
+        anim.adopt_generators();
         Ok(anim)
+    }
+
+    /// **Every signal track names its source**, from a file that read
+    /// signals by name (before 2026-12-17; docs/projects/signals-in-tracks.md,
+    /// section 2): a generator's name becomes a waveform of the track's own,
+    /// with that generator's settings (every track that read it gets its
+    /// copy), an analysis feature the soundtrack, a `live_*` name live
+    /// capture, anything else a `.signal`'s. The generators then go: the
+    /// tracks hold them. A track that has a source keeps it.
+    pub fn adopt_generators(&mut self) {
+        let generators = std::mem::take(&mut self.generators);
+        for track in &mut self.tracks {
+            if let TrackSource::Signal { signal_name, source: source @ None, .. } = &mut track.source {
+                *source = Some(match generators.iter().find(|g| g.name == *signal_name) {
+                    Some(g) => SignalSource::Waveform { waveform: g.waveform, frequency: g.frequency, phase: g.phase },
+                    None if crate::signal::AUDIO_FEATURES.contains(&signal_name.as_str()) => SignalSource::Audio,
+                    None if signal_name.starts_with("live_") => SignalSource::Live,
+                    None => SignalSource::File,
+                });
+            }
+        }
+        // A generator this build could not read (a newer waveform) was set
+        // aside to go back in the list at its place; the list is gone --
+        // its generators are the tracks' -- and nothing writes it again, so
+        // it has no place. A track that read it plays nothing, as before.
+        self.unread.entries.retain(|e| !e.pointer.starts_with("/generators/"));
     }
 
     /// The animation as a file and the API write it, with what it could
@@ -1001,6 +1190,7 @@ impl Track {
             target,
             TrackSource::Signal {
                 signal_name,
+                source: None,
                 min_output,
                 max_output,
                 smoothing: 0.0,
@@ -1026,6 +1216,7 @@ impl Track {
             target,
             TrackSource::Signal {
                 signal_name,
+                source: None,
                 min_output,
                 max_output,
                 smoothing,
@@ -1076,6 +1267,7 @@ mod tests {
             "Escape.ZoomLog2".into(),
             TrackSource::Signal {
                 signal_name: "s".into(),
+                source: None,
                 min_output: 1.0,
                 max_output: 9.0,
                 smoothing: 0.0,
@@ -1401,5 +1593,126 @@ mod tests {
         // A field left out takes its default.
         let partial: MotionBlur = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
         assert_eq!(partial, MotionBlur { enabled: true, ..MotionBlur::default() });
+    }
+
+    /// **A file that read signals by name names their sources on load**
+    /// (docs/projects/signals-in-tracks.md, section 2): a generator's
+    /// name becomes that generator's waveform in every track that read it,
+    /// an analysis feature the soundtrack, `live_*` live capture, the rest
+    /// a `.signal`'s; the generators go, and a save writes the sources and
+    /// no generators. A track that has a source keeps it.
+    #[test]
+    fn an_old_files_signal_tracks_name_their_sources() {
+        let sig = |name: &str| serde_json::json!({ "target": "Zoom", "source": { "type": "Signal", "signal_name": name, "min_output": 1.0, "max_output": 2.0 } });
+        let json = serde_json::json!({
+            "name": "old", "duration": 4.0, "loop_mode": "Loop",
+            "tracks": [sig("gen_1"), sig("gen_1"), sig("amplitude"), sig("live_energy_low"), sig("from_a_file")],
+            "generators": [{ "name": "gen_1", "waveform": "Triangle", "frequency": 0.5, "phase": 0.25 }]
+        });
+        let anim = Animation::from_json(&json.to_string()).expect("loads");
+        let sources: Vec<Option<SignalSource>> = anim
+            .tracks
+            .iter()
+            .map(|t| match &t.source {
+                TrackSource::Signal { source, .. } => source.clone(),
+                _ => panic!("a signal track"),
+            })
+            .collect();
+        let wave = SignalSource::Waveform { waveform: crate::signal::generator::WaveformType::Triangle, frequency: 0.5, phase: 0.25 };
+        assert_eq!(
+            sources,
+            vec![Some(wave.clone()), Some(wave), Some(SignalSource::Audio), Some(SignalSource::Live), Some(SignalSource::File)]
+        );
+        assert!(anim.generators.is_empty(), "the tracks hold the generators now");
+        let saved = anim.to_json_value().unwrap();
+        assert!(saved.get("generators").is_none(), "no generators written");
+        assert_eq!(saved["tracks"][0]["source"]["source"]["kind"], "waveform");
+        let again = Animation::from_json(&saved.to_string()).unwrap();
+        let TrackSource::Signal { source, signal_name, .. } = &again.tracks[0].source else { panic!() };
+        assert_eq!((signal_name.as_str(), source.clone()), ("gen_1", sources[0].clone()), "a round trip keeps the source and the seed's name");
+    }
+
+    /// **A waveform track plays what its generator played**: the same value
+    /// at any time as the generator rendered into the manager and read by
+    /// name, noise included (its seed the track's `signal_name`).
+    #[test]
+    fn a_waveform_track_plays_its_generators_values() {
+        use crate::signal::generator::{GeneratorConfig, WaveformType, SAMPLE_RATE};
+        for waveform in WaveformType::ALL {
+            let g = GeneratorConfig { name: "gen_7".into(), waveform: *waveform, frequency: 0.8, phase: 0.1 };
+            let mut manager = crate::signal::SignalManager::new();
+            manager.insert(g.generate_signal(6.0, SAMPLE_RATE));
+            let source = Some(SignalSource::Waveform { waveform: g.waveform, frequency: g.frequency, phase: g.phase });
+            for k in 0..600 {
+                let t = k as f64 * 0.0113;
+                assert_eq!(
+                    signal_raw_value(&source, "gen_7", t, 6.0, None),
+                    signal_raw_value(&None, "gen_7", t, 6.0, Some(&manager)),
+                    "{waveform:?} at {t}"
+                );
+            }
+        }
+    }
+
+    /// An OSC source reads its input range as 0 to 1, clamped; a recording
+    /// reads its own samples.
+    #[test]
+    fn an_osc_range_and_a_recording_read_their_values() {
+        let mut manager = crate::signal::SignalManager::new();
+        manager.insert(crate::signal::Signal::new("/fader".into(), 10.0, crate::signal::SignalType::Continuous, vec![0.0, 63.5, 127.0, 200.0]));
+        let osc = Some(SignalSource::Osc { in_min: 0.0, in_max: 127.0 });
+        let at = |t: f64| signal_raw_value(&osc, "/fader", t, 1.0, Some(&manager));
+        assert_eq!((at(0.0), at(0.1), at(0.2), at(0.3)), (Some(0.0), Some(0.5), Some(1.0), Some(1.0)));
+        let take = Some(SignalSource::Recorded { from: "/fader".into(), rate: 2.0, data: vec![0.0, 1.0] });
+        assert_eq!(signal_raw_value(&take, "take", 0.25, 1.0, None), Some(0.5));
+    }
+
+    /// **A take plays back what was live at each frame** (the plan's stage
+    /// 5 gate): frames at 60 fps, a live value at each, recorded; the take
+    /// reads each frame's value back to within the 100 Hz samples'
+    /// rounding, a ramp exactly; and an export, handed no signals, reads
+    /// the track. A loop ends the take.
+    #[test]
+    fn a_take_plays_back_the_live_values_and_exports() {
+        let live = |t: f64| (0.5 + 0.5 * (t * 2.0).sin()) as f32;
+        let mut take = Take::new("/1/fader1".into());
+        // Armed mid-animation: the start reads the first value.
+        let frames: Vec<f64> = (30..240).map(|k| k as f64 / 60.0).collect();
+        for &t in &frames {
+            assert!(take.record(t, live(t)));
+        }
+        assert!(!take.record(0.1, 0.0), "the time went back: the take is over");
+        let source = Some(take.finish().unwrap());
+        for &t in &frames {
+            let v = signal_raw_value(&source, "x", t, 4.0, None).unwrap();
+            assert!((v - live(t)).abs() < 0.01, "at {t}: {v} against {}", live(t));
+        }
+        assert_eq!(signal_raw_value(&source, "x", 0.0, 4.0, None), Some(live(0.5)));
+        let mut ramp = Take::new("live_amplitude".into());
+        for &t in &frames {
+            ramp.record(t, t as f32);
+        }
+        let ramp = Some(ramp.finish().unwrap());
+        for &t in &frames {
+            let v = signal_raw_value(&ramp, "x", t, 4.0, None).unwrap();
+            assert!((v - t as f32).abs() < 1e-5, "a ramp at {t}: {v}");
+        }
+
+        // An export: the track's value at a frame, with no signals at all.
+        let mut anim = Animation::new("Take".into(), 4.0);
+        let mut track = Track::signal("Escape.ZoomLog2".into(), take_name("/1/fader1"), 0.0, 10.0);
+        if let TrackSource::Signal { source: s, .. } = &mut track.source {
+            *s = source.clone();
+        }
+        anim.add_track(track);
+        assert!(crate::animation::export::tracks_missing_signals(&anim, &std::collections::HashMap::new()).is_empty());
+        let mut controller = crate::animation::AnimationController::new();
+        controller.load(anim);
+        let base = crate::config::FractalConfig::default();
+        let values = controller.evaluate_at_time_with_signals(2.0, None, &base);
+        let zoom = values.iter().find(|(_, p, _)| p == "Escape.ZoomLog2").and_then(|(_, _, v)| v.as_f64()).unwrap();
+        assert!((zoom - 10.0 * live(2.0) as f64).abs() < 0.1, "{zoom}");
+        assert_eq!(take_name("/1/fader1"), "1_fader1_take");
+        assert_eq!(take_name("live_amplitude"), "live_amplitude_take");
     }
 }

@@ -93,6 +93,11 @@ pub struct SystemSettings {
     #[serde(default)]
     pub focused: FocusedSettings,
 
+    /// OSC input's transports (docs/projects/signals-in-tracks.md,
+    /// section 4): what is enabled starts with the app.
+    #[serde(default, skip_serializing_if = "OscSettings::is_default")]
+    pub osc: OscSettings,
+
     /// Workgroups of 64 threads each frame dispatches while the governor
     /// is off (default: 128, the governor's full batch).
     #[serde(default = "default_manual_workgroups")]
@@ -263,6 +268,36 @@ pub struct SystemSettings {
     /// Default save location for new files
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_save_location: Option<std::path::PathBuf>,
+}
+
+/// **OSC input's transports** (`SystemSettings::osc`; `signal::osc`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OscSettings {
+    /// Listen for UDP packets (desktop).
+    pub udp: bool,
+    /// The UDP port (OSC's custom: 9000).
+    pub udp_port: u16,
+    /// Listen on every network interface, so another device (a phone's
+    /// controller app) can send; off, this machine only.
+    pub udp_any_host: bool,
+    /// Connect to a WebSocket server (a bridge) and read its binary frames.
+    pub websocket: bool,
+    /// The server's address.
+    pub websocket_url: String,
+}
+
+impl Default for OscSettings {
+    fn default() -> Self {
+        Self { udp: false, udp_port: 9000, udp_any_host: true, websocket: false, websocket_url: "ws://localhost:8080".to_string() }
+    }
+}
+
+impl OscSettings {
+    /// Nothing changed from the defaults (not written to the settings file).
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 // Default value functions
@@ -460,6 +495,7 @@ impl Default for SystemSettings {
             burn_in: default_burn_in(),
             governor: GovernorResponse::default(),
             focused: FocusedSettings::default(),
+            osc: OscSettings::default(),
             manual_workgroups: default_manual_workgroups(),
             orbit_cache_mb: default_orbit_cache_mb(),
             language: default_language(),

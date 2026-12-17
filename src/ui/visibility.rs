@@ -190,7 +190,6 @@ pub fn panel(p: PanelType, m: RenderMode, solid: Solid) -> PanelUse {
         | P::FractalBrowser
         | P::History
         | P::Animation
-        | P::Signal
         | P::Performance
         | P::Help
         | P::KeyboardShortcuts
@@ -584,7 +583,6 @@ pub static WINDOW_MENU: &[&[WindowMenuRow]] = &[
     &[
         row(PanelType::Effects, "menu.window_effects"),
         row(PanelType::Animation, "menu.window_animation"),
-        row(PanelType::Signal, "menu.window_signal"),
         row(PanelType::Textures, "menu.window_textures"),
     ],
     // Tools.
@@ -627,7 +625,7 @@ pub static COMPACT_VIEW_PANELS: &[PanelType] = &[
 ];
 
 /// Every mode's motion and effects, then the history.
-const COMPACT_SHARED: &[&[PanelType]] = &[&[PanelType::Effects, PanelType::Animation, PanelType::Signal], &[PanelType::History]];
+const COMPACT_SHARED: &[&[PanelType]] = &[&[PanelType::Effects, PanelType::Animation], &[PanelType::History]];
 
 /// The compact Window submenu's main rows for a mode, in groups (a
 /// separator between), More after them. The Transforms panel is in
@@ -715,7 +713,6 @@ mod tests {
         PanelType::Effects,
         PanelType::XaosEditor,
         PanelType::SolidLighting,
-        PanelType::Signal,
         PanelType::LoginDialog,
         PanelType::SaveOnlineDialog,
         PanelType::Subflames,
@@ -784,7 +781,7 @@ mod tests {
         seen.sort();
         seen.dedup();
         assert_eq!(seen.len(), ALL_PANELS.len(), "duplicate entry in ALL_PANELS");
-        assert_eq!(ALL_PANELS.len(), 31, "a panel was added or retired; decide what it means per mode");
+        assert_eq!(ALL_PANELS.len(), 30, "a panel was added or retired; decide what it means per mode");
     }
 
     /// Every control this build knows about.

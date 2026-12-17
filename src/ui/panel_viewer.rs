@@ -444,16 +444,10 @@ pub struct PanelContext<'a> {
     // Xaos editor state
     pub xaos_editor_state: &'a mut super::xaos_editor::XaosEditorState,
 
-    // Signal panel state
+    // The soundtrack, for the Animation panel's row
     pub audio_manager: &'a mut crate::audio::AudioManager,
     pub audio_player: &'a mut crate::audio::AudioPlayer,
-    pub audio_capture: &'a mut crate::audio::AudioCapture,
-    pub signal_panel_state: &'a mut super::signal_panel::SignalPanelState,
-    pub signal_manager: &'a mut crate::signal::SignalManager,
-    pub current_time: f64,
     pub load_audio_file: &'a mut bool,
-    pub load_signal_file: &'a mut bool,
-    pub save_signal_file: &'a mut Option<String>,
 
     // API animation state (for Save/Update Online buttons in animation panel)
     pub api_flame_id: &'a Option<String>,
@@ -763,9 +757,6 @@ impl<'a> PanelViewer<'a> {
             PanelType::XaosEditor => {
                 self.render_xaos_editor_panel(ui);
             }
-            PanelType::Signal => {
-                self.render_signal_panel(ui);
-            }
             PanelType::LoginDialog => {
                 self.render_login_dialog(ui);
             }
@@ -1063,6 +1054,10 @@ impl<'a> PanelViewer<'a> {
             self.context.animation_export_settings,
             space_plays,
         );
+        // The soundtrack: its file, Load, and playback beside Sync audio.
+        let soundtrack = self.context.animation_controller.animation.as_ref().and_then(|a| a.soundtrack.clone());
+        let name = soundtrack.as_deref().map(|p| std::path::Path::new(p).file_name().and_then(|n| n.to_str()).unwrap_or(p).to_string());
+        super::signal_sources::soundtrack_row(ui, self.context.audio_manager, self.context.audio_player, name.as_deref(), self.context.load_audio_file);
 
         // Handle timeline scrubbing (from render_animation_content)
         if response.seek_changed {
@@ -1132,6 +1127,11 @@ impl<'a> PanelViewer<'a> {
             self.context.animation_export_settings.set_encoding(&encoding);
             // The frame size starts from the picture's every time.
             self.context.animation_export_settings.size_override = None;
+            // The audio starts as the soundtrack, where none is chosen.
+            if self.context.animation_export_settings.audio_file.is_none() {
+                self.context.animation_export_settings.audio_file =
+                    self.context.animation_controller.animation.as_ref().and_then(|a| a.soundtrack.as_ref()).map(std::path::PathBuf::from);
+            }
         }
 
         // Handle animation load response
@@ -1142,8 +1142,6 @@ impl<'a> PanelViewer<'a> {
                 log::info!("Animation '{}' has embedded config, loading it", animation.name);
                 *self.context.selected_preset_config = Some(config);
             }
-            let generators = animation.generators.clone();
-            let duration = animation.duration;
             self.context.animation_controller.load(animation);
             // The animation's embedded config (if any) is stashed in
             // selected_preset_config above to be applied later by
@@ -1154,9 +1152,6 @@ impl<'a> PanelViewer<'a> {
             if let Some(anim) = self.context.animation_controller.animation.as_mut() {
                 anim.bind_to_config(self.context.config_manager.active_config());
             }
-            self.context.signal_panel_state.restore_generators(
-                generators, self.context.signal_manager, duration,
-            );
         }
 
         // Handle animation load trigger (WASM only - uses native file picker)
@@ -1168,11 +1163,6 @@ impl<'a> PanelViewer<'a> {
 
         // Handle animation save response
         if response.save_animation {
-            // Sync generators from panel state → animation before saving
-            if let Some(ref mut animation) = self.context.animation_controller.animation {
-                animation.generators = self.context.signal_panel_state.generators.clone();
-            }
-
             #[cfg(not(target_arch = "wasm32"))]
             if let Some(ref animation) = self.context.animation_controller.animation {
                 // Clone animation and embed current config
@@ -1959,27 +1949,6 @@ impl<'a> PanelViewer<'a> {
         if sign_out {
             *self.context.sign_out_requested = true;
         }
-    }
-
-    /// Render Signal panel (signals, audio, generators)
-    fn render_signal_panel(&mut self, ui: &mut egui::Ui) {
-        let animation_duration = self.context.animation_controller.animation
-            .as_ref()
-            .map(|a| a.duration)
-            .unwrap_or(super::signal_panel::DEFAULT_GENERATOR_DURATION);
-        super::signal_panel::render_signal_panel(
-            ui,
-            self.context.audio_manager,
-            self.context.audio_player,
-            self.context.audio_capture,
-            self.context.signal_panel_state,
-            self.context.signal_manager,
-            self.context.current_time,
-            animation_duration,
-            self.context.load_audio_file,
-            self.context.load_signal_file,
-            self.context.save_signal_file,
-        );
     }
 }
 

@@ -277,14 +277,11 @@ impl App {
                 }
 
                 // Load the animation
-                let generators = animation.generators.clone();
-                let duration = animation.duration;
                 self.animation_controller.load(animation);
                 // Bind AFTER controller.load (as the file-load path does).
                 if let Some(anim) = self.animation_controller.animation.as_mut() {
                     anim.bind_to_config(self.config_manager.active_config());
                 }
-                self.egui_layer.signal_panel_state.restore_generators(generators, &mut self.signal_manager, duration);
 
                 self.egui_layer.show_api_notification(&t!("api.url_load_animation_success", name = anim_name), false);
             }

@@ -52,8 +52,9 @@ fractals and simulations, where a `Sim.Steps` track is the run itself.
 - [src/signal/mod.rs](../../src/signal/mod.rs),
   [src/signal/generator.rs](../../src/signal/generator.rs) — `Signal`,
   `SignalManager`, the `.signal` format, generators
-- [src/ui/signal_panel.rs](../../src/ui/signal_panel.rs) — the Signals
-  panel
+- [src/ui/signal_sources.rs](../../src/ui/signal_sources.rs) — a
+  signal track's source controls (audio file, live capture, `.signal`
+  files) and the Animation panel's soundtrack row
 - [src/audio/](../../src/audio/) — decode, offline analysis, live
   capture, playback
 
@@ -78,9 +79,10 @@ fractals and simulations, where a `Sim.Steps` track is the run itself.
 
 - `Keyframes { keyframes }` — each `Keyframe` is `time` (seconds),
   `value` (a JSON value) and `easing` (the curve to the next keyframe).
-- `Signal { signal_name, min_output, max_output, smoothing, start_time,
-  end_time, fade_in, fade_in_easing, fade_out, fade_out_easing }` — see
-  [Signal tracks](#signal-tracks).
+- `Signal { signal_name, source, min_output, max_output, smoothing,
+  start_time, end_time, fade_in, fade_in_easing, fade_out,
+  fade_out_easing }` — see [Signal tracks](#signal-tracks) and
+  [Signal sources](#signal-sources).
 
 The app holds one `AnimationController`, which owns at most one
 animation. Opening the Animation panel creates an empty
@@ -117,7 +119,8 @@ superseded design's `.ffanim` was never built.)
       "target": "Transform.0.Rotation",
       "flame_target": { "Subflame": { "index": 0 } },
       "source": {
-        "type": "Signal", "signal_name": "gen_1",
+        "type": "Signal", "signal_name": "wave",
+        "source": { "kind": "waveform", "waveform": "Sine", "frequency": 0.5, "phase": 0.0 },
         "min_output": 0.0, "max_output": 6.2832, "smoothing": 0.0,
         "start_time": 0.0, "end_time": 0.0,
         "fade_in": 1.0, "fade_in_easing": "Linear",
@@ -126,13 +129,19 @@ superseded design's `.ffanim` was never built.)
       "interpolation": "Linear"
     }
   ],
-  "generators": [
-    { "name": "gen_1", "waveform": "Sine", "frequency": 0.5, "phase": 0.0 }
-  ],
+  "soundtrack": "C:/music/dive.mp3",
   "loop_mode": "Loop",
   "motion_blur": { "enabled": true, "shutter": 0.016667, "samples": 8 }
 }
 ```
+
+`soundtrack` (the audio file the audio tracks read; desktop) is written
+only when one is named. A file from before 2026-12-17 has a top-level
+`generators` list and signal tracks without a `source`; the load gives
+each track its source (`Animation::adopt_generators`): a generator's
+name becomes that generator as a waveform of the track's own, an audio
+feature's name `audio`, a `live_*` name `live`, anything else `file`.
+The list is not written again.
 
 `motion_blur` is written only once it differs from its default (off,
 1/60 s, 8 samples), so a file that never touched it reads as before; a
@@ -511,8 +520,15 @@ layout docks it under the viewport.
 
 - **Transport:** play, pause, stop, frame step back and forward, speed,
   duration, loop mode, and **Sync audio** (play, pause, stop and seek
-  the Signals panel's audio player with the timeline; it resyncs on
-  drift over 100 ms).
+  the soundtrack's player with the timeline; it resyncs on drift over
+  100 ms).
+- **Soundtrack:** the animation's audio file, **Load**, and its own
+  play/pause, stop and position. A loaded file is decoded and analysed
+  at once and named in the animation (`Animation::soundtrack`), so
+  opening the animation on the desktop loads it again
+  (`App::sync_soundtrack`, once a path; a missing file is logged). The
+  web cannot reopen a path: Load again there. The video export's audio
+  starts as the soundtrack.
 - **Motion Blur**, **Shutter** (ms, the angle at 30 fps beside it) and
   **Samples**: the animation's motion blur ([Motion blur](#motion-blur)).
 - **Timeline:** time, duration and percentage, and a full-width
@@ -541,10 +557,36 @@ layout docks it under the viewport.
   playhead), **Add keyframe** (one second after the last, same value),
   **Sort by time**. Edits to an existing track apply as they are made;
   a new track is created by **Confirm**.
-- **Signal:** the signal (any name `SignalManager::signal_names`
-  returns, live ones included), output min and max, smoothing (0–0.99),
-  start and end time (end 0 = the animation's end), fade-in and
-  fade-out with their easings.
+- **Signal:** the **source** and its own controls (below), a **value
+  now** meter (the raw value at the playhead), then output min and max,
+  smoothing (0–0.99), start and end time (end 0 = the animation's end),
+  fade-in and fade-out with their easings. A new signal track starts on
+  a 1 Hz sine. The sources:
+  - **Waveform** — sine, triangle, sawtooth, square or noise, frequency
+    (0.01–100 Hz) and phase (0–1); the track's own.
+  - **Audio file** — the soundtrack's file and Load, the feature (each
+    listed with its value now), and the BPM: the detected one, which can
+    be set over (↺ returns to it), laying `beat` and `beat_phase` out
+    again on a grid anchored at the first onset.
+  - **Live capture** — device, refresh, start/stop, a level meter, the
+    `live_*` feature. Switching device while capturing restarts on it.
+  - **Signal file** — the loaded `.signal`s by name, **Load Signal…**,
+    and for the one chosen **Save** and **Remove** (desktop).
+  - **OSC** — the transports (below, [OSC input](#osc-input)): **UDP
+    port** with **Other devices**, and **WebSocket** with its address,
+    each with its state; the **address** from those seen (each with its
+    value, the latest first); **Learn**, which takes the next address
+    whose value moves; and the **input range**, the values that read as
+    0 and 1.
+  - **Recorded** — not offered (a take is made by recording): what it
+    was recorded from and its length, **Save as .signal…** (desktop),
+    and **Back to live** while the source it replaced is known.
+
+  **Record** (Live capture and OSC; [Recording](#recording)) arms a
+  take; it records while the animation plays and ends when playback
+  stops or loops, or at **Stop**.
+  (This was the Signals panel until 2026-12-17:
+  [signals-in-tracks.md](../projects/signals-in-tracks.md).)
 
 **Auto-fill.** Picking a target for a new keyframe track fills two
 keyframes from the parameter's current value
@@ -605,10 +647,19 @@ parameter's own value.
 
 | source | names | where it comes from |
 | --- | --- | --- |
-| audio analysis | `amplitude`, `energy_low`, `energy_mid`, `energy_high`, `spectral_centroid`, `spectral_flux`, `onset`, and when a tempo is found `bpm`, `beat`, `beat_phase` | loading an audio file in the Signals panel |
-| live audio | `live_amplitude`, `live_energy_low/mid/high`, `live_spectral_centroid`, `live_spectral_flux`, `live_onset`, `live_bpm`, `live_beat_phase` | the live capture producer, registered at startup; values only while capturing |
-| generators | the generator's name (`gen_1`, …) | the Signals panel; stored in the `.anim` |
-| signal files | the name inside the file | **Load Signal…** in the Signals panel (desktop) |
+A track's `source` (`SignalSource`, tagged by `kind`) says where its
+values come from; the named kinds read `SignalManager` by the track's
+`signal_name`, the others hold their own. `signal_raw_value` is the one
+reader (the controller, held values, the editor's meter).
+
+| `kind` | `signal_name` | where the values come from |
+| --- | --- | --- |
+| `audio` | `amplitude`, `energy_low`, `energy_mid`, `energy_high`, `spectral_centroid`, `spectral_flux`, `onset`, and when a tempo is found `bpm`, `beat`, `beat_phase` (`signal::AUDIO_FEATURES`) | the soundtrack's analysis |
+| `live` | `live_amplitude`, `live_energy_low/mid/high`, `live_spectral_centroid`, `live_spectral_flux`, `live_onset`, `live_bpm`, `live_beat_phase` | the live capture producer, registered at startup; values only while capturing |
+| `file` | the name inside the file | **Load Signal…** (desktop) |
+| `waveform` | a label, and noise's seed | the track's own `waveform`, `frequency`, `phase`, computed at *t* (`GeneratorConfig::value_at`) |
+| `osc` | the OSC address (`/1/fader1`) | the OSC producer ([OSC input](#osc-input)); `in_min`–`in_max` read as 0–1, clamped |
+| `recorded` | a label | a take of a live source: `rate` samples a second from the animation's start, and `from` (planned, stage 5) |
 
 All but `bpm` / `live_bpm` (beats per minute) are normalized to 0–1.
 
@@ -616,23 +667,75 @@ All but `bpm` / `live_bpm` (beats per minute) are normalized to 0–1.
 
 `GeneratorConfig` ([generator.rs](../../src/signal/generator.rs)) is a
 `name`, a `waveform` (`Sine`, `Triangle`, `Sawtooth`, `Square`,
-`Noise`), a `frequency` in Hz (panel range 0.01–100) and a `phase`
-(0–1). It is rendered into a `Continuous` signal sampled at **100 Hz**
-over the animation's duration, output 0–1. `Noise` draws a new value
-per sample from a PRNG seeded by the generator's name, so it is
-reproducible and ignores the frequency.
+`Noise`), a `frequency` in Hz (range 0.01–100) and a `phase` (0–1): a
+waveform source is one, named by the track's `signal_name`. Its value
+at *t* (`value_at`) is read as a `Continuous` signal of its 100 Hz
+samples over the animation's duration would be -- linear between
+`sample(i, 100)` and the next, output 0–1 -- but computed directly, so
+it matches what `generate_signal` renders. `Noise` draws a new value per sample from an
+LCG seeded by the name, so it is reproducible and ignores the
+frequency; reading it at *t* jumps the generator ahead (`lcg_advance`)
+rather than stepping through every sample.
 
-Generators live in the Signals panel's state and are copied into
-`Animation::generators` when the animation is saved, and back (then
-regenerated, the previous generators' signals removed) when one is
-loaded. A generator's signal is regenerated when its row is edited, and
-all of them when the animation's duration changes
-(`SignalPanelState::sync_generators`, run every frame and before a video
-export copies the signals). Renaming one removes the old name's signal
-unless another generator uses it. A generator never replaces or removes
-a signal from another source: if its name is taken (say `amplitude`
-from audio analysis), its own signal is not published and the name
-field says so.
+### OSC input
+
+[src/signal/osc.rs](../../src/signal/osc.rs) (the editor's alone: the
+`web-app` feature, with `rosc` and `tungstenite`). Every Open Sound
+Control message's first number (float, double, int, long, or a boolean
+as 0 or 1) is the value of the signal its address names; a bundle's
+messages are taken in turn, nested ones too; a message with no number,
+and a packet that does not decode, are dropped. `OscValues` keeps the
+latest value an address; `OscProducer` is it in the `SignalManager`,
+answering addresses (names starting `/`) only.
+
+Two transports feed it, the machine's settings (`SystemSettings::osc`,
+written once changed from the default; what is enabled starts with the
+app):
+
+| | desktop | web |
+| --- | --- | --- |
+| UDP | listens on a port (default 9000), on every interface (**Other devices**) or this machine only; a thread, its reads timing out every 200 ms to see a stop | -- |
+| WebSocket | a client to an address (default `ws://localhost:8080`), each binary frame one OSC packet; reconnects 2 s after a failure; plain `ws://` only (no TLS) | the browser's `WebSocket`, binary frames as `ArrayBuffer`s, text frames ignored; reconnects 2 s after the socket closes (`OscInput::tick`, each frame); `ws://` and `wss://` |
+
+A port or an address takes effect when its field is left, not at each
+keystroke.
+
+**Browsers and localhost.** A page is told nothing of why a WebSocket
+failed, so the web's message says what may be in the way when the page
+is `https:` and the address `ws://`: Safari refuses `ws://` from an
+`https` page as mixed content (`wss://` with a certificate it trusts, or
+the app served from localhost, works), and Chrome asks the user to allow
+access to devices on the local network (Local Network Access; covering
+WebSockets from about Chrome 147). A page served from localhost is asked
+neither. Firefox is untried.
+
+**Trying it**: `python scripts/osc_test_sender.py` sends `/test/sine`,
+`/test/saw` (0–1) and `/test/cc` (0–127) over UDP to port 9000;
+`--ws 8080` serves them as a WebSocket at `ws://localhost:8080` instead,
+for the desktop's client or the web's (standard library only).
+`scripts/osc_bridge.py` forwards a MIDI controller's control changes as
+`/midi/cc/<n>` (0–1, or 0–127 with `--raw`) over UDP (`mido` and
+`python-rtmidi`). Live values reach a video export only as a recording.
+
+### Recording
+
+A video renders from stored values, not from what arrives while it
+renders, so a live source (Live capture, OSC) is recorded into the track
+first: a **take** (`animation::Take`). Record arms it; while the
+animation plays, each frame's raw value (after OSC's input range, before
+the track's smoothing and mapping) is written at its time into samples
+at `TAKE_RATE` (100 Hz) from the animation's start, each sample between
+two frames on the line between their values, every sample before the
+first frame that frame's value, and one more after the last on its
+line's way -- so playback, reading between samples, gives each frame's
+value back (`a_take_plays_back_the_live_values_and_exports`). Playback
+stopping or paused, the time going back (a loop, a seek), or **Stop**
+ends the take: the track's source becomes `Recorded { from, rate, data }`
+(inline in the `.anim`; a minute is 6,000 numbers) and its name
+`take_name(from)` (`/1/fader1` -> `1_fader1_take`, never a live name the
+producers would answer). **Back to live** restores the source it
+replaced, while the editor stays on that track. A recorded track needs
+no signals to export.
 
 ### The `.signal` file
 
@@ -650,26 +753,10 @@ A little-endian binary, `SIGNAL_VERSION` 1:
 | 4 | metadata length (`u32`) |
 | … | name (UTF-8), samples (`f32` each), metadata (JSON, optional) |
 
-A newer version than the reader knows is refused. The Signals panel
-lists the signals loaded from `.signal` files, each with a Save and a
-remove button; loading and saving are desktop-only.
-
-### The Signals panel
-
-[signal_panel.rs](../../src/ui/signal_panel.rs), titled **Signals**,
-available in every mode:
-
-- **Audio File** — load a file (decoded, analysed and imported as
-  signals immediately), and a playback section with play/pause, stop
-  and position.
-- **Live Capture** — device list, start/stop, a level meter. Switching
-  device while capturing restarts on the new one.
-- **Signal Generators** — add, edit, delete.
-- **Signal Files** — load, save, remove.
-- **Signal Monitor** — the core audio signals' values at the playhead,
-  the live ones while capturing, generator values, and the detected BPM,
-  which can be overridden: a new BPM regenerates `beat` and `beat_phase`
-  on a grid anchored at the first onset.
+A newer version than the reader knows is refused. A signal track's
+**Signal file** source lists the signals loaded from `.signal` files,
+with Save and Remove for the one chosen; loading and saving are
+desktop-only.
 
 ---
 
@@ -762,10 +849,10 @@ in [EXPORT.md](EXPORT.md) (*Video Export*). What belongs to animation:
   even.
 - **Audio.** An audio file chosen in the export window (or `--audio` on
   the CLI) is muxed as AAC with an offset (negative skips into the file,
-  positive delays it), fade-in, fade-out and bitrate. It is independent
-  of the Signals panel's file. In the app the offset also shifts the
+  positive delays it), fade-in, fade-out and bitrate. It starts as the
+  soundtrack and can be changed. In the app the offset also shifts the
   audio-analysis signals the tracks read (`Signal::shifted`), so the
-  picture stays with the sound; generators and `.signal` files are not
+  picture stays with the sound; waveforms and `.signal` files are not
   shifted.
 - **Where.** Desktop only: the export window says it is unavailable on
   the web. In the app it opens from **Export Animation**; it fills
@@ -934,5 +1021,6 @@ simulation itself*).
 **Research, not built:**
 [audio-analysis-dsp-ml.md](../experimental/audio-analysis-dsp-ml.md)
 (further audio features and small models),
-[osc-input.md](../experimental/osc-input.md) (OSC hardware control as a
-signal source).
+and [osc-input.md](../archive/experimental/osc-input.md) (OSC hardware control as a
+signal source; superseded by
+[signals-in-tracks.md](../projects/signals-in-tracks.md), which built it).

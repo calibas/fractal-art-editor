@@ -1,5 +1,11 @@
 # OSC Input (Hardware Control)
 
+> **Superseded** (2026-12-17) by
+> [signals-in-tracks.md](../../projects/signals-in-tracks.md), which built OSC
+> input over UDP and WebSocket (desktop) and WebSocket (web) as a signal
+> track's source, without the Signals panel this note assumed. Kept as
+> the record; the reference is [ANIMATION.md](../../main/ANIMATION.md), *OSC input*.
+
 ## Overview
 
 Add general-purpose OSC (Open Sound Control) support for receiving real-time control signals from hardware controllers, software instruments, and custom bridges. Signals appear in the Signal panel and can drive animation tracks.

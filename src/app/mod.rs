@@ -738,7 +738,11 @@ pub struct App {
     pub(super) audio_manager: crate::audio::AudioManager,
     pub(super) audio_player: crate::audio::AudioPlayer,
     pub(super) audio_capture: crate::audio::AudioCapture,
+    /// OSC input: its values and the transports the settings enable.
+    pub(super) osc: crate::signal::osc::OscInput,
     pub(super) signal_manager: crate::signal::SignalManager,
+    /// The soundtrack path last loaded or tried (`sync_soundtrack`).
+    pub(super) soundtrack_tried: Option<String>,
 
     // API content state — tracks which flame/animation is loaded from the API
     pub(super) api_state: ApiContentState,
@@ -1041,7 +1045,9 @@ impl App {
             audio_manager: crate::audio::AudioManager::new(),
             audio_player: crate::audio::AudioPlayer::new(),
             audio_capture: crate::audio::AudioCapture::new(),
+            osc: crate::signal::osc::OscInput::default(),
             signal_manager: crate::signal::SignalManager::new(),
+            soundtrack_tried: None,
             api_state: ApiContentState::default(),
             current_user_id: None,
             effect_downloads: Default::default(),
@@ -1111,6 +1117,10 @@ impl App {
         // Register live audio capture as a signal producer so live_* signals
         // appear in the animation track signal dropdown
         app.signal_manager.add_producer(app.audio_capture.create_producer());
+        // OSC's addresses too, its enabled transports started.
+        let osc_settings = app.config_manager.system_settings().osc.clone();
+        app.osc.apply(&osc_settings);
+        app.signal_manager.add_producer(app.osc.producer());
 
         // Initialize GPU state with initial config (ensures shaders are compiled with correct variations)
         app.import_config(initial_config, true);
@@ -1957,7 +1967,6 @@ impl App {
         self.progress_drawn = progress;
 
         // Get signal names for track editor dropdown
-        let signal_names: Vec<String> = self.signal_manager.signal_names();
 
         // Pass current connectivity state to UI layer
         self.egui_layer.api_connectivity = self.api_connectivity;
@@ -2008,8 +2017,8 @@ impl App {
             &mut self.audio_manager,
             &mut self.audio_player,
             &mut self.audio_capture,
+            &mut self.osc,
             &mut self.signal_manager,
-            &signal_names,
             &self.api_state,
             self.current_user_id.as_deref(),
             self.fly_mode,
@@ -2353,9 +2362,8 @@ impl App {
                 .map(|s| s.active)
                 .unwrap_or(false);
             if !already_exporting {
-                // The generator signals the export copies below must be
-                // rendered over the duration it renders.
-                self.sync_generator_signals();
+                // The soundtrack's signals, for the export to copy.
+                self.sync_soundtrack();
             }
             if already_exporting {
                 log::warn!("Animation export already in progress");

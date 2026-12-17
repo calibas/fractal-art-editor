@@ -32,6 +32,9 @@ pub struct TrackEditorState {
     pub target_selector_state: TargetSelectorState,
     /// Signal track parameters for editing
     pub signal_params: SignalParams,
+    /// A live source's recording (docs/projects/signals-in-tracks.md,
+    /// section 5).
+    pub takes: Takes,
     /// Preview keyframes for Add Track mode (before track is created)
     pub preview_keyframes: Vec<Keyframe>,
     /// Interpolation mode for preview keyframes
@@ -49,10 +52,21 @@ pub struct TrackEditorState {
     pub open_in_formula_editor: Option<String>,
 }
 
+/// **Recording a live source**: the take being recorded (armed until the
+/// animation plays), and the source a finished take replaced, for Back to
+/// live.
+#[derive(Default)]
+pub struct Takes {
+    pub take: Option<crate::animation::Take>,
+    pub before: Option<(Option<crate::animation::SignalSource>, String)>,
+}
+
 /// Signal track parameters for track editor
 #[derive(Clone)]
 pub struct SignalParams {
     pub signal_name: String,
+    /// Where the values come from (`animation::SignalSource`).
+    pub source: Option<crate::animation::SignalSource>,
     pub min_output: f64,
     pub max_output: f64,
     pub smoothing: f64,
@@ -67,7 +81,14 @@ pub struct SignalParams {
 impl Default for SignalParams {
     fn default() -> Self {
         Self {
-            signal_name: String::new(),
+            signal_name: "wave".to_string(),
+            // A new signal track reads a waveform of its own: the one
+            // source always at hand.
+            source: Some(crate::animation::SignalSource::Waveform {
+                waveform: crate::signal::generator::WaveformType::Sine,
+                frequency: 1.0,
+                phase: 0.0,
+            }),
             min_output: 0.0,
             max_output: 1.0,
             smoothing: 0.0,
@@ -833,7 +854,7 @@ pub fn render_track_editor_panel(
     state: &mut TrackEditorState,
     config: &FractalConfig,
     current_time: f64,
-    signal_names: &[String],
+    sources: &mut super::signal_sources::SourcesContext,
 ) {
     if !state.track_editor_panel_open {
         return;
@@ -867,7 +888,7 @@ pub fn render_track_editor_panel(
         .default_height(450.0)
         .frame(highlight_frame)
         .show(ctx, |ui| {
-            render_track_editor_panel_content(ui, controller, state, config, current_time, signal_names);
+            render_track_editor_panel_content(ui, controller, state, config, current_time, sources);
         });
 
     // Close if either X button clicked (open=false) or explicitly closed by code
@@ -881,8 +902,9 @@ fn render_track_editor_panel_content(
     state: &mut TrackEditorState,
     config: &FractalConfig,
     current_time: f64,
-    signal_names: &[String],
+    sources: &mut super::signal_sources::SourcesContext,
 ) {
+    let playing = controller.is_playing();
     let Some(ref mut animation) = controller.animation else {
         ui.label(t!("track_editor.no_animation"));
         return;
@@ -995,7 +1017,8 @@ fn render_track_editor_panel_content(
             render_keyframe_subpanel(ui, animation, state, current_time, duration, config);
         }
         NewTrackType::Signal => {
-            render_signal_subpanel(ui, state, signal_names, duration);
+            let n = animation.tracks.len();
+            render_signal_subpanel(ui, state, sources, duration, current_time, n, playing);
         }
     }
 
@@ -1245,35 +1268,18 @@ fn render_keyframe_subpanel(
 }
 
 /// Render signal track-specific options subpanel
-fn render_signal_subpanel(ui: &mut Ui, state: &mut TrackEditorState, signal_names: &[String], duration: f64) {
+fn render_signal_subpanel(
+    ui: &mut Ui,
+    state: &mut TrackEditorState,
+    sources: &mut super::signal_sources::SourcesContext,
+    duration: f64,
+    current_time: f64,
+    tracks: usize,
+    playing: bool,
+) {
     ui.label(t!("track_editor.signal_section"));
-
-    ui.horizontal(|ui| {
-        ui.label(t!("track_editor.signal_name"));
-
-        if signal_names.is_empty() {
-            ui.label(t!("track_editor.no_signals_available"));
-        } else {
-            let selected_text = if state.signal_params.signal_name.is_empty() {
-                t!("track_editor.select_signal").to_string()
-            } else {
-                state.signal_params.signal_name.clone()
-            };
-
-            egui::ComboBox::from_id_salt("signal_name_selector")
-                .selected_text(selected_text)
-                .show_ui(ui, |ui| {
-                    for name in signal_names {
-                        if ui.selectable_label(
-                            state.signal_params.signal_name == *name,
-                            name,
-                        ).clicked() {
-                            state.signal_params.signal_name = name.clone();
-                        }
-                    }
-                });
-        }
-    });
+    render_signal_source(ui, &mut state.signal_params, &mut state.takes, sources, duration, current_time, tracks, playing);
+    ui.separator();
 
     ui.horizontal(|ui| {
         ui.label(t!("track_editor.signal_min_output"));
@@ -1334,6 +1340,290 @@ fn render_signal_subpanel(ui: &mut Ui, state: &mut TrackEditorState, signal_name
             .min_decimals(1));
         render_easing_combo(ui, "fade_out_easing", &mut state.signal_params.fade_out_easing);
     });
+}
+
+/// A signal source's kind, as the track editor offers them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SourceKind {
+    Waveform,
+    Audio,
+    Live,
+    File,
+    Osc,
+    Recorded,
+}
+
+impl SourceKind {
+    fn of(source: &Option<crate::animation::SignalSource>) -> Self {
+        use crate::animation::SignalSource as S;
+        match source {
+            Some(S::Waveform { .. }) => Self::Waveform,
+            Some(S::Audio) => Self::Audio,
+            Some(S::Live) => Self::Live,
+            Some(S::Recorded { .. }) => Self::Recorded,
+            Some(S::Osc { .. }) => Self::Osc,
+            // A track by name (never after a load) reads like a file's.
+            Some(S::File) | None => Self::File,
+        }
+    }
+
+    fn label(self) -> std::borrow::Cow<'static, str> {
+        match self {
+            Self::Waveform => t!("track_editor.source_waveform"),
+            Self::Audio => t!("track_editor.source_audio"),
+            Self::Live => t!("track_editor.source_live"),
+            Self::File => t!("track_editor.source_file"),
+            Self::Osc => t!("track_editor.source_osc"),
+            Self::Recorded => t!("track_editor.source_recorded"),
+        }
+    }
+}
+
+/// **Where a signal track's values come from**: the source, its own
+/// controls (what the Signals panel held: a waveform, the audio file and
+/// its tempo, live capture, `.signal` files), and the value now.
+#[allow(clippy::too_many_arguments)]
+fn render_signal_source(
+    ui: &mut Ui,
+    p: &mut SignalParams,
+    takes: &mut Takes,
+    sources: &mut super::signal_sources::SourcesContext,
+    duration: f64,
+    current_time: f64,
+    tracks: usize,
+    playing: bool,
+) {
+    use crate::animation::SignalSource as S;
+    use crate::signal::generator::WaveformType;
+    let kind = SourceKind::of(&p.source);
+    let mut chosen = kind;
+    ui.horizontal(|ui| {
+        ui.label(t!("track_editor.source"));
+        egui::ComboBox::from_id_salt("signal_source_kind").selected_text(kind.label()).show_ui(ui, |ui| {
+            for k in [SourceKind::Waveform, SourceKind::Audio, SourceKind::Live, SourceKind::File, SourceKind::Osc] {
+                ui.selectable_value(&mut chosen, k, k.label());
+            }
+            // A take is made by recording, not chosen.
+            if kind == SourceKind::Recorded {
+                ui.selectable_value(&mut chosen, SourceKind::Recorded, SourceKind::Recorded.label());
+            }
+        });
+    });
+    if chosen != kind {
+        // A take armed for the old source is dropped with it.
+        takes.take = None;
+        // Each kind starts from what it most likely reads.
+        let (source, name) = match chosen {
+            SourceKind::Waveform => (S::Waveform { waveform: WaveformType::Sine, frequency: 1.0, phase: 0.0 }, format!("wave_{}", tracks + 1)),
+            SourceKind::Audio => (S::Audio, "amplitude".to_string()),
+            SourceKind::Live => (S::Live, "live_amplitude".to_string()),
+            SourceKind::File => (S::File, sources.state.loaded_signal_files.first().cloned().unwrap_or_default()),
+            // The address that moved last, if any; 0 to 1 until set.
+            SourceKind::Osc => (
+                S::Osc { in_min: 0.0, in_max: 1.0 },
+                sources.osc.values.addresses().first().map(|(a, _)| a.clone()).unwrap_or_default(),
+            ),
+            SourceKind::Recorded => unreachable!("not offered"),
+        };
+        p.source = Some(source);
+        p.signal_name = name;
+    }
+
+    let name_combo = |ui: &mut Ui, id: &str, current: &mut String, names: &[String], value: &dyn Fn(&str) -> Option<f32>| {
+        egui::ComboBox::from_id_salt(id)
+            .selected_text(if current.is_empty() { t!("track_editor.select_signal").to_string() } else { current.clone() })
+            .show_ui(ui, |ui| {
+                for name in names {
+                    // Each with its value now, to pick the one that moves.
+                    let text = match value(name) {
+                        Some(v) => format!("{name}  {v:.2}"),
+                        None => name.clone(),
+                    };
+                    if ui.selectable_label(current == name, text).clicked() {
+                        *current = name.clone();
+                    }
+                }
+            });
+    };
+
+    match SourceKind::of(&p.source) {
+        SourceKind::Waveform => {
+            if let Some(S::Waveform { waveform, frequency, phase }) = &mut p.source {
+                ui.horizontal(|ui| {
+                    egui::ComboBox::from_id_salt("signal_waveform").selected_text(waveform.display_name()).show_ui(ui, |ui| {
+                        for w in WaveformType::ALL {
+                            ui.selectable_value(waveform, *w, w.display_name());
+                        }
+                    });
+                    ui.label(t!("signal.generator_frequency"));
+                    ui.add(super::VkbDragValue::new(frequency).range(0.01..=100.0).speed(0.01).fixed_decimals(2).suffix(" Hz"));
+                    ui.label(t!("signal.generator_phase"));
+                    ui.add(super::VkbDragValue::new(phase).range(0.0..=1.0).speed(0.01).fixed_decimals(2));
+                });
+            }
+        }
+        SourceKind::Audio => {
+            super::signal_sources::audio_file(ui, sources.audio_manager, sources.load_audio_file);
+            let manager = &*sources.signal_manager;
+            let names: Vec<String> = crate::signal::AUDIO_FEATURES.iter().map(|s| s.to_string()).collect();
+            ui.horizontal(|ui| {
+                ui.label(t!("track_editor.signal_name"));
+                name_combo(ui, "signal_audio_feature", &mut p.signal_name, &names, &|n| manager.get_live_value(n, current_time));
+            });
+            super::signal_sources::bpm_row(ui, sources.audio_manager, sources.signal_manager, sources.state);
+        }
+        SourceKind::Live => {
+            super::signal_sources::live_capture(ui, sources.audio_capture, sources.state);
+            let names = sources.audio_capture.signal_names();
+            let capture = &*sources.audio_capture;
+            ui.horizontal(|ui| {
+                ui.label(t!("track_editor.signal_name"));
+                name_combo(ui, "signal_live_feature", &mut p.signal_name, &names, &|n| capture.get_live_value(n));
+            });
+            render_record(ui, p, takes, sources, duration, current_time, playing);
+        }
+        SourceKind::File => {
+            let names = sources.state.loaded_signal_files.clone();
+            let manager = &*sources.signal_manager;
+            ui.horizontal(|ui| {
+                ui.label(t!("track_editor.signal_name"));
+                if names.is_empty() {
+                    ui.weak(t!("signal.no_signal_files"));
+                } else {
+                    name_combo(ui, "signal_file_name", &mut p.signal_name, &names, &|n| manager.get_live_value(n, current_time));
+                }
+            });
+            let selected = p.signal_name.clone();
+            if super::signal_sources::signal_files(ui, sources, &selected).is_some() {
+                p.signal_name.clear();
+            }
+        }
+        SourceKind::Osc => {
+            super::signal_sources::osc_connection(ui, sources.osc, sources.state);
+            let values = sources.osc.values.clone();
+            let names: Vec<String> = values.addresses().into_iter().map(|(a, _)| a).collect();
+            ui.horizontal(|ui| {
+                ui.label(t!("track_editor.osc_address"));
+                if names.is_empty() && p.signal_name.is_empty() {
+                    ui.weak(t!("track_editor.osc_nothing_yet"));
+                } else {
+                    name_combo(ui, "signal_osc_address", &mut p.signal_name, &names, &|n| values.value(n));
+                }
+                // Learn: the next address that moves.
+                let learning = values.is_learning();
+                let text = if learning { t!("track_editor.osc_learning") } else { t!("track_editor.osc_learn") };
+                if ui.selectable_label(learning, text).on_hover_text(t!("track_editor.osc_learn_tip")).clicked() {
+                    values.set_learning(!learning);
+                }
+                if learning {
+                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+                }
+            });
+            if let Some(address) = values.take_learned() {
+                p.signal_name = address;
+            }
+            if let Some(S::Osc { in_min, in_max }) = &mut p.source {
+                ui.horizontal(|ui| {
+                    ui.label(t!("track_editor.osc_input_range"));
+                    ui.add(super::VkbDragValue::new(in_min).speed(0.01));
+                    ui.label("–");
+                    ui.add(super::VkbDragValue::new(in_max).speed(0.01));
+                })
+                .response
+                .on_hover_text(t!("track_editor.osc_input_range_tip"));
+            }
+            render_record(ui, p, takes, sources, duration, current_time, playing);
+            // Values arrive between frames.
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+        }
+        SourceKind::Recorded => {
+            if let Some(S::Recorded { from, rate, data }) = &p.source {
+                ui.label(t!("track_editor.recorded_from", from = from, seconds = format!("{:.1}", data.len() as f64 / rate.max(f64::MIN_POSITIVE))));
+                let signal = crate::signal::Signal::new(p.signal_name.clone(), *rate, crate::signal::SignalType::Continuous, data.clone());
+                ui.horizontal(|ui| {
+                    // A .signal of the take, for another animation or tool.
+                    if ui
+                        .add_enabled(!cfg!(target_arch = "wasm32"), egui::Button::new(t!("track_editor.save_take")))
+                        .on_disabled_hover_text(t!("signal.files_not_on_web"))
+                        .clicked()
+                    {
+                        sources.signal_manager.insert(signal);
+                        *sources.save_signal_file = Some(p.signal_name.clone());
+                    }
+                    if let Some((source, name)) = &takes.before {
+                        if ui.button(t!("track_editor.back_to_live")).on_hover_text(t!("track_editor.back_to_live_tip")).clicked() {
+                            p.source = source.clone();
+                            p.signal_name = name.clone();
+                            takes.before = None;
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    // The value the track reads now, before its mapping.
+    ui.horizontal(|ui| {
+        ui.label(t!("track_editor.value_now"));
+        match crate::animation::signal_raw_value(&p.source, &p.signal_name, current_time, duration, Some(sources.signal_manager)) {
+            Some(v) => super::signal_sources::meter(ui, v),
+            None => {
+                ui.weak("--");
+            }
+        }
+    });
+}
+
+/// **Record** a live source (Live capture, OSC): armed by the button, the
+/// take records the source's value at each frame while the animation
+/// plays, and ends when it stops, loops, or Stop is pressed -- the track
+/// then reads the take (`SignalSource::Recorded`), which a video export
+/// can. Back to live returns to the source it replaced.
+fn render_record(
+    ui: &mut Ui,
+    p: &mut SignalParams,
+    takes: &mut Takes,
+    sources: &mut super::signal_sources::SourcesContext,
+    duration: f64,
+    current_time: f64,
+    playing: bool,
+) {
+    let mut end = false;
+    ui.horizontal(|ui| match &takes.take {
+        None => {
+            if ui.button(t!("track_editor.record")).on_hover_text(t!("track_editor.record_tip")).clicked() && !p.signal_name.is_empty() {
+                takes.take = Some(crate::animation::Take::new(p.signal_name.clone()));
+            }
+        }
+        Some(take) => {
+            end = ui.button(t!("track_editor.stop_recording")).clicked();
+            if take.seconds() > 0.0 {
+                ui.colored_label(egui::Color32::from_rgb(255, 90, 90), t!("track_editor.recording", seconds = format!("{:.1}", take.seconds())));
+            } else {
+                ui.weak(t!("track_editor.record_armed"));
+            }
+        }
+    });
+    if let Some(take) = &mut takes.take {
+        if playing {
+            let value = crate::animation::signal_raw_value(&p.source, &p.signal_name, current_time, duration, Some(sources.signal_manager));
+            if let Some(v) = value {
+                end |= !take.record(current_time, v);
+            }
+        } else if take.seconds() > 0.0 {
+            // Playback stopped or paused: the take is done.
+            end = true;
+        }
+    }
+    if end {
+        if let Some(recorded) = takes.take.take().and_then(crate::animation::Take::finish) {
+            takes.before = Some((p.source.clone(), p.signal_name.clone()));
+            if let crate::animation::SignalSource::Recorded { from, .. } = &recorded {
+                p.signal_name = crate::animation::take_name(from);
+            }
+            p.source = Some(recorded);
+        }
+    }
 }
 
 /// Render an easing function combo box
@@ -1419,6 +1709,7 @@ fn update_or_create_track(
                     track.flame_target = state.new_track_flame_target;
                     track.source = TrackSource::Signal {
                         signal_name: state.signal_params.signal_name.clone(),
+                        source: state.signal_params.source.clone(),
                         min_output: state.signal_params.min_output,
                         max_output: state.signal_params.max_output,
                         smoothing: state.signal_params.smoothing,
@@ -1438,6 +1729,7 @@ fn update_or_create_track(
                     state.new_track_target.clone(),
                     TrackSource::Signal {
                         signal_name: state.signal_params.signal_name.clone(),
+                        source: state.signal_params.source.clone(),
                         min_output: state.signal_params.min_output,
                         max_output: state.signal_params.max_output,
                         smoothing: state.signal_params.smoothing,
@@ -1461,6 +1753,7 @@ fn update_or_create_track(
 /// Close the track editor panel and reset state
 fn close_track_editor_panel(state: &mut TrackEditorState) {
     state.track_editor_panel_open = false;
+    state.takes = Takes::default();
     state.editing_track_index = None;
     state.new_track_target.clear();
     state.new_track_flame_target = EditingTarget::Main;
@@ -1472,6 +1765,7 @@ fn close_track_editor_panel(state: &mut TrackEditorState) {
 /// Open the track editor panel to add a new track
 pub fn open_add_track_panel(state: &mut TrackEditorState) {
     state.track_editor_panel_open = true;
+    state.takes = Takes::default();
     state.script_choices = None;
     state.editing_track_index = None;
     state.new_track_target.clear();
@@ -1497,17 +1791,19 @@ pub fn open_edit_track_panel(state: &mut TrackEditorState, track_index: usize, t
         return;
     }
     state.track_editor_panel_open = true;
+    state.takes = Takes::default();
     state.editing_track_index = Some(track_index);
     state.new_track_target = track.target.clone();
     state.new_track_flame_target = track.flame_target;
     state.new_track_type = match &track.source {
         TrackSource::Keyframes { .. } => NewTrackType::Keyframe,
         TrackSource::Signal {
-            signal_name, min_output, max_output, smoothing,
+            signal_name, source, min_output, max_output, smoothing,
             start_time, end_time, fade_in, fade_in_easing, fade_out, fade_out_easing,
         } => {
             state.signal_params = SignalParams {
                 signal_name: signal_name.clone(),
+                source: source.clone(),
                 min_output: *min_output,
                 max_output: *max_output,
                 smoothing: *smoothing,

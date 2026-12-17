@@ -167,7 +167,6 @@ menu:
   window_scripts: "📜 Scripts"
   window_xaos_editor: "🔀 Xaos Editor"
   window_settings: "⚙ Settings"
-  window_signal: "📊 Signals"
   window_account: "👤 Account"
 
   # Window Menu - Workspace layouts
@@ -313,7 +312,6 @@ panels:
   random_generator: "Random Generator"
   effects: "Effects"
   xaos_editor: "Xaos Editor"
-  signal: "Signals"
   solid_lighting: "Lighting"
   subflames: "Subflames"
   scripts: "Scripts"
@@ -1836,6 +1834,8 @@ animation_panel:
   # Audio sync
   sync_audio: "Sync Audio"
   sync_audio_tooltip: "Play loaded audio in sync with animation timeline"
+  soundtrack: "Soundtrack:"
+  soundtrack_not_loaded: "%{name} (not loaded)"
 
   # Motion blur
   motion_blur: "Motion Blur"
@@ -2066,6 +2066,41 @@ track_editor:
   # Signal track type and parameters
   type_signal: "Signal"
   signal_section: "Signal Mapping"
+  source: "Source:"
+  source_waveform: "Waveform"
+  source_audio: "Audio file"
+  source_live: "Live capture"
+  source_file: "Signal file"
+  source_recorded: "Recorded"
+  source_osc: "OSC"
+  osc_address: "Address:"
+  osc_nothing_yet: "Nothing received yet"
+  osc_learn: "Learn"
+  osc_learning: "Move a control..."
+  osc_learn_tip: "Take the next address whose value moves"
+  osc_input_range: "Input range:"
+  osc_input_range_tip: "The values the address sends that read as 0 and 1 (a MIDI controller's 0 to 127, say)"
+  osc_udp: "UDP port"
+  osc_any_host: "Other devices"
+  osc_any_host_tip: "Listen on every network interface, so a phone or another computer can send. Off: this computer only."
+  osc_websocket: "WebSocket"
+  osc_off: "off"
+  osc_connecting: "connecting..."
+  osc_listening: "listening on %{port}"
+  osc_connected: "connected"
+  record: "● Record"
+  record_tip: "Record this source as the animation plays, so a video export can read it"
+  stop_recording: "■ Stop"
+  record_armed: "Play the animation to record"
+  recording: "Recording: %{seconds} s"
+  save_take: "Save as .signal..."
+  back_to_live: "Back to live"
+  back_to_live_tip: "Read the source this take was recorded from again, discarding the take"
+  osc_closed: "closed by the server; trying again"
+  osc_web_failed: "could not connect (is the bridge running?); trying again"
+  osc_web_failed_https: "could not connect; trying again. From an https page, Safari refuses ws:// (use wss://, or open the app from localhost), and Chrome asks to allow access to devices on the local network."
+  recorded_from: "Recorded from %{from} (%{seconds} s)"
+  value_now: "Value now:"
   signal_name: "Signal:"
   select_signal: "Select signal..."
   no_signals_available: "No signals (load audio first)"
@@ -2443,22 +2478,15 @@ effects:
 
 # Signal Panel
 signal:
-  generators_section: "Signal Generators"
-  files_section: "Signal Files"
-  no_generators: "No generators. Click '+' to add a waveform generator."
-  add_generator: "+"
-  generator_name: "Name"
-  generator_waveform: "Waveform"
   generator_frequency: "Freq (Hz)"
   generator_phase: "Phase"
-  generator_delete: "🗑"
-  generator_name_taken: "Another signal (audio analysis or a signal file) has this name, so this generator's signal is not in use. Rename it."
   no_signal_files: "No signal files loaded."
   load_signal_file: "Load Signal..."
   files_not_on_web: "Signal files can't be loaded or saved in the web app yet."
   save_signal: "Save"
+  remove_signal_file: "Remove"
 
-# Audio (sub-section of Signal Panel)
+# Audio (a signal track's audio sources)
 audio:
   # Section headers
   file_section: "Audio File"

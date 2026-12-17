@@ -385,11 +385,12 @@ impl AnimationController {
                 Self::evaluate_keyframes_pure(keyframes, time, interpolation)
             }
             TrackSource::Signal {
-                signal_name, min_output, max_output, smoothing,
+                signal_name, source, min_output, max_output, smoothing,
                 start_time, end_time, fade_in, fade_in_easing, fade_out, fade_out_easing,
             } => {
                 self.evaluate_signal(
                     signal_name,
+                    source,
                     *min_output,
                     *max_output,
                     *smoothing,
@@ -413,6 +414,7 @@ impl AnimationController {
     fn evaluate_signal(
         &mut self,
         signal_name: &str,
+        source: &Option<crate::animation::SignalSource>,
         min_output: f64,
         max_output: f64,
         smoothing: f64,
@@ -429,9 +431,9 @@ impl AnimationController {
     ) -> Option<serde_json::Value> {
         let effective_end = Self::signal_window(start_time, end_time, time, duration)?;
 
-        let manager = signal_manager?;
-        // Use get_live_value which checks live producers first, then stored signals
-        let raw_value = manager.get_live_value(signal_name, time)?;
+        // By its source: a waveform's own, or from the manager by name
+        // (live producers first, then stored signals).
+        let raw_value = crate::animation::signal_raw_value(source, signal_name, time, duration, signal_manager)?;
 
         // Apply smoothing if enabled
         let value = if smoothing > 0.0 && track_idx.is_some() {
@@ -531,11 +533,11 @@ impl AnimationController {
                     Self::evaluate_keyframes_pure(keyframes, time, track.interpolation)
                 }
                 TrackSource::Signal {
-                    signal_name, min_output, max_output, smoothing,
+                    signal_name, source, min_output, max_output, smoothing,
                     start_time, end_time, fade_in, fade_in_easing, fade_out, fade_out_easing,
                 } => (|| {
                     let effective_end = Self::signal_window(*start_time, *end_time, time, animation.duration)?;
-                    let raw = signal_manager?.get_live_value(signal_name, time)?;
+                    let raw = crate::animation::signal_raw_value(source, signal_name, time, animation.duration, signal_manager)?;
                     let value = if *smoothing > 0.0 {
                         self.signal_smoothed.get(&(track_idx, signal_name.clone())).copied().unwrap_or(raw)
                     } else {
