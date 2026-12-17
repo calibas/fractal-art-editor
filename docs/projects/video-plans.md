@@ -273,3 +273,29 @@ budget; `-a-plan-a-frame.mp4` is the export as it was.
 - The command line's `export-animation` shares plans with the defaults;
   it has no flags for them.
 - Not seen in the app: the two menu rows were compiled, not looked at.
+
+### The app's device lost during an export (found and fixed 2026-12-16)
+
+Reported by the user: the crash recovery kept firing through a video
+export with a plan, and the export seemed slower. `crash.log` held 185
+"wgpu DEVICE LOST" lines from 15:54 on, one every 10 to 25 s, and none
+before this build. They are the APP's device (only it has the lost
+callback); the export, on its own device, carried on.
+
+`render_with`'s flame loop submitted every dispatch of a frame and
+waited once at the end. A frame drawn through its run's plan now draws
+up to four times the samples, and no plan made on the CPU sits between
+frames, so tens of seconds of GPU work went into the queue at once,
+frame after frame. The app's device, drawing nothing but its UI (the
+viewport frozen; after two losses everything held), was what the
+driver's timeout took.
+
+**The fix**: the loop keeps at most two submissions queued, waiting on
+the one before last (`render::IN_FLIGHT`). Pictures are bit-identical (a
+640 by 360 frame of the reported Grand Julian, `--deterministic`), and
+the time is the same: a 2-billion-sample 1280 by 720 frame took 5.7 to
+5.9 s bounded, 5.9 s unbounded.
+
+**Inferred, not reproduced**: the losses were not made again here (a
+driver timeout is not induced on purpose on this machine). That the
+bound ends them is to be seen in the next export.

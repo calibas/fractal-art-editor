@@ -435,6 +435,10 @@ impl std::error::Error for RenderError {}
 const NUM_WORKGROUPS: u32 = 128;
 const BATCH_SIZE: u32 = 4;
 
+/// The most dispatches a render keeps queued on the GPU (see the render
+/// loop): two, so the next is always waiting when one finishes.
+const IN_FLIGHT: usize = 2;
+
 /// Unified rendering function
 ///
 /// Renders a fractal flame to RGBA pixels. The caller provides the GPU device and queue,
@@ -702,6 +706,15 @@ pub async fn render_with(
     let mut empty_dispatches = 0u32;
     let stall_limit = job.burn_in / job.iterations_per_thread.max(1) + 4;
     let mut batch_frame_count = 0u32;
+    // **At most `IN_FLIGHT` submissions queued on the GPU.** The loop
+    // used to submit a whole frame's dispatches and wait once at the end:
+    // a video frame of a deep plan, drawn through its run's plan at four
+    // times the samples, queued tens of seconds of GPU work at once, and
+    // the app's own device -- drawing nothing but its UI, the viewport
+    // frozen -- was lost to the driver's timeout every 10 to 25 s for as
+    // long as the export ran (crash.log, 2026-12-16). Waiting on the
+    // submission before last keeps the GPU as busy and the queue short.
+    let mut in_flight: std::collections::VecDeque<wgpu::SubmissionIndex> = std::collections::VecDeque::new();
     // The samples the batch plotted, which the tone map normalises by:
     // what the renderer says plotted, as the app counts -- a thread's
     // burn-in is paid once, not every dispatch.
@@ -780,7 +793,11 @@ pub async fn render_with(
             batch_samples = 0;
         }
 
-        queue.submit(std::iter::once(encoder.finish()));
+        in_flight.push_back(queue.submit(std::iter::once(encoder.finish())));
+        if in_flight.len() > IN_FLIGHT {
+            let oldest = in_flight.pop_front();
+            let _ = device.poll(PollType::Wait { submission_index: oldest, timeout: None });
+        }
 
         // Report progress
         progress.on_progress(total_rendered, target);
