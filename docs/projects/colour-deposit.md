@@ -261,3 +261,10 @@ fraction. Every flame is within the spread of `main` against itself.
 Ordinary presets do not change to the eye; a dark palette under a
 strong saturation, as reported, changes completely, to the palette's
 own colour.
+
+**The far fade's edge** (decision 3), on Cup (3D) with the fade at 2, 8
+and 32 from the camera: no edge seen either way; the lit pixels 0.1%
+more and the mean brightness about 1% up after. On this flame the fade
+does not cut through anything visible; a config made to show the edge
+would be needed to judge it.
+
