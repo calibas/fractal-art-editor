@@ -1,0 +1,188 @@
+# Signals in the track editor, and OSC
+
+**Status 2026-12-17:** planned; the user's four decisions made (section
+8). Branch `signals-in-tracks`. Nothing built.
+
+Asked by the user: "get rid of the Signals panel, but not any of the
+functionality ... roll it all into the Add/Edit Track panel ... select
+from an audio file, live capture, a signal file, or a waveform (sine,
+triangle, sawtooth, square, noise)", and "Open Sound Control (OSC)
+support for animations ... UDP/websockets for the desktop app, and
+websockets for WASM. Note that websockets to localhost works differently
+depending on the browser." (The two small Add Track changes asked with
+it -- the section named "Scripts" without an icon, and New in the Rhai
+Editor keeping the dialog open -- are on `main`, 88be6475.)
+
+The reference for what exists is [ANIMATION.md](../main/ANIMATION.md)
+(*Signals*, *The Signals panel*, *Audio*). An earlier idea for OSC,
+UDP only, is [osc-input.md](../experimental/osc-input.md); this plan
+takes its listener and producer design and replaces it.
+
+## 1. What the Signals panel does today, and where each part goes
+
+| the panel's section | what it holds | where it goes |
+|---|---|---|
+| Audio File: load, playback (play, pause, stop, position) | one audio file, analysed into `amplitude`, `energy_low/mid/high`, `spectral_centroid`, `spectral_flux`, `onset`, `bpm`, `beat`, `beat_phase` | **the animation's soundtrack** (section 3): loaded from the track editor's Audio source or the Animation panel; playback beside Sync audio in the Animation panel |
+| Live Capture: device, start/stop, level meter | the `live_*` signals | the track editor's **Live capture** source |
+| Signal Generators: add, edit, delete | named generators (`gen_1`, ...), saved in `Animation::generators` | the track editor's **Waveform** source, **per track** (decision 1) |
+| Signal Files: load, save, remove | `.signal` files' signals, by the name inside | the track editor's **Signal file** source |
+| Signal Monitor, BPM override | the values at the playhead; a BPM that regenerates `beat`/`beat_phase` | a **value meter** under every source; the BPM override in the Audio source |
+
+The panel itself goes: `PanelType::Signal`, its Window-menu row, its
+place in the compact layout, `signal_panel.rs`. Layouts are not saved to
+disk, so no stored layout names it.
+
+## 2. A signal track's source
+
+`TrackSource::Signal` keeps its mapping fields (min and max output,
+smoothing, start and end, fades) and gains **`source: SignalSource`**:
+
+| kind | holds | reads |
+|---|---|---|
+| `Waveform` | waveform, frequency, phase | its own signal, rendered at 100 Hz over the duration as a generator is today |
+| `Audio` | the feature (`amplitude`, ...) | the soundtrack's analysis |
+| `Live` | the feature (`live_amplitude`, ...) | the live capture producer |
+| `File` | the signal's name | a loaded `.signal` |
+| `Osc` | the address, an input range (min, max) | the OSC producer (section 4) |
+| `Recorded` | the samples, their rate, what they were recorded from | its own data (section 5) |
+
+On disk it is `"source": {"kind": "waveform", ...}` beside the track's
+other fields. **Old files** have `signal_name` alone (and the animation
+`generators`); on load each becomes a source: a generator's name ->
+`Waveform` with that generator's settings (decision 1: every track that
+read `gen_1` gets its own copy), an audio feature's name -> `Audio`, a
+`live_*` name -> `Live`, anything else -> `File`. A file saved by this
+version is read by an older one as a signal track whose `signal_name` it
+cannot find (it is written, the source's name, so an older version shows
+which); nothing is lost on a round trip through this version.
+
+The evaluator asks the source, not a name: a `Waveform` or `Recorded`
+source evaluates itself; the others read `SignalManager` by the name
+their kind gives. `SignalManager` stays the one place live and stored
+signals meet.
+
+## 3. The soundtrack
+
+Today the analysed audio file is in memory only: an animation whose
+tracks read `amplitude` loads with nothing to read until the file is
+loaded again by hand (BACKLOG: "audio-file signal tracks not loaded").
+
+- The animation holds its **soundtrack**: the file's path (desktop), or
+  its name (web, where a page cannot reopen a path: the track editor
+  asks for the file again). Loading the animation loads and analyses it.
+- One soundtrack an animation, as today. The track editor's Audio
+  source shows it and offers **Load audio file...**; the Animation panel
+  shows it with the playback controls beside **Sync audio**.
+- The video export's audio defaults to the soundtrack (its own setting
+  stays, for a different file).
+
+## 4. OSC
+
+**Two transports, one producer.** Every OSC message's first number is
+the value of a live signal named by its address (`/1/fader1`); bundles
+are opened; strings and blobs are ignored. `rosc` parses (decision 4).
+
+| | desktop | web |
+|---|---|---|
+| UDP | listens on a port (default 9000), a thread, as osc-input.md | -- (a page cannot receive UDP) |
+| WebSocket | a **client** to a URL (decision 2), `tungstenite`, a thread | a client, the browser's `WebSocket` |
+
+- A WebSocket frame is one OSC packet, binary (the convention of
+  osc.js-based bridges). **To verify against a real bridge** before
+  building the web half: Open Stage Control, and osc.js's own.
+- The settings -- UDP on/off and port, WebSocket URL, connect on start --
+  are the machine's (`SystemSettings::osc`), shown in the track editor's
+  OSC source with the connection's state.
+- **Picking an address**: the OSC source lists the addresses seen, each
+  with its value, newest first; **Learn** takes the next address that
+  moves. The input range maps a controller's 0-127 or -1..1 onto 0-1.
+
+**Browsers and localhost** (as found 2026-12-17; to test in each before
+the web half is called done):
+
+- *Chrome*: a public HTTPS page connecting to a loopback address asks
+  the user's permission (Local Network Access, from Chrome 142;
+  WebSockets reported covered from about Chrome 147, permission
+  `loopback-network`). A page served from localhost is not asked.
+  ([Chrome for Developers](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access))
+- *Safari*: `ws://` from an `https://` page is mixed content and blocked;
+  only `wss://` with a certificate the browser trusts works.
+  ([WebKit bug 171934](https://bugs.webkit.org/show_bug.cgi?id=171934))
+- *Firefox*: not confirmed; to test.
+
+So the web half says, when a connection fails, what the browser may
+need (Chrome's permission; Safari's `wss://`), and running the web app
+from localhost avoids the question. The desktop has none of this.
+
+## 5. Recording a live source
+
+A video renders from stored data, not from what arrives while it
+renders: live sources are not exported today (`tracks_missing_signals`
+warns). Decision 3: a live source (Live capture, OSC) gets **Record**.
+
+- Record arms the track; playing the animation then writes the source's
+  value at each frame of the timeline into a `Recorded` source on that
+  track (100 Hz, like a waveform), replacing the live one when the take
+  ends. Undo is the track's previous source.
+- The samples are saved inline with the track (a minute is 6,000
+  numbers), so the `.anim` carries the performance; **Save as
+  .signal...** writes one out.
+- A recorded track exports like any other.
+
+## 6. The track editor, as it will look
+
+```
+Type: Keyframes | Signal | (Scripts in the target picker)
+Target: ...
+Source: [Waveform v]                    <- Waveform / Audio file / Live capture / Signal file / OSC / Recorded
+  Waveform: Sine  Frequency 0.5 Hz  Phase 0     (per kind, its own controls)
+  Value now: ███████░░░ 0.71                    (the meter, every kind)
+Output min / max, smoothing, start / end, fades  (as today)
+```
+
+Edits apply as they are made, as for keyframes today; Add creates on
+Confirm.
+
+## 7. Stages, each with its gate
+
+1. **The model.** `SignalSource`; the evaluator by source; old files'
+   tracks and generators converted on load. Gates (CPU): every old kind
+   loads to the right source and plays the same values; a waveform track
+   evaluates as its generator did; save and load round-trip.
+2. **The track editor and the Signals panel gone.** The source picker and
+   each kind's section (Waveform, Audio file with load, BPM override and
+   meter; Live capture with device, start/stop and level; Signal file
+   with load and save); the soundtrack in the animation and in the
+   Animation panel; the panel, its menu row and compact slot removed. No
+   new tests for layout (the user's rule); the evaluator's are stage 1's.
+3. **OSC on the desktop.** `rosc`, `tungstenite`; the UDP listener and the
+   WebSocket client as producers; `SystemSettings::osc`; the OSC source
+   with addresses seen, Learn and the input range. Gates: messages and
+   bundles parsed into values (CPU, packets built by `rosc`); a real UDP
+   round trip on loopback; a WebSocket round trip against a test server
+   in the test.
+4. **OSC on the web.** The browser `WebSocket`; the failure messages;
+   tried in Chrome, Firefox and Safari (or as many as are at hand) from
+   the deployed page and from localhost.
+5. **Recording.** Record on Live and OSC sources; the inline samples;
+   Save as .signal. Gate: a recorded take plays back the values that were
+   live at each frame, and a video export reads it.
+6. **Docs**: ANIMATION.md's Signals and panels sections rewritten,
+   UI.md, BACKLOG's signal items, osc-input.md archived as superseded;
+   an example bridge (`scripts/osc_bridge.py`, MIDI CC to OSC over UDP,
+   from osc-input.md).
+
+## 8. Decided (the user, 2026-12-17)
+
+1. **A waveform belongs to its track**, not shared by name; old
+   generators are copied into each track that read them.
+2. **The desktop is a WebSocket client**, like the web; it also listens
+   for OSC over UDP.
+3. **Recording a live source into a stored signal**, so a performance can
+   be exported: yes, in this work.
+4. **Dependencies**: `rosc` (both builds) and `tungstenite` (desktop).
+
+## 9. Not in this
+
+OSC output (sending); OSC query; MIDI directly (the bridge script stands
+in); several soundtracks; a WebSocket server in the desktop app.
