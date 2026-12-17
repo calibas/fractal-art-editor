@@ -304,8 +304,11 @@ in); several soundtracks; a WebSocket server in the desktop app.
   it asks whether the bridge is running.
 - `scripts/osc_test_sender.py` (standard library only): a sine, a saw and
   a 0-127 ramp over UDP, or served as a WebSocket (`--ws PORT`), each
-  frame one binary OSC packet -- checked against a raw-socket client (the
-  101 handshake and a decoded frame).
+  frame one binary OSC packet. The first raw-socket check looked at the
+  101 and a frame but not the accept header's value, and the GUID was
+  mistyped: the desktop's client refused every handshake (the user, the
+  same day). Fixed (39ce7fa2); the script checks its GUID against RFC
+  6455's worked example when it starts.
 - **Not yet tried in a browser** (the stage's gate: Chrome, Firefox and
   Safari, from the deployed page and from localhost). The web build
   compiles (`cargo check --target wasm32-unknown-unknown`).
