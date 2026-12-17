@@ -15719,7 +15719,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {{
         assert!((angle(ico[1], ico[2]) - pi / 5.0).abs() < 1e-12);
     }
 
-    /// **A trap's shape**, on the CPU (docs/projects/solid-trap-distance.md,
+    /// **A trap's shape**, on the CPU (docs/archive/projects/solid-trap-distance.md,
     /// section 2): its unsigned distance from a point of the orbit.
     #[derive(Clone, Copy, Debug)]
     pub(super) enum TrapShape {

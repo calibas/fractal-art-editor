@@ -1,5 +1,7 @@
 # Focused Rendering in a video: one plan for a run of frames
 
+> **Archived 2026-12-16** -- finished: stages 1 to 3 and the device-loss fix merged with `deep-zoom-symmetry` (PR #197). Reference: [FOCUSED-RENDERING.md](../../main/FOCUSED-RENDERING.md). Stage 4 and the rest in [BACKLOG.md](../../projects/BACKLOG.md) (*Flame deep zoom*).
+
 **Status 2026-12-16:** stages 1 to 3 built and on in the export
 (section 9); stage 4 (rates through a run) not. On `deep-zoom-symmetry`.
 Asked by the user: plan reuse for video exports, "something similar to

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One-shot: the app writes `.fae` and reads `.fae` and `.fflame`.
 
-docs/projects/rename.md, step 4. Every extension check goes through
+docs/archive/projects/rename.md, step 4. Every extension check goes through
 `config::is_config_path` (both spellings, any case); the save dialogs, the
 web download, the browser's file picker, the CLI's script output, the
 texture recipes and user textures write `.fae`; the open dialogs and
@@ -40,7 +40,7 @@ def exact(pairs):
 HELPER = '''
 /// The config file's extension: `.fae`, the Fractal Art Editor's own.
 pub const CONFIG_EXT: &str = "fae";
-/// What it was until 2026-11-26 (docs/projects/rename.md). Read forever:
+/// What it was until 2026-11-26 (docs/archive/projects/rename.md). Read forever:
 /// every config saved, shipped or shared before then has it.
 pub const LEGACY_CONFIG_EXT: &str = "fflame";
 
@@ -126,7 +126,7 @@ edit("src/textures/mod.rs", exact([
      '    std::path::Path::new(USER_DIR).join(format!("{name}.{EXT}"))\n'
      '}\n\n'
      '/// Where a user texture is: `.fae`, or a `.fflame` saved before the\n'
-     '/// rename (docs/projects/rename.md), which is read and renamed as is.\n'
+     '/// rename (docs/archive/projects/rename.md), which is read and renamed as is.\n'
      'fn stored_path(name: &str) -> std::path::PathBuf {\n'
      '    let legacy = std::path::Path::new(USER_DIR).join(format!("{name}.{}", crate::config::LEGACY_CONFIG_EXT));\n'
      '    if crate::storage::backend::read_file(&user_path(name)).is_err() && crate::storage::backend::read_file(&legacy).is_ok() {\n'

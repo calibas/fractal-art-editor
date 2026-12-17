@@ -1,5 +1,5 @@
 //! Holding a load from the server until its code is trusted
-//! (docs/projects/curated-content.md, *Trust*; `curated::trust`).
+//! (docs/archive/projects/curated-content.md, *Trust*; `curated::trust`).
 //!
 //! A fractal or an animation loaded from the server -- the Catalog, *Open
 //! by ID or link*, a deep link, the Animation panel's list -- passes

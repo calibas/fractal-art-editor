@@ -1,4 +1,4 @@
-//! The server's previews (docs/projects/previews.md): a picture of every
+//! The server's previews (docs/archive/projects/previews.md): a picture of every
 //! app built-in, rendered here -- the server has no GPU -- and uploaded by
 //! an admin.
 //!

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One-shot: the repository's name and the config extension in text.
 
-docs/projects/rename.md, step 5:
+docs/archive/projects/rename.md, step 5:
 - `fflame-rust` -> `fractal-art-editor` (the Help menu's GitHub links,
   release.py's labels, docs); the samplers' attribution names the app.
 - `.fflame` -> `.fae` in the live docs, except the tests/visual/configs/2d
@@ -15,7 +15,7 @@ import re
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SKIP = {"docs/projects/rename.md", "scripts/rename_text_fae.py", "src/storage/backend.rs"}
+SKIP = {"docs/archive/projects/rename.md", "scripts/rename_text_fae.py", "src/storage/backend.rs"}
 KEPT = re.compile(r"(plastic-sierpinski|simple-linear|subflame-[a-z0-9-]+)\.fflame")
 
 

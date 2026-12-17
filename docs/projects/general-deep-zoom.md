@@ -1,6 +1,6 @@
 # A general approach to flame deep zoom: research and experiments
 
-**Status 2026-12-14:** literature searched (the report is
+**Merged 2026-12-16** (PR #197, with `plan-reuse` and `deep-zoom-symmetry`); what is left is in [BACKLOG.md](BACKLOG.md) (*Flame deep zoom*). **Status 2026-12-14:** literature searched (the report is
 [general-deep-zoom-literature.md](general-deep-zoom-literature.md)); one
 candidate that needs nothing per variation, **the ladder** (section 4),
 measured in eight experiments (section 7). **It works as a planner**:
@@ -1176,7 +1176,7 @@ buy on the corpus:
 
 The order changed on 2026-12-14: the rest of step 3 (boxes of a step's
 draws) is parked, plans that follow the view came first
-([plan-reuse.md](plan-reuse.md)), and then post-symmetry and the climb
+([plan-reuse.md](../archive/projects/plan-reuse.md)), and then post-symmetry and the climb
 past 1e5.
 
 ### What it hides, counted first

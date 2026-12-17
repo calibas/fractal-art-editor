@@ -142,7 +142,7 @@ The API is a separate repository. What it consumes from here:
 | the script corpus | `cargo run --release --bin export_scripts_json` | any built-in script added or edited |
 | the effect corpus | `cargo run --release --bin export_effects_json` | any effect added or edited |
 | `crates/script-meta` (copied whole to ffapi's `vendor/script-meta/`) | written here | the script metadata reader changes: the API reads uploaded scripts with this copy ([script-metadata.md](projects/script-metadata.md)); `preflight` fails while the copy is stale |
-| the curated manifest | `cargo run --release --bin export_curated_json` | anything shipped: a preset, a palette pack, a script or example, a variation or effect. ffapi's `tools/sync_curated.py` posts it (a dry run unless `--write`; [curated-content.md](projects/curated-content.md)) |
+| the curated manifest | `cargo run --release --bin export_curated_json` | anything shipped: a preset, a palette pack, a script or example, a variation or effect. ffapi's `tools/sync_curated.py` posts it (a dry run unless `--write`; [curated-content.md](archive/projects/curated-content.md)) |
 
 **`python scripts/release.py sync-api`** does the copying: the contract
 and catalog checked current, the corpora and the curated manifest written,
@@ -480,12 +480,12 @@ python ../ffapi/tools/sync_curated.py output/curated-manifest.json --api https:/
 
 The full report goes to `output/curated-sync-report.json`. Stop on any
 `hash_mismatch`. `--accept` keeps a `needs_decision` row as an older
-version under the new one ([curated-content.md](projects/curated-content.md)).
+version under the new one ([curated-content.md](archive/projects/curated-content.md)).
 
 **Previews:** after the curated sync, with `FFAPI_TOKEN` set,
 `cargo run --release --bin export_previews -- --upload --api https://fractalsforall.com`
 renders every built-in's picture and uploads what the server lacks or
-has from another render ([previews.md](projects/previews.md)). It is not
+has from another render ([previews.md](archive/projects/previews.md)). It is not
 a `release.py` stage yet. Close the app first: the build replaces
 `FractalArtEditor.exe`.
 

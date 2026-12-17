@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One-shot: the library crate `fractal_flame_wgpu` becomes `fae`.
 
-docs/projects/rename.md, step 3. The identifier everywhere it names the
+docs/archive/projects/rename.md, step 3. The identifier everywhere it names the
 crate: sources, benches, tests, the gallery and Python crates (their
 dependency key and `use`s), the web build (its wasm and JS names), the
 editor page's import, the WASM test pages, scripts, live docs.
@@ -18,7 +18,7 @@ import subprocess
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 SKIP = {
-    "docs/projects/rename.md",
+    "docs/archive/projects/rename.md",
     "scripts/rename_crate_fae.py",
     "scripts/move_lang_out_of_escape.py",
 }

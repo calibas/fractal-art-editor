@@ -86,7 +86,7 @@ pub struct SystemSettings {
 
     /// How Focused Rendering makes its plans about the view on this
     /// machine (the Rendering menu's Focused Rendering;
-    /// docs/projects/plan-controls.md, section 4). None of it changes what
+    /// docs/archive/projects/plan-controls.md, section 4). None of it changes what
     /// a finished picture is: which planner and how complete a plan must
     /// be are the flame's (`FractalConfig::cylinder_planner`,
     /// `cylinder_completeness`).
@@ -131,7 +131,7 @@ pub struct SystemSettings {
 
     /// Whether the pickers offer what can be downloaded -- the server's
     /// variations and effects, and the curated online scripts of their
-    /// kinds -- beside what is installed (docs/projects/one-list.md, L3).
+    /// kinds -- beside what is installed (docs/archive/projects/one-list.md, L3).
     /// The Catalog lists them either way. On unless turned off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picker_downloads: Option<bool>,
@@ -315,7 +315,7 @@ pub struct FocusedSettings {
     /// picture is grainier than another while it renders.
     pub heaviest: f32,
     /// A video's frames share a plan a run of them
-    /// (docs/projects/video-plans.md), the run reaching `margin` of a
+    /// (docs/archive/projects/video-plans.md), the run reaching `margin` of a
     /// view. Off, every frame is planned for itself.
     pub video_shared: bool,
     /// A frame drawn through a shared plan draws more samples, so it

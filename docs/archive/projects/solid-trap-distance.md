@@ -1,5 +1,7 @@
 # A solid's distance from its nearest pass to a trap
 
+> **Archived 2026-12-16** -- finished: merged (PR #196). Its two open questions (section 7) and the flame walks' trap distance are in [BACKLOG.md](../../projects/BACKLOG.md).
+
 **Status 2026-12-13:** built on branch `solid-trap-distance`, unmerged;
 the user's five decisions (section 6) as made, and one addition the
 measurement asked for, **Reach** (section 8). Not yet seen in the app.

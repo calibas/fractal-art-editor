@@ -88,7 +88,7 @@ when it changes.
   file is its file, and a source a config carries is the config's. A
   built-in's Rhai twin is the built-in's own source, not an entry of its
   own.
-- **One list, no plug-ins** ([one-list.md](../projects/one-list.md)): a
+- **One list, no plug-ins** ([one-list.md](../archive/projects/one-list.md)): a
   Rhai file of a kind a list uses -- a shipped example, a file of the
   user's, an adopted one -- is in the pickers as it is in the Catalog,
   compiled the first time a list or a preview asks
@@ -310,7 +310,7 @@ end comes into view:
 | Variations, Effects | the cached catalog first (downloaded, offered), then people's Rhai ones (`GET /scripts?kind=variation`, `effect`) | Download, Update; a Rhai one: Open |
 | Escape, Simulation, Scripts | `GET /scripts?kind=` for each of the catalog's kinds (a Category narrows it to one) | Open: adopt into your files (`ScriptCloudRequest::Adopt`), under the restrictions somebody else's code runs with (not your own); an entry (a formula, a colouring, a model, ...) is then opened in the Rhai Editor and used, as its Use does (`RhaiEditorPanel::open_and_use`). Its title, description and authors are the server's: the catalog's overrides where it has any, which the info pane names (they are not in the file, so not in the copy; [script-metadata.md](../projects/script-metadata.md)) |
 
-- **Curated or Yours** ([curated-content.md](../projects/curated-content.md)),
+- **Curated or Yours** ([curated-content.md](../archive/projects/curated-content.md)),
   as Owner chooses. Curated is the curated collection -- reviewed, static
   copies, each under its canonical name (`Scope::Curated`: a list with
   `curated=true`) -- a guest's too; Yours online is the signed-in

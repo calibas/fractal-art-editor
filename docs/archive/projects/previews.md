@@ -1,5 +1,7 @@
 # Previews on the server
 
+> **Archived 2026-12-16** -- finished: built and merged here and in ffapi; the previews uploaded with the 0.6.0 release (2026-12-09). The blank pictures still to fix (section 5) are in [BACKLOG.md](../../projects/BACKLOG.md).
+
 **Status 2026-11-28:** steps 1-4 and section 4 (script parameters and
 every built-in's twin, "a kind of preview") built; ffapi's all merged
 (`previews`, `script-parameters`, `test-cleanup`), this repo's on branch

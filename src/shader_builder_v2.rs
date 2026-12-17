@@ -427,7 +427,7 @@ pub struct ShaderConstants {
 
     /// Whether the kernel counts, per word, the forced samples that land
     /// in the frame, and draws words by the run of chances beside their
-    /// deposits (docs/projects/plan-reuse.md, part D): the renderer
+    /// deposits (docs/archive/projects/plan-reuse.md, part D): the renderer
     /// learns each word's landing share from the counts and draws it by
     /// that. Only with the replay; it brings the frame-coverage counters'
     /// buffer with it, which the word counters live in.

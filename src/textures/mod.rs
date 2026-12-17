@@ -119,7 +119,7 @@ fn user_path(name: &str) -> std::path::PathBuf {
 }
 
 /// Where a user texture is: `.fae`, or a `.fflame` saved before the
-/// rename (docs/projects/rename.md), which is read and renamed as is.
+/// rename (docs/archive/projects/rename.md), which is read and renamed as is.
 fn stored_path(name: &str) -> std::path::PathBuf {
     let legacy = std::path::Path::new(USER_DIR).join(format!("{name}.{}", crate::config::LEGACY_CONFIG_EXT));
     if crate::storage::backend::read_file(&user_path(name)).is_err() && crate::storage::backend::read_file(&legacy).is_ok() {

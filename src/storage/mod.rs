@@ -54,7 +54,7 @@ pub fn load_installed_resources() -> Vec<String> {
     variation_cache::load_all_into_registry();
     effect_cache::load_all_into_registry();
     // The user's Rhai files are compiled when a list or a config needs
-    // them (docs/projects/one-list.md, L1), not at start.
+    // them (docs/archive/projects/one-list.md, L1), not at start.
     retired_plugin_files()
 }
 

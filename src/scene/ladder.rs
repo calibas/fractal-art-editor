@@ -727,7 +727,7 @@ const WORDS: [usize; 4] = [WORD, 48, 64, LONG_WORD];
 /// The most words a plan is given.
 const WORD_CAP: usize = 12_000;
 // **What stops the search is the plan's work** (`cylinder::Work`, from
-// the flame's completeness; docs/projects/plan-controls.md), where it
+// the flame's completeness; docs/archive/projects/plan-controls.md), where it
 // was four constants and a clock:
 //
 // - `unfound_done` (0.02% at Normal): the share of the view's light under
@@ -2339,7 +2339,7 @@ mod gates {
     }
 
     /// **A chosen planner's render is the untargeted render**
-    /// (docs/projects/plan-controls.md). An affine flame, which Auto
+    /// (docs/archive/projects/plan-controls.md). An affine flame, which Auto
     /// gives the forward search, planned by the inverse walk and by
     /// sampling because they were chosen; the nonlinear flame by sampling,
     /// chosen (what Auto does for it); each judged as every plan is, by

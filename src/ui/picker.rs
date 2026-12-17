@@ -293,7 +293,7 @@ impl<'a> Picker<'a> {
             .iter()
             .filter(|e| e.matches(&query))
             // What can be downloaded only when the user's setting offers
-            // it (docs/projects/one-list.md, L3).
+            // it (docs/archive/projects/one-list.md, L3).
             .chain(shared.iter().chain(self.extra.iter()).filter(|e| (e.installed || super::inventory::picker_downloads()) && (self.admit)(e) && e.matches(&query)))
             .collect();
         // What can be downloaded comes last, after every kind's own groups

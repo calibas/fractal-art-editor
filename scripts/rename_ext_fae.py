@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """One-shot: tracked `.fflame` files become `.fae`, and every reference to
-one of them by name follows. docs/projects/rename.md, step 4.
+one of them by name follows. docs/archive/projects/rename.md, step 4.
 
 Moved: every tracked `*.fflame` except the six in tests/visual/configs/2d/,
 which stay `.fflame` so the suite keeps reading the old extension.
@@ -16,7 +16,7 @@ import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 KEEP_DIR = "tests/visual/configs/2d/"
-SKIP = {"docs/projects/rename.md", "scripts/rename_ext_fae.py"}
+SKIP = {"docs/archive/projects/rename.md", "scripts/rename_ext_fae.py"}
 
 
 def git(*args):

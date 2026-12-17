@@ -1,4 +1,4 @@
-//! Trusting code from the server (docs/projects/curated-content.md,
+//! Trusting code from the server (docs/archive/projects/curated-content.md,
 //! *Trust*, step 5).
 //!
 //! A fractal or an animation from the server may carry Rhai -- a custom

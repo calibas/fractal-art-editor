@@ -649,7 +649,7 @@ fn ct_pick(u: f32) -> u32 {
     // The chances words are drawn with, in a run of their own before the
     // deposits (`scene::cylinder::pack_words_with`): what the renderer
     // rewrites as it learns each word's landing share
-    // (docs/projects/plan-reuse.md, part D). The run is the word count
+    // (docs/archive/projects/plan-reuse.md, part D). The run is the word count
     // rounded up to even, ending where the deposits start.
     let ct_chances = u32(cylinders[6]) - ((n + 1u) & 0xFFFFFFFEu);
 {{/if}}

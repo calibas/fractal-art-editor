@@ -1,6 +1,6 @@
 //! What the server holds for the Catalog (docs/archive/projects/catalog.md,
 //! *Phase 3*): a catalog's **curated** items, or the account's own
-//! (docs/projects/curated-content.md: anyone else's public item is opened
+//! (docs/archive/projects/curated-content.md: anyone else's public item is opened
 //! by its id or link, *Open by ID or link*), asked for page by page,
 //! searched by the server, as the Catalog's entries
 //! ([`crate::inventory::online`]). The Catalog's one view

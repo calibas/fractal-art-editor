@@ -348,7 +348,7 @@ pub enum ParamKind {
     /// An int chosen from named items.
     Enum,
     /// A 32-bit integer, exact (a Rhai `u32(...)` value;
-    /// docs/projects/exact-u32-parameters.md): two slots, its high and low
+    /// docs/archive/projects/exact-u32-parameters.md): two slots, its high and low
     /// 16 bits, each a whole number an f32 holds exactly. Read as a `u32`.
     U32,
     /// A signed 32-bit integer, exact (a Rhai `i32(...)` value): a `U32`'s

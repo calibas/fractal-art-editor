@@ -564,7 +564,7 @@ pub struct FractalConfig {
     pub custom_effects: Vec<crate::config::escape::CustomSource>,
 
     /// The curated items whose sources a `.fflame` save left out, each by
-    /// canonical name and content hash (docs/projects/curated-content.md,
+    /// canonical name and content hash (docs/archive/projects/curated-content.md,
     /// D9-D11; `curated::refs`): fetched back on load.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub curated: Vec<crate::curated::refs::CuratedRef>,
@@ -603,7 +603,7 @@ pub struct FractalConfig {
     #[serde(default, skip_serializing_if = "is_false")]
     pub cylinder_always: bool,
 
-    /// **Which planner plans the flame** (docs/projects/plan-controls.md):
+    /// **Which planner plans the flame** (docs/archive/projects/plan-controls.md):
     /// `Auto` is the planners in their order, any other that planner or
     /// its refusal. With the flame because it can change the picture: a
     /// plan found by sampling is estimated complete, one a proving planner
@@ -2228,7 +2228,7 @@ fn fixup_flame_ids(flame: &mut Flame) {
 #[cfg(test)]
 mod tests {
     /// **Which planner and how complete are the flame's**
-    /// (docs/projects/plan-controls.md): saved with it, left out of the
+    /// (docs/archive/projects/plan-controls.md): saved with it, left out of the
     /// file at their defaults, set through their paths as numbers, and a
     /// number a path does not know is the default.
     #[test]

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One-shot: the gallery modules and the Python package take the fae name.
 
-docs/projects/rename.md, step 3:
+docs/archive/projects/rename.md, step 3:
   fflame-render / fflame_render   -> fae-render / fae_render
   fflame-script / fflame_script   -> fae-script / fae_script
   pyfflame                        -> pyfae (python/pyfflame -> python/pyfae)
@@ -45,7 +45,7 @@ TOKENS = [
     (r"\btest_pyfflame\b", "test_pyfae"),
     (r"\bpyfflame\b", "pyfae"),
 ]
-SKIP = {"docs/projects/rename.md", "scripts/rename_modules_fae.py"}
+SKIP = {"docs/archive/projects/rename.md", "scripts/rename_modules_fae.py"}
 ARCHIVED_DOC = "projects/pyfflame.md"
 
 pattern = "fflame-render|fflame_render|fflame-script|fflame_script|pyfflame|fflame-python|fflame_python|fflame_gpu|fflame_alloc|fflame_call|fflame_free|fflame_output|fflame_info|fflame\\.wasm|fflame\\.Image|PYFFLAME"

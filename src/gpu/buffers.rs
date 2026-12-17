@@ -1461,7 +1461,7 @@ impl FlameBuffers {
 
     /// Hand a replaced buffer to the retire list (see `Retired`).
     /// **Room in the frame-coverage buffer for a counter a word**
-    /// (docs/projects/plan-reuse.md, part D): the kernel counts each
+    /// (docs/archive/projects/plan-reuse.md, part D): the kernel counts each
     /// word's landings after the buffer's first four words
     /// (`CYLINDER_RATES`). Made large once, the first time a plan learns
     /// its rates; `true` when the buffer was replaced, so its bind group

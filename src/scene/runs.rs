@@ -1,4 +1,4 @@
-//! **One plan for a run of frames** (docs/projects/video-plans.md, stage
+//! **One plan for a run of frames** (docs/archive/projects/video-plans.md, stage
 //! 1): which frames of a video a Focused Rendering plan is shared by.
 //!
 //! A plan holds every word that reaches its disc, so it is a complete

@@ -279,7 +279,7 @@ pub fn render_settings_content(
 /// **The Deep Zoom section**: auto exposure, Focused Rendering's switch,
 /// planner, completeness and status (the flame's, undoable), then how its
 /// plans are made on this computer (`SystemSettings::focused`, saved at
-/// once; docs/projects/plan-controls.md, section 4).
+/// once; docs/archive/projects/plan-controls.md, section 4).
 fn deep_zoom_section(ui: &mut egui::Ui, config_manager: &mut ConfigManager, config: &crate::config::FractalConfig, deep_zoom: &super::DeepZoom) {
     let mut auto_exposure = config.auto_exposure;
     if ui

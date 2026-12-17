@@ -119,7 +119,7 @@ pub struct Owner {
     pub display_name: String,
 }
 
-/// What makes an item curated (docs/projects/curated-content.md): an
+/// What makes an item curated (docs/archive/projects/curated-content.md): an
 /// admin's static copy under a canonical name. Absent on everything else.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Curation {
@@ -485,7 +485,7 @@ pub struct FlameListItem {
     #[serde(default)]
     pub origin: Option<String>,
     /// Curated: the canonical name and the version's hash
-    /// (docs/projects/curated-content.md).
+    /// (docs/archive/projects/curated-content.md).
     #[serde(default)]
     pub curated: Option<Curation>,
     #[serde(default)]
@@ -573,7 +573,7 @@ pub struct PaletteItem {
     #[serde(default)]
     pub origin: Option<String>,
     /// Curated: the canonical name and the version's hash
-    /// (docs/projects/curated-content.md).
+    /// (docs/archive/projects/curated-content.md).
     #[serde(default)]
     pub curated: Option<Curation>,
     #[serde(default)]
@@ -710,7 +710,7 @@ pub struct AnimationListItem {
     #[serde(default)]
     pub origin: Option<String>,
     /// Curated: the canonical name and the version's hash
-    /// (docs/projects/curated-content.md).
+    /// (docs/archive/projects/curated-content.md).
     #[serde(default)]
     pub curated: Option<Curation>,
     #[serde(default)]
@@ -813,7 +813,7 @@ pub struct ScriptListItem {
     #[serde(default)]
     pub origin: Option<String>,
     /// Curated: the canonical name and the version's hash
-    /// (docs/projects/curated-content.md).
+    /// (docs/archive/projects/curated-content.md).
     #[serde(default)]
     pub curated: Option<Curation>,
     #[serde(default)]

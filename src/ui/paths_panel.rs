@@ -76,7 +76,7 @@ fn focused_rendering_rest(ui: &mut egui::Ui, config_manager: &mut ConfigManager,
         return;
     }
     // Which planner, and how complete its plan must be
-    // (docs/projects/plan-controls.md): the flame's, saved with it.
+    // (docs/archive/projects/plan-controls.md): the flame's, saved with it.
     {
         use crate::scene::cylinder::{Completeness as C, PlanChoice as P};
         let planner = |p: P| match p {

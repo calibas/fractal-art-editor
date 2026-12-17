@@ -44,7 +44,7 @@ pub use slider::{ConfigSlider, ConfigSliderResult, ConfigSliderUi, LazyUndoUi};
 
 /// The config file's extension: `.fae`, the Fractal Art Editor's own.
 pub const CONFIG_EXT: &str = "fae";
-/// What it was until 2026-11-26 (docs/projects/rename.md). Read forever:
+/// What it was until 2026-11-26 (docs/archive/projects/rename.md). Read forever:
 /// every config saved, shipped or shared before then has it.
 pub const LEGACY_CONFIG_EXT: &str = "fflame";
 

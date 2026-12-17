@@ -23,7 +23,7 @@ use crate::config::FractalConfig;
 use crate::resources::{FetchError, FetchResult, LoadState};
 
 /// Whose items a list asks for: the curated ones (the app's browsing,
-/// docs/projects/curated-content.md), every public one (the API's own
+/// docs/archive/projects/curated-content.md), every public one (the API's own
 /// browsing, kept for its tests and tools), or the caller's own (every
 /// visibility; signed in).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -45,7 +45,7 @@ impl Scope {
     }
 }
 
-/// One page's query words (docs/projects/catalog-api.md, *Query words*):
+/// One page's query words (docs/archive/projects/catalog-api.md, *Query words*):
 /// a search, a sort, a kind, the cursor of the page to read, and any of a
 /// resource's own filters (`render_mode`, ...).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]

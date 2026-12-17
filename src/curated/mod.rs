@@ -1,4 +1,4 @@
-//! Curated content, the client's half (docs/projects/curated-content.md):
+//! Curated content, the client's half (docs/archive/projects/curated-content.md):
 //! the content hash, defined as the API defines it, and the manifest of
 //! everything the app ships, which the seeding sync imports.
 //!
@@ -317,7 +317,7 @@ pub struct Manifest {
     pub records: Vec<Value>,
     /// Where each record came from, one for each, in order: what a tool
     /// that must name an item as the API knows it (the preview exporter,
-    /// docs/projects/previews.md) reads, so it cannot drift from the sync.
+    /// docs/archive/projects/previews.md) reads, so it cannot drift from the sync.
     pub origins: Vec<Origin>,
     /// Problems worth reading: renamed duplicates, items left out.
     pub notes: Vec<String>,
