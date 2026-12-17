@@ -1,10 +1,9 @@
 # What the histogram stores of a colour
 
-**Status 2026-12-16:** decisions 1 and 2 of section 9 made (after the
-deep-zoom branches, which merged; the unit stays 100); the direct path
-built on branch `colour-deposit`, measured and pictured for the user to
-judge (section 10) -- the baselines, the dumps, the tile scatter and
-the CPU's copy not yet. For 0.7.0
+**Status 2026-12-17:** built on branch `colour-deposit` (section 11),
+unmerged. The user looked at the pictures (2026-12-16): "Looks better
+visually, especially with deep zoom, though I think most fractals will
+barely change at all." For 0.7.0
 ([v0.7.0-release.md](v0.7.0-release.md)). The measurements below were made
 on the branch `deep-zoom-symmetry`, where the fault was found; the code
 references are `main`'s.
@@ -267,4 +266,58 @@ and 32 from the camera: no edge seen either way; the lit pixels 0.1%
 more and the mean brightness about 1% up after. On this flame the fade
 does not cut through anything visible; a config made to show the edge
 would be needed to judge it.
+
+## 11. As built (2026-12-17)
+
+**Every deposit rounds by chance**, `deposit(v, u) = u32(max(v, 0) + u)`
+(`rng.wgsl`):
+
+- the direct path: the plain sample, importance sampling's (one draw,
+  the plain path's: `is_deposit` and the stream it drew from are gone),
+  a forced sample's (`ct_round`, `ct_draw`, `ct_deposit` gone: with the
+  plain render exact, a forced sample needs nothing of its own) and the
+  analytic blur's two;
+- the tile scatter (`accumulate_samples.wgsl`): its draw a hash of the
+  sample's position and colour. Hashed with its slot as before, the
+  draws followed the order samples arrive in, and a folded export no
+  longer matched the unfolded one byte for byte
+  (`a_folded_export_is_the_unfolded_export` caught it);
+- the CPU's copy (`high_res.rs`, both arms): the exact value in f64, the
+  rounding's mean.
+
+**The draw** is a per-thread Weyl sequence from a hashed start, a
+multiple of 2^-16. With a 24-bit draw `100 + u` could round to 101 in f32,
+and a long export counted 48 samples too many in 1.2 billion
+(`a_long_exports_count_does_not_wrap`); at 2^-16 the sum is exact for
+any word under 256, so a unit-weight sample's density word is 100 on the
+nose and the exact 64-bit count stands.
+
+**Gates** (in the library's suite; GPU where there is one), each failing
+on `main`'s shaders and passing here:
+
+| gate | `main` | here |
+|---|---|---|
+| `a_dark_colour_is_stored_as_it_is`: a one-colour gasket's stored colour against the palette's, decoded | red 22.8% low | within 1% |
+| `a_faint_sample_keeps_its_light`: the far fade at weights 0.3725 and 0.004 | the faint one deposited nothing | within 3% |
+| `fog_heads_for_the_decoded_background`, its tolerance 0.015 to 0.003 | 0.21 for 0.2176 | exact |
+| `the_exports_scatter_stores_a_colour_as_the_render_does` | (agrees; both truncated) | within a level |
+
+The CPU's copy runs only for an export too large for one buffer and is
+not gated by a render; it is one line of f64 a channel.
+
+**What moved:** the shader dumps (8, regenerated); 16 of the visual
+suite's 383 baselines past its tolerance, each looked at
+(`output/visual-moved/`): the same pictures, a channel 2 to 10 levels up,
+most in green and blue, curliecue2's bands smoother; re-made with
+`--update-baseline`, which rewrites only those. The library's 2,514
+tests pass.
+
+**Not done:** the WASM suite's seven exact-hash baselines
+(`tests/visual/wasm/test_wasm.py`): it drives Chrome through
+chromedriver, which is not installed here, and Selenium would download
+it; the user's call. Every flame one will move.
+
+**Decision 3, the far fade's edge:** the formula as written. On Cup (3D)
+no edge was seen either way, and with the density rounded by chance a
+fade's tail goes on, fainter, where it used to stop at a weight of 0.01.
 

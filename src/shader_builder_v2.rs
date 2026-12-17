@@ -4545,7 +4545,6 @@ mod tests {
             assert!(with.contains("fn bias_ratio"), "xaos={xaos}: no ratio accessor");
             assert!(with.contains("is_weight = is_weight * bias_ratio"), "xaos={xaos}: no accumulation");
             assert!(with.contains("params.importance_window"), "xaos={xaos}: no window gate");
-            assert!(with.contains("rng_nextf(&is_rng)"), "xaos={xaos}: no stochastic deposit");
             let want = if xaos { "select_transform_biased_xaos(" } else { "select_transform_biased(" };
             assert!(with.contains(want), "xaos={xaos}: the walk does not call {want}");
             // The UNBIASED selection must be gone from the walk when

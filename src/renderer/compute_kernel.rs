@@ -7601,6 +7601,113 @@ mod fog_tests {
         sum.map(|s| s / weight)
     }
 
+    /// The gasket of the fog gates, one colour, in 2D or 3D, `N` x `N`;
+    /// `edit` sets what a gate asks.
+    fn gasket_one_colour(srgb: [f32; 3], three_d: bool) -> FractalConfig {
+        let mut cfg = FractalConfig::default();
+        cfg.flame.transforms.clear();
+        for (e, f) in [(0.0f32, 0.0f32), (0.5, 0.0), (0.25, 0.5)] {
+            let mut t = crate::scene::transforms::Transform::default();
+            (t.a, t.b, t.c, t.d, t.e, t.f) = (0.5, 0.0, 0.0, 0.5, e, f);
+            t.weight = 1.0;
+            t.color = 0.5;
+            t.variations.clear();
+            t.variation_order.clear();
+            t.set_variation("linear", 1.0);
+            cfg.flame.transforms.push(t);
+        }
+        let stop = |position: f32| crate::scene::palette::ColorStop { position, color: srgb };
+        cfg.palette = crate::scene::palette::Palette::new("one colour", vec![stop(0.0), stop(1.0)]);
+        cfg.render_mode = if three_d { crate::scene::transforms::RenderMode::ThreeD } else { crate::scene::transforms::RenderMode::TwoD };
+        cfg.perspective_strength = 0.0;
+        cfg.zoom = 1.6;
+        (cfg.pan_x, cfg.pan_y) = (-0.25, -0.25);
+        if three_d {
+            cfg.camera_z = 2.0;
+        }
+        cfg.levels_enabled = false;
+        cfg
+    }
+
+    /// The accumulator's light (summed) and density-weighted mean colour,
+    /// after `frames` dispatches of `cfg`.
+    fn light_and_colour(device: &wgpu::Device, queue: &wgpu::Queue, cfg: &FractalConfig, frames: usize) -> (f64, [f64; 3]) {
+        const N: u32 = 64;
+        let mut r = FlameRenderer::with_palette_size(device, queue, wgpu::TextureFormat::Rgba8Unorm, N, N, &cfg.flame, cfg.palette_size);
+        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("load") });
+        r.load_config(device, &mut enc, queue, cfg, &cfg.palette, 64, 20);
+        queue.submit(Some(enc.finish()));
+        for _ in 0..frames {
+            let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
+            let k = r.compute_pass(
+                &mut enc, queue, device, 32, 64, 20, cfg.zoom, cfg.pan_x as f32, cfg.pan_y as f32, cfg.rotation,
+                cfg.camera_rotation_x, cfg.camera_rotation_y, cfg.camera_bank, cfg.camera_x, cfg.camera_y, cfg.camera_z,
+                cfg.speed_factor, true, false,
+            );
+            r.accumulate_pass(&mut enc, queue, device, k);
+            queue.submit(Some(enc.finish()));
+            let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        }
+        let (mut sum, mut weight) = ([0.0f64; 3], 0.0f64);
+        for p in r.read_accumulator_blocking(device, queue) {
+            for k in 0..3 {
+                sum[k] += p[k] * p[3];
+            }
+            weight += p[3];
+        }
+        r.destroy();
+        (weight, sum.map(|s| s / weight.max(f64::MIN_POSITIVE)))
+    }
+
+    /// **A dark colour is stored as it is** (docs/projects/colour-deposit.md,
+    /// gate 1). Every sample of a one-colour palette is that colour, so the
+    /// picture's mean colour is the palette's, decoded to linear. Each
+    /// sample used to be cut to whole hundredths of a channel, always
+    /// down: (0.19, 0.21, 0.35) in sRGB is (0.026, 0.032, 0.099) linear and
+    /// was stored as (0.02, 0.03, 0.09) -- 23% of the red gone, the hue
+    /// moved. Rounded by chance, its mean is the colour.
+    #[test]
+    fn a_dark_colour_is_stored_as_it_is() {
+        let Some((device, queue)) = super::memory_tests::device() else {
+            eprintln!("no GPU adapter; skipping");
+            return;
+        };
+        for srgb in [[0.19f32, 0.21, 0.35], [0.05, 0.14, 0.26]] {
+            let (_, got) = light_and_colour(&device, &queue, &gasket_one_colour(srgb, false), 4);
+            let want = srgb.map(|c| (c as f64).powf(2.2));
+            for k in 0..3 {
+                // Within 1% of the channel, or a hundredth of a unit where
+                // the channel is a unit or less.
+                let off = (got[k] - want[k]).abs();
+                assert!(off < 0.01 * want[k] + 1e-4, "sRGB {srgb:?}: stored {got:?}, the colour is {want:?} (channel {k} off by {:.2}%)", 100.0 * off / want[k]);
+            }
+        }
+    }
+
+    /// **A faint sample keeps its light** (gate 2). The far-density fade
+    /// weights every sample of a flat gasket two units in front of an
+    /// orthographic camera by `exp(-4 * fade)`; the picture's light, against
+    /// the fade off, is that weight. Truncated, a weight under a hundredth
+    /// deposited nothing at all, and the fade ended in a hard edge there.
+    #[test]
+    fn a_faint_sample_keeps_its_light() {
+        let Some((device, queue)) = super::memory_tests::device() else {
+            eprintln!("no GPU adapter; skipping");
+            return;
+        };
+        let base = gasket_one_colour([0.8, 0.6, 0.4], true);
+        let (full, _) = light_and_colour(&device, &queue, &base, 4);
+        assert!(full > 0.5, "the gasket put only {full:.3} in view");
+        for w in [0.3725f64, 0.004] {
+            let mut cfg = base.clone();
+            cfg.far_density_fade = (-(w.ln()) / 4.0) as f32;
+            cfg.far_density_fade_start = 0.0;
+            let (light, _) = light_and_colour(&device, &queue, &cfg, 4);
+            let ratio = light / full;
+            assert!((ratio / w - 1.0).abs() < 0.03, "a sample weighted {w} keeps {ratio:.5} of its light");
+        }
+    }
+
     /// A renderer that is only ever LOADED -- render() for exports, the
     /// CLI, thumbnails, the visual suite -- fogs toward the config's
     /// background. load_config set the renderer's background colour but
@@ -7623,8 +7730,8 @@ mod fog_tests {
     /// tonemap decodes it before compositing. Mixing toward the raw value
     /// made a 0.5 grey background's fog 0.5 linear -- about sRGB 0.73,
     /// visibly lighter than the background around it. (The histogram
-    /// truncates each deposit to 1/100, so the decoded 0.2176 reads back
-    /// as 0.21.)
+    /// truncated each deposit to 1/100, and the decoded 0.2176 read back as
+    /// 0.21; rounded by chance it reads back as itself.)
     #[test]
     fn fog_heads_for_the_decoded_background() {
         let Some((device, queue)) = super::memory_tests::device() else {
@@ -7635,7 +7742,7 @@ mod fog_tests {
         let decoded = 0.5f64.powf(2.2);
         for c in rgb {
             assert!(
-                (c - decoded).abs() < 0.015,
+                (c - decoded).abs() < 0.003,
                 "a fully fogged sample over a 0.5 grey background is {rgb:?}; the decoded background is {decoded:.4}"
             );
         }

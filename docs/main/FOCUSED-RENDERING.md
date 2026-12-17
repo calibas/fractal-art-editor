@@ -270,16 +270,15 @@ deposit is HELD to the setting, where a long probe's word once deposited
 
 **A forced sample's weight is not always one**: a word drawn off its
 probability deposits `1 / draw`, a word at a learned rate one over the
-rate, and under xaos the ratio above. The
-histogram is u32 hundredths, so such a sample deposits whole numbers
-drawn by chance, a channel at a time: its weight times what the plain
-render writes, each channel truncated as the plain render truncates it
-(`ct_round`; the tile scatter rounds the same way from the sample's
-forced weight). Truncating the product dimmed a sample weighing 0.2258 by
-2.6%; rounding the scale and truncating the channels under it made the
-colour depend on the weight (a dark palette drew teal under heavy words
-and blue under the others). A weight of one draws nothing and deposits
-exactly what the plain render does.
+rate, and under xaos the ratio above. Every deposit is rounded to whole
+hundredths by chance, a forced sample's as a plain one's (`deposit`;
+[COLOR.md](COLOR.md)), so its mean is its weight times the sample,
+colour and all. (Before the plain render rounded so, 2026-12-16, a
+forced sample had its own rounding, `ct_round`, matched to the plain
+render's truncation: truncating the product dimmed a sample weighing
+0.2258 by 2.6%, and rounding the scale and truncating the channels
+under it made the colour depend on the weight -- a dark palette drew
+teal under heavy words and blue under the others.)
 
 ---
 

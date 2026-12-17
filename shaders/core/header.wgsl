@@ -346,18 +346,6 @@ fn bias_weight(i: u32) -> f32 {
     return transforms[i].weight;
 }
 
-// The deposit's SCALE, rounded stochastically to the histogram's u32
-// resolution: `floor(v)`, plus one with probability `fract(v)`.
-//
-// Unbiased -- its expectation is `v` exactly -- where the shipped
-// path's `u32(v)` truncates and loses every deposit under one. A
-// corrected weight is routinely under one, so truncating would throw
-// away exactly the samples the correction exists to keep.
-fn is_deposit(v: f32, u: f32) -> u32 {
-    let fl = floor(v);
-    return u32(fl + select(0.0, 1.0, u < (v - fl)));
-}
-
 // `p(prev→i) / q(prev→i)`, the factor this choice contributes to the
 // window's likelihood ratio.
 fn bias_ratio(prev: u32, i: u32) -> f32 {
@@ -405,61 +393,6 @@ const ORBIT_WORDS: u32 = 16u + ORBIT_SLOTS;
 
 {{/if}}
 {{#if CYLINDER_TARGETING}}
-// `v` rounded to a whole number by chance, `u` in [0, 1): down, or up
-// with the chance of its fraction, so the mean is `v`.
-fn ct_deposit(v: f32, u: f32) -> u32 {
-    let fl = floor(max(v, 0.0));
-    return u32(fl + select(0.0, 1.0, u < (v - fl)));
-}
-
-// **A forced sample whose weight is not one deposits whole numbers by
-// chance, a channel at a time: the weight times what the plain render
-// writes.** The histogram is u32, a hundred to a sample, and the plain
-// render truncates each colour channel and the density to it. A forced
-// sample of weight `w` (`ct_weight`: one over its word's draw rate, or
-// under xaos `P(first | s) / u(first)`) writes `w` times those truncated
-// numbers, rounded down or up with the chance of the fraction, on ONE
-// draw for all four (`ct_draw`): each channel's mean is exactly `w` times
-// the plain render's, so the light and the colour (their ratio) are the
-// plain render's whatever the sample weighs.
-//
-// Two ways not to do it, both measured. Truncating the product loses up
-// to a unit of every channel: under xaos a sample weighing 0.2258 was
-// stored as 0.22, its blocks 2.5% dim (general-deep-zoom.md, step 2).
-// Rounding the SCALE by chance and truncating the channels under it
-// keeps the light and makes the colour depend on the weight: a dark
-// palette's colour of (0.034, 0.040, 0.111) is stored as (3, 3, 11)
-// hundredths by a sample weighing 1 and as (68, 79, 222) of 2000 by one
-// weighing 20, a quarter more green in the second -- a view of a Grand
-// Julian at 4e8 came out teal where its words weighed more and blue
-// where they weighed one (reported 2026-12-15; general-deep-zoom.md,
-// section 14).
-//
-// The truer colour there is the heavier sample's: it is the plain
-// render's truncation that loses the green. A forced sample matches it
-// all the same -- a targeted picture is the untargeted one -- and what
-// the plain render should store is its own question (section 14).
-//
-// A weight of one draws nothing and deposits what it always did.
-fn ct_draw(forced: f32, rng: ptr<function, RngState>) -> f32 {
-    if (forced == 1.0) {
-        return 0.0;
-    }
-    return rng_nextf(rng);
-}
-
-// One channel of the deposit: `v` is what the plot is about to write (a
-// colour channel, or one for the density, times the histogram's scale and
-// the sample's weight), `forced` the forced sample's share of that weight,
-// `u` the sample's draw. The tile scatter has its copy
-// (`accumulate_samples.wgsl`).
-fn ct_round(v: f32, forced: f32, u: f32) -> u32 {
-    if (forced == 1.0 || !(forced > 0.0)) {
-        return u32(v);
-    }
-    return ct_deposit(floor(max(v / forced, 0.0)) * forced, u);
-}
-
 // The enumerated cylinders -- stage 2 of
 // docs/archive/deep-zoom/flame-deep-zoom.md. Twelve floats a word, packed by
 // `scene::cylinder::pack`:

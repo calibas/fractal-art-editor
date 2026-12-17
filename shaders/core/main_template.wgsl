@@ -133,13 +133,6 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
     // which is what a deposit carries instead of 1.
     var is_weight = 1.0;
     var is_window = 0u;
-    // A stream of its own for the stochastic deposit below. Drawing
-    // from the walk's own `rng` would shift every later draw, so
-    // turning the feature on would reshuffle which points the opacity
-    // test plots -- a change to the picture for a reason that has
-    // nothing to do with the mechanism. Offset by a constant so two
-    // threads with adjacent seeds do not share a stream.
-    var is_rng = rng_init(thread_id, params.seed ^ 0x9E3779B9u);
 {{/if}}
 {{#if HAS_ANALYTIC_BLUR}}
     // Residual analytic-blur state, persists ACROSS iterations: after a blur
@@ -1101,7 +1094,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                     // unchanged): >1 makes the smooth blur dominate overlapping
                     // regions.
                     let scale = 100.0 * xform.analytic_blur_strength;
-                    dep_state = dep_state + 0x9E3779B9u; let dep_u = f32(dep_state >> 8u) * (1.0 / 16777216.0);
+                    dep_state = dep_state + 0x9E3779B9u; let dep_u = f32(dep_state >> 16u) * (1.0 / 65536.0);
                     let r_u32 = deposit(clamp(base_final_color.r, 0.0, 1.0) * scale, dep_u);
                     let g_u32 = deposit(clamp(base_final_color.g, 0.0, 1.0) * scale, dep_u);
                     let b_u32 = deposit(clamp(base_final_color.b, 0.0, 1.0) * scale, dep_u);
@@ -1134,7 +1127,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                     let rslot = u32(ab_residual_slot);
                     let rbase = (rslot * plane + ly * blur_params.lowres_width + lx) * 4u;
                     let color_scale = 100.0;
-                    dep_state = dep_state + 0x9E3779B9u; let dep_u = f32(dep_state >> 8u) * (1.0 / 16777216.0);
+                    dep_state = dep_state + 0x9E3779B9u; let dep_u = f32(dep_state >> 16u) * (1.0 / 65536.0);
                     let r_u32 = deposit(clamp(base_final_color.r, 0.0, 1.0) * color_scale, dep_u);
                     let g_u32 = deposit(clamp(base_final_color.g, 0.0, 1.0) * color_scale, dep_u);
                     let b_u32 = deposit(clamp(base_final_color.b, 0.0, 1.0) * color_scale, dep_u);
@@ -1342,31 +1335,11 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 // channels carry the same density_weight so the color
                 // recovery ratio Σcolor/Σdensity is weight-invariant.
 {{#if IMPORTANCE_SAMPLING}}
-                // The deposit's SCALE rounds stochastically. The
-                // histogram is u32, so the shipped path truncates,
-                // and a corrected weight below `1/color_scale` would
-                // vanish rather than being rare-and-large -- exactly
-                // the bias the correction exists to remove.
-                //
-                // Rounding each CHANNEL instead was tried and is
-                // WORSE, which is not what the theory says and is why
-                // it is recorded: per-channel rounding is unbiased in
-                // isolation, but the reference it has to agree with
-                // truncates its colour channels too, so matching that
-                // convention is what agrees. Measured at q = p, mean
-                // colour against the feature off: 0.0048 rounding the
-                // scale, 0.0130 rounding every channel.
-                //
-                // Scale-only also keeps the deposit EXACT at a window
-                // of 1, where the rate factor below is 1 and the
-                // scale is `color_scale` on the nose -- which is what
-                // lets `a_neutral_bias_renders_what_the_feature_off_renders`
-                // assert bit-identity rather than a tolerance.
                 let weighted_scale = color_scale * density_weight;
                 // Every channel rounded by chance (`deposit`), on the plain
                 // path's draw: at a neutral window the weight is one and
                 // the deposit is the plain path's word for word.
-                dep_state = dep_state + 0x9E3779B9u; let dep_u = f32(dep_state >> 8u) * (1.0 / 16777216.0);
+                dep_state = dep_state + 0x9E3779B9u; let dep_u = f32(dep_state >> 16u) * (1.0 / 65536.0);
                 let r_u32 = deposit(clamp(final_color.r, 0.0, 1.0) * weighted_scale, dep_u);
                 let g_u32 = deposit(clamp(final_color.g, 0.0, 1.0) * weighted_scale, dep_u);
                 let b_u32 = deposit(clamp(final_color.b, 0.0, 1.0) * weighted_scale, dep_u);
@@ -1376,7 +1349,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 // Rounded by chance (`deposit`): the mean of what a sample
                 // writes is the sample, whatever its colour and weight -- a
                 // forced sample's weight included.
-                dep_state = dep_state + 0x9E3779B9u; let dep_u = f32(dep_state >> 8u) * (1.0 / 16777216.0);
+                dep_state = dep_state + 0x9E3779B9u; let dep_u = f32(dep_state >> 16u) * (1.0 / 65536.0);
                 let r_u32 = deposit(clamp(final_color.r, 0.0, 1.0) * weighted_scale, dep_u);
                 let g_u32 = deposit(clamp(final_color.g, 0.0, 1.0) * weighted_scale, dep_u);
                 let b_u32 = deposit(clamp(final_color.b, 0.0, 1.0) * weighted_scale, dep_u);
