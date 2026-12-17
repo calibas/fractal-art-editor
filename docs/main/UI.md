@@ -351,7 +351,7 @@ widget:
 | `TonemapPresets` | the tone-map preset dropdown and Reset Colors | Show | Show | Hide | Hide |
 | `SpatialFilter` | the spatial filter and blur edges | Show | Show | Hide | Hide |
 | `DensityLevels` | the density levels section | Show | Show | Hide | Hide |
-| `DeepZoom` | the View panel's Deep Zoom section | Show | Show | Hide | Hide |
+| `DeepZoom` | the Rendering panel's Deep Zoom section, the View panel's Focused Rendering switch | Show | Show | Hide | Hide |
 | `ColorMode` | colour mode and what hangs off it | Show | Show | Hide | Hide |
 | `FocusedRendering` | Focused Rendering and PathMap | Show | Grey | Hide | Hide |
 | `OrbitCache` | escape's deep-zoom reference orbit cache | Hide | Hide | Show | Hide |
@@ -559,7 +559,8 @@ picture.
 
 Focused Rendering's plan drawn as a tree of *paths* (the words the plan
 draws through), with trim, remove, solo and restore, plus the Focused
-Rendering switch, which the View panel's Deep Zoom section shows too.
+Rendering switch, its planner and completeness, which the Rendering
+panel's Deep Zoom section shows too.
 See [FOCUSED-RENDERING.md](FOCUSED-RENDERING.md).
 
 ### The Rhai Editor
@@ -613,6 +614,18 @@ parameters. In Escape mode on desktop it also shows the deep-zoom
 reference orbit cache (its disk budget and a Clear button,
 `Control::OrbitCache`).
 
+**Deep Zoom**, a collapsible section at the bottom, in the flame modes
+(`Control::DeepZoom`): every deep-zoom setting in one place (it was the
+View panel's section and the Rendering menu's Focused Rendering submenu
+until 2026-12-16). The flame's, undoable: auto exposure (and the coverage
+it measures), the Focused Rendering switch, the planner, how complete a
+plan must be, and the status line (`paths_panel::focused_rendering`).
+Then this computer's, saved at once (`SystemSettings::focused`): a wide
+plan kept ahead of the view, how far beyond it, when it tightens, whether
+the render gives way to planning, learned draw rates, the heaviest
+sample, keeping the picture when a plan is replaced, and a video's frames
+sharing plans with even grain through them.
+
 ### Colors
 
 Four sections: tone mapping, tone curve, density levels, and colour &
@@ -643,7 +656,7 @@ in [CAMERA.md](CAMERA.md).
 | Camera Lens | an escape plane or solid | a variation used as a lens on the pixels or rays |
 | Image | every escape view; a 2D simulation | escape: antialiasing (supersampling) and how the samples combine; simulation: the resolve filters (upscale, fit, downscale) and tiling a periodic field |
 | Atmosphere, Depth of Field | every 3D view | fog, a flame's depth weighting, a terrain's far and haze; a flame's focus and blur or the path tracer's lens |
-| Deep Zoom | flames (`Control::DeepZoom`) | auto exposure and the Focused Rendering switch |
+| Focused Rendering | flames (`Control::DeepZoom`) | the Off / Auto / Always switch alone (`paths_panel::focus_switch`): the same control as the Rendering panel's Deep Zoom section, where the rest is |
 | Render Mode, Preserve Z, post symmetry | flames | the 2D/3D switch (through `switch_render_mode`), JWildfire's `preserve_z` (3D), post symmetry |
 
 Angles show in degrees on a −180..180 slider that takes typed values

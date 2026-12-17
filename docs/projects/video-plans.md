@@ -219,7 +219,7 @@ and the export turned on, to try a video and see what the grain does.
 ### Stage 2, the export's half, and stage 3: a frame's budget (2026-12-16)
 
 `AnimationExportConfig::plans` (`VideoPlans { shared, even, margin }`,
-all on by default; the app fills it from Rendering > Focused Rendering:
+all on by default; the app fills it from the Rendering panel's Deep Zoom section:
 "Video: share plans between frames", "Video: even grain through a shared
 plan", and the plan margin). `export_animation` reads every frame's view
 and plan key before it draws (`FrameSource::fresh`), makes the schedule,

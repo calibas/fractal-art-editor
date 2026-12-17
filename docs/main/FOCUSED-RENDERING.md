@@ -171,8 +171,8 @@ stopped at its limit is marked (`capped`) and the panel says so. The
 walk's largest plan in the corpus pulls back 10.5 million points
 (`what_plans_take_in_nodes`), so Normal is a net, not a cut.
 
-**On this machine** (`SystemSettings::focused`, the Rendering menu's
-Focused Rendering): how far beyond the view a plan in reserve reaches
+**On this machine** (`SystemSettings::focused`, the Rendering panel's
+Deep Zoom section): how far beyond the view a plan in reserve reaches
 (2 radii), whether a wide plan is kept ahead of the view, how long the
 view rests before its exact plan is made (3 s), whether the render gives
 way to planning, whether a plan learns its draw rates from the render,
@@ -316,7 +316,7 @@ Two consequences:
   where the shader changes, where no plan is drawn after, under PathMap
   and under auto exposure.
 
-**Auto exposure** (`FractalConfig::auto_exposure`, the View panel's
+**Auto exposure** (`FractalConfig::auto_exposure`, the Rendering panel's
 Deep Zoom section) is a separate switch. It counts plot attempts and
 in-frame landings in the shader (`FRAME_COVERAGE`) and scales the
 tone map's count by the measured coverage, so a deep *untargeted* view
@@ -671,7 +671,7 @@ removal, and in PathMap colour mode.
 **The zoom cap.** View controls clamp the zoom at
 `FractalConfig::max_view_zoom`: 10,000 normally, 1e30 with targeting on.
 
-**The status line** (`paths_panel::focused_rendering`, in the View
+**The status line** (`paths_panel::focused_rendering`, in the Rendering
 panel's Deep Zoom section and at the top of the Paths panel) prints the
 `TargetingState`:
 

@@ -654,10 +654,9 @@ mod tests {
     fn view_text(config: &FractalConfig) -> Vec<String> {
         let mut m = ConfigManager::new(config.clone());
         let flame = config.flame.clone();
-        let deep = super::super::DeepZoom::default();
         drawn(&mut m, &mut |ui, m| {
             let (mut toggle, mut open) = (false, false);
-            super::super::view::render_view_content(ui, m, &flame, false, &mut toggle, &deep, None, &mut open, None)
+            super::super::view::render_view_content(ui, m, &flame, false, &mut toggle, None, &mut open, None)
         })
     }
 

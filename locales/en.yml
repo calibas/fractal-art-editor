@@ -90,7 +90,7 @@ menu:
   reset_accumulation: "🔄 Reset Accumulation"
   iterations_per_thread: "Iterations per Thread"
   focused: "Focused Rendering"
-  tooltip_focused: "How Focused Rendering makes its plans around the view on this computer. None of these changes the finished picture; which planner and how complete a plan must be are the flame's, in the Paths panel."
+  tooltip_focused: "How Focused Rendering makes its plans around the view on this computer. None of these changes the finished picture; which planner and how complete a plan must be are the flame's, above."
   focused_wide_plans: "Keep a wide plan ahead"
   tooltip_focused_wide_plans: "Plan for a wider area than the view, so a small pan or zoom needs no new plan, and make the exact plan once the view rests. Off, every stop is planned for exactly."
   focused_margin: "Plan beyond the view"

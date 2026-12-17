@@ -85,7 +85,8 @@ plans again.
 ## 4. Controls for the machine
 
 `SystemSettings::focused` (no undo, saved at once), in the Rendering
-menu's Focused Rendering submenu. None changes what a finished picture
+menu's Focused Rendering submenu (since 2026-12-16 the Rendering panel's
+Deep Zoom section, with the flame's deep-zoom settings). None changes what a finished picture
 is.
 
 | setting | default | what it is today |

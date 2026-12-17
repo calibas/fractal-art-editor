@@ -8,7 +8,8 @@
 //! from the removed list. The trim slider lives here too.
 //!
 //! Also here: the Focused Rendering switch (cylinder targeting, in the
-//! code) and its status line, which the View panel shows as well.
+//! code) and its status line, which the Rendering panel's Deep Zoom
+//! section shows as well (the View panel, the switch alone).
 //!
 //! It replaces the Path Editor, whose filters were never saved and
 //! matched only 4-bit symbols without arms.
@@ -20,14 +21,23 @@ use crate::scene::word_tree::{parse_pattern, pattern_text, Branch, Tree};
 /// on one line.
 const CHILDREN_SHOWN: usize = 40;
 
-/// The Focused Rendering switch -- Off, Auto, Always -- and a line saying
-/// what it is doing for this view. Shared by the View and Paths panels.
+/// The Focused Rendering switch -- Off, Auto, Always -- with the planner
+/// and how complete its plan must be, and a line saying what it is doing
+/// for this view. Shared by the Rendering panel's Deep Zoom section and
+/// the Paths panel.
 pub(super) fn focused_rendering(
     ui: &mut egui::Ui,
     config_manager: &mut ConfigManager,
     config: &FractalConfig,
     deep_zoom: &super::DeepZoom,
 ) {
+    focus_switch(ui, config_manager, config);
+    focused_rendering_rest(ui, config_manager, config, deep_zoom);
+}
+
+/// **The switch alone**: Off, Auto, Always. The View panel's; the same
+/// control as the Deep Zoom section's.
+pub(super) fn focus_switch(ui: &mut egui::Ui, config_manager: &mut ConfigManager, config: &FractalConfig) {
     #[derive(PartialEq, Clone, Copy)]
     enum Focus {
         Off,
@@ -57,6 +67,11 @@ pub(super) fn focused_rendering(
             }
         }
     });
+}
+
+/// What the switch leads to, when on: the planner, the completeness and
+/// the status line.
+fn focused_rendering_rest(ui: &mut egui::Ui, config_manager: &mut ConfigManager, config: &FractalConfig, deep_zoom: &super::DeepZoom) {
     if !config.cylinder_targeting {
         return;
     }

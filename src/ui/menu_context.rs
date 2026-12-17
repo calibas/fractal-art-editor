@@ -45,8 +45,6 @@ pub struct RenderingMenuActions {
     pub set_reset_orbits: Option<bool>,
     /// The quality governor's response, Off among them (every mode's).
     pub set_governor: Option<crate::storage::settings::GovernorResponse>,
-    /// The machine's Focused Rendering settings, changed.
-    pub set_focused: Option<crate::storage::settings::FocusedSettings>,
     /// The workgroups a frame dispatches while the governor is off.
     pub set_manual_workgroups: Option<u32>,
     /// The viewport's render scale, its upscaler, and whether it renders
@@ -108,8 +106,6 @@ pub struct MenuState {
     /// the workgroups a flame's frame dispatches when it is off.
     pub governor: crate::storage::settings::GovernorResponse,
     pub manual_workgroups: u32,
-    /// The machine's Focused Rendering settings.
-    pub focused: crate::storage::settings::FocusedSettings,
     /// The flame's Reset Orbits Each Dispatch, and the variation that
     /// holds it on, if one does.
     pub reset_orbits: bool,

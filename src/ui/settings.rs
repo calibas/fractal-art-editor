@@ -7,6 +7,7 @@ pub fn render_settings_content(
     flame_renderer: Option<&crate::renderer::compute_kernel::FlameRenderer>,
     paused: &mut bool,
     config_manager: &mut ConfigManager,
+    deep_zoom: &super::DeepZoom,
 ) {
     // Clone config to avoid borrow conflicts (allows mutation of config_manager in closures)
     let config = config_manager.active_config().clone();
@@ -265,6 +266,59 @@ pub fn render_settings_content(
     if ui.button(t!("settings.reset_to_defaults").as_ref()).clicked() {
         super::reset_rendering_to_defaults(config_manager);
         *paused = false; // Resume rendering after reset
+    }
+
+    // ── Deep Zoom, at the bottom: every deep-zoom setting in one place.
+    if control(Control::DeepZoom, mode, tone).is_show() {
+        egui::CollapsingHeader::new(t!("view.deep_zoom").as_ref())
+            .default_open(false)
+            .show(ui, |ui| deep_zoom_section(ui, config_manager, &config, deep_zoom));
+    }
+}
+
+/// **The Deep Zoom section**: auto exposure, Focused Rendering's switch,
+/// planner, completeness and status (the flame's, undoable), then how its
+/// plans are made on this computer (`SystemSettings::focused`, saved at
+/// once; docs/projects/plan-controls.md, section 4).
+fn deep_zoom_section(ui: &mut egui::Ui, config_manager: &mut ConfigManager, config: &crate::config::FractalConfig, deep_zoom: &super::DeepZoom) {
+    let mut auto_exposure = config.auto_exposure;
+    if ui
+        .checkbox(&mut auto_exposure, t!("view.auto_exposure").as_ref())
+        .on_hover_text(t!("view.tooltip_auto_exposure"))
+        .changed()
+    {
+        let _ = config_manager.update_param(ConfigPath::AutoExposure, auto_exposure.into());
+    }
+    if config.auto_exposure {
+        // The measured number, not the request: the share of plotted
+        // samples the frame is holding.
+        ui.label(t!("view.coverage_reading", percent = format!("{:.3}", deep_zoom.coverage * 100.0)));
+    }
+    ui.add_space(4.0);
+    super::paths_panel::focused_rendering(ui, config_manager, config, deep_zoom);
+
+    ui.separator();
+    ui.label(t!("menu.focused")).on_hover_text(t!("menu.tooltip_focused"));
+    let mut f = config_manager.system_settings().focused.clamped();
+    let was = f;
+    ui.checkbox(&mut f.wide_plans, t!("menu.focused_wide_plans")).on_hover_text(t!("menu.tooltip_focused_wide_plans"));
+    ui.add_enabled_ui(f.wide_plans, |ui| {
+        ui.add(egui::Slider::new(&mut f.margin, 1.25..=4.0).text(t!("menu.focused_margin"))).on_hover_text(t!("menu.tooltip_focused_margin"));
+        ui.add(egui::Slider::new(&mut f.tighten_after, 1.0..=30.0).suffix(" s").text(t!("menu.focused_tighten_after")))
+            .on_hover_text(t!("menu.tooltip_focused_tighten_after"));
+        ui.checkbox(&mut f.yields, t!("menu.focused_yields")).on_hover_text(t!("menu.tooltip_focused_yields"));
+    });
+    ui.checkbox(&mut f.learn_rates, t!("menu.focused_learn_rates")).on_hover_text(t!("menu.tooltip_focused_learn_rates"));
+    ui.add(egui::Slider::new(&mut f.heaviest, 1.0..=20.0).logarithmic(true).text(t!("menu.focused_heaviest"))).on_hover_text(t!("menu.tooltip_focused_heaviest"));
+    ui.checkbox(&mut f.keep_picture, t!("menu.focused_keep_picture")).on_hover_text(t!("menu.tooltip_focused_keep_picture"));
+    ui.checkbox(&mut f.video_shared, t!("menu.focused_video_shared")).on_hover_text(t!("menu.tooltip_focused_video_shared"));
+    ui.add_enabled_ui(f.video_shared, |ui| {
+        ui.checkbox(&mut f.video_even, t!("menu.focused_video_even")).on_hover_text(t!("menu.tooltip_focused_video_even"));
+    });
+    if f != was {
+        let settings = config_manager.system_settings_mut();
+        settings.focused = f.clamped();
+        let _ = settings.save();
     }
 }
 

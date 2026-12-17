@@ -452,7 +452,7 @@ brightness of the unbiased render it stands in for. Levels divide the
 factor back out (`levels_density`). See
 [FOCUSED-RENDERING.md](FOCUSED-RENDERING.md).
 
-**Auto exposure** (`auto_exposure`, in the View panel's *Deep Zoom*
+**Auto exposure** (`auto_exposure`, in the Rendering panel's *Deep Zoom*
 section, off by default) measures the share of plot attempts that land
 in the frame, smooths it (`0.7 · old + 0.3 · new`), and multiplies
 `sample_density` by it. A zoomed-in view, most of whose attractor is
