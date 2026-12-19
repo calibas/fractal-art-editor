@@ -1128,9 +1128,21 @@ def changed_typings(site):
             status, body = fetch_url(f"{site.rstrip('/')}/{live}/{f.name}")
             if status != 200:
                 changed.append(f"{live}/{f.name} (live: {status or 'unreachable'})")
-            elif not _same_text(f.read_bytes(), body):
+            elif _typings_text(f.read_bytes()) != _typings_text(body):
                 changed.append(f"{live}/{f.name}")
     return changed
+
+
+# wasm-bindgen's closure shims, numbered by their place in the binary: most
+# builds renumber them (and add or drop one with a closure), and nothing in
+# ffbrowser names them, so they are no change to the API it mirrors.
+_SHIM = re.compile(rb"__wasm_bindgen_func_elem_\d+")
+
+
+def _typings_text(data):
+    """A .d.ts as the typings gate compares it: line endings and the
+    numbered closure shims aside."""
+    return [line for line in data.replace(b"\r\n", b"\n").split(b"\n") if not _SHIM.search(line)]
 
 
 def upload_dir(local, remote_dir):

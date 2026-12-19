@@ -516,7 +516,9 @@ talking to the site's API, and the editor page in ffbrowser matching
 this repository's, pushed.
 Cloudflare's analytics beacon, which it injects into the editor page, is
 removed before the comparison. `deploy-web` stops when a gallery
-module's `.d.ts` differs from the live one. Check ffbrowser's
+module's `.d.ts` differs from the live one, wasm-bindgen's numbered
+closure shims (`__wasm_bindgen_func_elem_N`, renumbered by most builds)
+aside. Check ffbrowser's
 `packages/fae-core/src/wasmTypes.ts` against it, then pass
 `--types-checked` (to `ship` or to `deploy-web`).
 
