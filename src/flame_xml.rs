@@ -952,13 +952,16 @@ fn apply_fx_priorities(
 /// that differ from our UI semantics; converting at the boundary keeps
 /// on-disk .flame values meaning the same thing in every app.
 ///
-/// Currently only radial_blur's angle: flam3/JWF store half-turn units
-/// (`spin = sin(a·π/2)`, 1.0 = pure spin, JWF default 0.5 = balanced);
-/// our parameter is degrees with `spin = sin(deg·π/360)`, so
-/// `degrees = xml_value × 180`.
+/// The factors are data, `variations::XML_PARAM_SCALES` (the File
+/// Converter reads the same table). Currently only radial_blur's angle:
+/// flam3/JWF store half-turn units (`spin = sin(a·π/2)`, 1.0 = pure
+/// spin, JWF default 0.5 = balanced); our parameter is degrees with
+/// `spin = sin(deg·π/360)`, so `degrees = xml_value × 180`. The
+/// `*plot_wf` clamp below is this app's, not a unit: it cannot evaluate
+/// JWF's custom formula, which a converter keeps.
 fn variation_param_from_xml(var_name: &str, param_name: &str, value: f32) -> f32 {
+    let value = value * crate::variations::xml_param_scale(var_name, param_name);
     match (var_name, param_name) {
-        ("radial_blur", "angle") => value * 180.0,
         // The *plot_wf variations plot a baked formula chosen by
         // `preset_id`. JWF's `preset_id = -1` means "use the custom
         // `formula` string" — which we can't evaluate, so importing it
@@ -976,10 +979,7 @@ fn variation_param_from_xml(var_name: &str, param_name: &str, value: f32) -> f32
 
 /// Inverse of [`variation_param_from_xml`] for export.
 fn variation_param_to_xml(var_name: &str, param_name: &str, value: f32) -> f32 {
-    match (var_name, param_name) {
-        ("radial_blur", "angle") => value / 180.0,
-        _ => value,
-    }
+    value / crate::variations::xml_param_scale(var_name, param_name)
 }
 
 /// Try to split an attribute key into variation name and parameter name

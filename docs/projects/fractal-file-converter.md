@@ -9,8 +9,11 @@ planned here (2026-12-20) because the `.flame` logic it starts from is
 this repository's. Code begins in a session here; the new repository's
 sessions take over once the user has created it.
 
-**Status:** plan, decisions made 2026-12-20 (below); phase 0 in
-progress.
+**Status:** decisions made 2026-12-20 (below). Phase 0 done the same
+day; phase 1 begun in the converter's repository
+(github.com/calibas/fractal-file-converter): the flame model, a tolerant
+XML reader, `.flame` read and write, the loss report, the CLI and a first
+page, 22 tests passing. Carried on there in its own sessions.
 
 ## Decided (2026-12-20)
 
@@ -148,7 +151,7 @@ with the expected hub model on the fields both hold. A divergence then
 fails a test on one side or the other.
 
 The corpus starts from:
-- this repository's 69 `flame_xml.rs` tests and its two `.flame`
+- this repository's 37 `flame_xml.rs` tests and its two `.flame`
   fixtures (`tests/test_configs/`);
 - the user's samples of Chaotica, IFSRenderer and IFStile files
   (`output/other_formats/`, 2026-12-20).
@@ -366,28 +369,36 @@ to WASM:
 
 ## Order of work
 
-**Phase 0, here** (this session):
-1. This plan and its decisions. Done 2026-12-20.
-2. `export_converter_tables` (this repository), with the unit
-   conversions moved from `flame_xml.rs` into the registry's data and
-   `flame_xml.rs` reading them from there. Its tests and the visual
-   suite's `.flame` imports hold the behaviour.
-3. The new repository's skeleton, local until the user creates it on
-   GitHub: `package.json`, `tsconfig.json`, `src/`, `vendor/` (the
-   generated tables), `corpus/` (the samples so far), `test/`, the page,
-   the README, and this plan copied as its design doc.
+**Phase 0, here.** Done 2026-12-20:
+1. This plan and its decisions.
+2. `export_converter_tables` (this repository): `curated::converter_table`,
+   the unit factors as data (`variations::XML_PARAM_SCALES`, read by
+   `flame_xml.rs` too; its tests unchanged and passing), parameter
+   values written as their shortest f32 form. 647 variations, 875 KB.
+3. The new repository's skeleton: `package.json`, `tsconfig.json`
+   (TypeScript 7, `node:test` over the compiled output), `src/`,
+   `vendor/variations.json`, `corpus/` (the two fixtures and the three
+   samples), `test/`, `page/`, the README, and this plan as
+   `docs/DESIGN.md`.
 
 **Phase 1, flames** (started here, carried on in the new repository):
-1. The flame model, with extras.
-2. The XML reader decision (*XML*), made against broken JWildfire files.
+1. The flame model, with extras. Done.
+2. The XML reader: our own, tolerant (`src/xml.ts`), tested on made-up
+   breakage (unescaped `&` and `<`, unquoted values, duplicates, stray
+   end tags, a tag with no `>`, truncation). Still to do: try it on real
+   broken JWildfire files, and fall back to a dependency only if it fails
+   them.
 3. `.flame` import (Apophysis, flam3, JWildfire's `<flame>` and the
-   first layer of `<jwf-flame>`), ported from `flame_xml.rs` with its
-   tests as the first corpus.
-4. `.flame` export (Apophysis dialect, with JWildfire's extras from
-   `extras`).
-5. `.fae` import and export, for flames.
-6. The loss report.
-7. The CLI and the page.
+   first layer of `<jwf-flame>`, both palette forms). Done; the relevant
+   `flame_xml.rs` tests ported.
+4. `.flame` export (Apophysis dialect, with the extras written back).
+   Done.
+5. `.fae` import and export, for flames: next. This is where
+   `flame_xml.rs`'s mapping to Fractal Art Editor's own conventions
+   (zoom = scale / 200, the gamma threshold's scale, the camera,
+   `subflame_wf`'s hex payload) is ported.
+6. The loss report. Done (lost, approximated, repaired, note).
+7. The CLI and the page. First versions done.
 8. This app's corpus test (sibling checkout, skips without one).
 
 **Phase 2, gradients:** `.ugr`, `.map`, `.gradient`, this app's

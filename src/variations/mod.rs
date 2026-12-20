@@ -856,6 +856,21 @@ use std::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
 /// read from older files -- and the new.
 pub const RENAMED_PARAMS: &[(&str, &str, &str)] = &[("w", "super", "super_shape"), ("z", "super", "super_shape"), ("hexnix3D", "3side", "triangle_scale")];
 
+/// Parameters a `.flame` stores in other units than ours: the variation,
+/// the parameter, and the factor from the file's value to ours (ours =
+/// file x factor). Data, not code, so the Fractal File Converter reads
+/// the same numbers from the generated table (`export_converter_tables`;
+/// docs/projects/fractal-file-converter.md).
+/// - radial_blur's angle: Apophysis and JWildfire write it in half turns
+///   (-1 to 1), this app in degrees.
+pub const XML_PARAM_SCALES: &[(&str, &str, f32)] = &[("radial_blur", "angle", 180.0)];
+
+/// The factor from a `.flame`'s value of a parameter to ours
+/// ([`XML_PARAM_SCALES`]); 1 for every parameter not listed.
+pub fn xml_param_scale(variation: &str, param: &str) -> f32 {
+    XML_PARAM_SCALES.iter().find(|(v, p, _)| *v == variation && *p == param).map_or(1.0, |(_, _, s)| *s)
+}
+
 /// A parameter's name now, for one saved under its old name.
 pub fn current_param_name<'a>(variation: &str, param: &'a str) -> &'a str {
     RENAMED_PARAMS.iter().find(|(v, old, _)| *v == variation && *old == param).map_or(param, |(_, _, new)| new)
