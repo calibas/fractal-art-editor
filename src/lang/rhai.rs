@@ -741,8 +741,58 @@ fn parse(source: &str) -> Result<(::rhai::AST, Positions), Vec<Diag>> {
     // without recursing: its default, 64 in a function, refuses a long sum.
     engine.set_max_expr_depths(2048, 2048);
     let pos = Positions::new(source);
-    let ast = engine.compile(source).map_err(|e| vec![Diag::error(pos.span(e.position()), format!("{}", e.err_type()))])?;
+    let ast = engine.compile(source).map_err(|e| {
+        let mut message = format!("{}", e.err_type());
+        if let Some(hint) = keyword_as_name(source, e.position().line()) {
+            message.push_str(&format!(" -- `{hint}` is a Rhai keyword, so it cannot name a parameter, a field or a variable: rename it"));
+        }
+        vec![Diag::error(pos.span(e.position()), message)]
+    })?;
     Ok((ast, pos))
+}
+
+/// Rhai's keywords and the words it reserves: none can be a map's key
+/// written bare, a field (`p.switch`) or a `let`'s name.
+const RHAI_KEYWORDS: &[&str] = &[
+    "if", "else", "switch", "do", "while", "loop", "until", "for", "in", "continue", "break", "return", "throw", "try", "catch", "fn",
+    "private", "let", "const", "import", "export", "as", "global", "this", "true", "false", "Fn", "call", "curry", "type_of", "print",
+    "debug", "eval", "is_def_fn", "is_def_var", "var", "static", "shared", "goto", "exit", "match", "case", "public", "protected", "new",
+    "use", "with", "module", "package", "super", "spawn", "thread", "go", "sync", "async", "await", "yield", "default", "void", "null",
+    "nil",
+];
+
+/// A Rhai keyword written as a name on line `line` (1-based) of `source`:
+/// a map key (`switch: 1.0`), a field (`p.switch`) or a `let`'s name. Rhai
+/// itself reports some (`'go' is a reserved keyword`) but not a real
+/// keyword in a map, where it only says it expected a `}`
+/// (output/formula-sessions-feedback.md, item 6).
+fn keyword_as_name(source: &str, line: Option<usize>) -> Option<&'static str> {
+    let text = source.lines().nth(line?.checked_sub(1)?)?;
+    let bytes = text.as_bytes();
+    let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let mut i = 0;
+    let mut previous = "";
+    while i < bytes.len() {
+        if !ident(bytes[i]) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < bytes.len() && ident(bytes[i]) {
+            i += 1;
+        }
+        let word = &text[start..i];
+        let after = text[i..].trim_start();
+        let dotted = start > 0 && bytes[start - 1] == b'.';
+        let keyed = after.starts_with(':') && !after.starts_with("::");
+        if let Some(k) = RHAI_KEYWORDS.iter().find(|k| **k == word) {
+            if dotted || keyed || previous == "let" {
+                return Some(k);
+            }
+        }
+        previous = word;
+    }
+    None
 }
 
 /// Why `source` does not parse as Rhai, as `line:col: error: message`;
@@ -3683,6 +3733,22 @@ impl<'s> Lowerer<'s> {
                     let bop = binop(syntax).ok_or_else(|| Diag::error(span, format!("`{syntax}=` is not a formula's")))?;
                     v = self.binary(bop, target.clone(), v, op.position())?;
                 }
+                // A local whose `let` took an int (`floor`, `round`, `ceil`
+                // and `trunc` give one, as UF's do -- unlike Rhai's) set to
+                // a float: the checker's "cannot convert float to int" did
+                // not say where the int came from
+                // (output/formula-sessions-feedback.md, the floor item).
+                if let (ExprKind::Name(_), Expr::Variable(var, ..)) = (&target.kind, &be.lhs) {
+                    if self.ty_of(&target) == TypeName::Int && self.ty_of(&v) == TypeName::Float {
+                        let n = var.1.as_str();
+                        return self.err(
+                            be.lhs.position(),
+                            format!(
+                                "`{n}` is an int -- its `let` took one: `floor`, `round`, `ceil` and `trunc` give an int here, unlike Rhai's -- and this sets it to a float. Make it a float where it starts (`let {n} = to_float(floor(...))`), or give the new value a `let` of its own"
+                            ),
+                        );
+                    }
+                }
                 self.flush(out);
                 out.push(assign(target, v, span));
                 Ok(())
@@ -4122,6 +4188,16 @@ impl<'s> Lowerer<'s> {
                 Some(Binding::Value(_) | Binding::VecValue(_)) if scope.which == Fn3::Helper => {
                     self.err(*p, format!("`{}` is a helper's parameter, which is read only: copy it into a variable to change it (`let y = {};`)", v.1, v.1))
                 }
+                // `s = helper(s, p)` and the like: the state is set field
+                // by field, and no helper gives a map
+                // (output/formula-sessions-feedback.md, item 5).
+                Some(Binding::State) => self.err(
+                    *p,
+                    format!(
+                        "`{}` is the state, which is not assigned whole: set its fields (`{}.z = ...`). A helper cannot give a new state -- it gives a number, a complex, a `vec3` or a `quat` -- so a helper that works out several fields is split into one a field, or written into `step`",
+                        v.1, v.1
+                    ),
+                ),
                 Some(_) => self.err(*p, format!("`{}` is not a variable to set", v.1)),
                 None => self.err(*p, format!("`{}` is not declared: `let {} = ...`", v.1, v.1)),
             },
@@ -4299,7 +4375,15 @@ impl<'s> Lowerer<'s> {
                 [Stmt::If(fc, p)] => self.if_value(fc, *p, scope)?,
                 _ => return self.err(e.position(), "a block is not a value here"),
             },
-            Expr::Map(..) => return self.err(e.position(), "a map is the state, at the end of `start` or `step`"),
+            // A map is only ever the state; a helper returning one, or a
+            // map value elsewhere, says what a helper may give instead
+            // (output/formula-sessions-feedback.md, item 5).
+            Expr::Map(..) => {
+                return self.err(
+                    e.position(),
+                    "a map is only the state, at the end of `start` or `step`: a helper gives a number, a complex, a `vec3` or a `quat`, so one that works out several values is split into one a value, or written into `step`",
+                )
+            }
             Expr::StringConstant(..) | Expr::InterpolatedString(..) | Expr::CharConstant(..) => {
                 return self.err(e.position(), "a string is metadata, not a value")
             }
@@ -5910,6 +5994,47 @@ fn escaped(s, p) {
         refused(" let a = [[1.0], [2.0]];\n s.z = s.z * a[0][0];", "an array of arrays");
         refused(" let x = 2.0;\n s.z = s.z * x.len();", "an array's length");
         refused(" let x = 2.0;\n s.z = s.z * x[0];", "only an array is indexed");
+    }
+
+    /// What a helper may give, and a keyword used as a name, are said where
+    /// a formula gets them wrong (output/formula-sessions-feedback.md,
+    /// items 5 and 6).
+    #[test]
+    fn helpers_and_keywords_say_what_is_wrong() {
+        let refused = |src: &str, want: &str| {
+            let d = program(src).err().unwrap_or_else(|| panic!("compiled: {src}"));
+            let all: Vec<String> = d.iter().map(|x| x.render(src)).collect();
+            assert!(all.iter().any(|m| m.contains(want)), "{all:?}");
+        };
+        let esc = "fn escaped(s, p) { s.z.norm_sqr() > 4.0 }\n";
+        refused(
+            &format!("fn h(s, p) {{ #{{ z: s.z * s.z + s.c, c: s.c }} }}\nfn start(pixel, p) {{ #{{ z: pixel, c: pixel }} }}\nfn step(s, p) {{ let t = h(s, p); s.z = t.z; s }}\n{esc}"),
+            "a helper gives a number, a complex, a `vec3` or a `quat`",
+        );
+        refused(
+            &format!("fn h(s, p) {{ s.z * s.z + s.c }}\nfn start(pixel, p) {{ #{{ z: pixel, c: pixel }} }}\nfn step(s, p) {{ s = h(s, p); s }}\n{esc}"),
+            "`s` is the state, which is not assigned whole",
+        );
+        refused(
+            &format!("const PARAMS = #{{ switch: 1.0 }};\nfn start(pixel, p) {{ #{{ z: pixel, c: pixel }} }}\nfn step(s, p) {{ s.z = s.z * s.z + s.c; s }}\n{esc}"),
+            "`switch` is a Rhai keyword",
+        );
+        refused(
+            &format!("fn start(pixel, p) {{ #{{ z: pixel, c: pixel, default: 1.0 }} }}\nfn step(s, p) {{ s.z = s.z * s.z + s.c; s }}\n{esc}"),
+            "`default` is a Rhai keyword",
+        );
+        // A `let` from `floor` is an int; set to a float, it says so.
+        let step = |body: &str| format!("fn start(pixel, p) {{ #{{ z: pixel, c: pixel }} }}\nfn step(s, p) {{\n let x = s.z.re * 7.0;\n {body}\n s.z = s.z + complex(j, 0.0) * 0.01;\n s\n}}\n{esc}");
+        refused(&step("let n = 3.0;\n let j = floor(x);\n j = j - n * floor(j / n);"), "`j` is an int -- its `let` took one");
+        for ok in [
+            "let n = 3;\n let j = floor(x);\n j = j - n * floor(j / n);",
+            "let n = 3.0;\n let j0 = floor(x);\n let j = j0 - n * floor(j0 / n);",
+            "let n = 3.0;\n let j = to_float(floor(x));\n j = j - n * floor(j / n);",
+        ] {
+            assert!(program(&step(ok)).is_ok(), "{ok}: {:?}", program(&step(ok)).err().map(|d| d.iter().map(|x| x.message.clone()).collect::<Vec<_>>()));
+        }
+        assert_eq!(keyword_as_name("let x = p.k + 1.0;", Some(1)), None, "no keyword as a name");
+        assert_eq!(keyword_as_name("if a { b } else { c }", Some(1)), None, "keywords as keywords");
     }
 
     /// Rhai's bit operations (plan, item 3, step 3c) on ints as 32-bit
