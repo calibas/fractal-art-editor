@@ -82,10 +82,6 @@ Each blocks the items it names; most carry a recommendation in their doc.
     twins: possible later work. [rhai-plugins.md](../archive/projects/rhai-plugins.md) §"P7".
 18. **pyfae's copied code**: the review the user will detail
     (six copies). [pyfflame.md](../archive/projects/pyfflame.md) §"4".
-19. **Fractal Config Converter**: the name, licence, JSDoc or
-    TypeScript, the XML reader, how `.fae` versions are tracked, which
-    program "Jux" is (and sample files), the site.
-    [fractal-config-converter.md](fractal-config-converter.md) §"Decisions waiting on the user".
 
 The API's own decisions (variation slot cap, `simulation` in
 `render_modes`, which effect WGSL the API holds) belong to the API plan
