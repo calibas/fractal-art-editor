@@ -6,6 +6,7 @@
 //! pick through here, so a script, a session and a click agree.
 
 use crate::config::FractalConfig;
+use super::FormulaDef;
 use crate::scene::transforms::RenderMode;
 
 /// The formula families, as the Escape panel's formula picker offers
@@ -115,8 +116,42 @@ pub fn enter(cfg: &mut FractalConfig) {
 pub fn info_changes(source: &str) -> Vec<(crate::config::ConfigPath, crate::config::ConfigValue)> {
     let Ok(program) = crate::lang::rhai::program(source) else { return Vec::new() };
     let mut changes = view_changes(&program.view);
+    changes.extend(bailout_changes(&program));
     changes.extend(coloring_changes(source));
     changes
+}
+
+/// A formula's own `bailout` default, as the panel's Bailout. A float or
+/// complex parameter named `bailout` IS the panel's bailout (UF's
+/// convention: the smooth colourings and the formula escape at one
+/// radius), so the panel's value is what the formula reads; without this
+/// the formula's default was silently ignored and the panel's 1e4 used
+/// (output/formula-sessions-feedback.md, item 4). Applied where a pick
+/// applies the formula's view. Nothing for a formula without one.
+pub fn bailout_changes(program: &crate::lang::ir::Program) -> Vec<(crate::config::ConfigPath, crate::config::ConfigValue)> {
+    program
+        .params
+        .iter()
+        .find(|p| p.name == "bailout")
+        .map(|p| p.default.0)
+        .filter(|b| b.is_finite() && *b > 0.0)
+        .map(|b| (crate::config::ConfigPath::EscapeBailout, crate::config::ConfigValue::Float(b as f32)))
+        .into_iter()
+        .collect()
+}
+
+/// [`bailout_changes`] for a compiled formula, by its registered
+/// parameters: a program's `bailout` (or `bailout.re`).
+fn bailout_default(formula: &FormulaDef) -> Option<f32> {
+    if !formula.has_feature(super::FormulaFeature::Program) {
+        return None;
+    }
+    formula
+        .parameters
+        .iter()
+        .find(|p| p.name == "bailout" || p.name == "bailout.re")
+        .map(|p| p.slot_default())
+        .filter(|b| b.is_finite() && *b > 0.0)
 }
 
 /// A formula's own view (its `INFO`, or a UF entry's `default:`) as
@@ -193,9 +228,15 @@ pub fn choose_formula(cfg: &mut FractalConfig, name: &str, custom: Option<crate:
     let before = cfg.clone();
     let was = formula_family(&cfg.escape.formula);
     enter(cfg);
-    if cfg.escape.formula != name {
+    let renamed = cfg.escape.formula != name;
+    if renamed {
         // Parameters belong to the formula that declared them.
         cfg.escape.formula_params.clear();
+        // A formula's own `bailout` is the panel's: it starts at the
+        // formula's default (`bailout_changes`).
+        if let Some(b) = super::find_formula(name).and_then(bailout_default) {
+            cfg.escape.bailout = b;
+        }
     }
     cfg.escape.formula = name.to_string();
     if custom.is_some() {
@@ -260,5 +301,29 @@ mod tests {
         // A colouring that is not one is refused where the source is checked.
         let bad = hopalong.replace("coloring: \"orbit_trap\"", "coloring: \"no_such_coloring\"");
         assert!(crate::lang::rhai::program(&bad).is_err());
+    }
+
+    /// A formula's `bailout` parameter is the panel's Bailout, so picking
+    /// it starts the panel at the formula's default -- from the Catalog
+    /// (`info_changes`) and from a script (`choose_formula`) alike --
+    /// rather than leaving the panel's 1e4 in force unseen.
+    #[test]
+    fn a_formulas_bailout_default_sets_the_panels() {
+        const BIG: &str = "const PARAMS = #{ bailout: #{ value: 1.0e8, min: 4.0 } };\nconst INFO = #{ title: \"Big Bailout\" };\n\
+                           fn start(pixel, p) { #{ z: complex(0.0, 0.0), c: pixel } }\n\
+                           fn step(s, p) { s.z = s.z * s.z + s.c; s }\n\
+                           fn escaped(s, p) { s.z.norm_sqr() > p.bailout }\n";
+        let changes = super::info_changes(BIG);
+        assert!(changes.contains(&(ConfigPath::EscapeBailout, ConfigValue::Float(1.0e8))), "{changes:?}");
+        // A formula without one leaves the panel alone.
+        let none = super::info_changes(&BIG.replace("bailout: #{ value: 1.0e8, min: 4.0 }", "k: 1.0").replace("p.bailout", "4.0"));
+        assert!(!none.iter().any(|(p, _)| *p == ConfigPath::EscapeBailout), "{none:?}");
+
+        let src = crate::config::escape::CustomSource { dialect: crate::config::escape::CustomDialect::Rhai, entry: "Big Bailout".into(), source: BIG.into(), variations: Vec::new() };
+        let (_, name, src) = crate::escape::custom::prepare_in_place(crate::lang::EntryKind::Formula, src).expect("compiles");
+        let mut cfg = crate::config::FractalConfig::default();
+        assert_ne!(cfg.escape.bailout, 1.0e8);
+        super::choose_formula(&mut cfg, &name, Some(src));
+        assert_eq!(cfg.escape.bailout, 1.0e8);
     }
 }

@@ -612,6 +612,8 @@ impl RhaiEditorPanel {
             // `INFO` colouring comes with it.
             if let Ok(p) = custom::check_entry(kind, &src) {
                 changes.extend(crate::escape::choose::view_changes(&p.view));
+                // Its own `bailout` default, as the panel's Bailout.
+                changes.extend(crate::escape::choose::bailout_changes(&p));
             }
             if src.dialect == CustomDialect::Rhai {
                 changes.extend(crate::escape::choose::coloring_changes(&src.source));
