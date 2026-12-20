@@ -10290,8 +10290,22 @@ fn assemble_direct(
                     // 1). Sets `escaped` too so escape-count/smooth
                     // shade convergence speed; `converged`
                     // distinguishes basins for root colorings.
-                    out.push("        let conv_dz = z - z_before;".to_string());
-                    out.push("        if (dot(conv_dz, conv_dz) < 1e-12) {".to_string());
+                    //
+                    // A program's settling is its own (`formula_settled`:
+                    // the settle part of its test, with its tolerance and
+                    // whatever it compares against). The built-ins' fixed
+                    // `|z - z_before|^2 < 1e-12` here overrode it: a
+                    // formula settling against a checkpoint, or by a
+                    // finer epsilon, was ended at this one
+                    // (output/formula-sessions-feedback.md, item 2). It
+                    // stays in this place, before the period test, as the
+                    // built-ins' does.
+                    if program {
+                        out.push("        if (formula_settled(fs, pixel)) {".to_string());
+                    } else {
+                        out.push("        let conv_dz = z - z_before;".to_string());
+                        out.push("        if (dot(conv_dz, conv_dz) < 1e-12) {".to_string());
+                    }
                     out.push("            converged = true;".to_string());
                     out.push("            escaped = true;".to_string());
                     out.push("            n = i + 1u;".to_string());
@@ -10310,10 +10324,15 @@ fn assemble_direct(
                     // Brent-style: compare against a checkpoint that
                     // advances at powers of two; a match means the
                     // orbit revisited itself — cycle length is the
-                    // distance from the checkpoint.
+                    // distance from the checkpoint. At pass i, z is
+                    // iterate i + 1, and chk_i is the checkpoint's own
+                    // iterate index, so the length is i + 1 - chk_i
+                    // (at least 1: the checkpoint is from an earlier
+                    // pass). `i - chk_i` read one short for every cycle
+                    // past a fixed point.
                     out.push("        let pd = z - chk_z;".to_string());
                     out.push("        if (dot(pd, pd) < 1e-12) {".to_string());
-                    out.push("            period = max(i - chk_i, 1u);".to_string());
+                    out.push("            period = max(i + 1u - chk_i, 1u);".to_string());
                     out.push("            n = i + 1u;".to_string());
                     out.push("            break;".to_string());
                     out.push("        }".to_string());

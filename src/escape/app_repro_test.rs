@@ -6821,6 +6821,56 @@ final:
         }
     }
 
+    /// **The period is the cycle's length** (output/formula-sessions-
+    /// feedback.md, item 1). The direct template's cycle test read one
+    /// short for every cycle past a fixed point: 1 in the main cardioid's
+    /// period-2 disc, 2 in a period-3 bulb. A pixel at each component's
+    /// centre, the built-in Mandelbrot under the Period colouring (which
+    /// turns the test on), read from the records' tags.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn the_period_is_the_cycles_length() {
+        for (period, re, im) in [(1u32, "0", "0"), (2, "-1", "0"), (3, "-0.1225611668766536", "0.7448617666197442"), (4, "-1.3107026413368328", "0")] {
+            let mut esc = crate::config::escape::EscapeConfig::default();
+            esc.formula = "mandelbrot".to_string();
+            esc.coloring = "period".to_string();
+            esc.center_re = re.to_string();
+            esc.center_im = im.to_string();
+            esc.zoom_log2 = 30.0;
+            esc.max_iter = 5000;
+            let records = records_on(&esc, 1, 1, false, false, true);
+            let got = records[0].tags >> 2;
+            assert_eq!(got, period, "the period-{period} component's centre ({re}, {im}) read {got}");
+        }
+    }
+
+    /// **A formula settles by its own test** (output/formula-sessions-
+    /// feedback.md, item 2). A program whose test settles was also ended
+    /// by the built-ins' `|z - z_before|^2 < 1e-12`, whatever its own
+    /// epsilon. z halving from 1 is exact in f32: its own `< 1e-20` ends
+    /// it at pass 34 (2^-2n < 1e-20), where the engine's ended it at 20.
+    /// The program's start reads the pixel, the view's centre (1, 0).
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_formula_settles_by_its_own_test() {
+        const HALVING: &str = "const INFO = #{ title: \"Halving\" };\n\
+                               fn start(pixel, p) { #{ z: pixel, zold: pixel } }\n\
+                               fn step(s, p) {\n    s.zold = s.z;\n    s.z = s.z * 0.5;\n    s\n}\n\
+                               fn escaped(s, p) { (s.z - s.zold).norm_sqr() < 1e-20 || s.z.norm_sqr() > 1e8 }\n";
+        let mut esc = crate::config::escape::EscapeConfig::default();
+        esc.center_re = "1".into();
+        esc.center_im = "0".into();
+        esc.zoom_log2 = 30.0;
+        esc.max_iter = 200;
+        let esc = with_rhai(esc, HALVING);
+        crate::escape::custom::ensure(&esc);
+        let formula = crate::escape::custom::formula(&esc.formula).expect("compiled");
+        assert!(formula.has_feature(crate::escape::FormulaFeature::Convergent), "the test settles");
+        let records = records_on(&esc, 1, 1, false, false, true);
+        assert_eq!(records[0].n, 34, "the formula's own epsilon ends the orbit");
+        assert_eq!(records[0].tags & 3, 3, "escaped and converged");
+    }
+
     type C64 = (f64, f64);
 
     /// The exact outcome of a root-finder orbit at one point, read off
