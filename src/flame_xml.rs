@@ -1689,7 +1689,11 @@ fn write_xform(
         // the same value rather than the parser default.
         out.push_str(&format!(" opacity=\"{}\"", fmt_f32(xform.opacity)));
     }
-    if xform.direct_color.abs() > 1e-6 {
+    // Left out only at the value an import takes for a missing one
+    // (`Transform::new`'s 1): it was left out at 0, so a transform with
+    // direct colour off came back with it on (found by the File
+    // Converter's port).
+    if (xform.direct_color - 1.0).abs() > 1e-6 {
         out.push_str(&format!(" pluginColor=\"{}\"", fmt_f32(xform.direct_color)));
     }
 
@@ -2425,6 +2429,21 @@ mod tests {
         assert!(x1.has_post_step(), "plane-only post must still run the post step");
         assert!(!x0.has_post_step(), "pre-only planes don't enable the post step");
         assert!(flame.has_post_affine(), "flame-level post gate must see plane-only posts");
+    }
+
+    /// Direct colour survives a round trip at every value: 0 (off), 1 (the
+    /// import's default for a missing attribute) and between.
+    #[test]
+    fn direct_colour_round_trips() {
+        for (attr, want) in [(" pluginColor=\"0\"", 0.0f32), ("", 1.0), (" pluginColor=\"0.25\"", 0.25)] {
+            let xml = format!(
+                "<flames name=\"t\"><flame name=\"DC\" size=\"800 600\" center=\"0 0\" scale=\"200\"><xform weight=\"1\" color=\"0\" linear=\"1\" coefs=\"1 0 0 1 0 0\" opacity=\"1\"{attr} /></flame></flames>"
+            );
+            let first = parse_flame_xml(&xml).expect("parses").remove(0);
+            assert_eq!(first.flame.transforms[0].direct_color, want, "{attr:?} on import");
+            let back = parse_flame_xml(&write_flame_xml(&first)).expect("re-parses").remove(0);
+            assert_eq!(back.flame.transforms[0].direct_color, want, "{attr:?} after a round trip");
+        }
     }
 
     #[test]

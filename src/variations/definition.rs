@@ -356,10 +356,12 @@ pub struct VariationDef {
     /// (Apophysis 7X, JWildfire, Chaotica). Used during `.flame` XML
     /// import to map foreign names to our canonical `name`.
     ///
-    /// Example: `linear` lists `&["linear3D"]` because Apo 7X / JWildfire
-    /// have a separate `linear3D` variation while ours handles both 2D
-    /// and 3D modes from the same definition. Without the alias the
-    /// `linear3D="…"` attribute gets silently dropped on import.
+    /// Example: `cylinder` lists `&["cylinder_apo"]`, Apophysis's name for
+    /// it; `julia3D` lists `&["julia3d"]`, a lower-case spelling some files
+    /// write. Without the alias the attribute is silently dropped on
+    /// import. (`linear3D` was once an alias of `linear`; it is its own
+    /// variation now, since JWildfire gives the two different z
+    /// semantics.)
     ///
     /// Default `&[]` for variations with no foreign-app aliases. Add as
     /// the import path encounters drops; no exhaustive research needed
