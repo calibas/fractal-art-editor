@@ -464,6 +464,7 @@ and print in the catch.
 |---|---|
 | interpreter operations, shared incl. sub-scripts | 5,000,000 |
 | function call depth | 64 |
+| expression depth (each link of a chain such as `a + b + c` counts) | 512 (128 in a debug build) |
 | `run_script` and `import` nesting depth | 8 |
 | libraries imported per run (repeats count) | 64 |
 | array length | 100,000 |

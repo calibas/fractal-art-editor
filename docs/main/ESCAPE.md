@@ -463,7 +463,21 @@ fn escaped(s, p) {
   ends the orbit as converged where that part ends it, as the built-ins'
   settle test does, so Root Basin's general key reads it
   (`formula_settled`, `formula_perturb_settled`), and the program is
-  `FormulaFeature::Convergent`.
+  `FormulaFeature::Convergent`. That test is the only one: the
+  built-ins' fixed `|z - z_before|^2 < 1e-12` is not added to a
+  program's, so its own tolerance and reference (the last step, two
+  steps back, a Brent checkpoint) decide. It runs where the built-ins'
+  does, before the period test.
+- **The period** (`ctx.period`, the Period colouring, the records'
+  `period`): the length of the cycle the orbit was found on, by Brent's
+  checkpoints at powers of two -- 1 at a fixed point, 2 in the main
+  cardioid's period-2 disc. A colouring reading it turns the search on.
+- **A parameter named `bailout`** (a float, or a complex's real part) is
+  the panel's Bailout, UF's convention, so the smooth colourings and the
+  formula escape at one radius: the formula reads the panel's value, and
+  picking the formula (the Catalog, a picker, the Rhai Editor's first
+  use, a script's `escape.custom_formula`) sets the panel to the
+  formula's default (`escape::choose::bailout_changes`).
 - **Parameters** in `PARAMS`: a value alone, or `value` with `min`,
   `max`, `caption`, `hint`, `choices` (an int's names), `exponential`
   (the slider runs logarithmically: the definition's `log`), `type:
@@ -560,12 +574,24 @@ fn escaped(s, p) {
 - Helpers (other functions) are inlined and read only their arguments.
   A helper's parameters are read only: `x = x + 1.0` in one is refused,
   and `let y = x;` gives it a copy to change. (An array argument is the
-  helper's own copy, which it may write; below.)
+  helper's own copy, which it may write; below.) A helper gives a
+  number, a complex, a `vec3` or a `quat`, never a map: the state is
+  set field by field in `step` (`s = helper(s, p)` is refused), so a
+  helper that works out several values is split into one a value, or
+  written into `step`.
+- Names: Rhai's keywords and reserved words (`switch`, `match`, `go`,
+  `default`, `new` and the rest) cannot name a parameter, a state field
+  or a variable; the parse error names the keyword.
   `if` is a value as well as a statement in `start`, `step` and
   helpers; `escaped` is one test, its `let`s substituted.
 - Values are int, float, bool and complex (`complex(re, im)`); a bool
   and a number do not mix but by `to_float` / `to_int` (1 for true),
-  and two ints divided is refused (Rhai would truncate). A complex has
+  and two ints divided is refused (Rhai would truncate). A local takes
+  the type of the value its `let` gives it, and `floor`, `round`,
+  `ceil` and `trunc` of a real give an int, as UF's do (Rhai's give a
+  float): `let j = floor(x);` is an int, and setting it to a float later
+  is refused -- `let j = to_float(floor(x));` starts it as a float, or
+  the new value gets a `let` of its own. A complex has
   no order: `<`, `<=`, `>`, `>=` on one is refused -- compare `z.re`, or
   its size, `z.abs()` -- where UF and Fractint order it by its real part
   and a slip (`u - d.abs()` for `(u - d).abs()`) would compile and
@@ -621,7 +647,8 @@ fn escaped(s, p) {
   parentheses, is a warning (`lang::rhai::operator_mixes`; the Rhai
   Editor shows it, and `compile()`'s report lists it), never an error.
   Rhai's names where they differ from UF's:
-  `ln` the natural log and `log` base 10, `abs` of a complex its
+  `ln` the natural log and `log` base 10 (a Lyapunov exponent or any
+  other rate wants `ln`: `log` gives it times 0.4343), `abs` of a complex its
   modulus and `fold` each part's absolute value (the Burning Ship),
   `norm_sqr` the squared modulus, `.re` / `.im`, `arg`, `atan2(y, x)`,
   `ceiling`, `cot`, `coth`, `PI()`, `E()`, `mix(a, b, t)` (`a + (b -
@@ -1019,8 +1046,11 @@ fn escaped(s, p) {
   `prepare` gives is read as `p.name` as any. `escaped` stays one test:
   a helper there may give a vector from `let`s, not from an `if`.
 - **Quaternions** (`rhai/vec.rs`, the same machinery: a vector is a kind
-  and its parts; [quaternions.md](../archive/projects/quaternions.md)), in
-  solids and in 3D variations: `quat(w, x, y, z)`, `quat(w, v)` (`v` a
+  and its parts; [quaternions.md](../archive/projects/quaternions.md)),
+  written for solids and 3D variations but lowered to plain numbers like
+  every vector, so they work in every kind -- an escape formula may keep
+  a `quat` in its state, and a solid's code can be cut by a plane into
+  one to check it: `quat(w, x, y, z)`, `quat(w, v)` (`v` a
   `vec3`) or `quat(w)`, `w` the scalar part; `q.w`, `q.x`, `q.y`, `q.z`
   read and set, `q.v` the vector part (a `vec3`, settable); `+` and `-`
   (a number to or from the scalar part), unary `-`, `*` Hamilton's
