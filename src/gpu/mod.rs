@@ -18,6 +18,8 @@ pub mod device {
 }
 pub mod activity;
 pub mod buffers;
+/// Firefox's late GPU callbacks, hurried by empty submits.
+pub mod kick;
 pub mod pipelines;
 pub mod recovery;
 /// What the renderer asks of a GPU: every device's limits and features.
@@ -37,6 +39,8 @@ pub async fn settled(device: &wgpu::Device, queue: &wgpu::Queue) {
     #[cfg(target_arch = "wasm32")]
     {
         let _ = device;
+        // Firefox answers on its 100 ms timer unless kicked (`kick`).
+        let _kick = kick::hold(queue);
         let (tx, rx) = futures::channel::oneshot::channel();
         queue.on_submitted_work_done(move || {
             let _ = tx.send(());

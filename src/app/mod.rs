@@ -4125,6 +4125,9 @@ impl App {
         let t5 = Instant::now();
 
         frame.present();
+        // Firefox notices the frame's work done only at a submit or on
+        // its 100 ms timer: kick it until the frame is done (`gpu::kick`).
+        crate::gpu::kick::after_submit(&self.gpu.queue);
 
         // Non-blocking maintain. wgpu delivers buffer-map callbacks
         // only while the device is polled, and the escape renderer

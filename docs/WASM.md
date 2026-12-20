@@ -230,6 +230,16 @@ black canvas rather than an error.
   infer GPU cost from the gap between calls — on the web that gap is
   just the frame period (see the chunk sizing in
   `src/escape/renderer.rs`).
+- **Firefox answers GPU callbacks late unless kicked.** Its GPU process
+  notices finished work only when the page submits, or on a 100 ms
+  timer, so a done callback, a buffer map or a present whose work
+  finishes after its submit waits for the timer. Frame timing read that
+  as a slow GPU: the editor's governor saw about 20 fps on a 120 Hz
+  display, and the gallery module's pacer starved its previews.
+  `src/gpu/kick.rs` submits an empty batch on a short timer while the
+  app waits: after each editor frame until its work is done, through a
+  session's frame, and in `gpu::settled`. Firefox only, by its user
+  agent. A new wait on the GPU in a browser should come under one of these.
 - **No directory listing.** Anything discovered by scanning a folder
   on desktop needs a build-time manifest on the web, as the palette
   packs have.

@@ -380,6 +380,10 @@ impl Frames {
             return Err("width and height must be nonzero".into());
         }
         let budget_ms = if budget_ms.is_finite() && budget_ms > 0.0 { budget_ms } else { 25.0 };
+        // Firefox answers the frame's readbacks on its 100 ms timer unless
+        // kicked, and the pacer would read that wait as the frame's cost
+        // (`gpu::kick`).
+        let _kick = crate::gpu::kick::hold(queue);
         let flame = !config.render_mode.is_non_flame();
         let resized = !matches!(&self.renderer, Some((_, w, h, f)) if *w == width && *h == height && *f == flame);
         let restart = resized || change == Change::Restart || self.last.is_none();
