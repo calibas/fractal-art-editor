@@ -82,6 +82,26 @@ Each blocks the items it names; most carry a recommendation in their doc.
     twins: possible later work. [rhai-plugins.md](../archive/projects/rhai-plugins.md) §"P7".
 18. **pyfae's copied code**: the review the user will detail
     (six copies). [pyfflame.md](../archive/projects/pyfflame.md) §"4".
+19. **`.flame` gamma threshold (and brightness) units** (2026-12-20,
+    found by the File Converter's port): import maps Apophysis's
+    `gamma_threshold` to `x 2000 + 50` (0.01 -> 70; FAE's default 5),
+    but the tone map's `fp3 = ls * count * white_level` is the very
+    quantity Apophysis's `ImageMaker.pas` and flam3's `rect.c` compare
+    the threshold with, unscaled (flam3 reads `gamma_threshold` as is,
+    default 0.01; Apophysis's text-format parser reads it as is, default
+    0.01; its XML reader was not found). So the identity mapping looks
+    right, and every imported flame's low densities would change. Also
+    open: Apophysis's text parser divides `brightness` by `BRIGHT_ADJUST`
+    (2.3) and `k1` multiplies it back, while FAE stores the file's value
+    and multiplies, which would make FAE's `k1` 2.3x larger -- unless
+    the XML reader does not divide (flam3 has no `BRIGHT_ADJUST`). Needs
+    A/B renders against Apophysis or JWildfire before changing anything.
+20. **`floor`, `round`, `ceil`, `trunc` give an int in Rhai formulas**,
+    as UF's do (Rhai's give a float): `let j = floor(x)` is an int, and a
+    float assigned later is refused (the message says so since
+    2026-12-20). Making them floats would match Rhai but change integer
+    arithmetic (division, indices) in existing formulas and twins. Keep,
+    or change with a migration of the twins?
 
 The API's own decisions (variation slot cap, `simulation` in
 `render_modes`, which effect WGSL the API holds) belong to the API plan
@@ -157,9 +177,26 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 - **Dropped on import**: per-transform `color_type`, `mod_*` colour
   modulators, `wfield_*` noise fields. §"Per-transform `color_type`" and on.
 - **The true 12-coefficient affine** (zx/yz): deferred until a use case.
+- **Gamma threshold and brightness units** against Apophysis: decision
+  19 above.
 
 ## Rhai and the formula language
 
+- **A tangent's compile memory** (output/formula-sessions-feedback.md,
+  item 3; measured 2026-12-20 on Folded Rational v5's tangent twin,
+  `output/folded-rational-5`): 0.73 GB for its defaults and 3.1 GB for
+  Ishikawa with a root-finder (0.18 GB without the tangent). Not the
+  language passes (each under 100 ms); the GPU shader compile of a
+  program the tangent makes 3.8x larger (84 KB to 317 KB of WGSL, 545 to
+  1,378 variables), specialised, so the more of it stays live the more
+  it costs. Leads: fewer tangent pairs (a variable carried only where a
+  branch reads it), sharing the pairs' arithmetic across branches, and a
+  warning when a formula's shader passes a size. Derived perturbation
+  equations a direct-only formula never used are no longer added
+  (83a40649).
+- **Parameter budgets** (item 7): an escape formula takes 64 parameter
+  floats; a solid 55 slots, `prepare`'s values counted with them. Asked:
+  `prepare`'s values outside the budget, or a larger one for solids.
 - **Script version history**: the server keeps a script's current source
   and an optimistic version counter (and snapshots for the museum's
   published ones); a browsable history of every version is not built.
@@ -325,6 +362,15 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 
 ## 3D: solids, terrains, lighting, path tracer
 
+- **Numbers out of a solid** (formula sessions, item 11): records are
+  refused for mode D, so a solid's per-sample state (`z`, `dr`, its
+  `distance`) cannot be checked against a model. Cheap route: the CPU
+  interpreter already evaluates a solid at a point (`interp::solid`), so
+  a CLI / pyfae call over a plane or a list of points.
+- **Distance estimates for basin solids** (item 12): `INFO.march:
+  "inside"` works, but a convergent (basin) solid has no engine help;
+  Quaternion Basins uses a heuristic (remaining error over the tangent's
+  norm). Research.
 - **Flame solids**: reflection/environment maps (the coat reflects only
   an ambient sky); bump mapping; per-transform materials; positional
   point lights (skipped by choice); per-light shadow strength (import
