@@ -761,8 +761,12 @@ fn compile_program(p: ir::Program, name: &str) -> Result<&'static FormulaDef, Ve
     // Without equations of its own, a formula gets them from its loop
     // when the rules cover it (lang::delta): the perturbed path at depth.
     // Derived equations whose WGSL does not validate (a bug) leave the
-    // formula as it was rather than fail it.
-    let p = match lang::delta::with_derived_equations(&p) {
+    // formula as it was rather than fail it. A formula with `aux` words
+    // or a tangent renders direct (below), so it is not given any: they
+    // went into its WGSL unused, five times its size in a tangent
+    // formula measured for the formula sessions' feedback (item 3).
+    let derive = !p.has_aux() && !p.tangent;
+    let p = match derive.then(|| lang::delta::with_derived_equations(&p)).flatten() {
         #[cfg(not(target_arch = "wasm32"))]
         Some(d) if lang::wgsl::validate_formula(&lang::wgsl::formula(&d)).is_ok() => d,
         #[cfg(target_arch = "wasm32")]
@@ -2305,6 +2309,24 @@ mod tests {
         let src = CustomSource { dialect: CustomDialect::UltraFractal, entry: m.name.clone(), source: carried_source(text, &parsed, m), variations: Vec::new() };
         let def = compile_formula(&src, &name_of(EntryKind::Formula, &src)).expect("compiles");
         assert!(super::super::formula_julia_is_meaningful(def), "the switch is the Julia toggle");
+    }
+
+    /// A formula with a tangent renders direct, so it is given no derived
+    /// perturbation equations: they only made its WGSL larger. Without
+    /// the tangent the same formula still gets them.
+    #[test]
+    fn a_tangent_formula_carries_no_perturbation_equations() {
+        let body = "fn start(pixel, p) { #{ z: pixel, c: pixel, k: 0.0 } }\n\
+                    fn step(s, p, ctx) { s.z = s.z * s.z + s.c; s.k = KEEP; s }\n\
+                    fn escaped(s, p) { s.z.norm_sqr() > 4.0 }\n";
+        let compile = |text: String, name: &str| {
+            let src = CustomSource { dialect: CustomDialect::Rhai, entry: String::new(), source: text.clone(), variations: Vec::new() };
+            compile_formula(&src, name).unwrap_or_else(|d| panic!("{:?}", d.iter().map(|x| x.render(&text)).collect::<Vec<_>>()))
+        };
+        let plain = compile(body.replace("KEEP", "s.k"), "custom-no-tangent-probe");
+        assert!(plain.wgsl.contains("fn formula_perturb"), "the plain formula derives its equations");
+        let tangent = compile(format!("const INFO = #{{ tangent: [\"z\"] }};\n{}", body.replace("KEEP", "ctx.lyapunov")), "custom-tangent-probe");
+        assert!(!tangent.wgsl.contains("fn formula_perturb"), "a tangent formula carries none");
     }
 
     /// A formula whose step breaks and continues its loops (rhai-plugins
