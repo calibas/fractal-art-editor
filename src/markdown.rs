@@ -14,7 +14,7 @@
 //! Raw HTML is never interpreted: it reads as the text it is. Images show
 //! their alternative text.
 
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CowStr, Event, Options, Parser, Tag, TagEnd};
 
 /// The extensions descriptions may use beyond CommonMark.
 pub fn options() -> Options {
@@ -25,68 +25,75 @@ pub fn options() -> Options {
         | Options::ENABLE_MATH
 }
 
-/// The parsed events of `md`, with Pandoc's superscript and subscript
-/// found inside words too ([`pandoc_scripts`]).
+/// `md`'s events as the browser reads it.
+///
+/// pulldown-cmark reads `^` and `~` as it reads `_`, so not inside a word:
+/// `x^2^` and `H~2~O`, the usual cases, stay text, while `~a b~` becomes
+/// subscript. The browser reads them as Pandoc does (ffbrowser's
+/// `lib/remarkSupSub.ts`): `\^([^\s^]+)\^` and `~([^\s~]+)~` over plain
+/// text, so not in code or math. Here the crate's own superscripts and
+/// subscripts go back to their marks, adjacent text is joined, and that
+/// rule is applied -- outside code blocks. This is ffapi's
+/// `markdown::events`, so the server's pages read a description as the
+/// app does.
 pub fn parse(md: &str) -> Vec<Event<'_>> {
-    let mut out = Vec::new();
+    let mut out: Vec<Event<'_>> = Vec::new();
     let mut text = String::new();
-    let mut code_blocks = 0u32;
+    let mut code_block = false;
     for event in Parser::new_ext(md, options()) {
         match event {
-            Event::Text(t) if code_blocks == 0 => text.push_str(&t),
-            other => {
-                pandoc_scripts(&std::mem::take(&mut text), &mut out);
-                match &other {
-                    Event::Start(Tag::CodeBlock(_)) => code_blocks += 1,
-                    Event::End(TagEnd::CodeBlock) => code_blocks = code_blocks.saturating_sub(1),
+            Event::Start(Tag::Superscript) | Event::End(TagEnd::Superscript) => text.push('^'),
+            Event::Start(Tag::Subscript) | Event::End(TagEnd::Subscript) => text.push('~'),
+            Event::Text(t) if !code_block => text.push_str(&t),
+            e => {
+                pandoc_marks(&std::mem::take(&mut text), &mut out);
+                match &e {
+                    Event::Start(Tag::CodeBlock(_)) => code_block = true,
+                    Event::End(TagEnd::CodeBlock) => code_block = false,
                     _ => {}
                 }
-                out.push(other);
+                out.push(e);
             }
         }
     }
-    pandoc_scripts(&text, &mut out);
+    pandoc_marks(&text, &mut out);
     out
 }
 
-/// A run of text as events, its Pandoc superscripts (`x^2^`) and
-/// subscripts (`H~2~O`) marked. pulldown-cmark parses them only where the
-/// marks stand apart from the words around them (`x ^2^`); Pandoc, the
-/// browser app and the server read them inside words as well, which is
-/// how they are written. Pandoc's rule: the mark, then text with no space
-/// in it, then the same mark. A doubled `~~` is never a subscript's: it
-/// is strikethrough's, unmatched. (The text is the parser's, its escapes
-/// already resolved, so an escaped `\^` between two others still counts.)
-fn pandoc_scripts<'a>(text: &str, out: &mut Vec<Event<'a>>) {
-    if text.is_empty() {
-        return;
-    }
-    let chars: Vec<(usize, char)> = text.char_indices().collect();
-    let mut plain_from = 0;
-    let mut i = 0;
-    while i < chars.len() {
-        let (at, c) = chars[i];
-        let doubled = |k: usize| c == '~' && (chars.get(k + 1).is_some_and(|x| x.1 == '~') || (k > 0 && chars[k - 1].1 == '~'));
-        if (c == '^' || c == '~') && !doubled(i) {
-            // The closing mark: the next `c`, with no space before it.
-            let close = chars[i + 1..].iter().position(|&(_, x)| x == c || x.is_whitespace()).map(|p| i + 1 + p);
-            if let Some(j) = close.filter(|&j| j > i + 1 && chars[j].1 == c && !doubled(j)) {
-                if plain_from < at {
-                    out.push(Event::Text(text[plain_from..at].to_string().into()));
+/// `text` as text, superscripts and subscripts, by Pandoc's rule: a mark,
+/// at least one character that is neither a space nor that mark, the mark.
+fn pandoc_marks(text: &str, out: &mut Vec<Event<'_>>) {
+    let mut plain = String::new();
+    let mut rest = text;
+    while let Some(i) = rest.find(['^', '~']) {
+        let mark = if rest.as_bytes()[i] == b'^' { '^' } else { '~' };
+        let after = &rest[i + 1..];
+        let end = after.find(|c: char| c == mark || c.is_whitespace()).filter(|&j| j > 0 && after[j..].starts_with(mark));
+        match end {
+            Some(j) => {
+                plain.push_str(&rest[..i]);
+                if !plain.is_empty() {
+                    out.push(Event::Text(CowStr::from(std::mem::take(&mut plain))));
                 }
-                let (tag, end) = if c == '^' { (Tag::Superscript, TagEnd::Superscript) } else { (Tag::Subscript, TagEnd::Subscript) };
-                out.push(Event::Start(tag));
-                out.push(Event::Text(text[at + 1..chars[j].0].to_string().into()));
+                let (start, end) = if mark == '^' {
+                    (Tag::Superscript, TagEnd::Superscript)
+                } else {
+                    (Tag::Subscript, TagEnd::Subscript)
+                };
+                out.push(Event::Start(start));
+                out.push(Event::Text(CowStr::from(after[..j].to_string())));
                 out.push(Event::End(end));
-                plain_from = chars[j].0 + 1;
-                i = j + 1;
-                continue;
+                rest = &after[j + 1..];
+            }
+            None => {
+                plain.push_str(&rest[..=i]);
+                rest = after;
             }
         }
-        i += 1;
     }
-    if plain_from < text.len() {
-        out.push(Event::Text(text[plain_from..].to_string().into()));
+    plain.push_str(rest);
+    if !plain.is_empty() {
+        out.push(Event::Text(CowStr::from(plain)));
     }
 }
 
@@ -96,11 +103,18 @@ pub fn plain(md: &str) -> String {
     let mut out = String::new();
     for event in parse(md) {
         match event {
-            Event::Text(t) | Event::Code(t) | Event::Html(t) | Event::InlineHtml(t) | Event::InlineMath(t) => out.push_str(&t),
+            Event::Text(t) | Event::Code(t) | Event::Html(t) | Event::InlineHtml(t) => out.push_str(&t),
+            // Math keeps its marks: `$x^2$` reads as TeX, as it did before
+            // math was parsed (and as ffapi's `description_plain` has it).
+            Event::InlineMath(t) => {
+                out.push('$');
+                out.push_str(&t);
+                out.push('$');
+            }
             Event::DisplayMath(t) => {
-                out.push_str("\n\n");
-                out.push_str(t.trim());
-                out.push_str("\n\n");
+                out.push_str("$$");
+                out.push_str(&t);
+                out.push_str("$$");
             }
             Event::SoftBreak => out.push(' '),
             Event::HardBreak => out.push('\n'),
@@ -183,17 +197,21 @@ mod tests {
         assert_eq!(tags("x ^2^ and ~~old~~"), "x <sup>2</sup> and <s>old</s>");
         assert_eq!(tags("`a^b^` stays"), "`a^b^` stays");
         assert_eq!(tags("```\nH~2~O\n```"), "H~2~O\n");
+        // ffapi's cases (`superscript_and_subscript_are_read_as_pandoc_does`).
+        assert_eq!(tags("a ~ b and ~a b~"), "a ~ b and ~a b~", "a space between the marks: text");
+        assert_eq!(tags("2^^3 and ~~x"), "2^^3 and ~~x", "nothing between: text");
+        assert_eq!(tags("π~é~"), "π<sub>é</sub>", "any characters");
     }
 
-    /// Pandoc's superscript and subscript, two-tilde strikethrough and
-    /// math: their text without the marks.
+    /// Pandoc's superscript and subscript and two-tilde strikethrough drop
+    /// their marks; math keeps its dollars (ffapi's `plain` cases).
     #[test]
     fn the_extensions_read_as_their_text() {
         assert_eq!(plain("H~2~O and x^2^, ~~gone~~"), "H2O and x2, gone");
         // A space ends the chance of a closing mark: formulas stay as written.
         assert_eq!(plain("z -> z^2 + c, a~b c~d"), "z -> z^2 + c, a~b c~d");
         assert_eq!(plain("an unmatched ~~ pair"), "an unmatched ~~ pair");
-        assert_eq!(plain("area $\\pi r^2$ here"), "area \\pi r^2 here");
-        assert_eq!(plain("before\n\n$$\ne^{i\\pi} = -1\n$$\n\nafter"), "before\n\ne^{i\\pi} = -1\n\nafter");
+        assert_eq!(plain(r"Area $\pi r^2$, see below."), r"Area $\pi r^2$, see below.");
+        assert_eq!(plain("$$\nx = 1\n$$"), "$$\nx = 1\n$$");
     }
 }
