@@ -1,9 +1,11 @@
 //! Drawing a markdown description (`crate::markdown`) in egui: paragraphs
-//! that wrap, emphasis, strong, strikethrough, inline code, code blocks,
-//! headings, lists (nested, numbered or not), block quotes, rules, tables
-//! and links. A link opens in the browser only when it is `http(s)`; any
-//! other is drawn as its text. Raw HTML reads as the text it is, and an
-//! image as its alternative text.
+//! that wrap, emphasis, strong, strikethrough, superscript, subscript,
+//! inline code, code blocks, headings, lists (nested, numbered or not),
+//! block quotes, rules, tables and links. A link opens in the browser only
+//! when it is `http(s)`; any other is drawn as its text. Raw HTML reads as
+//! the text it is, and an image as its alternative text. Math is drawn as
+//! its TeX, in code style (inline) or as a code block (display); the
+//! browser app typesets it.
 
 use pulldown_cmark::{Event, HeadingLevel, Tag, TagEnd};
 
@@ -15,6 +17,8 @@ struct Span {
     emph: bool,
     code: bool,
     strike: bool,
+    sup: bool,
+    sub: bool,
     link: Option<String>,
     /// A hard line break, not text.
     newline: bool,
@@ -52,7 +56,7 @@ fn blocks_of(md: &str) -> Vec<Block> {
     let mut stack = vec![Frame::Blocks(Vec::new())];
     let mut inline: Option<(Inline, Vec<Span>)> = None;
     let mut code: Option<String> = None;
-    let (mut strong, mut emph, mut strike) = (0u32, 0u32, 0u32);
+    let (mut strong, mut emph, mut strike, mut sup, mut sub) = (0u32, 0u32, 0u32, 0u32, 0u32);
     let mut links: Vec<String> = Vec::new();
 
     fn push_block(stack: &mut [Frame], b: Block) {
@@ -72,6 +76,8 @@ fn blocks_of(md: &str) -> Vec<Block> {
     fn flush(stack: &mut Vec<Frame>, inline: &mut Option<(Inline, Vec<Span>)>) {
         if let Some((kind, spans)) = inline.take() {
             match kind {
+                // Nothing left of a paragraph (display math was all it held).
+                Inline::Para if spans.is_empty() => {}
                 Inline::Para => push_block(stack, Block::Para(spans)),
                 Inline::Heading(l) => push_block(stack, Block::Heading(l, spans)),
                 Inline::Cell => {
@@ -96,13 +102,22 @@ fn blocks_of(md: &str) -> Vec<Block> {
                 emph: emph > 0,
                 code: is_code,
                 strike: strike > 0,
+                sup: sup > 0,
+                sub: sub > 0,
                 link: links.last().cloned(),
                 newline: false,
             });
         };
         match event {
             Event::Text(t) | Event::Html(t) | Event::InlineHtml(t) => text(&t, false, &mut inline),
-            Event::Code(t) => text(&t, true, &mut inline),
+            Event::Code(t) | Event::InlineMath(t) => text(&t, true, &mut inline),
+            // Display math is a block of its own, though the parser emits
+            // it inside a paragraph: the paragraph so far ends before it,
+            // and what follows starts a new one.
+            Event::DisplayMath(t) => {
+                flush(&mut stack, &mut inline);
+                push_block(&mut stack, Block::Code(t.trim().to_string()));
+            }
             Event::SoftBreak => text(" ", false, &mut inline),
             Event::HardBreak => {
                 if let Some((_, spans)) = inline.as_mut() {
@@ -151,6 +166,8 @@ fn blocks_of(md: &str) -> Vec<Block> {
                 Tag::Emphasis => emph += 1,
                 Tag::Strong => strong += 1,
                 Tag::Strikethrough => strike += 1,
+                Tag::Superscript => sup += 1,
+                Tag::Subscript => sub += 1,
                 Tag::Link { dest_url, .. } => links.push(dest_url.to_string()),
                 _ => {}
             },
@@ -200,6 +217,8 @@ fn blocks_of(md: &str) -> Vec<Block> {
                 TagEnd::Emphasis => emph = emph.saturating_sub(1),
                 TagEnd::Strong => strong = strong.saturating_sub(1),
                 TagEnd::Strikethrough => strike = strike.saturating_sub(1),
+                TagEnd::Superscript => sup = sup.saturating_sub(1),
+                TagEnd::Subscript => sub = sub.saturating_sub(1),
                 TagEnd::Link => {
                     links.pop();
                 }
@@ -289,10 +308,14 @@ fn draw_inline(ui: &mut egui::Ui, spans: &[Span], heading: Option<u8>) {
             // Words with their trailing space, so wrapping falls between
             // them; inline code stays whole.
             let pieces: Vec<&str> = if span.code { vec![span.text.as_str()] } else { span.text.split_inclusive(' ').collect() };
+            let row = base * heading.map_or(1.0, |l| if l == 1 { 1.35 } else if l == 2 { 1.18 } else { 1.05 });
             for piece in pieces {
                 let mut rich = egui::RichText::new(piece);
-                if let Some(l) = heading {
-                    rich = rich.strong().size(base * if l == 1 { 1.35 } else if l == 2 { 1.18 } else { 1.05 });
+                if heading.is_some() {
+                    rich = rich.strong().size(row);
+                }
+                if span.sup || span.sub {
+                    rich = rich.size(row * 0.7);
                 }
                 if span.strong {
                     rich = rich.strong();
@@ -305,6 +328,18 @@ fn draw_inline(ui: &mut egui::Ui, spans: &[Span], heading: Option<u8>) {
                 }
                 if span.code {
                     rich = rich.code();
+                }
+                if span.sup || span.sub {
+                    // Small text at the top or the bottom of a slot the
+                    // line's height, so the words around it keep their
+                    // baseline (a small label alone would sit centred).
+                    let galley = egui::WidgetText::from(rich).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
+                    let size = galley.size();
+                    let (rect, _) = ui.allocate_exact_size(egui::vec2(size.x, row.max(size.y)), egui::Sense::hover());
+                    let y = if span.sup { rect.top() - row * 0.08 } else { rect.bottom() - size.y + row * 0.12 };
+                    let color = ui.visuals().text_color();
+                    ui.painter().galley(egui::pos2(rect.left(), y), galley, color);
+                    continue;
                 }
                 match &span.link {
                     Some(url) if url.starts_with("https://") || url.starts_with("http://") => {
@@ -345,6 +380,22 @@ mod tests {
         assert_eq!(b[3], Block::Code("code".into()));
         let Block::Para(html) = &b[4] else { panic!("{b:?}") };
         assert_eq!(html.iter().map(|s| s.text.as_str()).collect::<String>(), "<i>x</i>");
+    }
+
+    /// Pandoc's `^sup^` and `~sub~`, strikethrough with two tildes, and
+    /// math as code: inline in its paragraph, display as a block between
+    /// two paragraphs.
+    #[test]
+    fn superscript_subscript_strikethrough_and_math() {
+        let b = blocks_of("H~2~O, x^2^ and ~~old~~, area $\\pi r^2$.\n\n$$\ne^{i\\pi} = -1\n$$\n\nafter");
+        let Block::Para(p) = &b[0] else { panic!("{b:?}") };
+        let find = |t: &str| p.iter().find(|s| s.text == t).unwrap_or_else(|| panic!("{t:?} in {p:?}"));
+        assert!(find("2").sub && !find("2").sup);
+        assert!(p.iter().any(|s| s.text == "2" && s.sup), "{p:?}");
+        assert!(find("old").strike && !find("old").sub);
+        assert!(find("\\pi r^2").code);
+        assert_eq!(b[1], Block::Code("e^{i\\pi} = -1".into()), "{b:?}");
+        assert_eq!(b[2], Block::Para(vec![s("after")]), "{b:?}");
     }
 
     /// A link carries its target on its words; nested lists nest.
