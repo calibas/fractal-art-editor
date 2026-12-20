@@ -90,6 +90,16 @@ fn runaway_script_is_killed_by_the_budget() {
     );
 }
 
+/// A long expression in a function -- a sum of 200 terms, which Rhai's
+/// default depth (32 in a function) refused -- runs
+/// (output/formula-sessions-feedback.md, item 10).
+#[test]
+fn a_long_expression_in_a_function_runs() {
+    let terms: Vec<String> = (1..=100).map(|k| format!("x * {k}.0")).collect();
+    let script = format!("script(\"Long\", \"generator\");\nfn total(x) {{ {} }}\nif total(1.0) != 5050.0 {{ throw \"wrong sum\"; }}\n", terms.join(" + "));
+    run(&script, 1).unwrap_or_else(|e| panic!("{e}"));
+}
+
 #[test]
 fn errors_carry_a_line_number() {
     // The audience is non-programmers: position is the difference between

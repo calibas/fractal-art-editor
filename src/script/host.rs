@@ -33,6 +33,14 @@ const MAX_CALL_LEVELS: usize = 64;
 const MAX_ARRAY_SIZE: usize = 100_000;
 const MAX_STRING_SIZE: usize = 1_000_000;
 const MAX_MAP_SIZE: usize = 10_000;
+/// The deepest expression a script may write, at the top level and in a
+/// function. Rhai's defaults (64 and 32; lower in a debug build) count
+/// every link of a chain (`a + b + c`) as a level, so a long sum or a
+/// helper of nested calls hit them (output/formula-sessions-feedback.md,
+/// item 10); the formula language's parser raises them too
+/// (`lang::rhai::parse`). Smaller in a debug build, whose frames are
+/// larger, as Rhai's own are.
+const MAX_EXPR_DEPTH: usize = if cfg!(debug_assertions) { 128 } else { 512 };
 
 /// Mutable state shared between the engine's registered functions.
 pub(crate) struct ScriptState {
@@ -761,6 +769,7 @@ fn build_engine(cfg: Rc<RefCell<FractalConfig>>, state: Rc<RefCell<ScriptState>>
     engine.set_max_array_size(MAX_ARRAY_SIZE);
     engine.set_max_string_size(MAX_STRING_SIZE);
     engine.set_max_map_size(MAX_MAP_SIZE);
+    engine.set_max_expr_depths(MAX_EXPR_DEPTH, MAX_EXPR_DEPTH);
     engine.set_max_modules(MAX_MODULES);
     // No dynamic code generation: scripts are shared artifacts, and
     // eval would let one smuggle in constructs past review.
