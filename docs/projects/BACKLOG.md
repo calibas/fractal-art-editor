@@ -147,6 +147,14 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 
 ## .flame import (JWildfire / Apophysis)
 
+- **Mobius's unprefixed parameters** (from the File Converter, 2026-12-21):
+  Apophysis names mobius's parameters `Re_A`, `Im_A` ... `Im_D` with no
+  `mobius_` prefix, as Chaotica's `.chaos` does (the converter reads them
+  there). This import matches a parameter to its variation by prefix
+  (`mobius_re_a`; ours are `re_a` ... `im_d`), so a bare `Re_A` is
+  probably dropped. Needs a real Apophysis mobius `.flame` to confirm the
+  naming (and its case) before the reader changes; the converter left its
+  `.flame` reader alone for the same reason.
 - **Zoom for non-1920 `size`**: import computes `zoom = scale/200 ×
   cam_zoom` and ignores `image_size`; which dimension drives the zoom,
   and where 200 comes from. [jwf-features.md](../archive/projects/jwf-features.md) §"`size`".
