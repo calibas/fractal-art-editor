@@ -82,13 +82,6 @@ Each blocks the items it names; most carry a recommendation in their doc.
     twins: possible later work. [rhai-plugins.md](../archive/projects/rhai-plugins.md) §"P7".
 18. **pyfae's copied code**: the review the user will detail
     (six copies). [pyfflame.md](../archive/projects/pyfflame.md) §"4".
-19. **`floor`, `round`, `ceil`, `trunc` give an int in Rhai formulas**,
-    as UF's do (Rhai's give a float): `let j = floor(x)` is an int, and a
-    float assigned later is refused (the message says so since
-    2026-12-20). Making them floats would match Rhai but change integer
-    arithmetic (division, indices) in existing formulas and twins. Keep,
-    or change with a migration of the twins?
-
 The API's own decisions (variation slot cap, `simulation` in
 `render_modes`, which effect WGSL the API holds) belong to the API plan
 and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
@@ -682,6 +675,13 @@ back to `docs/projects/` when work starts.
 
 ## Decided: will not do
 
+- **`floor`, `round`, `ceil` and `trunc` of a real stay ints** in Rhai
+  formulas, as UF's (the user, 2026-12-21): the int keeps later
+  arithmetic exact past 2^24 and indices, `%` and bit operations
+  integral; a float would lose nothing at the call (an f32's floor is
+  an f32) but would change existing formulas and twins. Rhai's own
+  give a float; ESCAPE.md says so, and assigning a float to such a
+  `let` says where its int came from.
 - **Java-JIT variations**: custom_wf, custom_wf_full, pre_custom_wf,
   post_custom_wf, dc_code, colordomain, ducks, glsl_code -- refused
   (arbitrary code). [variation-port-blockers.md](../archive/projects/variation-port-blockers.md) §"JIT-compiled custom code (#1)".
