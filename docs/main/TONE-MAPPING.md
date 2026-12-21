@@ -191,6 +191,14 @@ Below the threshold the curve blends from linear into the gamma curve,
 which keeps the steep start of a fractional power from amplifying noise
 in sparse areas. `T = 0` turns the blend off.
 
+A `.flame`'s `gamma_threshold` imports as `T = 50 + k ln(1 + 2000 a /
+k)`, `k = 41.71` (`flame_xml::gamma_threshold_from_apo`; exported by its
+inverse): Apophysis's 0.0025 -> 55 and 0.01 -> 66, as the older linear
+`2000 a + 50` put them, but 2.5 -> 250 rather than 5050, a threshold
+that turned the whole picture black. Like gamma, brightness and
+vibrancy, it is an approximation: Apophysis's tone map does not carry
+over exactly.
+
 ### Vibrancy
 
 ```

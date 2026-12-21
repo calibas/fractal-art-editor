@@ -82,21 +82,7 @@ Each blocks the items it names; most carry a recommendation in their doc.
     twins: possible later work. [rhai-plugins.md](../archive/projects/rhai-plugins.md) §"P7".
 18. **pyfae's copied code**: the review the user will detail
     (six copies). [pyfflame.md](../archive/projects/pyfflame.md) §"4".
-19. **`.flame` gamma threshold (and brightness) units** (2026-12-20,
-    found by the File Converter's port): import maps Apophysis's
-    `gamma_threshold` to `x 2000 + 50` (0.01 -> 70; FAE's default 5),
-    but the tone map's `fp3 = ls * count * white_level` is the very
-    quantity Apophysis's `ImageMaker.pas` and flam3's `rect.c` compare
-    the threshold with, unscaled (flam3 reads `gamma_threshold` as is,
-    default 0.01; Apophysis's text-format parser reads it as is, default
-    0.01; its XML reader was not found). So the identity mapping looks
-    right, and every imported flame's low densities would change. Also
-    open: Apophysis's text parser divides `brightness` by `BRIGHT_ADJUST`
-    (2.3) and `k1` multiplies it back, while FAE stores the file's value
-    and multiplies, which would make FAE's `k1` 2.3x larger -- unless
-    the XML reader does not divide (flam3 has no `BRIGHT_ADJUST`). Needs
-    A/B renders against Apophysis or JWildfire before changing anything.
-20. **`floor`, `round`, `ceil`, `trunc` give an int in Rhai formulas**,
+19. **`floor`, `round`, `ceil`, `trunc` give an int in Rhai formulas**,
     as UF's do (Rhai's give a float): `let j = floor(x)` is an int, and a
     float assigned later is refused (the message says so since
     2026-12-20). Making them floats would match Rhai but change integer
@@ -177,8 +163,16 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 - **Dropped on import**: per-transform `color_type`, `mod_*` colour
   modulators, `wfield_*` noise fields. §"Per-transform `color_type`" and on.
 - **The true 12-coefficient affine** (zx/yz): deferred until a use case.
-- **Gamma threshold and brightness units** against Apophysis: decision
-  19 above.
+- **Tone mapping from Apophysis** is an approximation, by decision (the
+  user, 2026-12-20): gamma, gamma threshold, brightness and vibrancy do
+  not carry over exactly, and Apophysis is not consistent with itself.
+  The gamma threshold's import bends logarithmically since then
+  (`flame_xml::gamma_threshold_from_apo`: 0.01 -> 66, 2.5 -> 250, not
+  5050). Source notes from that day: Apophysis's `ImageMaker.pas` and
+  flam3's `rect.c` compare the threshold unscaled with the quantity our
+  shader's `fp3` is; Apophysis's text parser divides `brightness` by
+  `BRIGHT_ADJUST` (2.3), which we multiply by (its XML reader was not
+  found).
 
 ## Rhai and the formula language
 

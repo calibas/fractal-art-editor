@@ -437,12 +437,8 @@ fn parse_flame_element(
     // Convert rotation from degrees to radians
     let rotation = rotate * std::f32::consts::PI / 180.0;
 
-    // Convert gamma_threshold from Apophysis scale to UI scale
-    // Apophysis default: 0.0025 (very small values)
-    // UI scale: 0-1000 (larger range for better slider precision)
-    // Formula: ui_value = apophysis_value * 2000.0 + 50.0
-    // This ensures default 0.0025 becomes 55.0 in UI
-    let gamma_threshold = gamma_threshold * 2000.0 + 50.0;
+    // Apophysis's gamma threshold to ours (`gamma_threshold_from_apo`).
+    let gamma_threshold = gamma_threshold_from_apo(gamma_threshold);
 
     // Parse tone curve from Apophysis curves data
     // Apophysis: 48 floats = 4 curves (X, R, G, B) × 12 points each
@@ -947,6 +943,36 @@ fn apply_fx_priorities(
     }
 }
 
+/// The bend of [`gamma_threshold_from_apo`]'s curve: the `k` for which
+/// Apophysis's 2.5 lands on 250 (k ln(1 + 5000 / k) = 200).
+const GAMMA_THRESHOLD_BEND: f32 = 41.71;
+
+/// Apophysis's gamma threshold as ours: `50 + k ln(1 + 2000 a / k)`.
+///
+/// An approximation, as the whole tone map's conversion is: gamma,
+/// brightness and vibrancy do not carry over exactly either, and
+/// Apophysis is not consistent with itself. The old rule, `2000 a + 50`,
+/// was calibrated on small values (Apophysis's 0.0025 -> 55, 0.01 -> 70),
+/// and those it keeps -- the curve starts at slope 2000 -- but it went
+/// linearly on: 2.5 became 5050 and 10 became 20050, a threshold that
+/// turns the whole fractal black, where 2.5 looks about like 250 here
+/// (the user, 2026-12-20). The logarithm keeps small values where they
+/// were, puts 2.5 at 250, and grows slowly past it (10 -> 308). A value
+/// of 0 or less maps to 50, as before.
+pub(crate) fn gamma_threshold_from_apo(apo: f32) -> f32 {
+    let a = apo.max(0.0);
+    50.0 + GAMMA_THRESHOLD_BEND * (1.0 + 2000.0 * a / GAMMA_THRESHOLD_BEND).ln()
+}
+
+/// The inverse of [`gamma_threshold_from_apo`], for export; 0 at or below
+/// 50 (the old rule's clamp).
+pub(crate) fn gamma_threshold_to_apo(ours: f32) -> f32 {
+    if ours <= 50.0 {
+        return 0.0;
+    }
+    GAMMA_THRESHOLD_BEND / 2000.0 * (((ours - 50.0) / GAMMA_THRESHOLD_BEND).exp() - 1.0)
+}
+
 /// Per-parameter unit conversion: .flame XML representation → our
 /// internal value. flam3/Apo/JWF sometimes store parameters in units
 /// that differ from our UI semantics; converting at the boundary keeps
@@ -1375,7 +1401,7 @@ fn write_single_flame(out: &mut String, config: &FractalConfig, flame: &Flame) {
     //   - importer: ui_gt = apo_gt × 2000 + 50     → apo_gt = (ui_gt − 50) / 2000
     let apo_scale = config.zoom * 200.0;
     let rotate_deg = config.rotation * 180.0 / std::f32::consts::PI;
-    let apo_gamma_threshold = ((config.gamma_threshold - 50.0) / 2000.0).max(0.0);
+    let apo_gamma_threshold = gamma_threshold_to_apo(config.gamma_threshold);
 
     // Canvas dimensions live on the FractalConfig now (round-tripped
     // through both XML import and JSON serde). Pre-feature flames
@@ -2429,6 +2455,33 @@ mod tests {
         assert!(x1.has_post_step(), "plane-only post must still run the post step");
         assert!(!x0.has_post_step(), "pre-only planes don't enable the post step");
         assert!(flame.has_post_affine(), "flame-level post gate must see plane-only posts");
+    }
+
+    /// Apophysis's gamma threshold: small values where the old linear rule
+    /// put them, 2.5 at about 250 (the user's visual match) rather than
+    /// 5050, nothing enormous, and the export its inverse.
+    #[test]
+    fn the_gamma_threshold_bends_toward_large_values() {
+        let near = |a: f32, want: f32, tol: f32| {
+            let t = gamma_threshold_from_apo(a);
+            assert!((t - want).abs() <= tol, "Apophysis {a} -> {t}, want {want}");
+        };
+        near(0.0, 50.0, 1e-4);
+        near(0.0025, 55.0, 0.5);
+        near(0.01, 70.0, 4.0);
+        near(2.5, 250.0, 0.5);
+        assert!(gamma_threshold_from_apo(10.0) < 320.0 && gamma_threshold_from_apo(100.0) < 420.0);
+        for a in [0.0025f32, 0.01, 0.1, 1.0, 2.5, 10.0] {
+            let back = gamma_threshold_to_apo(gamma_threshold_from_apo(a));
+            assert!((back - a).abs() <= a * 1e-3, "{a} -> {back}");
+        }
+        assert_eq!(gamma_threshold_to_apo(20.0), 0.0);
+        // Through the file: 2.5 imports near 250 and exports as 2.5.
+        let xml = "<flames name=\"t\"><flame name=\"G\" size=\"800 600\" center=\"0 0\" scale=\"200\" gamma_threshold=\"2.5\"><xform weight=\"1\" color=\"0\" linear=\"1\" coefs=\"1 0 0 1 0 0\" opacity=\"1\" /></flame></flames>";
+        let config = parse_flame_xml(xml).expect("parses").remove(0);
+        assert!((config.gamma_threshold - 250.0).abs() < 0.5, "{}", config.gamma_threshold);
+        let back = parse_flame_xml(&write_flame_xml(&config)).expect("re-parses").remove(0);
+        assert!((back.gamma_threshold - config.gamma_threshold).abs() < 0.01);
     }
 
     /// Direct colour survives a round trip at every value: 0 (off), 1 (the
