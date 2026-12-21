@@ -1167,7 +1167,32 @@ pub(crate) fn constant_arrays(p: &Program, bodies: &[&[IStmt]]) -> Vec<Option<Ve
 fn local_vars(p: &Program) -> Vec<bool> {
     let lowered = |n: &str| n.strip_prefix('l').and_then(|r| r.split_once('_')).is_some_and(|(k, _)| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()));
     let carried = super::perturb::carried_vars(&p.loop_body);
-    p.vars.iter().enumerate().map(|(i, v)| !v.global && !v.perturb && lowered(&v.name) && !carried.contains(&i)).collect()
+    // What the derivation passes add (`lang::derive`): the derivative's
+    // and the tangent's companions (`d_`, `dq_`, `t_`, `tq_`) and their
+    // temporaries (`dj_`). Every one was a state field -- the name test
+    // above is the Rhai lowering's locals' -- so a tangent carried every
+    // pair and temporary from pass to pass: 830 fields, 6.6 KB a thread,
+    // in Folded Rational's tangent twin, whose GPU compile took 3 GB
+    // (output/formula-sessions-feedback.md, item 3). One is a local when
+    // no pass needs its value from before: the loop never reads it before
+    // certainly writing it (a value `formula_init` leaves for the loop,
+    // `d_pixel`'s, is read so), the test does not read it, and it is not
+    // one the templates read from the state by name (the derivative, the
+    // `aux` words).
+    let derived = |n: &str| ["d_", "dq_", "t_", "tq_", "dj_"].iter().any(|pre| n.starts_with(pre));
+    let mut in_loop = super::check::Flow::default();
+    super::check::flow(&p.loop_body, &mut in_loop);
+    let mut in_test = super::check::Flow::default();
+    if let Some(t) = &p.bailout {
+        super::check::reads(t, &mut in_test);
+    }
+    let named: Vec<VarId> = [p.dz_var, p.dzq_var, p.dpixel_var].into_iter().chain(p.aux_fields()).flatten().collect();
+    let free = |i: usize| !in_loop.exposed.contains(&i) && !in_test.exposed.contains(&i) && !named.contains(&i);
+    p.vars
+        .iter()
+        .enumerate()
+        .map(|(i, v)| !v.global && !v.perturb && !carried.contains(&i) && (lowered(&v.name) || (derived(&v.name) && free(i))))
+        .collect()
 }
 
 /// Each local's declaration, at the top of every function of the struct:

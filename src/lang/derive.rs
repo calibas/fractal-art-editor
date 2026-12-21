@@ -640,7 +640,7 @@ pub fn with_tangent(p: &Program, seeds: &[Seed]) -> Result<Program, String> {
         }
     }
     let taint = tainted_from(p, start.clone(), Roots { pixel: false, z: seed_z });
-    let need = needed_from(p, start, seed_z);
+    let need = needed_from(p, start.clone(), seed_z);
     if let Some(i) = p.vars.iter().enumerate().position(|(i, v)| v.is_array() && taint[i] && need[i]) {
         return Err(format!("the tangent cannot follow an array (`{}`)", p.vars[i].name.trim_start_matches("s_")));
     }
@@ -736,6 +736,23 @@ pub fn with_tangent(p: &Program, seeds: &[Seed]) -> Result<Program, String> {
     body.push(IStmt::If { arms: vec![(gt(fvar(sum), fvar(fli)), vec![set(fli, fvar(sum))])], otherwise: Vec::new() });
     body.push(set(wsum, fbin(BinOp::Add, fvar(wsum), fbin(BinOp::Mul, fvar(n), fvar(rg)))));
     body.push(set(ysum, fbin(BinOp::Add, fvar(ysum), fbin(BinOp::Div, fbin(BinOp::Mul, flt(2.0), fvar(wsum)), fvar(n)))));
+    // The pairs whose values pass from one pass to the next: those of the
+    // variables the loop reads before it certainly writes them (the
+    // state, and what `start` leaves for the loop), the iterate's and the
+    // seeds'. A local's pair is worked out again from them each pass
+    // before it is read, so it is neither renormalised nor reset: doing
+    // so read every local's pair at the pass's end, where its branch may
+    // not have run, which made every one a field of the state -- 830 of
+    // them in Folded Rational's tangent twin, a 3 GB GPU compile
+    // (output/formula-sessions-feedback.md, item 3).
+    let mut flow_of_loop = super::check::Flow::default();
+    super::check::flow(&p.loop_body, &mut flow_of_loop);
+    let mut kept: Vec<(VarId, VarId)> = (0..p.vars.len())
+        .filter(|i| flow_of_loop.exposed.contains(i) || start[*i])
+        .filter_map(|i| dvar[i])
+        .collect();
+    kept.push(dz);
+    let pairs = kept;
     // The tangent from the state as it stands: every pair zero, each
     // seed's the identity.
     let zero = konst(0.0, 0.0);

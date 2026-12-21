@@ -2329,6 +2329,28 @@ mod tests {
         assert!(!tangent.wgsl.contains("fn formula_perturb"), "a tangent formula carries none");
     }
 
+    /// A tangent carries only what passes from one pass to the next: the
+    /// state's fields, the iterate's pair and the indicators' sums. Its
+    /// locals' pairs and the derivation's temporaries were state fields
+    /// too, renormalised at every pass's end -- 830 fields in Folded
+    /// Rational's tangent twin, whose GPU compile took 3 GB
+    /// (output/formula-sessions-feedback.md, item 3).
+    #[test]
+    fn a_tangent_carries_only_what_passes_between_passes() {
+        let text = "const INFO = #{ tangent: [\"z\"] };\n\
+                    fn start(pixel, p) { #{ z: pixel, c: pixel, k: 0.0 } }\n\
+                    fn step(s, p, ctx) {\n    let u = s.z;\n    if s.z.re > 0.0 {\n        let r = u * u;\n        let w = r * r - u;\n        u = w + s.c;\n    } else {\n        let t = u * s.c;\n        let w = t * t + u;\n        u = w - s.c;\n    }\n    s.z = u;\n    s.k = ctx.lyapunov;\n    s\n}\n\
+                    fn escaped(s, p) { s.z.norm_sqr() > 4.0 }\n";
+        let src = CustomSource { dialect: CustomDialect::Rhai, entry: String::new(), source: text.into(), variations: Vec::new() };
+        let def = compile_formula(&src, "custom-tangent-state-probe").unwrap_or_else(|d| panic!("{:?}", d.iter().map(|x| x.render(text)).collect::<Vec<_>>()));
+        let start = def.wgsl.find("struct FormulaState {").expect("a state struct");
+        let body = &def.wgsl[start..start + def.wgsl[start..].find('}').expect("its end")];
+        let fields = body.lines().filter(|l| l.contains(':')).count();
+        // z, c, k; the iterate's pair; the five sums (passes, sum, FLI,
+        // MEGNO's two). The locals u, r, t, w and their pairs are not.
+        assert!(fields <= 11, "{fields} fields:\n{body}");
+    }
+
     /// A formula whose step breaks and continues its loops (rhai-plugins
     /// P7 step 1) compiles, and the deep-zoom paths -- perturbation, its
     /// period and nucleus searches, BLA -- each decline it or take it,
