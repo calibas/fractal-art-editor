@@ -6,8 +6,12 @@
 > a research agent and filed here unchanged but for this note and the
 > scripts' paths: the checks are `scripts/research/basin_de_check.py`
 > and `scripts/research/quat_basin_check.py` (numpy, float64; run from
-> that folder). Nothing here is built. Since it was written, `ctx.period`'s
-> off-by-one (item 1, mentioned in 3.6 and 6.5) is fixed.
+> that folder). Since it was written, `ctx.period`'s off-by-one (item 1,
+> mentioned in 3.6 and 6.5) is fixed, and tier 1 (6.2, here called tier 1 of
+> three: the recipe and an example) is built: ESCAPE.md's *A basin solid* and
+> `assets/formulas/solid-newton-basins.rhai`; so are tier 2 (6.3,
+> `INFO.tangent: "position"`) and tier 3 (6.4, `ctx.basin_distance`,
+> without the optional extras), [solid-tangent.md](../projects/solid-tangent.md).
 
 
 Date: 2026-12-21. Scope: how to give mode D a usable distance for solids defined

@@ -147,6 +147,14 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 
 ## .flame import (JWildfire / Apophysis)
 
+- **Mobius's unprefixed parameters** (from the File Converter, 2026-12-21):
+  Apophysis names mobius's parameters `Re_A`, `Im_A` ... `Im_D` with no
+  `mobius_` prefix, as Chaotica's `.chaos` does (the converter reads them
+  there). This import matches a parameter to its variation by prefix
+  (`mobius_re_a`; ours are `re_a` ... `im_d`), so a bare `Re_A` is
+  probably dropped. Needs a real Apophysis mobius `.flame` to confirm the
+  naming (and its case) before the reader changes; the converter left its
+  `.flame` reader alone for the same reason.
 - **Zoom for non-1920 `size`**: import computes `zoom = scale/200 ×
   cam_zoom` and ignores `image_size`; which dimension drives the zoom,
   and where 200 comes from. [jwf-features.md](../archive/projects/jwf-features.md) §"`size`".
@@ -340,8 +348,16 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
   norm). Researched 2026-12-21:
   [basin-distance-estimates.md](../experimental/basin-distance-estimates.md)
   -- the band-free log form, signed by basin and marched `"inside"`; three
-  tiers (a documented recipe and example; `INFO.tangent` for solids; a
-  built-in `basin_distance`). Not started.
+  tiers. Tier 1 built 2026-12-21: the recipe in ESCAPE.md (*A basin
+  solid*) and `solid-newton-basins.rhai`, checked against a brute-force
+  distance and on the GPU (band-free shading where the heuristic is
+  grainy). Tier 2 built 2026-12-21 on branch `solid-tangent`
+  ([solid-tangent.md](solid-tangent.md)): `INFO.tangent: "position"`,
+  `ctx.dpos` / `dpos_scale` / `stretch` / `dstretch`, the example on it;
+  tier 3 too, `ctx.basin_distance(s.z)` (the order and the root's
+  constant estimated from the last three steps). Left: colourings of
+  solids reading the columns; `ctx.order` and a convergent smooth count
+  (research 6.4's extras).
 - **Flame solids**: reflection/environment maps (the coat reflects only
   an ambient sky); bump mapping; per-transform materials; positional
   point lights (skipped by choice); per-light shadow strength (import

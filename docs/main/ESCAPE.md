@@ -999,6 +999,69 @@ fn escaped(s, p) {
     solid), and the normal is taken there, so such a distance should be
     signed -- negative in the solid -- for the normal to see both sides.
     `a_solid_marched_inside_changes_only_its_march`.
+  - `tangent: "position"` (2026-12-21; [solid-tangent.md](../projects/solid-tangent.md)):
+    the compiler carries the walk's derivative along the position, and
+    `step` and `distance` take a third parameter, `ctx`, to read it:
+    `ctx.dpos(s.f, k)` is the column of state field `f` along axis `k`
+    (0, 1, 2: x, y, z; a literal), a number for a number field, a vector
+    of the field's kind for a vector one (`ctx.dpos(s.z, 1).w` a part);
+    `ctx.dpos_scale` is the log of the factor every column is divided by
+    (the true column is `dpos * exp(dpos_scale)`); `ctx.stretch(s.f, u)`
+    is `ln |J^T u|`, how far a unit change of the position moves the
+    field along direction `u` (the field's kind), its scale in; and
+    `ctx.dstretch(s.f, u)` the same of the change of the columns over
+    the last step (`dJ`, the columns minus the previous step's); and
+    `ctx.basin_distance(s.f)`, a converging field's distance (*A basin
+    solid*, below). It is
+    `lang::derive::with_position_tangent`: the Jacobian transform rooted
+    at `#pixel` (x and y, a complex direction) and then at `#pixelz`,
+    over the sections that need it, the columns renormalised at each
+    step's end by their largest entry with `ln N` added to the scale, so
+    neither under- nor overflows f32; the previous step's columns are
+    kept only for a field `dstretch` reads, and the field as the step
+    began and its two steps before's squared lengths (`tbp_`, `tbs1_`,
+    `tbs2_`, set as each pass begins) only for one `basin_distance`
+    reads. A step it cannot see through
+    (an array) is refused, and so is reading it in `start` or
+    `escaped`. Checked against central differences, folds included
+    (`a_solids_columns_are_its_walks_derivative`); the refusals in
+    `a_solids_derivative_is_refused_where_it_cannot_be_read`. Colourings
+    of solids could read it too (planned).
+- **A basin solid** (an iteration that converges -- Newton's method, an
+  attracting cycle -- the solid one root's basin;
+  [basin-distance-estimates.md](../experimental/basin-distance-estimates.md),
+  tier 1): the escape-time estimate has a basin counterpart. With `v`
+  how far the last step moved the state, `u` its direction and `dJ` the
+  change of the orbit's derivative (its columns along the position's
+  axes, `tangent: "position"`; tier 2) over that step, near a root that attracts
+  quadratically `d = 0.5 v ln(1/(A v)) / |dJ^T u|`, `A` the quadratic
+  constant at the root; where it attracts linearly `v / |dJ^T u|`. The
+  log factor is what keeps it band-free: the remaining error over the
+  derivative halves at each step, so neighbouring rays that converge a
+  step apart read twice apart and the normals come out in bands. Not a
+  bound in 3D (0 at every preimage of the root, unbounded at the
+  preimages of a critical point), so it is signed by basin and marched
+  `"inside"`, and capped. Read it from the step where `v` first falls
+  under the threshold, in logs. **`ctx.basin_distance(s.z)`** (tier 3,
+  2026-12-21) is all of it but the sign and the cap: the last step's
+  length and direction (the field as the step began kept by the
+  compiler), `ctx.dstretch` along it, and the order of convergence and
+  `A` estimated from the last three steps' lengths -- `q = ln(v/v1) /
+  ln(v1/v2)`; past 1.5, `k` = `q` rounded (2 to 4) and `A^(1/(k-1))`
+  from `v = A v1^k` in the log factor; otherwise the linear form -- so a
+  solid needs neither its root's constant nor to know whether it
+  converges quadratically. Unsigned and uncapped; the solid decides when
+  its orbit has converged, signs by basin and caps
+  (`min(ctx.basin_distance(s.z), 0.2)`); the same arithmetic written out
+  in Rhai reads the same (`the_basin_distance_is_the_estimate_written_out`).
+  `solid-newton-basins.rhai` uses it
+  for q^3 = c on quaternions (a real `c` leaves a 2-sphere of
+  roots, which the difference `dJ` handles; it carried the columns by
+  hand until tier 2 and knew its `A` until tier 3, and reads the same);
+  checked against a brute-force distance in f64 it reads 0.44 of the
+  true distance at the median, never over, nearly the same whatever the
+  threshold -- within 2% where the remaining error over the derivative
+  moves by a factor (`newtons_basins_are_signed_and_band_free`).
 - **A solid calls built-in flame variations** (3d-look-and-tools P5,
   C3; 2026-10-19): `vary("name", v)` or `vary("name", v, #{ param:
   value })` of a vector, in `start`, `step` or `distance`, applies the

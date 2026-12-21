@@ -132,9 +132,12 @@ fn set_unit(dpix: VarId) -> IStmt {
 struct Roots {
     pixel: bool,
     z: bool,
+    /// A solid's position's third part (`#pixelz`), which only its
+    /// position tangent follows ([`with_position_tangent`]).
+    pixel_z: bool,
 }
 
-const PIXEL_ROOTS: Roots = Roots { pixel: true, z: true };
+const PIXEL_ROOTS: Roots = Roots { pixel: true, z: true, pixel_z: false };
 
 /// Whether each variable follows the pixel: assigned from the pixel, the
 /// iterate, or a variable that does.
@@ -287,6 +290,7 @@ fn follows_from(e: &IExpr, t: &[bool], roots: Roots) -> bool {
         IExprKind::Elem(v, a) => t[*v] || f(a),
         IExprKind::Predef(Predef::Pixel) => roots.pixel,
         IExprKind::Predef(Predef::Z) => roots.z,
+        IExprKind::Predef(Predef::PixelZ) => roots.pixel_z,
         IExprKind::Convert(a) | IExprKind::Unary(_, a) | IExprKind::PowInt(a, _) | IExprKind::Modulus(a) | IExprKind::Call(_, a) | IExprKind::UserCall(_, a) | IExprKind::UserDeriv(_, a) | IExprKind::UserJac(_, a, _) => f(a),
         IExprKind::MakeComplex(a, b) | IExprKind::Binary(_, a, b) | IExprKind::UserDiff(_, a, b) => f(a) || f(b),
         _ => false,
@@ -568,7 +572,7 @@ pub fn with_jacobian(p: &Program) -> Option<Program> {
     }
     let dz = (companion(&mut out, "d_z".to_string()), companion(&mut out, "dq_z".to_string()));
     let dpix = pixel_unit(&mut out);
-    let j = J { dvar: &dvar, dz, dpix, base: out.vars.len(), temps: RefCell::new(Vec::new()), prelude: RefCell::new(Vec::new()) };
+    let j = J { dvar: &dvar, dz, dpix, pixel_z: None, base: out.vars.len(), temps: RefCell::new(Vec::new()), prelude: RefCell::new(Vec::new()) };
     let init = [vec![set_unit(dpix)], j.stmts(&p.init)?].concat();
     let loop_body = j.stmts(&p.loop_body)?;
     out.vars.extend(j.temps.into_inner());
@@ -639,7 +643,7 @@ pub fn with_tangent(p: &Program, seeds: &[Seed]) -> Result<Program, String> {
             start[*v] = true;
         }
     }
-    let taint = tainted_from(p, start.clone(), Roots { pixel: false, z: seed_z });
+    let taint = tainted_from(p, start.clone(), Roots { pixel: false, z: seed_z, pixel_z: false });
     let need = needed_from(p, start.clone(), seed_z);
     if let Some(i) = p.vars.iter().enumerate().position(|(i, v)| v.is_array() && taint[i] && need[i]) {
         return Err(format!("the tangent cannot follow an array (`{}`)", p.vars[i].name.trim_start_matches("s_")));
@@ -667,7 +671,7 @@ pub fn with_tangent(p: &Program, seeds: &[Seed]) -> Result<Program, String> {
     let real = |out: &mut Program, name: &str| companion(out, name.to_string(), Ty::Float);
     let [n, sum, fli, wsum, ysum, norm, rg, rl, rf, rm] =
         ["t_passes", "t_sum", "t_fli", "t_wsum", "t_ysum", "t_norm", "t_growth", "t_lyapunov", "t_fli_now", "t_megno"].map(|name| real(&mut out, name));
-    let j = J { dvar: &dvar, dz, dpix, base: out.vars.len(), temps: RefCell::new(Vec::new()), prelude: RefCell::new(Vec::new()) };
+    let j = J { dvar: &dvar, dz, dpix, pixel_z: None, base: out.vars.len(), temps: RefCell::new(Vec::new()), prelude: RefCell::new(Vec::new()) };
     let body = j.stmts(&p.loop_body).ok_or("the tangent cannot follow this step (a `break`, an early `return`, or a call it has no derivative for)")?;
     out.vars.extend(j.temps.into_inner());
 
@@ -800,6 +804,337 @@ pub fn with_tangent(p: &Program, seeds: &[Seed]) -> Result<Program, String> {
     Ok(out)
 }
 
+/// **A solid's derivative along its position** (`INFO.tangent:
+/// "position"`; docs/projects/solid-tangent.md): the derivative of the
+/// state the solid reads it of -- the fields its `ctx.dpos`, `ctx.stretch`
+/// and `ctx.dstretch` name, the [`Host::Dpos`] placeholders the lowering
+/// left -- with respect to its position's three axes.
+///
+/// [`J`] twice, each variable a pair a root: the position's x and y as one
+/// complex direction (`#pixel`, as a formula's pixel derivative), its z
+/// (`#pixelz`) as a second. A real variable's column along x is its first
+/// pair's `P + Q`, along y `i (P - Q)`, along z its second pair's `P + Q`.
+/// At every pass's end the pairs that pass to the next pass -- what the
+/// loop reads before it writes, the fields read, and the previous
+/// columns -- are divided by their largest entry `N` and `ln N` added to
+/// a scale, so a converging orbit's derivative (which shrinks past f32
+/// within a few steps) and an escaping one's stay in range. The previous
+/// columns ([`Host::DposPrev`], `ctx.dstretch`) are the fields' pairs as
+/// each pass begins. The placeholders become those expressions; the
+/// result is an ordinary program. An error where `start` or `escaped`
+/// reads one, a placeholder's first argument is no state part, or the
+/// step holds what the derivative cannot follow.
+pub fn with_position_tangent(p: &Program) -> Result<Program, String> {
+    use super::builtins::Host;
+    // The placeholders: the parts they read, now and a pass ago.
+    let mut targets = vec![false; p.vars.len()];
+    let mut prev = vec![false; p.vars.len()];
+    // The parts `ctx.basin_distance` reads as the last step began, and
+    // the lengths of the steps before.
+    let mut basin = vec![false; p.vars.len()];
+    let mut wrong: Option<String> = None;
+    for body in [&p.loop_body, &p.final_body] {
+        hosts_in(body, &mut |h, args| {
+            let state = |a: Option<&IExpr>| match a.map(|a| &a.kind) {
+                Some(IExprKind::Var(v)) if p.vars[*v].ty == Ty::Float && !p.vars[*v].global => Some(*v),
+                _ => None,
+            };
+            if matches!(h, Host::BasinPrev | Host::BasinStep) {
+                let step = h == Host::BasinPrev || matches!(args.get(1).map(|a| &a.kind), Some(IExprKind::Int(1 | 2)));
+                match state(args.first()) {
+                    Some(v) if step => basin[v] = true,
+                    _ => wrong = Some("`ctx.basin_distance` reads a field of the state, a number or a vector: `ctx.basin_distance(s.z)`".into()),
+                }
+                return;
+            }
+            if !matches!(h, Host::Dpos | Host::DposPrev) {
+                return;
+            }
+            match (args.first().map(|a| &a.kind), args.get(1).map(|a| &a.kind)) {
+                (Some(IExprKind::Var(v)), Some(IExprKind::Int(k))) if (0..3).contains(k) && p.vars[*v].ty == Ty::Float && !p.vars[*v].global => {
+                    targets[*v] = true;
+                    if h == Host::DposPrev {
+                        prev[*v] = true;
+                    }
+                }
+                _ => wrong = Some("`ctx.dpos` reads a field of the state, a number or a vector's, along axis 0, 1 or 2: `ctx.dpos(s.z, 0)`".into()),
+            }
+        });
+    }
+    if let Some(w) = wrong {
+        return Err(w);
+    }
+    let mut early = false;
+    hosts_in(&p.init, &mut |h, _| early |= h.tangent());
+    if let Some(b) = &p.bailout {
+        hosts_in_expr(b, &mut |h, _| early |= h.tangent());
+    }
+    if early {
+        return Err("a solid's derivative is read in `step` and `distance`: `start` sets the state it starts from, and `escaped` is one test".into());
+    }
+    let need = needed_from(p, targets.clone(), false);
+    let taint_xy = tainted_from(p, vec![false; p.vars.len()], Roots { pixel: true, z: false, pixel_z: false });
+    let taint_z = tainted_from(p, vec![false; p.vars.len()], Roots { pixel: false, z: false, pixel_z: true });
+    if let Some(i) = p.vars.iter().enumerate().position(|(i, v)| v.is_array() && need[i] && (taint_xy[i] || taint_z[i])) {
+        return Err(format!("the derivative cannot follow an array (`{}`)", p.vars[i].name.trim_start_matches("s_")));
+    }
+    let mut out = p.clone();
+    let companion = |out: &mut Program, name: String| {
+        out.vars.push(Var { name, ty: Ty::Complex, span: Default::default(), stored_real: false, global: false, perturb: false, dims: Vec::new(), size: Vec::new() });
+        out.vars.len() - 1
+    };
+    let follows = |taint: &[bool], i: usize, v: &Var| matches!(v.ty, Ty::Complex | Ty::Float) && need[i] && taint[i] && !v.global && !v.is_array();
+    // The pairs: x and y's, then z's.
+    let mut pair_xy: Vec<Option<(VarId, VarId)>> = vec![None; p.vars.len()];
+    let mut pair_z: Vec<Option<(VarId, VarId)>> = vec![None; p.vars.len()];
+    for (i, v) in p.vars.iter().enumerate() {
+        if follows(&taint_xy, i, v) {
+            pair_xy[i] = Some((companion(&mut out, format!("t_{}", v.name)), companion(&mut out, format!("tq_{}", v.name))));
+        }
+        if follows(&taint_z, i, v) {
+            pair_z[i] = Some((companion(&mut out, format!("tz_{}", v.name)), companion(&mut out, format!("tzq_{}", v.name))));
+        }
+    }
+    // The units: `#pixel`'s along x and y (its pair (1, 0)), `#pixelz`'s
+    // along z (a real direction's, (0.5, 0.5)); and the iterate's pairs,
+    // which a solid never reads (its iterate is a state field).
+    let unit_xy = companion(&mut out, "t_pixel".into());
+    let none_xy = (companion(&mut out, "t_z".into()), companion(&mut out, "tq_z".into()));
+    let zero_xy = companion(&mut out, "tz_pixel".into());
+    let unit_z = (companion(&mut out, "tz_pixelz".into()), companion(&mut out, "tzq_pixelz".into()));
+    let none_z = (companion(&mut out, "tz_z".into()), companion(&mut out, "tzq_z".into()));
+    // Pass one: x and y.
+    let j = J { dvar: &pair_xy, dz: none_xy, dpix: unit_xy, pixel_z: None, base: out.vars.len(), temps: RefCell::new(Vec::new()), prelude: RefCell::new(Vec::new()) };
+    let follow = "the derivative cannot follow this step (a `break`, an early `return`, a call of a variation, or a call it has no derivative for)";
+    let init = j.stmts(&p.init).ok_or(follow)?;
+    let body = j.stmts(&p.loop_body).ok_or(follow)?;
+    out.vars.extend(j.temps.into_inner());
+    // Pass two: z, over the first pass's statements, whose companions it
+    // passes through as it does any variable it does not follow.
+    let mut pair_z_all = pair_z.clone();
+    pair_z_all.resize(out.vars.len(), None);
+    let j = J { dvar: &pair_z_all, dz: none_z, dpix: zero_xy, pixel_z: Some(unit_z), base: out.vars.len(), temps: RefCell::new(Vec::new()), prelude: RefCell::new(Vec::new()) };
+    let init = j.stmts(&init).ok_or(follow)?;
+    let mut body = j.stmts(&body).ok_or(follow)?;
+    out.vars.extend(j.temps.into_inner());
+
+    let real_var = |out: &mut Program, name: &str| {
+        out.vars.push(Var { name: name.into(), ty: Ty::Float, span: Default::default(), stored_real: false, global: false, perturb: false, dims: Vec::new(), size: Vec::new() });
+        out.vars.len() - 1
+    };
+    let scale = real_var(&mut out, "t_scale");
+    let norm = real_var(&mut out, "t_norm");
+    // `ctx.basin_distance`'s history: each part as the step began, and
+    // its squared change over the two steps before -- set as each pass
+    // begins, before the step moves it.
+    let mut history: Vec<Option<[VarId; 3]>> = vec![None; p.vars.len()];
+    let mut moves = Vec::new();
+    let mut settle = Vec::new();
+    for i in (0..p.vars.len()).filter(|&i| basin[i]) {
+        let name = p.vars[i].name.clone();
+        let h = [real_var(&mut out, &format!("tbp_{name}")), real_var(&mut out, &format!("tbs1_{name}")), real_var(&mut out, &format!("tbs2_{name}"))];
+        let fv = |v: VarId| IExpr { kind: IExprKind::Var(v), ty: Ty::Float };
+        let change = IExpr { kind: IExprKind::Binary(BinOp::Sub, Box::new(fv(i)), Box::new(fv(h[0]))), ty: Ty::Float };
+        moves.push(IStmt::Assign(Place::Var(h[2]), fv(h[1])));
+        moves.push(IStmt::Assign(Place::Var(h[1]), IExpr { kind: IExprKind::Binary(BinOp::Mul, Box::new(change.clone()), Box::new(change)), ty: Ty::Float }));
+        moves.push(IStmt::Assign(Place::Var(h[0]), fv(i)));
+        settle.push(IStmt::Assign(Place::Var(h[0]), fv(i)));
+        for &s in &h[1..] {
+            settle.push(IStmt::Assign(Place::Var(s), IExpr { kind: IExprKind::Float(0.0), ty: Ty::Float }));
+        }
+        history[i] = Some(h);
+    }
+    // The previous columns: the fields' pairs as each pass begins.
+    let mut prev_xy: Vec<Option<(VarId, VarId)>> = vec![None; p.vars.len()];
+    let mut prev_z: Vec<Option<(VarId, VarId)>> = vec![None; p.vars.len()];
+    let mut copies = Vec::new();
+    for i in (0..p.vars.len()).filter(|&i| prev[i]) {
+        let name = p.vars[i].name.clone();
+        if let Some((pv, qv)) = pair_xy[i] {
+            let c = (companion(&mut out, format!("tp_{name}")), companion(&mut out, format!("tpq_{name}")));
+            copies.push(IStmt::Assign(Place::Var(c.0), var(pv)));
+            copies.push(IStmt::Assign(Place::Var(c.1), var(qv)));
+            prev_xy[i] = Some(c);
+        }
+        if let Some((pv, qv)) = pair_z[i] {
+            let c = (companion(&mut out, format!("tzp_{name}")), companion(&mut out, format!("tzpq_{name}")));
+            copies.push(IStmt::Assign(Place::Var(c.0), var(pv)));
+            copies.push(IStmt::Assign(Place::Var(c.1), var(qv)));
+            prev_z[i] = Some(c);
+        }
+    }
+    body.splice(0..0, copies);
+    body.splice(0..0, moves);
+
+    // The pass's end: what passes on, divided by its largest entry.
+    let mut flow_of_loop = super::check::Flow::default();
+    super::check::flow(&p.loop_body, &mut flow_of_loop);
+    let mut kept: Vec<(VarId, VarId)> = Vec::new();
+    for i in 0..p.vars.len() {
+        if flow_of_loop.exposed.contains(&i) || targets[i] {
+            kept.extend(pair_xy[i]);
+            kept.extend(pair_z[i]);
+        }
+        kept.extend(prev_xy[i]);
+        kept.extend(prev_z[i]);
+    }
+    let fvar = |v: VarId| IExpr { kind: IExprKind::Var(v), ty: Ty::Float };
+    let flt = |x: f64| IExpr { kind: IExprKind::Float(x), ty: Ty::Float };
+    let fcall = |f: Builtin, a: IExpr| IExpr { kind: IExprKind::Call(f, Box::new(a)), ty: Ty::Float };
+    let gt = |a: IExpr, b: IExpr| IExpr { kind: IExprKind::Binary(BinOp::Gt, Box::new(a), Box::new(b)), ty: Ty::Bool };
+    let set = |v: VarId, e: IExpr| IStmt::Assign(Place::Var(v), e);
+    body.push(set(norm, flt(0.0)));
+    for &(pv, qv) in &kept {
+        for c in [pv, qv] {
+            for part in [Builtin::Real, Builtin::Imag] {
+                let a = fcall(Builtin::Abs, fcall(part, var(c)));
+                body.push(IStmt::If { arms: vec![(gt(a.clone(), fvar(norm)), vec![set(norm, a)])], otherwise: Vec::new() });
+            }
+        }
+    }
+    let by = as_cx(&fvar(norm));
+    let mut scaled: Vec<IStmt> = kept.iter().flat_map(|&(pv, qv)| [set(pv, bin(BinOp::Div, var(pv), by.clone())), set(qv, bin(BinOp::Div, var(qv), by.clone()))]).collect();
+    scaled.push(set(scale, IExpr { kind: IExprKind::Binary(BinOp::Add, Box::new(fvar(scale)), Box::new(fcall(Builtin::Log, fvar(norm)))), ty: Ty::Float }));
+    // A derivative of nothing (every entry zero) is left as it is.
+    body.push(IStmt::If { arms: vec![(gt(fvar(norm), flt(1e-30)), scaled)], otherwise: Vec::new() });
+
+    // The placeholders, now: a part's column from its pairs.
+    let column = |pairs: (&[Option<(VarId, VarId)>], &[Option<(VarId, VarId)>]), v: VarId, k: i64| -> IExpr {
+        let (xy, z) = pairs;
+        let col = match k {
+            0 => xy[v].map(|(pv, qv)| bin(BinOp::Add, var(pv), var(qv))),
+            1 => xy[v].map(|(pv, qv)| times(konst(0.0, 1.0), bin(BinOp::Sub, var(pv), var(qv)))),
+            _ => z[v].map(|(pv, qv)| bin(BinOp::Add, var(pv), var(qv))),
+        };
+        col.map_or_else(|| flt(0.0), |c| fcall(Builtin::Real, c))
+    };
+    let swap = |h: Host, args: &[IExpr]| -> Option<IExpr> {
+        let part = || match (&args[0].kind, &args[1].kind) {
+            (IExprKind::Var(v), IExprKind::Int(k)) => Some((*v, *k)),
+            _ => None,
+        };
+        match h {
+            Host::Dpos => part().map(|(v, k)| column((&pair_xy, &pair_z), v, k)),
+            Host::DposPrev => part().map(|(v, k)| column((&prev_xy, &prev_z), v, k)),
+            Host::DposScale => Some(fvar(scale)),
+            Host::BasinPrev => match &args[0].kind {
+                IExprKind::Var(v) => history[*v].map(|h| fvar(h[0])),
+                _ => None,
+            },
+            Host::BasinStep => match (&args[0].kind, &args[1].kind) {
+                (IExprKind::Var(v), IExprKind::Int(k)) => history[*v].map(|h| fvar(h[*k as usize])),
+                _ => None,
+            },
+            _ => None,
+        }
+    };
+    // The units first: `start` differentiates the position through them.
+    let mut first = vec![
+        set(zero_xy, konst(0.0, 0.0)),
+        set(unit_xy, konst(1.0, 0.0)),
+        set(unit_z.0, konst(0.5, 0.0)),
+        set(unit_z.1, konst(0.5, 0.0)),
+        set(scale, flt(0.0)),
+    ];
+    first.extend(init);
+    // The history starts where `start` leaves the state.
+    first.extend(settle);
+    out.init = first;
+    out.loop_body = replace_hosts(&body, &swap);
+    out.final_body = replace_hosts(&p.final_body, &swap);
+    out.tangent = true;
+    Ok(out)
+}
+
+/// Every host call in statements (their expressions'), to `f`.
+fn hosts_in(stmts: &[IStmt], f: &mut dyn FnMut(super::builtins::Host, &[IExpr])) {
+    for s in stmts {
+        match s {
+            IStmt::Assign(_, e) => hosts_in_expr(e, f),
+            IStmt::SetElem { index, value, .. } => {
+                hosts_in_expr(index, f);
+                hosts_in_expr(value, f);
+            }
+            IStmt::If { arms, otherwise } => {
+                for (c, b) in arms {
+                    hosts_in_expr(c, f);
+                    hosts_in(b, f);
+                }
+                hosts_in(otherwise, f);
+            }
+            IStmt::While { cond, body } | IStmt::Repeat { body, cond } => {
+                hosts_in_expr(cond, f);
+                hosts_in(body, f);
+            }
+            IStmt::Map { input, .. } => input.iter().for_each(|e| hosts_in_expr(e, f)),
+            IStmt::Host(_, args) => args.iter().for_each(|e| hosts_in_expr(e, f)),
+            IStmt::Scope(b) => hosts_in(b, f),
+            IStmt::Break | IStmt::Continue | IStmt::Return => {}
+        }
+    }
+}
+
+fn hosts_in_expr(e: &IExpr, f: &mut dyn FnMut(super::builtins::Host, &[IExpr])) {
+    match &e.kind {
+        IExprKind::Host(h, args) => {
+            f(*h, args);
+            args.iter().for_each(|a| hosts_in_expr(a, f));
+        }
+        IExprKind::Elem(_, a) | IExprKind::Convert(a) | IExprKind::Unary(_, a) | IExprKind::PowInt(a, _) | IExprKind::Modulus(a) | IExprKind::Call(_, a) | IExprKind::UserCall(_, a) | IExprKind::UserDeriv(_, a) | IExprKind::UserJac(_, a, _) => {
+            hosts_in_expr(a, f)
+        }
+        IExprKind::MakeComplex(a, b) | IExprKind::Binary(_, a, b) | IExprKind::UserDiff(_, a, b) => {
+            hosts_in_expr(a, f);
+            hosts_in_expr(b, f);
+        }
+        _ => {}
+    }
+}
+
+/// Statements with each host call `swap` answers replaced by its answer.
+fn replace_hosts(stmts: &[IStmt], swap: &dyn Fn(super::builtins::Host, &[IExpr]) -> Option<IExpr>) -> Vec<IStmt> {
+    let e = |x: &IExpr| replace_host_expr(x, swap);
+    let body = |b: &[IStmt]| replace_hosts(b, swap);
+    stmts
+        .iter()
+        .map(|s| match s {
+            IStmt::Assign(place, x) => IStmt::Assign(place.clone(), e(x)),
+            IStmt::SetElem { var, index, value } => IStmt::SetElem { var: *var, index: e(index), value: e(value) },
+            IStmt::If { arms, otherwise } => IStmt::If { arms: arms.iter().map(|(c, b)| (e(c), body(b))).collect(), otherwise: body(otherwise) },
+            IStmt::While { cond, body: b } => IStmt::While { cond: e(cond), body: body(b) },
+            IStmt::Repeat { body: b, cond } => IStmt::Repeat { body: body(b), cond: e(cond) },
+            IStmt::Map { call, input, out } => IStmt::Map { call: *call, input: Box::new([e(&input[0]), e(&input[1]), e(&input[2])]), out: *out },
+            IStmt::Host(h, args) => IStmt::Host(*h, args.iter().map(e).collect()),
+            IStmt::Scope(b) => IStmt::Scope(body(b)),
+            other => other.clone(),
+        })
+        .collect()
+}
+
+fn replace_host_expr(x: &IExpr, swap: &dyn Fn(super::builtins::Host, &[IExpr]) -> Option<IExpr>) -> IExpr {
+    let b = |a: &IExpr| Box::new(replace_host_expr(a, swap));
+    let kind = match &x.kind {
+        IExprKind::Host(h, args) => match swap(*h, args) {
+            Some(y) => return y,
+            None => IExprKind::Host(*h, args.iter().map(|a| replace_host_expr(a, swap)).collect()),
+        },
+        IExprKind::Elem(v, a) => IExprKind::Elem(*v, b(a)),
+        IExprKind::Convert(a) => IExprKind::Convert(b(a)),
+        IExprKind::Unary(op, a) => IExprKind::Unary(*op, b(a)),
+        IExprKind::PowInt(a, k) => IExprKind::PowInt(b(a), *k),
+        IExprKind::Modulus(a) => IExprKind::Modulus(b(a)),
+        IExprKind::Call(f, a) => IExprKind::Call(*f, b(a)),
+        IExprKind::UserCall(f, a) => IExprKind::UserCall(*f, b(a)),
+        IExprKind::UserDeriv(f, a) => IExprKind::UserDeriv(*f, b(a)),
+        IExprKind::UserJac(f, a, q) => IExprKind::UserJac(*f, b(a), *q),
+        IExprKind::MakeComplex(p, q) => IExprKind::MakeComplex(b(p), b(q)),
+        IExprKind::Binary(op, p, q) => IExprKind::Binary(*op, b(p), b(q)),
+        IExprKind::UserDiff(f, p, q) => IExprKind::UserDiff(*f, b(p), b(q)),
+        other => other.clone(),
+    };
+    IExpr { kind, ty: x.ty }
+}
+
 /// Whether an expression reads a predefined value `which` picks.
 fn expr_reads(e: &IExpr, which: &dyn Fn(Predef) -> bool) -> bool {
     let f = |a: &IExpr| expr_reads(a, which);
@@ -926,7 +1261,7 @@ pub(crate) fn user_jac_forms() -> &'static UserJacForms {
         };
         let (a, ra, rb) = (var_of(&mut prog, "a"), var_of(&mut prog, "ra"), var_of(&mut prog, "rb"));
         let none: Vec<Option<(VarId, VarId)>> = Vec::new();
-        let j = J { dvar: &none, dz: (ra, rb), dpix: ra, base: prog.vars.len(), temps: RefCell::new(Vec::new()), prelude: RefCell::new(Vec::new()) };
+        let j = J { dvar: &none, dz: (ra, rb), dpix: ra, pixel_z: None, base: prog.vars.len(), temps: RefCell::new(Vec::new()), prelude: RefCell::new(Vec::new()) };
         let unit = (konst(1.0, 0.0), konst(0.0, 0.0));
         let choices = USER_FUNCTIONS
             .iter()
@@ -947,6 +1282,9 @@ struct J<'a> {
     dvar: &'a [Option<(VarId, VarId)>],
     dz: (VarId, VarId),
     dpix: VarId,
+    /// `#pixelz`'s pair, where the derivative follows it (a solid's
+    /// position tangent's third axis); constant otherwise.
+    pixel_z: Option<(VarId, VarId)>,
     /// The first temporary's variable id.
     base: usize,
     temps: RefCell<Vec<Var>>,
@@ -1172,12 +1510,16 @@ impl J<'_> {
             // A grid's cell at a computed row is a parameter: constant
             // wherever its row is.
             IExprKind::Host(crate::lang::builtins::Host::GridParam, _) => None,
+            // A solid's derivative read as a value: constant here (no
+            // derivative of a derivative is carried).
+            IExprKind::Host(h, _) if h.tangent() => None,
             IExprKind::Host(..) => return Err(()),
             IExprKind::Complex(..) | IExprKind::Float(_) | IExprKind::Int(_) | IExprKind::Bool(_) | IExprKind::Param(_) | IExprKind::FuncChoice(_) | IExprKind::UserDeriv(..) | IExprKind::UserJac(..) => None,
             // The perturbation equations', which are not differentiated.
             IExprKind::UserDiff(..) => return Err(()),
             IExprKind::Predef(Predef::Pixel) => Some((var(self.dpix), konst(0.0, 0.0))),
             IExprKind::Predef(Predef::Z) => Some((var(self.dz.0), var(self.dz.1))),
+            IExprKind::Predef(Predef::PixelZ) => self.pixel_z.map(|(p, q)| (var(p), var(q))),
             IExprKind::Predef(_) => None,
             IExprKind::Var(v) => self.dvar[*v].map(|(p, q)| (var(p), var(q))),
             // Constant in the pixel (`with_jacobian` refuses an array that

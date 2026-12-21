@@ -2388,6 +2388,166 @@ mod tests {
         assert!(solid_samples(&EscapeConfig::default(), &[[0.0; 3]]).is_err(), "the Mandelbrot is no solid");
     }
 
+    /// **A solid's derivative along its position**
+    /// (docs/projects/solid-tangent.md): the columns `ctx.dpos` gives,
+    /// times `exp(ctx.dpos_scale)`, are the walk's own derivative --
+    /// central differences of `z` after the same steps, through
+    /// `solid_samples` -- on a quaternion Julia map and on one that folds
+    /// (not holomorphic), along all three axes.
+    #[test]
+    fn a_solids_columns_are_its_walks_derivative() {
+        for (what, map) in [
+            ("julia", "s.z = s.z * s.z + quat(-0.4, 0.3, 0.2, 0.1);"),
+            ("fold", "let f = quat(s.z.w.abs(), s.z.x, s.z.y.abs(), s.z.z); s.z = f * f * 0.9 + quat(-0.3, 0.25, -0.1, 0.05);"),
+        ] {
+            let source = format!(
+                "const PARAMS = #{{ levels: #{{ value: 4.0, min: 1.0, max: 64.0 }} }};\n\
+                 const INFO = #{{ title: \"Columns {what}\", radius: 2.0, tangent: \"position\" }};\n\
+                 fn start(pos, p) {{ #{{ z: quat(pos.x, pos.y, pos.z, 0.15), c0: vec3(0.0), sc: 0.0, x0: 0.0, w1: 0.0, z2: 0.0 }} }}\n\
+                 fn step(s, p, ctx) {{\n    {map}\n    let c = ctx.dpos(s.z, 0);\n    s.c0 = vec3(c.x, c.y, c.z);\n    s.x0 = c.w;\n    s.w1 = ctx.dpos(s.z, 1).w;\n    s.z2 = ctx.dpos(s.z, 2).y;\n    s.sc = ctx.dpos_scale;\n    s\n}}\n\
+                 fn escaped(s, p) {{ false }}\n\
+                 fn distance(s, p, ctx) {{ ctx.stretch(s.z, quat(1.0, 0.0, 0.0, 0.0)) }}\n"
+            );
+            let src = CustomSource { dialect: CustomDialect::Rhai, entry: String::new(), source: source.clone(), variations: Vec::new() };
+            let mut esc = EscapeConfig::default();
+            esc.formula = name_of(EntryKind::Solid, &src);
+            esc.custom_formula = Some(src);
+            let pos = [0.21, -0.13, 0.08];
+            let h = 1e-5;
+            let mut pts = vec![pos];
+            for k in 0..3 {
+                for sgn in [1.0, -1.0] {
+                    let mut q = pos;
+                    q[k] += sgn * h;
+                    pts.push(q);
+                }
+            }
+            let s = solid_samples(&esc, &pts).unwrap_or_else(|e| panic!("{what}: {e}"));
+            let get = |i: usize, name: &str| s[i].state.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("{name} in {:?}", s[i].state)).1;
+            let scale = get(0, "sc").exp();
+            // Central differences of z's parts along each axis.
+            let fd = |k: usize, part: &str| (get(1 + 2 * k, part) - get(2 + 2 * k, part)) / (2.0 * h);
+            let close = |a: f64, b: f64, what2: &str| assert!((a - b).abs() <= 1e-4 * (1.0 + b.abs()), "{what}, {what2}: column {a}, difference {b}");
+            close(get(0, "c0.x") * scale, fd(0, "z.x"), "dz.x/dx");
+            close(get(0, "c0.y") * scale, fd(0, "z.y"), "dz.y/dx");
+            close(get(0, "c0.z") * scale, fd(0, "z.z"), "dz.z/dx");
+            close(get(0, "x0") * scale, fd(0, "z.w"), "dz.w/dx");
+            close(get(0, "w1") * scale, fd(1, "z.w"), "dz.w/dy");
+            close(get(0, "z2") * scale, fd(2, "z.y"), "dz.y/dz");
+            // stretch along the real part: ln |d z.w / d pos|, the scale in.
+            let gw = [fd(0, "z.w"), fd(1, "z.w"), fd(2, "z.w")];
+            let want = (gw.iter().map(|g| g * g).sum::<f64>()).sqrt().ln();
+            assert!((s[0].distance - want).abs() < 1e-3, "{what}: stretch {} vs {want}", s[0].distance);
+        }
+    }
+
+    /// **`ctx.basin_distance`** (docs/projects/solid-tangent.md, tier 3) is
+    /// the band-free basin estimate written out in Rhai -- the last step's
+    /// length and direction, `ctx.dstretch` along it, the order and the
+    /// root's constant from the three steps' lengths -- on Newton's method
+    /// for `q^3 = 1` and relaxed (linear), at points in several basins.
+    #[test]
+    fn the_basin_distance_is_the_estimate_written_out() {
+        let source = r#"
+const PARAMS = #{
+    relax: #{ value: 1.0, min: 0.2, max: 1.8 },
+    which: #{ value: 0, choices: ["Built-in", "Written out"] },
+    levels: #{ value: 64.0, min: 1.0, max: 64.0 },
+};
+const INFO = #{ title: "Basin Distance Probe", radius: 2.0, march: "inside", tangent: "position" };
+fn start(pos, p) {
+    let z = quat(pos.x, pos.y, pos.z, 0.1);
+    #{ z: z, zp: z, vp: 0.0, vpp: 0.0 }
+}
+fn step(s, p) {
+    s.vpp = s.vp;
+    s.vp = length(s.z - s.zp);
+    s.zp = s.z;
+    let q2 = s.z * s.z;
+    s.z = s.z - (q2 * s.z - quat(1.0, 0.0, 0.0, 0.0)) * inv(q2 * 3.0) * p.relax;
+    s
+}
+fn escaped(s, p) { length(s.z - s.zp) < 1.0e-3 }
+fn distance(s, p, ctx) {
+    if p.which == 0 {
+        ctx.basin_distance(s.z)
+    } else {
+        let v = max(length(s.z - s.zp), 1.0e-30);
+        let lg = ctx.dstretch(s.z, (s.z - s.zp) / v);
+        let lv = ln(v);
+        let lp = 0.5 * ln(max(s.vp * s.vp, 1.0e-30));
+        let lpp = 0.5 * ln(max(s.vpp * s.vpp, 1.0e-30));
+        let den = lp - lpp;
+        let order = if s.vpp > 0.0 && den * den > 1.0e-12 { (lv - lp) / den } else { 1.0 };
+        let lead = if order > 1.5 {
+            let k = if order > 3.5 { 4.0 } else if order > 2.5 { 3.0 } else { 2.0 };
+            let g = max(-((lv - k * lp) / (k - 1.0) + lv), 1.0e-3);
+            0.5 * v * g
+        } else {
+            v
+        };
+        exp(ln(max(lead, 1.0e-30)) - lg)
+    }
+}
+"#;
+        let src = CustomSource { dialect: CustomDialect::Rhai, entry: String::new(), source: source.into(), variations: Vec::new() };
+        let mut esc = EscapeConfig::default();
+        esc.formula = name_of(EntryKind::Solid, &src);
+        esc.custom_formula = Some(src);
+        let points = [[1.5, 0.0, 0.0], [-1.0, 0.2, 0.0], [0.3, 0.6, 0.0], [-0.4, 0.3, 0.2], [0.2, -0.9, 0.1], [0.9, 0.7, -0.3]];
+        for relax in [1.0f32, 0.6] {
+            let at = |which: f32| {
+                let mut e = esc.clone();
+                e.formula_params.insert("relax".into(), relax);
+                e.formula_params.insert("which".into(), which);
+                solid_samples(&e, &points).expect("samples")
+            };
+            let (built, written) = (at(0.0), at(1.0));
+            for (k, (a, b)) in built.iter().zip(&written).enumerate() {
+                assert!(a.distance.is_finite() && a.distance > 0.0, "relax {relax}, point {k}: {a:?}");
+                assert!((a.distance - b.distance).abs() <= 1e-5 * b.distance.abs(), "relax {relax}, point {k}: built-in {}, written out {}", a.distance, b.distance);
+            }
+        }
+    }
+
+    /// The Newton's Basins example (docs/experimental/basin-distance-
+    /// estimates.md, tier 1; on `ctx.basin_distance` since tier 3): signed by basin -- negative in the chosen
+    /// root's, positive in the others' -- and band-free: read where the
+    /// step first falls under 1e-2 or under 1e-4, a pass or two apart, the
+    /// estimate agrees to a fraction of a percent, where the remaining
+    /// error over the derivative moves by a factor.
+    #[test]
+    fn newtons_basins_are_signed_and_band_free() {
+        let (_, source) = crate::storage::formula_store::EXAMPLES.iter().find(|(f, _)| *f == "solid-newton-basins.rhai").expect("the example");
+        let src = CustomSource { dialect: CustomDialect::Rhai, entry: String::new(), source: source.to_string(), variations: Vec::new() };
+        let mut esc = EscapeConfig::default();
+        esc.formula = name_of(EntryKind::Solid, &src);
+        esc.custom_formula = Some(src);
+        let points = [[1.5, 0.0, 0.0], [-1.0, 0.2, 0.0], [0.3, 0.6, 0.0], [-0.4, 0.3, 0.2], [0.2, -0.9, 0.1]];
+        let at = |eps: f32, estimate: f32| {
+            let mut e = esc.clone();
+            e.formula_params.insert("eps".into(), eps);
+            e.formula_params.insert("estimate".into(), estimate);
+            solid_samples(&e, &points).expect("samples")
+        };
+        let (coarse, fine) = (at(1e-2, 0.0), at(1e-4, 0.0));
+        assert!(coarse[0].distance < 0.0, "(1.5, 0, 0) reaches the real root: {:?}", coarse[0]);
+        assert!(coarse[1].distance > 0.0, "(-1, 0.2, 0) reaches the sphere: {:?}", coarse[1]);
+        for (k, (a, b)) in coarse.iter().zip(&fine).enumerate() {
+            assert!(b.passes > a.passes, "point {k} read later at 1e-4");
+            // Within 2%: the root's constant, estimated from the last
+            // steps (`ctx.basin_distance`), is a little rougher at the
+            // coarse threshold than the known one, which held 1%.
+            if a.distance.abs() < 0.2 {
+                assert!((a.distance - b.distance).abs() <= 0.02 * a.distance.abs(), "point {k}: {} at 1e-2, {} at 1e-4", a.distance, b.distance);
+            }
+        }
+        // Without the log factor the reading depends on where it stops.
+        let (hc, hf) = (at(1e-2, 1.0), at(1e-4, 1.0));
+        let moved = hc.iter().zip(&hf).filter(|(a, b)| a.distance.abs() < 0.2 && (a.distance - b.distance).abs() > 0.2 * a.distance.abs()).count();
+        assert!(moved >= 3, "the heuristic should band: {hc:?} {hf:?}");
+    }
+
     /// The parameter blocks hold 256 floats (64 until 2026-12-21; the
     /// formula sessions ran out: output/formula-sessions-feedback.md,
     /// item 7): a formula takes 256 and is refused at 257, and a solid's

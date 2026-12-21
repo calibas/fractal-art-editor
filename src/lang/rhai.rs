@@ -662,6 +662,10 @@ fn with_tangent(p: Program, names: &[String]) -> Result<Program, String> {
         }
         return Ok(p);
     }
+    // A solid's: along its position (docs/projects/solid-tangent.md).
+    if p.kind == EntryKind::Solid {
+        return super::derive::with_position_tangent(&p);
+    }
     let mut seeds = Vec::new();
     for n in names {
         if n == "z" && p.kind == EntryKind::Formula {
@@ -843,6 +847,7 @@ fn lower_full(source: &str, kind: EntryKind, extra: &[(String, ScriptFuncDef)], 
         three,
         inverse: INVERSE.with(|c| c.get()),
         solid: kind == EntryKind::Solid,
+        position_tangent: false,
         effect: kind == EntryKind::Effect,
         effect_fn: EFFECT_FN.with(|c| c.borrow().clone()).unwrap_or_else(|| "effect".to_string()),
         effect_buffers: if kind == EntryKind::Effect { effect_buffer_names(source) } else { Vec::new() },
@@ -1142,6 +1147,10 @@ struct Lowerer<'s> {
     /// Lowering a solid (B3): its `z` is a vector of its own, not the
     /// formula's iterate.
     solid: bool,
+    /// A solid's `INFO.tangent: "position"`: its `step` and `distance`
+    /// read its derivative along its position (`ctx.dpos`, `ctx.stretch`,
+    /// `ctx.dstretch`; docs/projects/solid-tangent.md).
+    position_tangent: bool,
     /// Lowering an effect (P2): `fn effect`, its reads of the image.
     effect: bool,
     /// Lowering a simulation's colouring (P4): `fn cell_color`, its reads
@@ -1882,6 +1891,15 @@ impl<'s> Lowerer<'s> {
                 // The state fields a tangent starts from (E2): what
                 // `ctx.growth`, `ctx.lyapunov`, `ctx.fli` and `ctx.megno`
                 // measure (`derive::with_tangent`).
+                // A solid's: its derivative along its position, along the
+                // three axes (docs/projects/solid-tangent.md).
+                "tangent" if kind == EntryKind::Solid => match v {
+                    Expr::StringConstant(s, _) if s.as_str() == "position" => {
+                        tangent.push("position".to_string());
+                        self.position_tangent = true;
+                    }
+                    _ => return self.err(*p, "a solid's `tangent` is `\"position\"`: its derivative along its position, which `ctx.dpos`, `ctx.stretch` and `ctx.dstretch` read"),
+                },
                 "tangent" if matches!(kind, EntryKind::Formula | EntryKind::Field) && !self.coloring => {
                     let Expr::Array(items, _) = v else {
                         return self.err(*p, "`tangent` lists the state fields the tangent starts from: one complex, `[\"z\"]`, or one or two numbers, `[\"theta\", \"i\"]`");
@@ -2774,14 +2792,22 @@ impl<'s> Lowerer<'s> {
         if !fields.iter().any(|f| *f == vec::part("z", vec::Kind::Vec3, 0)) {
             return self.err(start.body.position(), "the state needs `z`, the iterate, a vector or a quaternion: `#{ z: pos, dr: 1.0 }`");
         }
+        // `step` and `distance` take the context as a third parameter: a
+        // solid's is its derivative along its position, `ctx.dpos` and
+        // the rest (docs/projects/solid-tangent.md). `escaped` stays one
+        // test of the state.
         let with = |l: &Self, f: &ScriptFuncDef, what: &str| -> R<Scope> {
-            if f.params.is_empty() || f.params.len() > 2 {
-                return l.err(f.body.position(), format!("`{what}(s, p)`"));
+            let most = if what == "escaped" { 2 } else { 3 };
+            if f.params.is_empty() || f.params.len() > most {
+                return l.err(f.body.position(), if most == 3 { format!("`{what}(s, p, ctx)`") } else { format!("`{what}(s, p)`") });
             }
             let mut scope = Scope::new(if what == "step" { Fn3::Step } else { Fn3::Finish }, fields.clone());
             scope.bind(&f.params[0], Binding::State);
             if let Some(p) = f.params.get(1) {
                 scope.bind(p, Binding::Params);
+            }
+            if let Some(c) = f.params.get(2) {
+                scope.bind(c, Binding::Ctx);
             }
             Ok(scope)
         };
@@ -4470,6 +4496,16 @@ impl<'s> Lowerer<'s> {
                     };
                 }
             }
+            // A part of a solid's vector column, `ctx.dpos(s.z, 0).x`.
+            if let (vec::Owner::Ctx, Expr::MethodCall(f, fp), Some(rest)) = (&owner, first, rest) {
+                if self.solid && f.name.as_str() == "dpos" && f.args.len() == 2 && self.is_vec(&f.args[0], scope) {
+                    let v = self.dpos_vector(f, *fp, scope)?;
+                    return match self.member(v, rest, scope)? {
+                        Val::S(s) => Ok(s),
+                        Val::V(_) => self.err(rhs.position(), vec::NUMBER_WANTED),
+                    };
+                }
+            }
         }
         match rhs {
             Expr::Dot(be, _, _) => {
@@ -4609,6 +4645,15 @@ impl<'s> Lowerer<'s> {
                             ),
                         ),
                     },
+                    // A solid's (docs/projects/solid-tangent.md): its
+                    // derivative's scale; the rest are calls.
+                    Base::Ctx if self.solid => match name {
+                        "dpos_scale" => {
+                            self.needs_position_tangent(*p, "dpos_scale")?;
+                            Ok(mk(ExprKind::Call { name: "__dpos_scale".into(), args: Vec::new(), user: false }, span))
+                        }
+                        o => self.err(*p, format!("a solid's context has `dpos(field, k)`, `dpos_scale`, `stretch(field, u)`, `dstretch(field, u)` and `basin_distance(field)`; not `{o}`")),
+                    },
                     Base::Ctx => match name {
                         // `ismand` is 1 on the parameter plane.
                         "julia" => Ok(mk(
@@ -4659,6 +4704,7 @@ impl<'s> Lowerer<'s> {
                     self.call(f, None, *p, scope)
                 }
                 Base::Map(..) => self.err(*p, "a variation's parameters hold no functions"),
+                Base::Ctx if self.solid => self.solid_ctx_call(f, *p, scope),
                 _ => self.err(*p, "call a function of a value, `s.z.sqr()`"),
             },
             other => self.err(other.position(), "not in a formula"),
@@ -5030,6 +5076,203 @@ impl<'s> Lowerer<'s> {
                 call(uf, one(&mut args, self)?)
             }
         })
+    }
+
+    /// An error where a solid reads its derivative without declaring it.
+    fn needs_position_tangent(&self, p: Position, what: &str) -> R<()> {
+        if self.position_tangent {
+            Ok(())
+        } else {
+            self.err(p, format!("`ctx.{what}` reads the solid's derivative along its position: declare it, `const INFO = #{{ tangent: \"position\", ... }}`"))
+        }
+    }
+
+    /// The parts of the state field a derivative call reads (`s.z`, a
+    /// number or a vector field): each a state part, as the derivative
+    /// follows them (`derive::with_position_tangent`).
+    pub(super) fn dpos_parts(&mut self, field: &Expr, scope: &mut Scope) -> R<(Option<vec::Kind>, Vec<ast::Expr>)> {
+        let (kind, parts) = if self.is_vec(field, scope) {
+            let v = self.vexpr(field, scope)?;
+            (Some(v.kind), v.parts)
+        } else {
+            (None, vec![self.expr(field, scope)?])
+        };
+        for part in &parts {
+            let ok = matches!(&part.kind, ExprKind::Name(n) if n.starts_with("s_"));
+            if !ok {
+                return self.err(field.position(), "the derivative is a state field's: `ctx.dpos(s.z, 0)`, the field a number or a vector");
+            }
+        }
+        Ok((kind, parts))
+    }
+
+    /// The axis a derivative call names: a literal 0, 1 or 2 (x, y, z).
+    pub(super) fn dpos_axis(&self, e: &Expr) -> R<i64> {
+        match e {
+            Expr::IntegerConstant(k, _) if (0..3).contains(k) => Ok(*k as i64),
+            _ => self.err(e.position(), "the axis is 0, 1 or 2 (the position's x, y and z), written as it is"),
+        }
+    }
+
+    /// A solid's context call (docs/projects/solid-tangent.md):
+    /// `ctx.dpos(s.field, k)` of a number field (a vector's is `vec`'s),
+    /// `ctx.stretch(s.field, u)` -- `ln |J^T u|`, `J` the field's three
+    /// columns -- and `ctx.dstretch(s.field, u)`, the same of the change
+    /// over the last step. Each column a part at a time, as the derivative
+    /// carries it: `sum_k (sum_i dpos_i,k u_i)^2`, halved in the log, the
+    /// scale added.
+    fn solid_ctx_call(&mut self, f: &FnCallExpr, p: Position, scope: &mut Scope) -> R<ast::Expr> {
+        let span = self.pos.span(p);
+        let name = f.name.as_str();
+        if !matches!(name, "dpos" | "stretch" | "dstretch" | "basin_distance") {
+            return self.err(p, format!("a solid's context has `dpos(field, k)`, `dpos_scale`, `stretch(field, u)`, `dstretch(field, u)` and `basin_distance(field)`; not `{name}`"));
+        }
+        self.needs_position_tangent(p, name)?;
+        if name == "basin_distance" {
+            return self.basin_distance(f, p, scope);
+        }
+        if f.args.len() != 2 {
+            let shape = if name == "dpos" { "(s.z, k)" } else { "(s.z, u)" };
+            return self.err(p, format!("`ctx.{name}{shape}`"));
+        }
+        let (kind, parts) = self.dpos_parts(&f.args[0], scope)?;
+        let host = |h: &str, part: &ast::Expr, k: i64| mk(ExprKind::Call { name: h.into(), args: vec![part.clone(), mk(ExprKind::Int(k), span)], user: false }, span);
+        if name == "dpos" {
+            if kind.is_some() {
+                return self.err(p, "`ctx.dpos` of a vector field is a vector: read it where a vector goes, or a part of it, `ctx.dpos(s.z, 0).x`");
+            }
+            let k = self.dpos_axis(&f.args[1])?;
+            return Ok(host("__dpos", &parts[0], k));
+        }
+        // The direction, the field's kind, each part held once.
+        let u: Vec<ast::Expr> = match kind {
+            Some(k) => {
+                if self.vec_kind(&f.args[1], scope) != Some(k) {
+                    let kind = match k {
+                        vec::Kind::Vec3 => "vec3",
+                        vec::Kind::Quat => "quat",
+                        vec::Kind::Rgba => "rgba",
+                    };
+                    return self.err(f.args[1].position(), format!("`ctx.{name}`'s direction is the field's kind, a `{kind}`"));
+                }
+                let v = self.vexpr(&f.args[1], scope)?;
+                let v = self.hold_all(v, "dir");
+                v.parts
+            }
+            None => vec![self.expr(&f.args[1], scope)?],
+        };
+        self.stretch_of(&parts, &u, name == "dstretch", p)
+    }
+
+    /// `ln |J^T u|` of a field's parts along `u` (a part each), `J` its
+    /// columns -- or their change over the last step, `diff` -- with the
+    /// scale in: `ctx.stretch` and `ctx.dstretch`.
+    fn stretch_of(&mut self, parts: &[ast::Expr], u: &[ast::Expr], diff: bool, p: Position) -> R<ast::Expr> {
+        let span = self.pos.span(p);
+        let host = |h: &str, part: &ast::Expr, k: i64| mk(ExprKind::Call { name: h.into(), args: vec![part.clone(), mk(ExprKind::Int(k), span)], user: false }, span);
+        let bin = |op: BinOp, a: ast::Expr, b: ast::Expr| mk(ExprKind::Binary(op, Box::new(a), Box::new(b)), span);
+        let mut sum: Option<ast::Expr> = None;
+        for k in 0..3 {
+            let mut dot: Option<ast::Expr> = None;
+            for (part, ui) in parts.iter().zip(u) {
+                let col = if diff {
+                    bin(BinOp::Sub, host("__dpos", part, k), host("__dpos_prev", part, k))
+                } else {
+                    host("__dpos", part, k)
+                };
+                let term = bin(BinOp::Mul, col, ui.clone());
+                dot = Some(match dot {
+                    Some(d) => bin(BinOp::Add, d, term),
+                    None => term,
+                });
+            }
+            let dot = self.hold(dot.expect("a part"), "dcol");
+            let sq = bin(BinOp::Mul, dot.clone(), dot);
+            sum = Some(match sum {
+                Some(s) => bin(BinOp::Add, s, sq),
+                None => sq,
+            });
+        }
+        let sum = sum.expect("three axes");
+        // A floor keeps the log finite where the direction is orthogonal
+        // to every column.
+        let floor = mk(ExprKind::Float(1e-30), span);
+        let max = self.min_max(sum, floor, true, p)?;
+        let log = mk(ExprKind::Call { name: "log".into(), args: vec![max], user: false }, span);
+        let half = bin(BinOp::Mul, mk(ExprKind::Float(0.5), span), log);
+        let scale = mk(ExprKind::Call { name: "__dpos_scale".into(), args: Vec::new(), user: false }, span);
+        Ok(bin(BinOp::Add, half, scale))
+    }
+
+    /// `ctx.basin_distance(s.field)` (docs/projects/solid-tangent.md, tier
+    /// 3): the band-free basin distance of a field that converges, its
+    /// root's order and constant estimated from the last three steps. With
+    /// `v` the last step's length, `v1` and `v2` the two before's and `u`
+    /// its direction: the order `q = ln(v / v1) / ln(v1 / v2)` (1 where the
+    /// history is short or flat); past 1.5, `k` = `q` rounded (2 to 4),
+    /// the constant's log `la = (ln v - k ln v1) / (k - 1)` and the
+    /// estimate `0.5 v ln(1 / (A^(1/(k-1)) v)) / |dJ^T u|`, the log factor
+    /// floored at 1e-3; else `v / |dJ^T u|`. Worked in logs, unsigned and
+    /// uncapped: the solid signs it by basin and caps it.
+    fn basin_distance(&mut self, f: &FnCallExpr, p: Position, scope: &mut Scope) -> R<ast::Expr> {
+        if f.args.len() != 1 {
+            return self.err(p, "`ctx.basin_distance(s.z)`: the state field that converges");
+        }
+        if self.pure {
+            return self.err(p, "`ctx.basin_distance` sets values: read it in `distance` or `step`");
+        }
+        let span = self.pos.span(p);
+        let (_, parts) = self.dpos_parts(&f.args[0], scope)?;
+        let bin = |op: BinOp, a: ast::Expr, b: ast::Expr| mk(ExprKind::Binary(op, Box::new(a), Box::new(b)), span);
+        let flt = |x: f64| mk(ExprKind::Float(x), span);
+        let call = |name: &str, args: Vec<ast::Expr>| mk(ExprKind::Call { name: name.into(), args, user: false }, span);
+        let sum = |terms: Vec<ast::Expr>| terms.into_iter().reduce(|a, b| bin(BinOp::Add, a, b)).expect("a part");
+        // The last step, its length (floored) and direction.
+        let moved: Vec<ast::Expr> = parts.iter().map(|part| bin(BinOp::Sub, part.clone(), call("__bprev", vec![part.clone()]))).collect();
+        let moved: Vec<ast::Expr> = moved.into_iter().map(|m| self.hold(m, "bmove")).collect();
+        let v = call("sqrt", vec![sum(moved.iter().map(|m| bin(BinOp::Mul, m.clone(), m.clone())).collect())]);
+        let v = self.min_max(v, flt(1e-30), true, p)?;
+        let u: Vec<ast::Expr> = moved.iter().map(|m| bin(BinOp::Div, m.clone(), v.clone())).collect();
+        let u: Vec<ast::Expr> = u.into_iter().map(|x| self.hold(x, "bdir")).collect();
+        let lg = self.stretch_of(&parts, &u, true, p)?;
+        let lg = self.hold(lg, "bstretch");
+        // The two steps before: their squared lengths, and logs.
+        let before = |i: i64| sum(parts.iter().map(|part| call("__bstep", vec![part.clone(), mk(ExprKind::Int(i), span)])).collect());
+        let s1 = self.hold(before(1), "bstep");
+        let s2 = self.hold(before(2), "bstep");
+        let lv = self.hold(call("log", vec![v.clone()]), "blog");
+        let f1 = self.min_max(s1.clone(), flt(1e-30), true, p)?;
+        let lp = self.hold(bin(BinOp::Mul, flt(0.5), call("log", vec![f1])), "blog");
+        let f2 = self.min_max(s2.clone(), flt(1e-30), true, p)?;
+        let lpp = self.hold(bin(BinOp::Mul, flt(0.5), call("log", vec![f2])), "blog");
+        let local = |l: &mut Self, what: &str, init: ast::Expr| {
+            let name = l.local(what, TypeName::Float);
+            l.pending.push(ast::Stmt::Decl { ty: TypeName::Float, name: name.clone(), init: Some(init), dims: None, span });
+            mk(ExprKind::Name(name), span)
+        };
+        // The order: where both steps before are known and differ.
+        let den = self.hold(bin(BinOp::Sub, lp.clone(), lpp.clone()), "bden");
+        let order = local(self, "border", flt(1.0));
+        let known = bin(BinOp::And, bin(BinOp::Gt, s2, flt(0.0)), bin(BinOp::Gt, bin(BinOp::Mul, den.clone(), den.clone()), flt(1e-12)));
+        let ratio = bin(BinOp::Div, bin(BinOp::Sub, lv.clone(), lp.clone()), den);
+        self.pending.push(ast::Stmt::If { arms: vec![(known, vec![assign(order.clone(), ratio, span)])], otherwise: None, span });
+        // The lead: `v`, or past 1.5 the band-free form with the order
+        // rounded and the constant estimated.
+        let lead = local(self, "blead", v.clone());
+        let k = local(self, "border", flt(2.0));
+        let lg_k = |k: &ast::Expr| bin(BinOp::Div, bin(BinOp::Sub, lv.clone(), bin(BinOp::Mul, k.clone(), lp.clone())), bin(BinOp::Sub, k.clone(), flt(1.0)));
+        let factor = bin(BinOp::Sub, flt(0.0), bin(BinOp::Add, lg_k(&k), lv.clone()));
+        let g = local(self, "bfactor", flt(0.0));
+        let super_attracting = vec![
+            ast::Stmt::If { arms: vec![(bin(BinOp::Gt, order.clone(), flt(2.5)), vec![assign(k.clone(), flt(3.0), span)])], otherwise: None, span },
+            ast::Stmt::If { arms: vec![(bin(BinOp::Gt, order.clone(), flt(3.5)), vec![assign(k.clone(), flt(4.0), span)])], otherwise: None, span },
+            assign(g.clone(), factor, span),
+            ast::Stmt::If { arms: vec![(bin(BinOp::Lt, g.clone(), flt(1e-3)), vec![assign(g.clone(), flt(1e-3), span)])], otherwise: None, span },
+            assign(lead.clone(), bin(BinOp::Mul, bin(BinOp::Mul, flt(0.5), v), g), span),
+        ];
+        self.pending.push(ast::Stmt::If { arms: vec![(bin(BinOp::Gt, order, flt(1.5)), super_attracting)], otherwise: None, span });
+        let floored = self.min_max(lead, flt(1e-30), true, p)?;
+        Ok(call("exp", vec![bin(BinOp::Sub, call("log", vec![floored]), lg)]))
     }
 
     /// `vary("name", z)` or `vary("name", z, #{ param: value, ... })`: the
@@ -5994,6 +6237,47 @@ fn escaped(s, p) {
         refused(" let a = [[1.0], [2.0]];\n s.z = s.z * a[0][0];", "an array of arrays");
         refused(" let x = 2.0;\n s.z = s.z * x.len();", "an array's length");
         refused(" let x = 2.0;\n s.z = s.z * x[0];", "only an array is indexed");
+    }
+
+    /// A solid's derivative along its position is read where it can be:
+    /// with `tangent: "position"`, in `step` and `distance`, of a state
+    /// field, along a literal axis; every other use says what is wrong
+    /// (docs/projects/solid-tangent.md).
+    #[test]
+    fn a_solids_derivative_is_refused_where_it_cannot_be_read() {
+        let refused = |info: &str, step: &str, dist: &str, want: &str| {
+            let src = format!(
+                "const INFO = #{{ title: \"T\"{info} }};\n\
+                 fn start(pos, p) {{ #{{ z: quat(pos.x, pos.y, pos.z, 0.0), k: 0.0, c: complex(0.0, 0.0) }} }}\n\
+                 fn step(s, p, ctx) {{\n    s.z = s.z * s.z + quat(-0.4, 0.3, 0.2, 0.1);\n    {step}\n    s\n}}\n\
+                 fn escaped(s, p) {{ length(s.z) > 4.0 }}\n\
+                 fn distance(s, p, ctx) {{ {dist} }}\n"
+            );
+            let d = solid(&src).err().unwrap_or_else(|| panic!("compiled: {step} / {dist}"));
+            let all: Vec<String> = d.iter().map(|x| x.render(&src)).collect();
+            assert!(all.iter().any(|m| m.contains(want)), "{want}: {all:?}");
+        };
+        let tangent = ", tangent: \"position\"";
+        refused("", "", "ctx.stretch(s.z, s.z)", "declare it");
+        refused(", tangent: \"z\"", "", "0.0", "a solid's `tangent` is `\"position\"`");
+        refused(tangent, "s.k = ctx.dpos(s.z, 3).x;", "0.0", "the axis is 0, 1 or 2");
+        refused(tangent, "s.k = ctx.dpos(s.z, 0);", "0.0", "a vector where a number is wanted");
+        refused(tangent, "", "ctx.dpos(s.z.x * 2.0, 0)", "a state field's");
+        refused(tangent, "", "ctx.stretch(s.z, vec3(1.0, 0.0, 0.0))", "the field's kind, a `quat`");
+        refused(tangent, "", "ctx.julia", "a solid's context has");
+        refused("", "", "ctx.basin_distance(s.z)", "declare it");
+        refused(tangent, "", "ctx.basin_distance(s.z * 2.0)", "a state field's");
+        refused(tangent, "", "ctx.basin_distance(s.z, 1.0)", "`ctx.basin_distance(s.z)`");
+        // And where it can: a number field's column, a part of a vector's,
+        // the scale, both stretches.
+        let src = format!(
+            "const INFO = #{{ title: \"T\"{tangent} }};\n\
+             fn start(pos, p) {{ #{{ z: quat(pos.x, pos.y, pos.z, 0.0), k: pos.x }} }}\n\
+             fn step(s, p, ctx) {{\n    s.z = s.z * s.z + quat(-0.4, 0.3, 0.2, 0.1);\n    s.k = s.k * s.z.w + ctx.dpos(s.z, 1).y + ctx.dpos(s.k, 2);\n    s\n}}\n\
+             fn escaped(s, p) {{ length(s.z) > 4.0 }}\n\
+             fn distance(s, p, ctx) {{ ctx.stretch(s.z, s.z) - ctx.dstretch(s.k, 1.0) + ctx.dpos_scale + ctx.basin_distance(s.z) + ctx.basin_distance(s.k) }}\n"
+        );
+        solid(&src).unwrap_or_else(|d| panic!("{:?}", d.iter().map(|x| x.render(&src)).collect::<Vec<_>>()));
     }
 
     /// What a helper may give, and a keyword used as a name, are said where
