@@ -287,8 +287,15 @@ fn compare_transform(c: &mut Check, at: &str, t: &Transform, h: &Value, subflame
         let e = theirs.entry(name).or_insert((0.0, Vec::new(), None));
         e.0 += num(v, "weight").unwrap_or(0.0);
         e.1.push(v);
+        // The phase, as JWildfire's fx_priority or as the hub's stage (a
+        // Chaotica chain's, Fractorium's `pre_` / `post_` prefix), which
+        // this app holds as a priority.
         if e.2.is_none() {
-            e.2 = v["priority"].as_i64();
+            e.2 = v["priority"].as_i64().or(match v["stage"].as_str() {
+                Some("pre") => Some(-1),
+                Some("post") => Some(1),
+                _ => None,
+            });
         }
     }
     let mut names: Vec<String> = t.variations.iter().filter(|(_, w)| **w != 0.0).map(|(n, _)| n.clone()).collect();

@@ -707,6 +707,13 @@ fn parse_xform_element(
                     pending_priorities.push(pair);
                     continue;
                 }
+                // Fractorium's `pre_` / `post_` on any variation, and on
+                // its parameters (`pre_sechq`, `pre_foo_bar`): the base
+                // variation in that phase, as an fx_priority says it.
+                let (key, phase) = fractorium_phase(key, &registry);
+                if let Some(pair) = phase {
+                    pending_priorities.push(pair);
+                }
                 // Try to parse as variation or variation parameter
                 if let Ok(parsed_value) = value.parse::<f32>() {
                     // First, try direct variation lookup (e.g., "julian", "spherical")
@@ -854,6 +861,13 @@ fn parse_finalxform_element(
                     pending_priorities.push(pair);
                     continue;
                 }
+                // Fractorium's `pre_` / `post_` on any variation, and on
+                // its parameters (`pre_sechq`, `pre_foo_bar`): the base
+                // variation in that phase, as an fx_priority says it.
+                let (key, phase) = fractorium_phase(key, &registry);
+                if let Some(pair) = phase {
+                    pending_priorities.push(pair);
+                }
                 // Try to parse as variation or variation parameter
                 if let Ok(parsed_value) = value.parse::<f32>() {
                     // First, try direct variation lookup
@@ -918,6 +932,35 @@ fn parse_fx_priority(
     // JWF writes integers ("-1", "0", "2"); tolerate a stray ".0".
     let prio = value.parse::<f32>().ok()?.round() as i32;
     Some((info.name.clone(), prio))
+}
+
+/// Fractorium's phase prefixes: `pre_x` and `post_x` run any variation
+/// `x` before or after the transform's others, and `pre_x_p` is that
+/// variation's parameter `p`. A key that names a variation as it is
+/// (`pre_blur`, `post_curl`: variations of their own) is left alone; one
+/// that does not, but whose rest names a variation or one of its
+/// parameters, is read as that, the variation with its phase as an
+/// fx_priority (-1 pre, 1 post). Found by the File Converter's corpus:
+/// Fractorium's random flames write `pre_sechq`, which this import
+/// dropped.
+fn fractorium_phase<'k>(key: &'k str, registry: &crate::variations::VariationRegistry) -> (&'k str, Option<(String, i32)>) {
+    if registry.get(key).is_some() {
+        return (key, None);
+    }
+    let (rest, prio) = if let Some(r) = key.strip_prefix("pre_") {
+        (r, -1)
+    } else if let Some(r) = key.strip_prefix("post_") {
+        (r, 1)
+    } else {
+        return (key, None);
+    };
+    if let Some(info) = registry.get(rest) {
+        return (rest, Some((info.name.clone(), prio)));
+    }
+    if find_variation_and_param(key, registry).is_none() && find_variation_and_param(rest, registry).is_some() {
+        return (rest, None);
+    }
+    (key, None)
 }
 
 /// Store collected fx_priority overrides on `transform`, keeping only the
@@ -2459,6 +2502,29 @@ mod tests {
         assert!(x1.has_post_step(), "plane-only post must still run the post step");
         assert!(!x0.has_post_step(), "pre-only planes don't enable the post step");
         assert!(flame.has_post_affine(), "flame-level post gate must see plane-only posts");
+    }
+
+    /// Fractorium's `pre_` / `post_` on any variation: the base variation,
+    /// its parameters by the prefixed names, its phase as a priority; a
+    /// variation that is itself named `pre_...` stays itself.
+    #[test]
+    fn fractorium_phase_prefixes_read_as_the_base_variation() {
+        let registry = global_registry();
+        assert!(registry.get("pre_julian").is_none() && registry.get("post_sechq").is_none(), "the test needs unregistered names");
+        assert!(registry.get("pre_blur").is_some());
+        drop(registry);
+        let xml = "<flames name=\"t\"><flame name=\"F\" size=\"800 600\" center=\"0 0\" scale=\"200\">\
+                   <xform weight=\"1\" color=\"0\" pre_julian=\"0.5\" pre_julian_power=\"3\" linear=\"1\" post_sechq=\"-0.25\" pre_blur=\"0.1\" coefs=\"1 0 0 1 0 0\" opacity=\"1\" />\
+                   </flame></flames>";
+        let config = parse_flame_xml(xml).expect("parses").remove(0);
+        let t = &config.flame.transforms[0];
+        assert_eq!(t.variations.get("julian"), Some(&0.5));
+        assert_eq!(t.variation_params.get("julian.power"), Some(&3.0));
+        assert_eq!(t.variation_priorities.get("julian"), Some(&-1));
+        assert_eq!(t.variations.get("sechq"), Some(&-0.25));
+        assert_eq!(t.variation_priorities.get("sechq"), Some(&1));
+        assert_eq!(t.variations.get("pre_blur"), Some(&0.1), "a pre_ variation of its own");
+        assert_eq!(t.variation_priorities.get("pre_blur"), None);
     }
 
     /// Apophysis's gamma threshold: small values where the old linear rule
