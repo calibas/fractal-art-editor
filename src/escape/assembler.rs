@@ -8319,6 +8319,20 @@ fn ifs_target_offset() -> vec3<f32> {
     return params.fdata[6].xyz;
 }
 
+// The solid is the set inside the ball: a distance with the ball's own
+// (`max`, the intersection's). Every distance the march, the normal, the
+// occlusion and the shadows ask for comes through `ifs_distance_at`, so
+// where the ball cuts a solid -- a basin, unbounded, or a set larger than
+// its Ball Radius -- the cut is a face with the ball's normal. The
+// normal's taps read the distance alone before, so a cut face took the
+// gradient of whatever lay behind it, or none (black crescents and blobs;
+// 2026-12-21). Inside the ball the ball's term is negative, so a
+// distance of none or more -- the march's steps, its hit, its refine --
+// is what it was.
+fn ifs_in_ball(delta: vec3<f32>, d: f32) -> f32 {
+    return max(d, length(delta + ifs_target_offset()) - ifs_radius());
+}
+
 fn ifs_link_levels() -> u32 {
     return u32(max(params.fdata[6].w, 0.0));
 }
@@ -9578,7 +9592,8 @@ fn ifs_trap_point(p: vec3<f32>) -> vec3<f32> {
 }
 
 // One walk for the colour and every distance: `ifs_evaluate3(q)` when
-// `colour`, `ifs_distance_at(q, e)`'s walk otherwise. A GPU compiler
+// `colour`, `ifs_distance_at(q, e)` otherwise (the ball's term in,
+// `ifs_in_ball`). A GPU compiler
 // inlines a call at every site, and a solid's walk is its whole formula;
 // the lit walk and the path tracer each call this from one place
 // (compile-times branch).
@@ -9587,6 +9602,8 @@ fn ifs_sample(q: vec3<f32>, e: f32, colour: bool) -> IfsResult {
     var res = ifs_walk3(d, select(e, 0.0, colour));
     if (colour) {
         ifs_colour_finish(d, &res);
+    } else {
+        res.distance = ifs_in_ball(q, res.distance);
     }
     return res;
 }
@@ -9621,6 +9638,8 @@ fn ifs_sample(q: vec3<f32>, e: f32, colour: bool) -> IfsResult {
     var res = ifs_walk3(d, select(e, 0.0, colour));
     if (colour) {
         ifs_colour_finish(d, &res);
+    } else {
+        res.distance = ifs_in_ball(q, res.distance);
     }
     ifs_colouring = false;
     return res;

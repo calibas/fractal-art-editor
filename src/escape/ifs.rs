@@ -1461,7 +1461,7 @@ fn ifs_walk3(delta: vec3<f32>, eps_asked: f32) -> IfsResult {
 // precision where an absolute position would have spent it all on
 // leading digits that are the same for the whole frame.
 fn ifs_distance_at(delta: vec3<f32>, eps: f32) -> f32 {
-    return ifs_walk3(delta, eps).distance;
+    return ifs_in_ball(delta, ifs_walk3(delta, eps).distance);
 }
 
 // The colourings' walk (the KIFS plan, A5, "Colouring solids"): the
@@ -2066,7 +2066,7 @@ fn ifs_walk3(delta: vec3<f32>, eps: f32) -> IfsResult {
 }
 
 fn ifs_distance_at(delta: vec3<f32>, eps: f32) -> f32 {
-    return ifs_walk3(delta, eps).distance;
+    return ifs_in_ball(delta, ifs_walk3(delta, eps).distance);
 }
 
 // The colour walk's start and finish (`ifs_sample`): the point itself,
@@ -2451,7 +2451,7 @@ fn ifs_walk3(delta: vec3<f32>, eps: f32) -> IfsResult {
 }
 
 fn ifs_distance_at(delta: vec3<f32>, eps: f32) -> f32 {
-    return ifs_walk3(delta, eps).distance;
+    return ifs_in_ball(delta, ifs_walk3(delta, eps).distance);
 }
 
 // The colour walk's start and finish (`ifs_sample`): the point itself,
@@ -2700,7 +2700,7 @@ fn ifs_walk3(delta: vec3<f32>, eps: f32) -> IfsResult {
 }
 
 fn ifs_distance_at(delta: vec3<f32>, eps: f32) -> f32 {
-    return ifs_walk3(delta, eps).distance;
+    return ifs_in_ball(delta, ifs_walk3(delta, eps).distance);
 }
 
 // The colour walk's start and finish (`ifs_sample`): the point itself,
@@ -2925,7 +2925,7 @@ fn ifs_walk3(delta: vec3<f32>, eps: f32) -> IfsResult {
 }
 
 fn ifs_distance_at(delta: vec3<f32>, eps: f32) -> f32 {
-    return ifs_walk3(delta, eps).distance;
+    return ifs_in_ball(delta, ifs_walk3(delta, eps).distance);
 }
 
 // The colour walk's start and finish (`ifs_sample`): the point itself,
@@ -9661,6 +9661,59 @@ mod gpu_tests {
             .count();
         let share = white as f64 / (W * H) as f64;
         assert!(share > 0.15, "only {:.1}% of the view is white; the square's quarter of it is the palette's end", 100.0 * share);
+    }
+
+    /// Where the ball cuts a solid the cut is a face, lit as the ball: the
+    /// distance takes the ball's term (`ifs_in_ball`). A solid inside
+    /// everywhere -- a basin is unbounded -- is all cut face; its normals
+    /// read the distance alone before, a constant with no gradient, so
+    /// every pixel took the default normal and the ball was lit flat
+    /// whichever side the light was on (black crescents and blobs on
+    /// Newton's Basins, 2026-12-21). Lit from the left its left half is
+    /// the brighter, from the right its right half.
+    #[test]
+    fn a_solid_cut_by_its_ball_is_lit_as_the_ball() {
+        let Some((device, queue)) = device_if_any() else {
+            eprintln!("no GPU adapter; skipping");
+            return;
+        };
+        let src = crate::config::escape::CustomSource {
+            dialect: crate::config::escape::CustomDialect::Rhai,
+            entry: String::new(),
+            source: "const INFO = #{ title: \"All Inside\", radius: 1.5, march: \"inside\" };\n\
+                     fn start(pos, p) { #{ z: pos } }\nfn step(s, p) { s }\nfn escaped(s, p) { true }\nfn distance(s, p) { -1.0 }\n"
+                .into(),
+            variations: Vec::new(),
+        };
+        let mut c = crate::config::FractalConfig::default();
+        c.render_mode = RenderMode::Escape;
+        c.escape.formula = crate::escape::custom::name_of(crate::lang::EntryKind::Solid, &src);
+        c.escape.custom_formula = Some(src);
+        c.escape.cam_yaw = 0.0;
+        c.escape.cam_pitch = 0.0;
+        c.tonemap_mode = crate::scene::tonemap::ToneMapMode::Linear;
+        let halves = |azimuth: f32| {
+            let mut c = c.clone();
+            c.solid_shading.lights[0].azimuth = azimuth;
+            c.solid_shading.lights[0].elevation = 10.0;
+            c.solid_shading.shading_strength = 1.0;
+            c.solid_shading.ambient = 0.0;
+            c.solid_shading.specular = 0.0;
+            c.solid_shading.ssao_strength = 0.0;
+            let out = pollster::block_on(crate::renderer::render(&device, &queue, crate::renderer::RenderJob::new(&c, W, H), &mut crate::renderer::NoProgress))
+                .expect("render");
+            let half = |left: bool| {
+                let xs: Vec<u32> = if left { (0..W / 2).collect() } else { (W / 2..W).collect() };
+                xs.iter().flat_map(|&x| (0..H).map(move |y| (x, y))).map(|(x, y)| brightness(&out.rgba_data, x, y)).sum::<f64>()
+            };
+            (half(true), half(false))
+        };
+        let (a, b) = (halves(-90.0), halves(90.0));
+        // Which side an azimuth lights is the rig's convention; the two
+        // renders light opposite halves, each by a clear margin.
+        let lean = |(l, r): (f64, f64)| (l - r) / (l + r).max(1e-9);
+        let (la, lb) = (lean(a), lean(b));
+        assert!(la * lb < 0.0 && la.abs() > 0.2 && lb.abs() > 0.2, "the ball lit from either side: halves {a:?} and {b:?}, leaning {la:.3} and {lb:.3}");
     }
 
     /// A solid's surface never shows the palette's start for want of an

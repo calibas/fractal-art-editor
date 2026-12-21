@@ -999,6 +999,20 @@ fn escaped(s, p) {
     solid), and the normal is taken there, so such a distance should be
     signed -- negative in the solid -- for the normal to see both sides.
     `a_solid_marched_inside_changes_only_its_march`.
+    Every solid is the set inside its ball (2026-12-21): the distance the
+    march, its refine, the normal, the occlusion and the shadows read is
+    `max(d, |pos| - radius)` (`ifs_in_ball`, applied by each kind's
+    `ifs_distance_at` and by `ifs_sample`), so where the ball cuts a
+    solid -- a basin, unbounded, or a set past its Ball Radius -- the cut
+    is a face lit as the ball. The normal's taps read the distance alone
+    before, and a cut face took the gradient of what lay behind it or
+    none: black crescents and blobs, or the default normal where the
+    reading was constant (`a_solid_cut_by_its_ball_is_lit_as_the_ball`).
+    Inside the ball the term is negative, so a distance of none or more
+    reads as it did; occlusion probes past the ball now see it as empty,
+    which lightens the Mandelbulb's outer edges slightly (its estimate is
+    halved, the ball's distance not). `solid-samples` reports the solid's
+    own distance, without the ball.
   - `tangent: "position"` (2026-12-21; [solid-tangent.md](../projects/solid-tangent.md)):
     the compiler carries the walk's derivative along the position, and
     `step` and `distance` take a third parameter, `ctx`, to read it:

@@ -1380,7 +1380,7 @@ pub fn solid(p: &Program, slots: &[usize], func_base: usize, depth_slot: usize) 
 }}
 
 fn ifs_distance_at(delta: vec3<f32>, eps: f32) -> f32 {{
-    return ifs_walk3(delta, eps).distance;
+    return ifs_in_ball(delta, ifs_walk3(delta, eps).distance);
 }}
 
 // The colour walk's start and finish (`ifs_sample`): the point itself,
@@ -1493,6 +1493,7 @@ pub fn validate_solid(wgsl: &str) -> Result<(), String> {
         fn fparam(i: u32) -> f32 {\n    return f32(i);\n}\n\
         fn ifs_radius() -> f32 {\n    return 2.0;\n}\n\
         fn ifs_target_offset() -> vec3<f32> {\n    return vec3<f32>(0.0, 0.0, 0.0);\n}\n\
+        fn ifs_in_ball(delta: vec3<f32>, d: f32) -> f32 {\n    return d;\n}\n\
         fn esc_solid_map(i: u32, p: vec3<f32>) -> vec3<f32> {\n    return p;\n}\n\
         fn ifs_trap_point(p: vec3<f32>) -> vec3<f32> {\n    return p;\n}\n";
     validate_module(&format!("{STUBS}{wgsl}"))
