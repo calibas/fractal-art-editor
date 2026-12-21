@@ -176,18 +176,6 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 
 ## Rhai and the formula language
 
-- **A tangent's compile memory** (output/formula-sessions-feedback.md,
-  item 3; measured 2026-12-20 on Folded Rational v5's tangent twin,
-  `output/folded-rational-5`): 0.73 GB for its defaults and 3.1 GB for
-  Ishikawa with a root-finder (0.18 GB without the tangent). Not the
-  language passes (each under 100 ms); the GPU shader compile of a
-  program the tangent makes 3.8x larger (84 KB to 317 KB of WGSL, 545 to
-  1,378 variables), specialised, so the more of it stays live the more
-  it costs. Leads: fewer tangent pairs (a variable carried only where a
-  branch reads it), sharing the pairs' arithmetic across branches, and a
-  warning when a formula's shader passes a size. Derived perturbation
-  equations a direct-only formula never used are no longer added
-  (83a40649).
 - **Parameter budgets** (item 7): an escape formula takes 64 parameter
   floats; a solid 55 slots, `prepare`'s values counted with them. Asked:
   `prepare`'s values outside the budget, or a larger one for solids.
