@@ -1905,6 +1905,10 @@ fn write_palette(out: &mut String, palette: &crate::scene::palette::Palette) {
     out.push_str("   </palette>\n");
 }
 
+// The Fractal File Converter's corpus, read here: both sides agree on it.
+#[cfg(test)]
+mod converter_corpus;
+
 // Every test here parses a .flame naming real variations, so the
 // whole module is about the flame catalog.
 #[cfg(test)]
