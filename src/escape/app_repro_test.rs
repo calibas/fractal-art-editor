@@ -6871,6 +6871,30 @@ final:
         assert_eq!(records[0].tags & 3, 3, "escaped and converged");
     }
 
+    /// **The whole parameter block reaches the shader** (256 floats since
+    /// 2026-12-21; output/formula-sessions-feedback.md, item 7): a
+    /// formula starting at its last parameter and one in the middle, set
+    /// away from their defaults, ends there.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn the_last_parameter_slot_reaches_the_shader() {
+        let names: Vec<String> = (0..256).map(|i| format!("a{i}: 0.0")).collect();
+        let source = format!(
+            "const PARAMS = #{{ {} }};\nconst INFO = #{{ title: \"Wide Params\" }};\n\
+             fn start(pixel, p) {{ #{{ z: complex(p.a255, p.a128) }} }}\n\
+             fn step(s, p) {{ s.z = s.z; s }}\n",
+            names.join(", ")
+        );
+        let mut esc = crate::config::escape::EscapeConfig::default();
+        esc.max_iter = 1;
+        esc.zoom_log2 = 30.0;
+        let mut esc = with_rhai(esc, &source);
+        esc.formula_params.insert("a255".into(), 0.375);
+        esc.formula_params.insert("a128".into(), -0.625);
+        let records = records_on(&esc, 1, 1, false, false, true);
+        assert_eq!(records[0].z, [0.375, -0.625], "the parameters at slots 255 and 128");
+    }
+
     type C64 = (f64, f64);
 
     /// The exact outcome of a root-finder orbit at one point, read off

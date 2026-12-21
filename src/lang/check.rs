@@ -22,8 +22,13 @@ use super::{Diag, Dialect, EntryKind, Span};
 pub const STATE_CAP_FLOATS: usize = 32;
 /// Floats of parameters each of a formula and a colouring may have
 /// (the uniform's `fparams` / `cparams`, `assembler::PARAM_VEC4S`
-/// vec4s).
-pub const PARAM_SLOTS: usize = 64;
+/// vec4s); a solid's own parameters and its `prepare` values share the
+/// formula's block with the template's. 64 until 2026-12-21, when
+/// formulas written for the formula sessions ran out (a version folding
+/// four settings into one, a solid that could not precompute its axes:
+/// output/formula-sessions-feedback.md, item 7); a uniform binding holds
+/// 64 KB, so 256 a block costs 2 KB of the escape uniform.
+pub const PARAM_SLOTS: usize = 256;
 /// Floats of parameters a simulation model may have (P4 step 9c): its
 /// layer's block, `sim::renderer::MODEL_PARAM_SLOTS`, less the renderer's
 /// reserved slots at its end.
@@ -2909,12 +2914,12 @@ mod tests {
             let e = errors(&src, EntryKind::Formula);
             assert!(e.iter().any(|m| m.contains("`global:` runs once per image")), "{sym}: {e:?}");
         }
-        // A colouring's globals share its parameter block: 31 complex
-        // parameters and two complex globals are 66 floats.
-        let sum: String = (1..=31).map(|i| format!(" + @p{i}")).collect();
+        // A colouring's globals share its parameter block: 127 complex
+        // parameters and two complex globals are 258 floats.
+        let sum: String = (1..=127).map(|i| format!(" + @p{i}")).collect();
         let src = format!("C {{\nglobal:\n a = 1\n b = 2\nfinal:\n #index = real(a + b{sum})\n}}");
         let e = errors(&src, EntryKind::Coloring);
-        assert!(e.iter().any(|m| m.contains("the parameters and the `global:` values take 66")), "{e:?}");
+        assert!(e.iter().any(|m| m.contains("the parameters and the `global:` values take 258")), "{e:?}");
         // And are never the pixel's state.
         let p = ok(
             "C {\nglobal:\n float k = 3\ninit:\n float s = 0\nloop:\n s = s + k\nfinal:\n #index = s\n}",

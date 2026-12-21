@@ -169,9 +169,6 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 
 ## Rhai and the formula language
 
-- **Parameter budgets** (item 7): an escape formula takes 64 parameter
-  floats; a solid 55 slots, `prepare`'s values counted with them. Asked:
-  `prepare`'s values outside the budget, or a larger one for solids.
 - **Script version history**: the server keeps a script's current source
   and an optimistic version counter (and snapshots for the museum's
   published ones); a browsable history of every version is not built.
@@ -215,7 +212,7 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 - **Formula language internals**: derivative temporaries as
   pass-locals (shrinks every formula with a derivative); screen-sized
   arrays, per-pixel orbit buffers, dynamic arrays.
-- **UF (paused, decision 8)**: params past 64 floats, colouring state past
+- **UF (paused, decision 8)**: params past 256 floats (64 until 2026-12-21), colouring state past
   32, ~150 small mismatches, `random(seed)`, `.ugr` gradients; classes,
   `.ulb`, `.upr`; UF `#color` (refused, `check.rs`); `.uxf` transforms;
   KF `.kfr` hybrid import.

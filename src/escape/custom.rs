@@ -625,12 +625,13 @@ pub fn compile_solid(src: &CustomSource, name: &str) -> Result<&'static super::i
     let layout = solid_layout(&p, &src.source).map_err(fail)?;
     let depth_slot = layout.depth_slot;
     // Its parameters, their colour depth and ball, then what `prepare`
-    // computes: one block of 64.
+    // computes: one block, the formula's (`lang::check::PARAM_SLOTS`).
     let globals: usize = p.globals.iter().map(|&v| p.vars[v].floats()).sum();
-    if depth_slot + 2 + globals > 64 {
+    let block = lang::check::PARAM_SLOTS;
+    if depth_slot + 2 + globals > block {
         return Err(fail(format!(
             "a solid's parameters and `prepare` values take {} slots; it has {} and {}",
-            64 - layout.template.len() - 2,
+            block - layout.template.len() - 2,
             layout.own.len(),
             globals
         )));
@@ -2327,6 +2328,48 @@ mod tests {
         assert!(plain.wgsl.contains("fn formula_perturb"), "the plain formula derives its equations");
         let tangent = compile(format!("const INFO = #{{ tangent: [\"z\"] }};\n{}", body.replace("KEEP", "ctx.lyapunov")), "custom-tangent-probe");
         assert!(!tangent.wgsl.contains("fn formula_perturb"), "a tangent formula carries none");
+    }
+
+    /// The parameter blocks hold 256 floats (64 until 2026-12-21; the
+    /// formula sessions ran out: output/formula-sessions-feedback.md,
+    /// item 7): a formula takes 256 and is refused at 257, and a solid's
+    /// own parameters and `prepare` values share the rest of its block
+    /// with the template's, far past the old 55.
+    #[test]
+    fn the_parameter_blocks_hold_256_floats() {
+        let names = |n: usize, pre: &str| (0..n).map(|i| format!("{pre}{i}: 0.{}", i % 9 + 1)).collect::<Vec<_>>().join(", ");
+        let sum = |n: usize, pre: &str| (0..n).map(|i| format!("p.{pre}{i}")).collect::<Vec<_>>().join(" + ");
+        let formula = |n: usize| {
+            format!(
+                "const PARAMS = #{{ {} }};\nfn start(pixel, p) {{ #{{ z: pixel, c: pixel }} }}\nfn step(s, p) {{ s.z = s.z * s.z + s.c * ({}); s }}\nfn escaped(s, p) {{ s.z.norm_sqr() > 4.0 }}\n",
+                names(n, "a"),
+                sum(n, "a")
+            )
+        };
+        let compile = |text: String, name: &str| {
+            let src = CustomSource { dialect: CustomDialect::Rhai, entry: String::new(), source: text, variations: Vec::new() };
+            compile_formula(&src, name).map(|_| ()).map_err(|d| d.iter().map(|x| x.message.clone()).collect::<Vec<_>>().join("; "))
+        };
+        compile(formula(256), "custom-256-params-probe").unwrap_or_else(|e| panic!("256 floats: {e}"));
+        let e = compile(formula(257), "custom-257-params-probe").expect_err("257 floats");
+        assert!(e.contains("at most 256"), "{e}");
+
+        // A solid: 150 of its own and 60 `prepare` values.
+        let globals: Vec<String> = (0..60).map(|i| format!("g{i}: p.s{} * 2.0", i % 150)).collect();
+        let solid = format!(
+            "const PARAMS = #{{ {} }};\nconst INFO = #{{ title: \"Wide Solid\", radius: 2.0 }};\n\
+             fn prepare(p) {{ #{{ {} }} }}\n\
+             fn start(pos, p) {{ #{{ z: quat(pos.x, pos.y, pos.z, 0.0), dr: 1.0 }} }}\n\
+             fn step(s, p) {{\n    s.dr = 2.0 * length(s.z) * s.dr;\n    s.z = s.z * s.z + quat(-1.0 + 0.001 * ({} + {}), 0.2, 0.0, 0.0);\n    s\n}}\n\
+             fn escaped(s, p) {{ length(s.z) > 1.0e4 }}\n\
+             fn distance(s, p) {{ let m = length(s.z); 0.5 * m * ln(m) / s.dr }}\n",
+            names(150, "s"),
+            globals.join(", "),
+            sum(150, "s"),
+            sum(60, "g")
+        );
+        let src = CustomSource { dialect: CustomDialect::Rhai, entry: String::new(), source: solid.clone(), variations: Vec::new() };
+        compile_solid(&src, "custom-wide-solid-probe").unwrap_or_else(|d| panic!("{:?}", d.iter().map(|x| x.render(&solid)).collect::<Vec<_>>()));
     }
 
     /// A tangent carries only what passes from one pass to the next: the

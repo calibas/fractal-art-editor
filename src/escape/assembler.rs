@@ -23,11 +23,13 @@ use super::ifs::{IfsColoringDef, IfsDef};
 use super::{AccumWidth, ColoringDef, ColoringFeature, FormulaDef, FormulaFeature};
 
 /// Number of vec4 slots for the formula's and the colouring's param
-/// blocks in the uniform: 64 floats each, which UF's public formulas
-/// need (90% of those past 16 fit in 64; measured, docs/projects/
-/// escape-formula-language.md). Mirrored in the Rust-side
-/// `EscapeParamsGpu`; a def exceeding it logs in `pack_params`.
-pub const PARAM_VEC4S: usize = 16;
+/// blocks in the uniform: the checker's `PARAM_SLOTS` floats each (256;
+/// 64 until 2026-12-21, which 90% of UF's public formulas past 16 fit;
+/// measured, docs/projects/escape-formula-language.md). Written into
+/// every template's `EscapeParams` (`fparams`, `cparams`) and mirrored in
+/// the Rust-side `EscapeParamsGpu`; a def exceeding it logs in
+/// `pack_params`.
+pub const PARAM_VEC4S: usize = crate::lang::check::PARAM_SLOTS / 4;
 
 /// The texture layer's param block: 16 floats, a built-in colouring's.
 pub const LAYER_PARAM_VEC4S: usize = 4;
@@ -61,8 +63,8 @@ struct EscapeParams {
     degree: f32,           // the formula's degree at infinity (the smooth count's log base)
     pmap_flags: u32,       // PaletteMap: transfer curve in bits 0-7, palette curve in bits 8-15
     pmap: vec4<f32>,       // the transfer's pivot, the layer's weight, the relief step, the light's azimuth
-    fparams: array<vec4<f32>, 16>,  // formula params, slot-ordered
-    cparams: array<vec4<f32>, 16>,  // coloring params, slot-ordered
+    fparams: array<vec4<f32>, 64>,  // formula params, slot-ordered
+    cparams: array<vec4<f32>, 64>,  // coloring params, slot-ordered
     lparams: array<vec4<f32>, 4>,  // the texture layer's params, slot-ordered
     // CPU-derived formula data (FormulaDef::derived_data), vec4-packed.
     // Zero for formulas without the hook. Origami's fold-line table
@@ -2015,8 +2017,8 @@ struct EscapeParams {
     degree: f32,           // the formula's degree at infinity (the smooth count's log base)
     pmap_flags: u32,       // PaletteMap: transfer curve in bits 0-7, palette curve in bits 8-15
     pmap: vec4<f32>,       // the transfer's pivot, the layer's weight, the relief step, the light's azimuth
-    fparams: array<vec4<f32>, 16>,
-    cparams: array<vec4<f32>, 16>,
+    fparams: array<vec4<f32>, 64>,
+    cparams: array<vec4<f32>, 64>,
     lparams: array<vec4<f32>, 4>,
     // CPU-derived formula data — see the direct template's header.
     fdata: array<vec4<f32>, 64>,
@@ -2569,8 +2571,8 @@ struct EscapeParams {
     degree: f32,           // the formula's degree at infinity (the smooth count's log base)
     pmap_flags: u32,       // PaletteMap: transfer curve in bits 0-7, palette curve in bits 8-15
     pmap: vec4<f32>,       // the transfer's pivot, the layer's weight, the relief step, the light's azimuth
-    fparams: array<vec4<f32>, 16>,
-    cparams: array<vec4<f32>, 16>,
+    fparams: array<vec4<f32>, 64>,
+    cparams: array<vec4<f32>, 64>,
     lparams: array<vec4<f32>, 4>,
     // CPU-derived formula data — see the direct template's header.
     fdata: array<vec4<f32>, 64>,
@@ -6360,8 +6362,8 @@ struct EscapeParams {
     degree: f32,           // the formula's degree at infinity (the smooth count's log base)
     pmap_flags: u32,       // PaletteMap: transfer curve in bits 0-7, palette curve in bits 8-15
     pmap: vec4<f32>,       // the transfer's pivot, the layer's weight, the relief step, the light's azimuth
-    fparams: array<vec4<f32>, 16>,
-    cparams: array<vec4<f32>, 16>,
+    fparams: array<vec4<f32>, 64>,
+    cparams: array<vec4<f32>, 64>,
     lparams: array<vec4<f32>, 4>,
     fdata: array<vec4<f32>, 64>,
     crease: vec4<f32>,
@@ -6705,8 +6707,8 @@ struct EscapeParams {
     degree: f32,           // the formula's degree at infinity (the smooth count's log base)
     pmap_flags: u32,       // PaletteMap: transfer curve in bits 0-7, palette curve in bits 8-15
     pmap: vec4<f32>,       // the transfer's pivot, the layer's weight, the relief step, the light's azimuth
-    fparams: array<vec4<f32>, 16>,
-    cparams: array<vec4<f32>, 16>,
+    fparams: array<vec4<f32>, 64>,
+    cparams: array<vec4<f32>, 64>,
     lparams: array<vec4<f32>, 4>,
     // CPU-derived formula data — see the direct template's header.
     fdata: array<vec4<f32>, 64>,
@@ -6855,8 +6857,8 @@ struct EscapeParams {
     degree: f32,           // the formula's degree at infinity (the smooth count's log base)
     pmap_flags: u32,       // PaletteMap: transfer curve in bits 0-7, palette curve in bits 8-15
     pmap: vec4<f32>,       // the transfer's pivot, the layer's weight, the relief step, the light's azimuth
-    fparams: array<vec4<f32>, 16>,
-    cparams: array<vec4<f32>, 16>,
+    fparams: array<vec4<f32>, 64>,
+    cparams: array<vec4<f32>, 64>,
     lparams: array<vec4<f32>, 4>,
     // Mode D keeps the whole-IFS constants here: see
     // `escape::ifs::pack_globals` for the layout.
@@ -7682,8 +7684,8 @@ struct EscapeParams {
     degree: f32,           // the formula's degree at infinity (the smooth count's log base)
     pmap_flags: u32,       // PaletteMap: transfer curve in bits 0-7, palette curve in bits 8-15
     pmap: vec4<f32>,       // the transfer's pivot, the layer's weight, the relief step, the light's azimuth
-    fparams: array<vec4<f32>, 16>,
-    cparams: array<vec4<f32>, 16>,
+    fparams: array<vec4<f32>, 64>,
+    cparams: array<vec4<f32>, 64>,
     lparams: array<vec4<f32>, 4>,
     fdata: array<vec4<f32>, 64>,
     crease: vec4<f32>,
@@ -7869,8 +7871,8 @@ struct EscapeParams {
     degree: f32,           // the formula's degree at infinity (the smooth count's log base)
     pmap_flags: u32,       // PaletteMap: transfer curve in bits 0-7, palette curve in bits 8-15
     pmap: vec4<f32>,       // the transfer's pivot, the layer's weight, the relief step, the light's azimuth
-    fparams: array<vec4<f32>, 16>,
-    cparams: array<vec4<f32>, 16>,
+    fparams: array<vec4<f32>, 64>,
+    cparams: array<vec4<f32>, 64>,
     lparams: array<vec4<f32>, 4>,
     fdata: array<vec4<f32>, 64>,
     crease: vec4<f32>,
@@ -8096,8 +8098,8 @@ struct EscapeParams {
     degree: f32,           // the formula's degree at infinity (the smooth count's log base)
     pmap_flags: u32,       // PaletteMap: transfer curve in bits 0-7, palette curve in bits 8-15
     pmap: vec4<f32>,       // the transfer's pivot, the layer's weight, the relief step, the light's azimuth
-    fparams: array<vec4<f32>, 16>,
-    cparams: array<vec4<f32>, 16>,
+    fparams: array<vec4<f32>, 64>,
+    cparams: array<vec4<f32>, 64>,
     lparams: array<vec4<f32>, 4>,
     fdata: array<vec4<f32>, 64>,
     crease: vec4<f32>,

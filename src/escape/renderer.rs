@@ -10266,20 +10266,20 @@ mod tests {
     fn params_struct_matches_wgsl_layout() {
         // 4 vec2 (32) + 4 u32 (16) + bailout, tile row, damping (16) +
         // shading flags, stride, degree, palette-map flags (16) + the
-        // palette map's vec4 (16) + 3 param arrays (192) + the
+        // palette map's vec4 (16) + 3 param arrays (1024 + 1024 + 64) + the
         // derived-data table (1024) + the crease row (16) + the output
-        // pixel's scale and its padding (16) = 1728, and every vec4 must
+        // pixel's scale and its padding (16) = 3264, and every vec4 must
         // start 16-byte aligned.
-        assert_eq!(std::mem::size_of::<EscapeParamsGpu>(), 1728);
-        assert_eq!(std::mem::offset_of!(EscapeParamsGpu, px_scale), 1712);
+        assert_eq!(std::mem::size_of::<EscapeParamsGpu>(), 3264);
+        assert_eq!(std::mem::offset_of!(EscapeParamsGpu, px_scale), 3248);
         assert_eq!(std::mem::offset_of!(EscapeParamsGpu, shade_flags), 64);
         assert_eq!(std::mem::offset_of!(EscapeParamsGpu, pmap_flags), 76);
         assert_eq!(std::mem::offset_of!(EscapeParamsGpu, pmap), 80);
         assert_eq!(std::mem::offset_of!(EscapeParamsGpu, fparams), 96);
-        assert_eq!(std::mem::offset_of!(EscapeParamsGpu, cparams), 352);
-        assert_eq!(std::mem::offset_of!(EscapeParamsGpu, lparams), 608);
-        assert_eq!(std::mem::offset_of!(EscapeParamsGpu, fdata), 672);
-        assert_eq!(std::mem::offset_of!(EscapeParamsGpu, crease), 1696);
+        assert_eq!(std::mem::offset_of!(EscapeParamsGpu, cparams), 1120);
+        assert_eq!(std::mem::offset_of!(EscapeParamsGpu, lparams), 2144);
+        assert_eq!(std::mem::offset_of!(EscapeParamsGpu, fdata), 2208);
+        assert_eq!(std::mem::offset_of!(EscapeParamsGpu, crease), 3232);
     }
 }
 

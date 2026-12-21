@@ -184,9 +184,12 @@ a `Spec::choice` a dropdown over the integer values `0..n`, and
 `discrete_params_are_labelled_across_their_whole_range` holds the
 range to the list. The panel draws them through `ui::params`. Slot *i* is `parameters[i]`, packed by `pack_params` with
 defaults for absent keys, and read in WGSL as `fparam(i)` / `cparam(i)`.
-There are 64 slots each for the formula and the colouring
-(`PARAM_VEC4S` = 16 vec4s, which UF's public formulas need) and 16 for
-the texture layer (`LAYER_PARAM_VEC4S`). The config keeps values in `BTreeMap`s
+There are 256 slots each for the formula and the colouring
+(`PARAM_VEC4S` = 64 vec4s, `lang::check::PARAM_SLOTS`; 64 slots until
+2026-12-21, when formulas written in the formula sessions ran out) and
+16 for the texture layer (`LAYER_PARAM_VEC4S`). A solid's own
+parameters, its Colour Depth and ball and its `prepare` values share the
+formula's block after the template's seven. The config keeps values in `BTreeMap`s
 keyed by name, and keeps every formula's values when another is active,
 so switching back restores them. `param_default` answers a missing key's
 default from whichever registry owns it, which is what undo reads.
@@ -1650,7 +1653,7 @@ the interpreter, whenever a parameter or the view it can read changes.
 What it sets is read-only elsewhere (UF's rule), and it cannot read
 what belongs to a pixel (`#pixel`, `#z`, `#x`, `#random` ...). Its
 values and arrays, every element: a formula's go into the uniform's
-`fdata` (256 floats), a colouring's share its 64-float parameter block. A
+`fdata` (256 floats), a colouring's share its 256-float parameter block. A
 formula may end with `switch:`, UF's switch to another formula of the
 same file: `type = "Julia"`, then `destination = source` copies, the
 source one of its own parameters or `#pixel` (`seed = #pixel`,
@@ -2023,7 +2026,7 @@ WGSL of every one that compiles validates, its derivative's too. What
 stops the rest: classes (`import`, 325 entries), arrays (296), the
 colouring state cap (335 colourings at 4 floats; it is 32 since, which
 admits 96% of the colourings that reach it), parameters past 64 floats
-(about 200), colour functions (46). Deep zoom: 2 of the formulas carry
+(about 200; the block is 256 since 2026-12-21, not remeasured), colour functions (46). Deep zoom: 2 of the formulas carry
 their own perturbation equations and 501 more get derived ones that
 hold at their defaults (308 before branches in the init and excluded
 arms, phase 4 step 4). The commonest blockers for the rest are a test
