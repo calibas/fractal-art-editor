@@ -334,11 +334,6 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 
 ## 3D: solids, terrains, lighting, path tracer
 
-- **Numbers out of a solid** (formula sessions, item 11): records are
-  refused for mode D, so a solid's per-sample state (`z`, `dr`, its
-  `distance`) cannot be checked against a model. Cheap route: the CPU
-  interpreter already evaluates a solid at a point (`interp::solid`), so
-  a CLI / pyfae call over a plane or a list of points.
 - **Distance estimates for basin solids** (item 12): `INFO.march:
   "inside"` works, but a convergent (basin) solid has no engine help;
   Quaternion Basins uses a heuristic (remaining error over the tangent's

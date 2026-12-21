@@ -609,6 +609,39 @@ pub(crate) fn solid_layout(p: &ir::Program, source: &str) -> Result<SolidLayout,
     Ok(SolidLayout { template, own, depth, slots: SolidSlots { params, funcs }, depth_slot })
 }
 
+/// **A solid at chosen points, in numbers** (the formula sessions'
+/// feedback, item 11: records are mode A's alone, so a solid's state
+/// could be checked against a model by eye only). The config's solid --
+/// a Rhai solid, or a built-in through its twin (`twins::SOLID_TWINS`) --
+/// walked on the CPU at each point as mode D walks it
+/// (`lang::interp::solid_sample`, in f64): its parameters as the GPU
+/// packs them, its `prepare` run, `levels` steps at most. Each sample's
+/// state is named by its fields, the same for every point.
+pub fn solid_samples(escape: &EscapeConfig, points: &[[f64; 3]]) -> Result<Vec<lang::interp::SolidSample>, String> {
+    let src = match (&escape.custom_formula, escape.formula.starts_with(PREFIX)) {
+        (Some(src), true) if src.dialect == CustomDialect::Rhai => src.clone(),
+        _ => match super::twins::solid_source(&escape.formula) {
+            Some(source) => CustomSource {
+                dialect: CustomDialect::Rhai,
+                entry: lang::rhai::title(source).unwrap_or_default(),
+                source: source.to_string(),
+                variations: Vec::new(),
+            },
+            None => return Err(format!("`{}` is not a solid this can walk: a Rhai solid, or a built-in solid with a twin", escape.formula)),
+        },
+    };
+    let render = |d: Vec<Diag>| d.iter().map(|x| x.render(&src.source)).collect::<Vec<_>>().join("\n");
+    let p = check_entry(EntryKind::Solid, &src).map_err(render)?;
+    let name = if escape.formula.starts_with(PREFIX) { escape.formula.clone() } else { name_of(EntryKind::Solid, &src) };
+    let def = compile_solid(&src, &name).map_err(render)?;
+    let layout = solid_layout(&p, &src.source)?;
+    let mut block = vec![0.0f32; lang::check::PARAM_SLOTS];
+    super::pack_params(def.parameters, &escape.formula_params, &mut block);
+    let params = layout.slots.values(&p, &block);
+    let levels = def.parameters.iter().position(|d| d.name == "levels").map_or(12, |i| block[i].round().max(1.0) as u32);
+    Ok(points.iter().map(|&pos| lang::interp::solid_sample(&p, &params, pos, levels)).collect())
+}
+
 /// Compile a Rhai solid (the KIFS plan, B3) and register it under `name`
 /// as a mode-D entry: the template's parameters, the solid's own from
 /// slot 7, its colour depth (`INFO.depth`, else 3) and its ball
@@ -2328,6 +2361,31 @@ mod tests {
         assert!(plain.wgsl.contains("fn formula_perturb"), "the plain formula derives its equations");
         let tangent = compile(format!("const INFO = #{{ tangent: [\"z\"] }};\n{}", body.replace("KEEP", "ctx.lyapunov")), "custom-tangent-probe");
         assert!(!tangent.wgsl.contains("fn formula_perturb"), "a tangent formula carries none");
+    }
+
+    /// A solid's walk at chosen points, in numbers: the built-in
+    /// Mandelbulb through its twin, its own iteration count, the state by
+    /// field. Inside (the centre) the walk runs every level and never
+    /// escapes; far outside it escapes at once with a positive estimate.
+    #[test]
+    fn a_solid_is_sampled_at_points() {
+        let mut esc = EscapeConfig::default();
+        esc.formula = "mandelbulb_solid".into();
+        esc.formula_params.insert("levels".into(), 9.0);
+        let s = solid_samples(&esc, &[[0.0, 0.0, 0.0], [3.0, 0.5, -0.25]]).expect("samples");
+        assert_eq!((s[0].passes, s[0].escaped), (9, false), "{:?}", s[0]);
+        assert!(s[1].escaped && s[1].passes <= 2 && s[1].distance > 0.5, "{:?}", s[1]);
+        let names: Vec<&str> = s[1].state.iter().map(|(n, _)| n.as_str()).collect();
+        for want in ["z.x", "z.y", "z.z", "dr"] {
+            assert!(names.contains(&want), "{want} in {names:?}");
+        }
+        assert_eq!(names, s[0].state.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), "the same fields at every point");
+        // The first step from (3, 0.5, -0.25) is past the bailout: z is c's
+        // power plus c, so dr is n r^(n-1) + 1 with r = |c| (power 8).
+        let r = (9.0f64 + 0.25 + 0.0625).sqrt();
+        let dr = s[1].state.iter().find(|(n, _)| n == "dr").expect("dr").1;
+        assert!((dr - (8.0 * r.powi(7) + 1.0)).abs() <= 1e-6 * dr, "dr {dr}");
+        assert!(solid_samples(&EscapeConfig::default(), &[[0.0; 3]]).is_err(), "the Mandelbrot is no solid");
     }
 
     /// The parameter blocks hold 256 floats (64 until 2026-12-21; the

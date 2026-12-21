@@ -48,6 +48,36 @@ enum Commands {
     /// List available FFmpeg encoders and hardware acceleration options
     ListEncoders,
 
+    /// A solid's walk at chosen points, as numbers (CSV): its estimate,
+    /// the steps taken, whether it escaped, and its state by field --
+    /// mode D's walk on the CPU in f64, for checking a solid against a
+    /// model (records are escape-time's alone)
+    SolidSamples {
+        /// The config (.fae) whose solid to walk: a Rhai solid, or a
+        /// built-in solid with a twin
+        #[arg(short, long)]
+        input: String,
+
+        /// Output CSV ("-" for stdout)
+        #[arg(short, long, default_value = "-")]
+        output: String,
+
+        /// The points: a text file, one `x y z` a line
+        #[arg(long)]
+        points: Option<String>,
+
+        /// Or a plane: `ox,oy,oz;ux,uy,uz;vx,vy,vz`, its origin and its
+        /// two edges, sampled on --grid. Write `--plane=...` when it
+        /// starts with a minus sign
+        /// (`--plane=-1.5,-1.5,0;3,0,0;0,3,0`)
+        #[arg(long)]
+        plane: Option<String>,
+
+        /// The plane's grid, WxH points (corners included)
+        #[arg(long, default_value = "64x64")]
+        grid: String,
+    },
+
     /// Run a flame script to produce a .fae (headless)
     Generate {
         /// Script file (.rhai)
@@ -401,6 +431,12 @@ fn main() {
             Some(Commands::ListEncoders) => {
                 // List available FFmpeg encoders
                 fae::animation::export::print_available_encoders();
+            }
+            Some(Commands::SolidSamples { input, output, points, plane, grid }) => {
+                if let Err(e) = fae::escape::solid_samples::run(&input, &output, points.as_deref(), plane.as_deref(), &grid) {
+                    eprintln!("solid-samples: {e}");
+                    std::process::exit(1);
+                }
             }
             Some(Commands::Generate { script, output, seed, base, sets, list_params }) => {
                 fae::generate_mode(

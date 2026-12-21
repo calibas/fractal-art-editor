@@ -375,6 +375,25 @@ pub fn field(p: &Program, params: &ParamValues, env: &Env) -> f64 {
 /// while `escaped` has not, at most `levels` times, then `distance` --
 /// the walk mode D runs, in f64.
 pub fn solid(p: &Program, params: &ParamValues, pos: [f64; 3], levels: u32) -> f64 {
+    solid_sample(p, params, pos, levels).distance
+}
+
+/// What a solid's walk at one point ended with ([`solid_sample`]): its
+/// estimate, the steps it took, whether `escaped` ended it, and its state
+/// as numbers, by field (`z.x` for a vector's part, `c.re` for a
+/// complex's; a bool 0 or 1).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SolidSample {
+    pub distance: f64,
+    pub passes: u32,
+    pub escaped: bool,
+    pub state: Vec<(String, f64)>,
+}
+
+/// [`solid`] with the walk's end: the numbers a solid can be checked
+/// against a model by (`escape::custom::solid_samples`; the formula
+/// sessions' feedback, item 11 -- records are mode A's alone).
+pub fn solid_sample(p: &Program, params: &ParamValues, pos: [f64; 3], levels: u32) -> SolidSample {
     let env = Env::at(C64::new(pos[0], pos[1]), levels);
     let mut m = Machine::new(p, params);
     let mut sh = Shared::new(&env);
@@ -382,15 +401,36 @@ pub fn solid(p: &Program, params: &ParamValues, pos: [f64; 3], levels: u32) -> f
     // `prepare`, once: what the walk reads of it (B's leftovers).
     m.exec(&p.global_body, &mut sh);
     m.exec(&p.init, &mut sh);
+    let (mut passes, mut escaped) = (0, false);
     for _ in 0..levels {
         m.exec(&p.loop_body, &mut sh);
+        passes += 1;
         let go = p.bailout.as_ref().is_none_or(|b| m.eval(b, &sh).as_bool());
         if !go {
+            escaped = true;
             break;
         }
     }
     m.exec(&p.final_body, &mut sh);
-    sh.index
+    let mut state = Vec::new();
+    for (i, v) in p.vars.iter().enumerate() {
+        let Some(field) = v.name.strip_prefix("s_") else { continue };
+        if v.global || v.is_array() {
+            continue;
+        }
+        let name = field.replace("__", ".");
+        match m.vars[i] {
+            Value::Complex(c) => {
+                state.push((format!("{name}.re"), c.re));
+                state.push((format!("{name}.im"), c.im));
+            }
+            Value::Float(x) => state.push((name, x)),
+            Value::Int(n) => state.push((name, f64::from(n))),
+            Value::UInt(n) => state.push((name, f64::from(n))),
+            Value::Bool(b) => state.push((name, if b { 1.0 } else { 0.0 })),
+        }
+    }
+    SolidSample { distance: sh.index, passes, escaped, state }
 }
 
 /// A transformation run as a flame runs it (the KIFS plan, C1, C2): call

@@ -81,6 +81,22 @@ def test_an_escape_render_gives_its_raw_image_and_records(eng):
         eng.render(os.path.join(CONFIGS, "2d", "plastic-sierpinski.fflame"), 32, 24, records=True)
 
 
+def test_a_solid_is_sampled_at_points(eng):
+    # The CLI's solid-samples, as an array (the formula sessions' item 11).
+    config = ff.Config()
+    config.data["render_mode"] = "escape"
+    config.data.setdefault("escape", {}).update({"formula": "mandelbulb_solid", "formula_params": {"levels": 9.0}})
+    s = eng.solid_samples(config, [(0.0, 0.0, 0.0), (3.0, 0.5, -0.25)])
+    assert s.shape == (2,)
+    assert {"x", "distance", "passes", "escaped", "s.z.x", "s.dr"} <= set(s.dtype.names)
+    assert (s["passes"][0], s["escaped"][0]) == (9.0, 0.0), "the centre never escapes"
+    assert s["escaped"][1] == 1.0 and s["distance"][1] > 0.5
+    plane = eng.solid_samples(config, plane=((-1.5, -1.5, 0.0), (3.0, 0.0, 0.0), (0.0, 3.0, 0.0)), grid=(4, 3))
+    assert plane.shape == (12,) and plane["x"][-1] == 1.5 and plane["y"][-1] == 1.5
+    with pytest.raises(ff.EngineError):
+        eng.solid_samples(os.path.join(CONFIGS, "escape/burning-ship.fae"), [(0.0, 0.0, 0.0)])
+
+
 def test_a_sequence_runs_a_simulation_on(eng):
     """A sequence frame continues the last one's field: stepping to 2N
     from a frame at N is the field a still at 2N draws from the seed."""

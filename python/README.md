@@ -98,6 +98,16 @@ counts = rec["n"]
 
 One sample a pixel: an escape config's antialiasing is turned off for
 them. Records are a flat escape-time picture's; another config raises.
+
+A solid (mode D) has no records; its walk at chosen points is the CLI's
+`solid-samples`, here as a numpy structured array -- x, y, z, distance,
+passes, escaped, then the state by field (`s.z.x`, `s.dr`, ...):
+
+```python
+s = eng.solid_samples("solid.fae", [(0.0, 0.0, 0.0), (1.2, 0.0, 0.0)])
+plane = eng.solid_samples("solid.fae", plane=((-1.5, -1.5, 0), (3, 0, 0), (0, 3, 0)), grid=(256, 256))
+dist = plane["distance"].reshape(256, 256)
+```
 What the fields hold is in the app's docs/main/EXPORT.md.
 
 ## Animate

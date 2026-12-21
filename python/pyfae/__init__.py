@@ -222,6 +222,30 @@ class Engine:
             self._defaults = self._data({"fn": "defaults"})
         return self._defaults
 
+    def solid_samples(self, config, points=None, *, plane=None, grid=(64, 64)):
+        """A solid's walk at chosen points, as numbers: mode D's walk on
+        the CPU in f64, for checking a solid against a model (records are
+        escape-time's alone). `config` a Config, dict, JSON or path whose
+        formula is a Rhai solid or a built-in solid with a twin. The points:
+        `points`, a sequence of (x, y, z), or `plane`, (origin, u, v) -- its
+        corner and two edges -- sampled on `grid`, (width, height), row by
+        row. A numpy structured array, one row a point: x, y, z, distance,
+        passes, escaped (0 or 1), then the state by field (`s.z.x`, `s.dr`,
+        ...), each float64. The CLI's `solid-samples` writes the same as CSV.
+        """
+        request = {"fn": "solid_samples", "config": _text(config)}
+        if points is not None:
+            request["points"] = [[float(c) for c in p] for p in points]
+        elif plane is not None:
+            request["plane"] = [[float(c) for c in v] for v in plane]
+            request["grid"] = [int(grid[0]), int(grid[1])]
+        else:
+            raise ValueError("give points, or plane=(origin, u, v)")
+        table = self._data(request)
+        import numpy
+        dtype = [(name, numpy.float64) for name in table["columns"]]
+        return numpy.array([tuple(row) for row in table["rows"]], dtype=dtype)
+
     # --- rendering -------------------------------------------------------
 
     def render(self, config, width, height, *, iterations=None, iterations_per_thread=None,

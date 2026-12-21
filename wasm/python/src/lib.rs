@@ -232,6 +232,32 @@ fn call(r: &Value, bytes: Vec<u8>) -> Result<(Vec<u8>, Value), String> {
             Ok(data(Value::Array(list?)))
         }
         "flame_export" => Ok(data(json!(fae::flame_xml::write_flame_xml(&config_arg(r, "config")?)))),
+        // A solid's walk at points, as numbers (`escape::solid_samples`; the
+        // CLI's `solid-samples`): `points`, a list of [x, y, z], or `plane`,
+        // [origin, u, v], on `grid`, [width, height]. The table's column
+        // names and its rows, no GPU.
+        "solid_samples" => {
+            use fae::escape::solid_samples as ss;
+            let config = config_arg(r, "config")?;
+            let triple = |v: &Value| -> Result<[f64; 3], String> {
+                let n: Vec<f64> = v.as_array().ok_or("a point is [x, y, z]")?.iter().map(|x| x.as_f64().ok_or("a point is three numbers")).collect::<Result<_, _>>()?;
+                <[f64; 3]>::try_from(n).map_err(|_| "a point is three numbers".to_string())
+            };
+            let points: Vec<[f64; 3]> = if let Some(list) = r["points"].as_array() {
+                list.iter().map(triple).collect::<Result<_, _>>()?
+            } else if let Some(plane) = r["plane"].as_array() {
+                let v: Vec<[f64; 3]> = plane.iter().map(triple).collect::<Result<_, _>>()?;
+                let [o, u, w] = <[[f64; 3]; 3]>::try_from(v).map_err(|_| "a plane is [origin, u, v]".to_string())?;
+                let spec = [o, u, w].map(|t| format!("{},{},{}", t[0], t[1], t[2])).join(";");
+                let grid = r["grid"].as_array().map(|g| g.iter().filter_map(Value::as_u64).collect::<Vec<_>>()).unwrap_or(vec![64, 64]);
+                let [gw, gh] = <[u64; 2]>::try_from(grid).map_err(|_| "a grid is [width, height]".to_string())?;
+                ss::plane_points(&spec, gw as u32, gh as u32)?
+            } else {
+                return Err("give `points` or `plane`".into());
+            };
+            let samples = fae::escape::custom::solid_samples(&config.escape, &points)?;
+            Ok(data(json!({ "columns": ss::columns(&samples), "rows": ss::rows(&points, &samples) })))
+        }
         "render" => {
             let config = config_arg(r, "config")?;
             let (w, h) = (u32_arg(r, "width")?, u32_arg(r, "height")?);

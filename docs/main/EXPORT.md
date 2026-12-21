@@ -554,6 +554,31 @@ Runs a Rhai script headlessly and writes the `.fae` it produces:
 `--base` (a starting config for modifier scripts), `--set key=value`,
 `--list-params`. See [SCRIPTING-GUIDE.md](SCRIPTING-GUIDE.md).
 
+### solid-samples
+
+A solid's walk at chosen points, as numbers: what records (`export
+--records`) are for an escape-time picture, which mode D has none of --
+for checking a solid against a model. The config's solid (a Rhai solid,
+or a built-in solid through its twin) is walked on the CPU in f64 as
+mode D walks it (`lang::interp::solid_sample`): its parameters as the
+GPU packs them, its `prepare` run, at most `levels` steps.
+
+```bash
+FractalArtEditor solid-samples -i solid.fae --points pts.txt -o out.csv
+FractalArtEditor solid-samples -i solid.fae --plane=-1.5,-1.5,0;3,0,0;0,3,0 --grid 256x256 -o plane.csv
+```
+
+`--points` is a text file, one `x y z` a line (spaces, tabs or commas;
+`#` comments). `--plane` is the plane's corner and its two edges,
+`ox,oy,oz;ux,uy,uz;vx,vy,vz`, sampled on `--grid` WxH points, corners
+included, row by row (write `--plane=` when it starts with a minus
+sign). The CSV (stdout with `-o -`, the default) has a header and a row
+a point: `x`, `y`, `z`, `distance` (the solid's estimate), `passes` (the
+steps taken), `escaped` (1 where `escaped` ended the walk), then the
+state by field, `s.` and its name (`s.z.x` a vector's part, `s.c.re` a
+complex's, a bool 0 or 1). pyfae's `Engine.solid_samples` gives the
+same table as a numpy array (`escape::solid_samples`).
+
 ---
 
 ## PNG metadata

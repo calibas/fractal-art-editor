@@ -37,6 +37,7 @@ pub mod reference;
 pub mod fields;
 pub mod ifs;
 pub mod custom;
+pub mod solid_samples;
 /// Choosing a formula or colouring as the panel picks one.
 pub mod choose;
 /// The formula language, its own module since 2026-11-02 (`crate::lang`):
