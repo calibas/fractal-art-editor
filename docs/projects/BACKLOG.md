@@ -351,9 +351,11 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
   tiers. Tier 1 built 2026-12-21: the recipe in ESCAPE.md (*A basin
   solid*) and `solid-newton-basins.rhai`, checked against a brute-force
   distance and on the GPU (band-free shading where the heuristic is
-  grainy). Left: tier 2, `INFO.tangent` for solids (a d x 3 Jacobian
-  rooted at the position, `ctx.stretch(u)`), and tier 3, a built-in
-  `basin_distance()`.
+  grainy). Tier 2 built 2026-12-21 on branch `solid-tangent`
+  ([solid-tangent.md](solid-tangent.md)): `INFO.tangent: "position"`,
+  `ctx.dpos` / `dpos_scale` / `stretch` / `dstretch`, the example on it.
+  Left: tier 3, a built-in `basin_distance()`; colourings of solids
+  reading the columns.
 - **Flame solids**: reflection/environment maps (the coat reflects only
   an ambient sky); bump mapping; per-transform materials; positional
   point lights (skipped by choice); per-light shadow strength (import

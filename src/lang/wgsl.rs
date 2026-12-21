@@ -1179,15 +1179,21 @@ fn local_vars(p: &Program) -> Vec<bool> {
     // `d_pixel`'s, is read so), the test does not read it, and it is not
     // one the templates read from the state by name (the derivative, the
     // `aux` words).
-    let derived = |n: &str| ["d_", "dq_", "t_", "tq_", "dj_"].iter().any(|pre| n.starts_with(pre));
+    // A solid's position tangent's too (`derive::with_position_tangent`:
+    // `tz_` its z axis, `tp_` and `tzp_` the previous columns).
+    let derived = |n: &str| ["d_", "dq_", "t_", "tq_", "dj_", "tz_", "tzq_", "tp_", "tpq_", "tzp_", "tzpq_"].iter().any(|pre| n.starts_with(pre));
     let mut in_loop = super::check::Flow::default();
     super::check::flow(&p.loop_body, &mut in_loop);
     let mut in_test = super::check::Flow::default();
     if let Some(t) = &p.bailout {
         super::check::reads(t, &mut in_test);
     }
+    // What the final section reads before it writes (a solid's
+    // `distance`, a function of its own, reading the derivative).
+    let mut in_final = super::check::Flow::default();
+    super::check::flow(&p.final_body, &mut in_final);
     let named: Vec<VarId> = [p.dz_var, p.dzq_var, p.dpixel_var].into_iter().chain(p.aux_fields()).flatten().collect();
-    let free = |i: usize| !in_loop.exposed.contains(&i) && !in_test.exposed.contains(&i) && !named.contains(&i);
+    let free = |i: usize| !in_loop.exposed.contains(&i) && !in_test.exposed.contains(&i) && !in_final.exposed.contains(&i) && !named.contains(&i);
     p.vars
         .iter()
         .enumerate()
@@ -3011,6 +3017,9 @@ impl<'p> Gen<'p> {
             Host::BufferPart => format!("{}buf{}.{}", self.prefix, args.first().and_then(cell_index).unwrap_or(0), part(1)),
             Host::Buffer => format!("fxb_read{}(vec2<f32>({}, {})).{}", args.get(2).and_then(cell_index).unwrap_or(0), a[0], a[1], part(3)),
             Host::BufferTexel => format!("fxb_texel{}(vec2<i32>({}, {})).{}", args.get(2).and_then(cell_index).unwrap_or(0), a[0], a[1], part(3)),
+            // Replaced before any back end runs (`derive::with_position_tangent`);
+            // one left is a bug, and reads as 0 rather than failing a shader.
+            Host::Dpos | Host::DposPrev | Host::DposScale => "0.0".to_string(),
             // A variation's emissions, the flame shader's collector.
             Host::EmitPlot2 if self.emit_z => format!("emit_plot_weighted(vec3<f32>({}, {}, uf_emit_z), {})", a[0], a[1], a[2]),
             Host::EmitOffset2 if self.emit_z => format!("emit_plot_offset(vec3<f32>({}, {}, 0.0), {})", a[0], a[1], a[2]),

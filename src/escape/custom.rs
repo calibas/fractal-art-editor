@@ -2388,6 +2388,59 @@ mod tests {
         assert!(solid_samples(&EscapeConfig::default(), &[[0.0; 3]]).is_err(), "the Mandelbrot is no solid");
     }
 
+    /// **A solid's derivative along its position**
+    /// (docs/projects/solid-tangent.md): the columns `ctx.dpos` gives,
+    /// times `exp(ctx.dpos_scale)`, are the walk's own derivative --
+    /// central differences of `z` after the same steps, through
+    /// `solid_samples` -- on a quaternion Julia map and on one that folds
+    /// (not holomorphic), along all three axes.
+    #[test]
+    fn a_solids_columns_are_its_walks_derivative() {
+        for (what, map) in [
+            ("julia", "s.z = s.z * s.z + quat(-0.4, 0.3, 0.2, 0.1);"),
+            ("fold", "let f = quat(s.z.w.abs(), s.z.x, s.z.y.abs(), s.z.z); s.z = f * f * 0.9 + quat(-0.3, 0.25, -0.1, 0.05);"),
+        ] {
+            let source = format!(
+                "const PARAMS = #{{ levels: #{{ value: 4.0, min: 1.0, max: 64.0 }} }};\n\
+                 const INFO = #{{ title: \"Columns {what}\", radius: 2.0, tangent: \"position\" }};\n\
+                 fn start(pos, p) {{ #{{ z: quat(pos.x, pos.y, pos.z, 0.15), c0: vec3(0.0), sc: 0.0, x0: 0.0, w1: 0.0, z2: 0.0 }} }}\n\
+                 fn step(s, p, ctx) {{\n    {map}\n    let c = ctx.dpos(s.z, 0);\n    s.c0 = vec3(c.x, c.y, c.z);\n    s.x0 = c.w;\n    s.w1 = ctx.dpos(s.z, 1).w;\n    s.z2 = ctx.dpos(s.z, 2).y;\n    s.sc = ctx.dpos_scale;\n    s\n}}\n\
+                 fn escaped(s, p) {{ false }}\n\
+                 fn distance(s, p, ctx) {{ ctx.stretch(s.z, quat(1.0, 0.0, 0.0, 0.0)) }}\n"
+            );
+            let src = CustomSource { dialect: CustomDialect::Rhai, entry: String::new(), source: source.clone(), variations: Vec::new() };
+            let mut esc = EscapeConfig::default();
+            esc.formula = name_of(EntryKind::Solid, &src);
+            esc.custom_formula = Some(src);
+            let pos = [0.21, -0.13, 0.08];
+            let h = 1e-5;
+            let mut pts = vec![pos];
+            for k in 0..3 {
+                for sgn in [1.0, -1.0] {
+                    let mut q = pos;
+                    q[k] += sgn * h;
+                    pts.push(q);
+                }
+            }
+            let s = solid_samples(&esc, &pts).unwrap_or_else(|e| panic!("{what}: {e}"));
+            let get = |i: usize, name: &str| s[i].state.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("{name} in {:?}", s[i].state)).1;
+            let scale = get(0, "sc").exp();
+            // Central differences of z's parts along each axis.
+            let fd = |k: usize, part: &str| (get(1 + 2 * k, part) - get(2 + 2 * k, part)) / (2.0 * h);
+            let close = |a: f64, b: f64, what2: &str| assert!((a - b).abs() <= 1e-4 * (1.0 + b.abs()), "{what}, {what2}: column {a}, difference {b}");
+            close(get(0, "c0.x") * scale, fd(0, "z.x"), "dz.x/dx");
+            close(get(0, "c0.y") * scale, fd(0, "z.y"), "dz.y/dx");
+            close(get(0, "c0.z") * scale, fd(0, "z.z"), "dz.z/dx");
+            close(get(0, "x0") * scale, fd(0, "z.w"), "dz.w/dx");
+            close(get(0, "w1") * scale, fd(1, "z.w"), "dz.w/dy");
+            close(get(0, "z2") * scale, fd(2, "z.y"), "dz.y/dz");
+            // stretch along the real part: ln |d z.w / d pos|, the scale in.
+            let gw = [fd(0, "z.w"), fd(1, "z.w"), fd(2, "z.w")];
+            let want = (gw.iter().map(|g| g * g).sum::<f64>()).sqrt().ln();
+            assert!((s[0].distance - want).abs() < 1e-3, "{what}: stretch {} vs {want}", s[0].distance);
+        }
+    }
+
     /// The Newton's Basins example (docs/experimental/basin-distance-
     /// estimates.md, tier 1): signed by basin -- negative in the chosen
     /// root's, positive in the others' -- and band-free: read where the

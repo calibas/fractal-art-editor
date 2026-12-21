@@ -308,6 +308,15 @@ impl Lowerer<'_> {
                     }
                     // `p.f(v)`: a function parameter of a vector.
                     Expr::MethodCall(f, _) if matches!(owner, Owner::Params) && rest.is_none() && f.args.len() == 1 => self.vec_kind(&f.args[0], scope),
+                    // A solid's `ctx.dpos(s.z, k)` of a vector field: a
+                    // vector of its kind (docs/projects/solid-tangent.md).
+                    Expr::MethodCall(f, _) if matches!(owner, Owner::Ctx) && self.solid && f.name.as_str() == "dpos" && f.args.len() == 2 => {
+                        let kind = self.vec_kind(&f.args[0], scope)?;
+                        match rest {
+                            None => Some(kind),
+                            Some(r) => member_kind(kind, r),
+                        }
+                    }
                     _ => None,
                 }
             }
@@ -454,6 +463,21 @@ impl Lowerer<'_> {
                             let v = self.hold_all(v, "part");
                             let parts = v.parts.into_iter().map(|c| call1("real", mk(ExprKind::Call { name: name.clone(), args: vec![c], user: true }, span), span)).collect();
                             return Ok(Vector::new(v.kind, parts));
+                        }
+                    }
+                    // A solid's `ctx.dpos(s.z, k)`: the field's column
+                    // along axis k, a part at a time.
+                    if let (Owner::Ctx, Expr::MethodCall(f, fp)) = (&owner, first) {
+                        if self.solid && f.name.as_str() == "dpos" && f.args.len() == 2 {
+                            let v = self.dpos_vector(f, *fp, scope)?;
+                            let got = match rest {
+                                Some(r) => self.member(v, r, scope)?,
+                                None => Val::V(v),
+                            };
+                            return match got {
+                                Val::V(v) => Ok(v),
+                                Val::S(_) => self.err(e.position(), VECTOR_WANTED),
+                            };
                         }
                     }
                     let Expr::Property(prop, pp) = first else { return self.err(e.position(), VECTOR_WANTED) };
@@ -785,7 +809,22 @@ impl Lowerer<'_> {
     }
 
     /// Every part of `v` held ([`Self::hold`]).
-    fn hold_all(&mut self, v: Vector, what: &str) -> Vector {
+    /// A solid's `ctx.dpos(s.z, k)` of a vector field: its column along
+    /// axis `k`, a part at a time (docs/projects/solid-tangent.md).
+    pub(super) fn dpos_vector(&mut self, f: &FnCallExpr, fp: Position, scope: &mut Scope) -> R<Vector> {
+        self.needs_position_tangent(fp, "dpos")?;
+        let (kind, parts) = self.dpos_parts(&f.args[0], scope)?;
+        let Some(kind) = kind else { return self.err(fp, "`ctx.dpos` of a number field is a number") };
+        let k = self.dpos_axis(&f.args[1])?;
+        let span = self.pos.span(fp);
+        let parts = parts
+            .into_iter()
+            .map(|part| mk(ExprKind::Call { name: "__dpos".into(), args: vec![part, mk(ExprKind::Int(k), span)], user: false }, span))
+            .collect();
+        Ok(Vector::new(kind, parts))
+    }
+
+    pub(super) fn hold_all(&mut self, v: Vector, what: &str) -> Vector {
         let kind = v.kind;
         let parts = v.parts.into_iter().map(|c| self.hold(c, what)).collect();
         Vector::new(kind, parts)

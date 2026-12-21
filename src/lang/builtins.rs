@@ -228,6 +228,15 @@ pub enum Host {
     BufferPart,
     Buffer,
     BufferTexel,
+    /// A solid's derivative along its position
+    /// (docs/projects/solid-tangent.md): a state part's derivative along
+    /// axis `k` (0, 1, 2), divided by the running scale; the same a pass
+    /// ago; and the scale's log. Placeholders, the first argument a state
+    /// part, the second a literal: `derive::with_position_tangent`
+    /// replaces them, so no back end sees one.
+    Dpos,
+    DposPrev,
+    DposScale,
 }
 
 /// Every host call by its lowered name.
@@ -268,6 +277,9 @@ pub const HOSTS: &[(&str, Host)] = &[
     ("__buffer_part", Host::BufferPart),
     ("__buffer", Host::Buffer),
     ("__buffer_texel", Host::BufferTexel),
+    ("__dpos", Host::Dpos),
+    ("__dpos_prev", Host::DposPrev),
+    ("__dpos_scale", Host::DposScale),
 ];
 
 impl Host {
@@ -303,6 +315,8 @@ impl Host {
             BufferLoad | Buffer => &[F, F, I, I],
             BufferTexelLoad | BufferTexel => &[I, I, I, I],
             BufferPart => &[I, I],
+            Dpos | DposPrev => &[F, I],
+            DposScale => &[],
         }
     }
 
@@ -334,6 +348,11 @@ impl Host {
                 | Host::Buffer
                 | Host::BufferTexel
         )
+    }
+
+    /// Whether a solid's derivative placeholder (`with_position_tangent`).
+    pub fn tangent(self) -> bool {
+        matches!(self, Host::Dpos | Host::DposPrev | Host::DposScale)
     }
 
     /// Whether an escape colouring's (else a simulation model's).

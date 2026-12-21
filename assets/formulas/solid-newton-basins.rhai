@@ -34,10 +34,9 @@
 // z^3 - 1 picture turned about the real axis. Give c an imaginary part
 // and its three roots are apart.
 //
-// The derivative is carried by hand: the three columns along the
-// section's axes, through the map's derivative each step, and the last
-// step's, both rescaled together whenever they grow past 1e10 or shrink
-// past 1e-10 (a converging orbit shrinks them), the scale kept as its log.
+// The derivative is the compiler's (`tangent: "position"`): `ctx.dstretch`
+// is ln |dJ^T u|, its scale in, so the distance is worked out in logs and
+// neither under- nor overflows.
 
 const PARAMS = #{
     c: #{ value: quat(1.0, 0.0, 0.0, 0.0), caption: "C", hint: "The q in q^3 = c: real, i, j, k. Real, the two other roots are a sphere" },
@@ -54,23 +53,13 @@ const INFO = #{
     description: "The basin of one root of q^3 = c under Newton's method on quaternions, as a solid: its distance the band-free basin estimate, signed by basin and marched inside.",
     radius: 2.0,
     march: "inside",
+    tangent: "position",
 };
 
 // The step without the relaxation's share: q - (q^3 - c) / (3 q^2).
 fn newton(q, c) {
     let q2 = q * q;
     q - (q2 * q - c) * inv(q2 * 3.0)
-}
-
-// Its derivative along v: the product rule on (q^3 - c) inv(3 q^2), where
-// d(inv A) = -inv(A) dA inv(A); quaternions do not commute, so each term
-// keeps its order.
-fn newton_along(q, v, c) {
-    let q2 = q * q;
-    let ia = inv(q2 * 3.0);
-    let df = v * q2 + q * v * q + q2 * v;
-    let da = (v * q + q * v) * 3.0;
-    v - (df * ia - (q2 * q - c) * ia * da * ia)
 }
 
 // Root k of q^3 = c: c's cube root in its own complex slice, turned by
@@ -85,40 +74,18 @@ fn cube_root(c, k) {
 
 fn start(pos, p) {
     let z = quat(pos.x, pos.y, pos.z, p.w);
-    #{ z: z, zp: z + quat(1.0e3, 0.0, 0.0, 0.0),
-       m1: quat(1.0, 0.0, 0.0, 0.0), m2: quat(0.0, 1.0, 0.0, 0.0), m3: quat(0.0, 0.0, 1.0, 0.0),
-       p1: quat(0.0, 0.0, 0.0, 0.0), p2: quat(0.0, 0.0, 0.0, 0.0), p3: quat(0.0, 0.0, 0.0, 0.0),
-       ls: 0.0, gone: false }
+    #{ z: z, zp: z + quat(1.0e3, 0.0, 0.0, 0.0), gone: false }
 }
 
 fn step(s, p) {
     let q = s.z;
+    s.zp = q;
     // At q = 0 the step has no inverse: the orbit leaves.
     if length(q) < 1.0e-12 {
         s.gone = true;
-        s.zp = q;
         s.z = quat(1.0e5, 0.0, 0.0, 0.0);
     } else {
-        s.p1 = s.m1;
-        s.p2 = s.m2;
-        s.p3 = s.m3;
-        s.m1 = s.m1 * (1.0 - p.relax) + newton_along(q, s.m1, p.c) * p.relax;
-        s.m2 = s.m2 * (1.0 - p.relax) + newton_along(q, s.m2, p.c) * p.relax;
-        s.m3 = s.m3 * (1.0 - p.relax) + newton_along(q, s.m3, p.c) * p.relax;
-        s.zp = q;
         s.z = q * (1.0 - p.relax) + newton(q, p.c) * p.relax;
-        // Rescaled both ways, the last step's columns with them, so their
-        // difference keeps its meaning.
-        let big = max(length(s.m1), max(length(s.m2), length(s.m3)));
-        if big > 1.0e10 || big < 1.0e-10 {
-            s.m1 = s.m1 / big;
-            s.m2 = s.m2 / big;
-            s.m3 = s.m3 / big;
-            s.p1 = s.p1 / big;
-            s.p2 = s.p2 / big;
-            s.p3 = s.p3 / big;
-            s.ls = s.ls + ln(big);
-        }
     }
     s
 }
@@ -127,40 +94,28 @@ fn escaped(s, p) {
     s.gone || length(s.z - s.zp) < p.eps || length(s.z) > 1.0e4
 }
 
-fn distance(s, p) {
+fn distance(s, p, ctx) {
     let dz = s.z - s.zp;
     let v = length(dz);
     if s.gone || v >= p.eps || length(s.z) > 1.0e4 {
         0.0
     } else {
         let u = dz / max(v, 1.0e-30);
-        // How fast the potential changes across the step's direction:
-        // |dJ^T u|, or |J^T u| for the reading without the difference.
-        let g = if p.estimate == 0 {
-            let a = dot(s.m1 - s.p1, u);
-            let b = dot(s.m2 - s.p2, u);
-            let e = dot(s.m3 - s.p3, u);
-            sqrt(a * a + b * b + e * e)
-        } else {
-            let a = dot(s.m1, u);
-            let b = dot(s.m2, u);
-            let e = dot(s.m3, u);
-            sqrt(a * a + b * b + e * e)
-        };
         let r = sqrt(dot(p.c, p.c)) ** (1.0 / 3.0);
         let quadratic = (p.relax - 1.0).abs() < 1.0e-6;
+        // The basin estimate: the change of the derivative over the last
+        // step, with the log factor where the roots attract quadratically.
+        // The comparison: the derivative itself, under the remaining error
+        // (about A v^2 where quadratic, v where linear).
         let lead = if p.estimate == 1 {
-            // The remaining error: about A v^2 where the roots attract
-            // quadratically (the next step's size), v where linearly.
             if quadratic { v * v / max(r, 1.0e-12) } else { v }
         } else if quadratic {
             0.5 * v * ln(1.0 / (v / max(r, 1.0e-12)))
         } else {
             v
         };
-        // In logs, the derivative's scale apart: it under- and overflows
-        // f32 long before the distance does.
-        let d = min(exp(ln(max(lead, 1.0e-30)) - ln(max(g, 1.0e-30)) - s.ls), 0.2);
+        let lg = if p.estimate == 1 { ctx.stretch(s.z, u) } else { ctx.dstretch(s.z, u) };
+        let d = min(exp(ln(max(lead, 1.0e-30)) - lg), 0.2);
         // Which root the orbit reached: with a real c, by its real part
         // and its distance from the real axis, which the root sphere shares.
         let target = cube_root(p.c, p.root);

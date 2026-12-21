@@ -2082,6 +2082,13 @@ impl Checker {
                 self.error(span, "a buffer is a multi-pass effect's");
                 return None;
             }
+        } else if h.tangent() {
+            // A solid's derivative along its position, which
+            // `derive::with_position_tangent` replaces.
+            if self.kind != EntryKind::Solid {
+                self.error(span, "the derivative along the position is a solid's");
+                return None;
+            }
         } else if self.kind != EntryKind::SimModel {
             self.error(span, "a simulation's framework call is a simulation model's");
             return None;

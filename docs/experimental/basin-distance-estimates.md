@@ -9,7 +9,8 @@
 > that folder). Since it was written, `ctx.period`'s off-by-one (item 1,
 > mentioned in 3.6 and 6.5) is fixed, and tier 1 (6.2, here called tier 1 of
 > three: the recipe and an example) is built: ESCAPE.md's *A basin solid* and
-> `assets/formulas/solid-newton-basins.rhai`.
+> `assets/formulas/solid-newton-basins.rhai`; so is tier 2 (6.3,
+> `INFO.tangent: "position"`, [solid-tangent.md](../projects/solid-tangent.md)).
 
 
 Date: 2026-12-21. Scope: how to give mode D a usable distance for solids defined
