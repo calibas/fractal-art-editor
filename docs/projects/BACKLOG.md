@@ -340,8 +340,12 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
   norm). Researched 2026-12-21:
   [basin-distance-estimates.md](../experimental/basin-distance-estimates.md)
   -- the band-free log form, signed by basin and marched `"inside"`; three
-  tiers (a documented recipe and example; `INFO.tangent` for solids; a
-  built-in `basin_distance`). Not started.
+  tiers. Tier 1 built 2026-12-21: the recipe in ESCAPE.md (*A basin
+  solid*) and `solid-newton-basins.rhai`, checked against a brute-force
+  distance and on the GPU (band-free shading where the heuristic is
+  grainy). Left: tier 2, `INFO.tangent` for solids (a d x 3 Jacobian
+  rooted at the position, `ctx.stretch(u)`), and tier 3, a built-in
+  `basin_distance()`.
 - **Flame solids**: reflection/environment maps (the coat reflects only
   an ambient sky); bump mapping; per-transform materials; positional
   point lights (skipped by choice); per-light shadow strength (import

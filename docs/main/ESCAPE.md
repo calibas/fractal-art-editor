@@ -999,6 +999,28 @@ fn escaped(s, p) {
     solid), and the normal is taken there, so such a distance should be
     signed -- negative in the solid -- for the normal to see both sides.
     `a_solid_marched_inside_changes_only_its_march`.
+- **A basin solid** (an iteration that converges -- Newton's method, an
+  attracting cycle -- the solid one root's basin;
+  [basin-distance-estimates.md](../experimental/basin-distance-estimates.md),
+  tier 1): the escape-time estimate has a basin counterpart. With `v`
+  how far the last step moved the state, `u` its direction and `dJ` the
+  change of the orbit's derivative (its columns along the position's
+  axes, carried by hand) over that step, near a root that attracts
+  quadratically `d = 0.5 v ln(1/(A v)) / |dJ^T u|`, `A` the quadratic
+  constant at the root; where it attracts linearly `v / |dJ^T u|`. The
+  log factor is what keeps it band-free: the remaining error over the
+  derivative halves at each step, so neighbouring rays that converge a
+  step apart read twice apart and the normals come out in bands. Not a
+  bound in 3D (0 at every preimage of the root, unbounded at the
+  preimages of a critical point), so it is signed by basin and marched
+  `"inside"`, and capped. Read it from the step where `v` first falls
+  under the threshold, in logs (the derivative under- and overflows
+  f32), the columns rescaled both ways. `solid-newton-basins.rhai` does
+  this for q^3 = c on quaternions (a real `c` leaves a 2-sphere of
+  roots, which the difference `dJ` handles); checked against a
+  brute-force distance in f64 it reads 0.44 of the true distance at the
+  median, never over, the same whatever the threshold
+  (`newtons_basins_are_signed_and_band_free`).
 - **A solid calls built-in flame variations** (3d-look-and-tools P5,
   C3; 2026-10-19): `vary("name", v)` or `vary("name", v, #{ param:
   value })` of a vector, in `start`, `step` or `distance`, applies the

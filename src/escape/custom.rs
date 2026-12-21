@@ -2388,6 +2388,41 @@ mod tests {
         assert!(solid_samples(&EscapeConfig::default(), &[[0.0; 3]]).is_err(), "the Mandelbrot is no solid");
     }
 
+    /// The Newton's Basins example (docs/experimental/basin-distance-
+    /// estimates.md, tier 1): signed by basin -- negative in the chosen
+    /// root's, positive in the others' -- and band-free: read where the
+    /// step first falls under 1e-2 or under 1e-4, a pass or two apart, the
+    /// estimate agrees to a fraction of a percent, where the remaining
+    /// error over the derivative moves by a factor.
+    #[test]
+    fn newtons_basins_are_signed_and_band_free() {
+        let (_, source) = crate::storage::formula_store::EXAMPLES.iter().find(|(f, _)| *f == "solid-newton-basins.rhai").expect("the example");
+        let src = CustomSource { dialect: CustomDialect::Rhai, entry: String::new(), source: source.to_string(), variations: Vec::new() };
+        let mut esc = EscapeConfig::default();
+        esc.formula = name_of(EntryKind::Solid, &src);
+        esc.custom_formula = Some(src);
+        let points = [[1.5, 0.0, 0.0], [-1.0, 0.2, 0.0], [0.3, 0.6, 0.0], [-0.4, 0.3, 0.2], [0.2, -0.9, 0.1]];
+        let at = |eps: f32, estimate: f32| {
+            let mut e = esc.clone();
+            e.formula_params.insert("eps".into(), eps);
+            e.formula_params.insert("estimate".into(), estimate);
+            solid_samples(&e, &points).expect("samples")
+        };
+        let (coarse, fine) = (at(1e-2, 0.0), at(1e-4, 0.0));
+        assert!(coarse[0].distance < 0.0, "(1.5, 0, 0) reaches the real root: {:?}", coarse[0]);
+        assert!(coarse[1].distance > 0.0, "(-1, 0.2, 0) reaches the sphere: {:?}", coarse[1]);
+        for (k, (a, b)) in coarse.iter().zip(&fine).enumerate() {
+            assert!(b.passes > a.passes, "point {k} read later at 1e-4");
+            if a.distance.abs() < 0.2 {
+                assert!((a.distance - b.distance).abs() <= 0.01 * a.distance.abs(), "point {k}: {} at 1e-2, {} at 1e-4", a.distance, b.distance);
+            }
+        }
+        // Without the log factor the reading depends on where it stops.
+        let (hc, hf) = (at(1e-2, 1.0), at(1e-4, 1.0));
+        let moved = hc.iter().zip(&hf).filter(|(a, b)| a.distance.abs() < 0.2 && (a.distance - b.distance).abs() > 0.2 * a.distance.abs()).count();
+        assert!(moved >= 3, "the heuristic should band: {hc:?} {hf:?}");
+    }
+
     /// The parameter blocks hold 256 floats (64 until 2026-12-21; the
     /// formula sessions ran out: output/formula-sessions-feedback.md,
     /// item 7): a formula takes 256 and is refused at 257, and a solid's
