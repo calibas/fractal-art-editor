@@ -89,7 +89,77 @@ fn distance(s, p, ctx) {
 9. **Docs**: ESCAPE.md's *A Rhai solid* and *A basin solid*; the
    backlog.
 
+## Tier 3: `ctx.basin_distance(s.z)`
+
+**Status (2026-12-21): built**, steps 1-6, unmerged. As planned but
+for one change: it is read in `step` as well as `distance`, as the other
+accessors are -- after the step moves the field it is the same reading
+-- so there is no refusal in `step`. The test the example's band-free
+check makes is within 2% between thresholds now (1% with the known
+`A`): the estimated constant is a little rougher at the coarse one. The
+example's GPU render against tier 2's: mean difference 0.45 of 255.
+
+Planned 2026-12-21, same branch (section 6.4 of the research). The
+recipe needs the root's quadratic constant `A`, which a solid other than
+Newton's on `z^3 - c` does not know; the built-in estimates it, and the
+root's order, from the last three steps' lengths, so a basin solid's
+distance is one call:
+
+```rhai
+fn distance(s, p, ctx) {
+    if !converged { return 0.0; }                    // the solid's test
+    let d = min(ctx.basin_distance(s.z), 0.2);        // the solid's cap
+    if in_my_basin { -d } else { d }                  // the solid's sign
+}
+```
+
+What it computes, with `v_n = |z_n - z_{n-1}|` and `v1`, `v2` the two
+steps before:
+
+- `u = (z_n - z_{n-1}) / v_n`; `lg = ctx.dstretch(s.z, u)`.
+- The order `q = ln(v_n / v1) / ln(v1 / v2)`, where both are known and
+  the denominator is not 0; otherwise 1 (linear).
+- `q > 1.5` (super-attracting, order `k` = `q` rounded, 2 to 4): `A`'s
+  log from `v_n = A v1^k`, `la = (ln v_n - k ln v1) / (k - 1)` (the
+  `(k-1)`th root, the scale `w = A^(1/(k-1)) e` in which `w -> w^k`),
+  and `d = 0.5 v_n ln(1 / (A^(1/(k-1)) v_n)) / |dJ^T u|`, the log factor
+  floored at 1e-3.
+- Otherwise `d = v_n / |dJ^T u|`.
+- In logs: `exp(ln(lead) - lg)`.
+
+Unsigned and uncapped: the solid caps it (free critical points give
+holes -- an estimate without bound) and signs it by basin, as it decides
+when the orbit has converged. Checked first by hand, in a copy of the
+example (`nb_est_check.py`, scratchpad): estimated against the known
+`A`, the ratio to the brute-force distance is the same (median 0.440,
+max 0.610 against 0.609) at thresholds 1e-2, 1e-3 and 1e-4, and with a
+Relaxation of 0.6 or 1.4 or a `c` with an imaginary part the two read
+the same (ratio 1.000, every sign agreeing).
+
+### How
+
+1. **Two placeholders**, `__bprev(part)` (the part as the step began:
+   `z_{n-1}`) and `__bstep(part, i)` (the part's squared change over the
+   step `i` before the last, 1 or 2), solid-only like the others.
+2. **`with_position_tangent` keeps them**: for each part they read, three
+   real state variables (`tbp_`, `tbs1_`, `tbs2_`), set at the loop's
+   start -- `tbs2 = tbs1; tbs1 = (part - tbp)^2; tbp = part` -- and at
+   the init's end to the part and zeros; the placeholders become them.
+3. **The lowering** (`ctx.basin_distance(s.f)`, in `distance`, the field
+   a number or a vector): the statements above, the `dstretch` the same
+   code `ctx.dstretch` emits (one helper).
+4. **The example** uses it: the C-based `A` and the `quadratic` switch
+   go; the Distance option keeps "Error over tangent" as the comparison.
+5. **Tests**: the built-in against the same arithmetic written in Rhai
+   through `solid-samples` (CPU; `the_basin_distance_is_the_estimate_written_out`),
+   the example's `newtons_basins_are_signed_and_band_free`, refusals
+   (without the tangent; a value that is not a state field; a second
+   argument); the example's GPU render against tier 2's.
+6. **Docs**: ESCAPE.md (*A Rhai solid*'s tangent item, *A basin solid*),
+   the research note, BACKLOG.
+
 ## Not here
 
-Tier 3 (a built-in `basin_distance()`), and the colouring options for
-solids the user plans, which can read `ctx.dpos`.
+The colouring options for solids the user plans, which can read
+`ctx.dpos`; `ctx.order` and a convergent smooth count (research 6.4's
+optional extras), which they might want.

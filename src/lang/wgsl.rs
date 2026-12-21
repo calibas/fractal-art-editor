@@ -3019,7 +3019,7 @@ impl<'p> Gen<'p> {
             Host::BufferTexel => format!("fxb_texel{}(vec2<i32>({}, {})).{}", args.get(2).and_then(cell_index).unwrap_or(0), a[0], a[1], part(3)),
             // Replaced before any back end runs (`derive::with_position_tangent`);
             // one left is a bug, and reads as 0 rather than failing a shader.
-            Host::Dpos | Host::DposPrev | Host::DposScale => "0.0".to_string(),
+            Host::Dpos | Host::DposPrev | Host::DposScale | Host::BasinPrev | Host::BasinStep => "0.0".to_string(),
             // A variation's emissions, the flame shader's collector.
             Host::EmitPlot2 if self.emit_z => format!("emit_plot_weighted(vec3<f32>({}, {}, uf_emit_z), {})", a[0], a[1], a[2]),
             Host::EmitOffset2 if self.emit_z => format!("emit_plot_offset(vec3<f32>({}, {}, 0.0), {})", a[0], a[1], a[2]),

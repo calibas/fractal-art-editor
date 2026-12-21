@@ -4652,7 +4652,7 @@ impl<'s> Lowerer<'s> {
                             self.needs_position_tangent(*p, "dpos_scale")?;
                             Ok(mk(ExprKind::Call { name: "__dpos_scale".into(), args: Vec::new(), user: false }, span))
                         }
-                        o => self.err(*p, format!("a solid's context has `dpos(field, k)`, `dpos_scale`, `stretch(field, u)` and `dstretch(field, u)`; not `{o}`")),
+                        o => self.err(*p, format!("a solid's context has `dpos(field, k)`, `dpos_scale`, `stretch(field, u)`, `dstretch(field, u)` and `basin_distance(field)`; not `{o}`")),
                     },
                     Base::Ctx => match name {
                         // `ismand` is 1 on the parameter plane.
@@ -5124,10 +5124,13 @@ impl<'s> Lowerer<'s> {
     fn solid_ctx_call(&mut self, f: &FnCallExpr, p: Position, scope: &mut Scope) -> R<ast::Expr> {
         let span = self.pos.span(p);
         let name = f.name.as_str();
-        if !matches!(name, "dpos" | "stretch" | "dstretch") {
-            return self.err(p, format!("a solid's context has `dpos(field, k)`, `dpos_scale`, `stretch(field, u)` and `dstretch(field, u)`; not `{name}`"));
+        if !matches!(name, "dpos" | "stretch" | "dstretch" | "basin_distance") {
+            return self.err(p, format!("a solid's context has `dpos(field, k)`, `dpos_scale`, `stretch(field, u)`, `dstretch(field, u)` and `basin_distance(field)`; not `{name}`"));
         }
         self.needs_position_tangent(p, name)?;
+        if name == "basin_distance" {
+            return self.basin_distance(f, p, scope);
+        }
         if f.args.len() != 2 {
             let shape = if name == "dpos" { "(s.z, k)" } else { "(s.z, u)" };
             return self.err(p, format!("`ctx.{name}{shape}`"));
@@ -5158,12 +5161,21 @@ impl<'s> Lowerer<'s> {
             }
             None => vec![self.expr(&f.args[1], scope)?],
         };
+        self.stretch_of(&parts, &u, name == "dstretch", p)
+    }
+
+    /// `ln |J^T u|` of a field's parts along `u` (a part each), `J` its
+    /// columns -- or their change over the last step, `diff` -- with the
+    /// scale in: `ctx.stretch` and `ctx.dstretch`.
+    fn stretch_of(&mut self, parts: &[ast::Expr], u: &[ast::Expr], diff: bool, p: Position) -> R<ast::Expr> {
+        let span = self.pos.span(p);
+        let host = |h: &str, part: &ast::Expr, k: i64| mk(ExprKind::Call { name: h.into(), args: vec![part.clone(), mk(ExprKind::Int(k), span)], user: false }, span);
         let bin = |op: BinOp, a: ast::Expr, b: ast::Expr| mk(ExprKind::Binary(op, Box::new(a), Box::new(b)), span);
         let mut sum: Option<ast::Expr> = None;
         for k in 0..3 {
             let mut dot: Option<ast::Expr> = None;
-            for (part, ui) in parts.iter().zip(&u) {
-                let col = if name == "dstretch" {
+            for (part, ui) in parts.iter().zip(u) {
+                let col = if diff {
                     bin(BinOp::Sub, host("__dpos", part, k), host("__dpos_prev", part, k))
                 } else {
                     host("__dpos", part, k)
@@ -5190,6 +5202,77 @@ impl<'s> Lowerer<'s> {
         let half = bin(BinOp::Mul, mk(ExprKind::Float(0.5), span), log);
         let scale = mk(ExprKind::Call { name: "__dpos_scale".into(), args: Vec::new(), user: false }, span);
         Ok(bin(BinOp::Add, half, scale))
+    }
+
+    /// `ctx.basin_distance(s.field)` (docs/projects/solid-tangent.md, tier
+    /// 3): the band-free basin distance of a field that converges, its
+    /// root's order and constant estimated from the last three steps. With
+    /// `v` the last step's length, `v1` and `v2` the two before's and `u`
+    /// its direction: the order `q = ln(v / v1) / ln(v1 / v2)` (1 where the
+    /// history is short or flat); past 1.5, `k` = `q` rounded (2 to 4),
+    /// the constant's log `la = (ln v - k ln v1) / (k - 1)` and the
+    /// estimate `0.5 v ln(1 / (A^(1/(k-1)) v)) / |dJ^T u|`, the log factor
+    /// floored at 1e-3; else `v / |dJ^T u|`. Worked in logs, unsigned and
+    /// uncapped: the solid signs it by basin and caps it.
+    fn basin_distance(&mut self, f: &FnCallExpr, p: Position, scope: &mut Scope) -> R<ast::Expr> {
+        if f.args.len() != 1 {
+            return self.err(p, "`ctx.basin_distance(s.z)`: the state field that converges");
+        }
+        if self.pure {
+            return self.err(p, "`ctx.basin_distance` sets values: read it in `distance` or `step`");
+        }
+        let span = self.pos.span(p);
+        let (_, parts) = self.dpos_parts(&f.args[0], scope)?;
+        let bin = |op: BinOp, a: ast::Expr, b: ast::Expr| mk(ExprKind::Binary(op, Box::new(a), Box::new(b)), span);
+        let flt = |x: f64| mk(ExprKind::Float(x), span);
+        let call = |name: &str, args: Vec<ast::Expr>| mk(ExprKind::Call { name: name.into(), args, user: false }, span);
+        let sum = |terms: Vec<ast::Expr>| terms.into_iter().reduce(|a, b| bin(BinOp::Add, a, b)).expect("a part");
+        // The last step, its length (floored) and direction.
+        let moved: Vec<ast::Expr> = parts.iter().map(|part| bin(BinOp::Sub, part.clone(), call("__bprev", vec![part.clone()]))).collect();
+        let moved: Vec<ast::Expr> = moved.into_iter().map(|m| self.hold(m, "bmove")).collect();
+        let v = call("sqrt", vec![sum(moved.iter().map(|m| bin(BinOp::Mul, m.clone(), m.clone())).collect())]);
+        let v = self.min_max(v, flt(1e-30), true, p)?;
+        let u: Vec<ast::Expr> = moved.iter().map(|m| bin(BinOp::Div, m.clone(), v.clone())).collect();
+        let u: Vec<ast::Expr> = u.into_iter().map(|x| self.hold(x, "bdir")).collect();
+        let lg = self.stretch_of(&parts, &u, true, p)?;
+        let lg = self.hold(lg, "bstretch");
+        // The two steps before: their squared lengths, and logs.
+        let before = |i: i64| sum(parts.iter().map(|part| call("__bstep", vec![part.clone(), mk(ExprKind::Int(i), span)])).collect());
+        let s1 = self.hold(before(1), "bstep");
+        let s2 = self.hold(before(2), "bstep");
+        let lv = self.hold(call("log", vec![v.clone()]), "blog");
+        let f1 = self.min_max(s1.clone(), flt(1e-30), true, p)?;
+        let lp = self.hold(bin(BinOp::Mul, flt(0.5), call("log", vec![f1])), "blog");
+        let f2 = self.min_max(s2.clone(), flt(1e-30), true, p)?;
+        let lpp = self.hold(bin(BinOp::Mul, flt(0.5), call("log", vec![f2])), "blog");
+        let local = |l: &mut Self, what: &str, init: ast::Expr| {
+            let name = l.local(what, TypeName::Float);
+            l.pending.push(ast::Stmt::Decl { ty: TypeName::Float, name: name.clone(), init: Some(init), dims: None, span });
+            mk(ExprKind::Name(name), span)
+        };
+        // The order: where both steps before are known and differ.
+        let den = self.hold(bin(BinOp::Sub, lp.clone(), lpp.clone()), "bden");
+        let order = local(self, "border", flt(1.0));
+        let known = bin(BinOp::And, bin(BinOp::Gt, s2, flt(0.0)), bin(BinOp::Gt, bin(BinOp::Mul, den.clone(), den.clone()), flt(1e-12)));
+        let ratio = bin(BinOp::Div, bin(BinOp::Sub, lv.clone(), lp.clone()), den);
+        self.pending.push(ast::Stmt::If { arms: vec![(known, vec![assign(order.clone(), ratio, span)])], otherwise: None, span });
+        // The lead: `v`, or past 1.5 the band-free form with the order
+        // rounded and the constant estimated.
+        let lead = local(self, "blead", v.clone());
+        let k = local(self, "border", flt(2.0));
+        let lg_k = |k: &ast::Expr| bin(BinOp::Div, bin(BinOp::Sub, lv.clone(), bin(BinOp::Mul, k.clone(), lp.clone())), bin(BinOp::Sub, k.clone(), flt(1.0)));
+        let factor = bin(BinOp::Sub, flt(0.0), bin(BinOp::Add, lg_k(&k), lv.clone()));
+        let g = local(self, "bfactor", flt(0.0));
+        let super_attracting = vec![
+            ast::Stmt::If { arms: vec![(bin(BinOp::Gt, order.clone(), flt(2.5)), vec![assign(k.clone(), flt(3.0), span)])], otherwise: None, span },
+            ast::Stmt::If { arms: vec![(bin(BinOp::Gt, order.clone(), flt(3.5)), vec![assign(k.clone(), flt(4.0), span)])], otherwise: None, span },
+            assign(g.clone(), factor, span),
+            ast::Stmt::If { arms: vec![(bin(BinOp::Lt, g.clone(), flt(1e-3)), vec![assign(g.clone(), flt(1e-3), span)])], otherwise: None, span },
+            assign(lead.clone(), bin(BinOp::Mul, bin(BinOp::Mul, flt(0.5), v), g), span),
+        ];
+        self.pending.push(ast::Stmt::If { arms: vec![(bin(BinOp::Gt, order, flt(1.5)), super_attracting)], otherwise: None, span });
+        let floored = self.min_max(lead, flt(1e-30), true, p)?;
+        Ok(call("exp", vec![bin(BinOp::Sub, call("log", vec![floored]), lg)]))
     }
 
     /// `vary("name", z)` or `vary("name", z, #{ param: value, ... })`: the
@@ -6182,6 +6265,9 @@ fn escaped(s, p) {
         refused(tangent, "", "ctx.dpos(s.z.x * 2.0, 0)", "a state field's");
         refused(tangent, "", "ctx.stretch(s.z, vec3(1.0, 0.0, 0.0))", "the field's kind, a `quat`");
         refused(tangent, "", "ctx.julia", "a solid's context has");
+        refused("", "", "ctx.basin_distance(s.z)", "declare it");
+        refused(tangent, "", "ctx.basin_distance(s.z * 2.0)", "a state field's");
+        refused(tangent, "", "ctx.basin_distance(s.z, 1.0)", "`ctx.basin_distance(s.z)`");
         // And where it can: a number field's column, a part of a vector's,
         // the scale, both stretches.
         let src = format!(
@@ -6189,7 +6275,7 @@ fn escaped(s, p) {
              fn start(pos, p) {{ #{{ z: quat(pos.x, pos.y, pos.z, 0.0), k: pos.x }} }}\n\
              fn step(s, p, ctx) {{\n    s.z = s.z * s.z + quat(-0.4, 0.3, 0.2, 0.1);\n    s.k = s.k * s.z.w + ctx.dpos(s.z, 1).y + ctx.dpos(s.k, 2);\n    s\n}}\n\
              fn escaped(s, p) {{ length(s.z) > 4.0 }}\n\
-             fn distance(s, p, ctx) {{ ctx.stretch(s.z, s.z) - ctx.dstretch(s.k, 1.0) + ctx.dpos_scale }}\n"
+             fn distance(s, p, ctx) {{ ctx.stretch(s.z, s.z) - ctx.dstretch(s.k, 1.0) + ctx.dpos_scale + ctx.basin_distance(s.z) + ctx.basin_distance(s.k) }}\n"
         );
         solid(&src).unwrap_or_else(|d| panic!("{:?}", d.iter().map(|x| x.render(&src)).collect::<Vec<_>>()));
     }

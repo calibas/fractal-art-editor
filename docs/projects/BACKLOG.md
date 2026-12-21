@@ -353,9 +353,11 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
   distance and on the GPU (band-free shading where the heuristic is
   grainy). Tier 2 built 2026-12-21 on branch `solid-tangent`
   ([solid-tangent.md](solid-tangent.md)): `INFO.tangent: "position"`,
-  `ctx.dpos` / `dpos_scale` / `stretch` / `dstretch`, the example on it.
-  Left: tier 3, a built-in `basin_distance()`; colourings of solids
-  reading the columns.
+  `ctx.dpos` / `dpos_scale` / `stretch` / `dstretch`, the example on it;
+  tier 3 too, `ctx.basin_distance(s.z)` (the order and the root's
+  constant estimated from the last three steps). Left: colourings of
+  solids reading the columns; `ctx.order` and a convergent smooth count
+  (research 6.4's extras).
 - **Flame solids**: reflection/environment maps (the coat reflects only
   an ambient sky); bump mapping; per-transform materials; positional
   point lights (skipped by choice); per-light shadow strength (import

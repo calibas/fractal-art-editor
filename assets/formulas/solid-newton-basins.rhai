@@ -12,13 +12,13 @@
 //
 // dJ the change of the orbit's derivative over the last step (the
 // difference needs no root, and with a real c it cancels the directions
-// the root sphere leaves unchanged), A = 1 / |c|^(1/3), the quadratic
-// constant at the roots. Without the log factor -- the remaining error
-// over the derivative, the Distance option's second choice -- the
-// estimate halves each time a neighbouring ray needs one more step to
-// converge, so the march's steps and the normals come out in bands.
-// With a Relaxation other than 1 the roots attract linearly, and the
-// estimate is v / |dJ^T u|, which has no log and no bound.
+// the root sphere leaves unchanged), A the quadratic constant at the
+// root. Without the log factor -- the remaining error over the
+// derivative, the Distance option's second choice -- the estimate halves
+// each time a neighbouring ray needs one more step to converge, so the
+// march's steps and the normals come out in bands. With a Relaxation
+// other than 1 the roots attract linearly, and the estimate is
+// v / |dJ^T u|, which has no log and no bound.
 //
 // Neither is a bound in 3D: a basin's potential reads 0 at every preimage
 // of its root and has no limit at the preimages of a critical point. So
@@ -34,9 +34,12 @@
 // z^3 - 1 picture turned about the real axis. Give c an imaginary part
 // and its three roots are apart.
 //
-// The derivative is the compiler's (`tangent: "position"`): `ctx.dstretch`
-// is ln |dJ^T u|, its scale in, so the distance is worked out in logs and
-// neither under- nor overflows.
+// `ctx.basin_distance(s.z)` is that estimate: the derivative the
+// compiler's (`tangent: "position"`), worked out in logs so it neither
+// under- nor overflows, and the order of convergence and A read from the
+// last three steps' lengths, so it needs neither this map's constant nor
+// whether it is relaxed. It is unsigned and uncapped; the solid signs and
+// caps it.
 
 const PARAMS = #{
     c: #{ value: quat(1.0, 0.0, 0.0, 0.0), caption: "C", hint: "The q in q^3 = c: real, i, j, k. Real, the two other roots are a sphere" },
@@ -100,22 +103,17 @@ fn distance(s, p, ctx) {
     if s.gone || v >= p.eps || length(s.z) > 1.0e4 {
         0.0
     } else {
-        let u = dz / max(v, 1.0e-30);
-        let r = sqrt(dot(p.c, p.c)) ** (1.0 / 3.0);
-        let quadratic = (p.relax - 1.0).abs() < 1.0e-6;
-        // The basin estimate: the change of the derivative over the last
-        // step, with the log factor where the roots attract quadratically.
-        // The comparison: the derivative itself, under the remaining error
-        // (about A v^2 where quadratic, v where linear).
-        let lead = if p.estimate == 1 {
-            if quadratic { v * v / max(r, 1.0e-12) } else { v }
-        } else if quadratic {
-            0.5 * v * ln(1.0 / (v / max(r, 1.0e-12)))
+        let d = if p.estimate == 1 {
+            // The comparison: the remaining error (about A v^2 where
+            // quadratic, A = 1 / |c|^(1/3) here; v where linear) over the
+            // derivative itself.
+            let r = sqrt(dot(p.c, p.c)) ** (1.0 / 3.0);
+            let left = if (p.relax - 1.0).abs() < 1.0e-6 { v * v / max(r, 1.0e-12) } else { v };
+            exp(ln(max(left, 1.0e-30)) - ctx.stretch(s.z, dz / max(v, 1.0e-30)))
         } else {
-            v
+            ctx.basin_distance(s.z)
         };
-        let lg = if p.estimate == 1 { ctx.stretch(s.z, u) } else { ctx.dstretch(s.z, u) };
-        let d = min(exp(ln(max(lead, 1.0e-30)) - lg), 0.2);
+        let d = min(d, 0.2);
         // Which root the orbit reached: with a real c, by its real part
         // and its distance from the real axis, which the root sphere shares.
         let target = cube_root(p.c, p.root);

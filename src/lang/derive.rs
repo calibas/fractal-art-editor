@@ -829,9 +829,24 @@ pub fn with_position_tangent(p: &Program) -> Result<Program, String> {
     // The placeholders: the parts they read, now and a pass ago.
     let mut targets = vec![false; p.vars.len()];
     let mut prev = vec![false; p.vars.len()];
+    // The parts `ctx.basin_distance` reads as the last step began, and
+    // the lengths of the steps before.
+    let mut basin = vec![false; p.vars.len()];
     let mut wrong: Option<String> = None;
     for body in [&p.loop_body, &p.final_body] {
         hosts_in(body, &mut |h, args| {
+            let state = |a: Option<&IExpr>| match a.map(|a| &a.kind) {
+                Some(IExprKind::Var(v)) if p.vars[*v].ty == Ty::Float && !p.vars[*v].global => Some(*v),
+                _ => None,
+            };
+            if matches!(h, Host::BasinPrev | Host::BasinStep) {
+                let step = h == Host::BasinPrev || matches!(args.get(1).map(|a| &a.kind), Some(IExprKind::Int(1 | 2)));
+                match state(args.first()) {
+                    Some(v) if step => basin[v] = true,
+                    _ => wrong = Some("`ctx.basin_distance` reads a field of the state, a number or a vector: `ctx.basin_distance(s.z)`".into()),
+                }
+                return;
+            }
             if !matches!(h, Host::Dpos | Host::DposPrev) {
                 return;
             }
@@ -909,6 +924,26 @@ pub fn with_position_tangent(p: &Program) -> Result<Program, String> {
     };
     let scale = real_var(&mut out, "t_scale");
     let norm = real_var(&mut out, "t_norm");
+    // `ctx.basin_distance`'s history: each part as the step began, and
+    // its squared change over the two steps before -- set as each pass
+    // begins, before the step moves it.
+    let mut history: Vec<Option<[VarId; 3]>> = vec![None; p.vars.len()];
+    let mut moves = Vec::new();
+    let mut settle = Vec::new();
+    for i in (0..p.vars.len()).filter(|&i| basin[i]) {
+        let name = p.vars[i].name.clone();
+        let h = [real_var(&mut out, &format!("tbp_{name}")), real_var(&mut out, &format!("tbs1_{name}")), real_var(&mut out, &format!("tbs2_{name}"))];
+        let fv = |v: VarId| IExpr { kind: IExprKind::Var(v), ty: Ty::Float };
+        let change = IExpr { kind: IExprKind::Binary(BinOp::Sub, Box::new(fv(i)), Box::new(fv(h[0]))), ty: Ty::Float };
+        moves.push(IStmt::Assign(Place::Var(h[2]), fv(h[1])));
+        moves.push(IStmt::Assign(Place::Var(h[1]), IExpr { kind: IExprKind::Binary(BinOp::Mul, Box::new(change.clone()), Box::new(change)), ty: Ty::Float }));
+        moves.push(IStmt::Assign(Place::Var(h[0]), fv(i)));
+        settle.push(IStmt::Assign(Place::Var(h[0]), fv(i)));
+        for &s in &h[1..] {
+            settle.push(IStmt::Assign(Place::Var(s), IExpr { kind: IExprKind::Float(0.0), ty: Ty::Float }));
+        }
+        history[i] = Some(h);
+    }
     // The previous columns: the fields' pairs as each pass begins.
     let mut prev_xy: Vec<Option<(VarId, VarId)>> = vec![None; p.vars.len()];
     let mut prev_z: Vec<Option<(VarId, VarId)>> = vec![None; p.vars.len()];
@@ -929,6 +964,7 @@ pub fn with_position_tangent(p: &Program) -> Result<Program, String> {
         }
     }
     body.splice(0..0, copies);
+    body.splice(0..0, moves);
 
     // The pass's end: what passes on, divided by its largest entry.
     let mut flow_of_loop = super::check::Flow::default();
@@ -981,6 +1017,14 @@ pub fn with_position_tangent(p: &Program) -> Result<Program, String> {
             Host::Dpos => part().map(|(v, k)| column((&pair_xy, &pair_z), v, k)),
             Host::DposPrev => part().map(|(v, k)| column((&prev_xy, &prev_z), v, k)),
             Host::DposScale => Some(fvar(scale)),
+            Host::BasinPrev => match &args[0].kind {
+                IExprKind::Var(v) => history[*v].map(|h| fvar(h[0])),
+                _ => None,
+            },
+            Host::BasinStep => match (&args[0].kind, &args[1].kind) {
+                (IExprKind::Var(v), IExprKind::Int(k)) => history[*v].map(|h| fvar(h[*k as usize])),
+                _ => None,
+            },
             _ => None,
         }
     };
@@ -993,6 +1037,8 @@ pub fn with_position_tangent(p: &Program) -> Result<Program, String> {
         set(scale, flt(0.0)),
     ];
     first.extend(init);
+    // The history starts where `start` leaves the state.
+    first.extend(settle);
     out.init = first;
     out.loop_body = replace_hosts(&body, &swap);
     out.final_body = replace_hosts(&p.final_body, &swap);

@@ -237,6 +237,11 @@ pub enum Host {
     Dpos,
     DposPrev,
     DposScale,
+    /// The same pass's placeholders for `ctx.basin_distance`: a state
+    /// part as the last step began, and its squared change over the step
+    /// `i` (1 or 2) before the last.
+    BasinPrev,
+    BasinStep,
 }
 
 /// Every host call by its lowered name.
@@ -280,6 +285,8 @@ pub const HOSTS: &[(&str, Host)] = &[
     ("__dpos", Host::Dpos),
     ("__dpos_prev", Host::DposPrev),
     ("__dpos_scale", Host::DposScale),
+    ("__bprev", Host::BasinPrev),
+    ("__bstep", Host::BasinStep),
 ];
 
 impl Host {
@@ -317,6 +324,8 @@ impl Host {
             BufferPart => &[I, I],
             Dpos | DposPrev => &[F, I],
             DposScale => &[],
+            BasinPrev => &[F],
+            BasinStep => &[F, I],
         }
     }
 
@@ -352,7 +361,7 @@ impl Host {
 
     /// Whether a solid's derivative placeholder (`with_position_tangent`).
     pub fn tangent(self) -> bool {
-        matches!(self, Host::Dpos | Host::DposPrev | Host::DposScale)
+        matches!(self, Host::Dpos | Host::DposPrev | Host::DposScale | Host::BasinPrev | Host::BasinStep)
     }
 
     /// Whether an escape colouring's (else a simulation model's).
