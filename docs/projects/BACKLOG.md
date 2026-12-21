@@ -337,7 +337,11 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 - **Distance estimates for basin solids** (item 12): `INFO.march:
   "inside"` works, but a convergent (basin) solid has no engine help;
   Quaternion Basins uses a heuristic (remaining error over the tangent's
-  norm). Research.
+  norm). Researched 2026-12-21:
+  [basin-distance-estimates.md](../experimental/basin-distance-estimates.md)
+  -- the band-free log form, signed by basin and marched `"inside"`; three
+  tiers (a documented recipe and example; `INFO.tangent` for solids; a
+  built-in `basin_distance`). Not started.
 - **Flame solids**: reflection/environment maps (the coat reflects only
   an ambient sky); bump mapping; per-transform materials; positional
   point lights (skipped by choice); per-light shadow strength (import
