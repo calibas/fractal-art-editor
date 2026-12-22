@@ -1485,6 +1485,21 @@ mod tests {
         }
     }
 
+    /// A UF array declared in a loop keeps its values from one pass to
+    /// the next (UF promises none), and the Rhai it converts to keeps
+    /// them too: its `array(n, 0.0)`, which zeroes each time it is made,
+    /// is not written inside the loop.
+    #[test]
+    fn a_uf_array_declared_in_a_loop_converts_as_it_runs() {
+        use super::super::interp::{run, Env, ParamValues};
+        let src = "A {\ninit:\n z = 0\nloop:\n int i = 0\n while i < 3\n  float a[8]\n  a[0] = a[0] + 1\n  z = a[0]\n  i = i + 1\n endwhile\nbailout:\n |z| < 1e9\n}";
+        let uf = programs(src, Dialect::UltraFractal).remove(0);
+        let back = super::super::rhai::program(&round_trip(&uf)).expect("compiles");
+        let z = |p: &Program, n: u32| run(p, &ParamValues::defaults(p), None, &Env::at(super::super::builtins::C64::new(0.3, -0.2), n)).z.re;
+        assert_eq!([z(&uf, 1), z(&uf, 2)], [3.0, 6.0]);
+        assert_eq!([z(&back, 1), z(&back, 2)], [3.0, 6.0]);
+    }
+
     /// Sizes the settings fix (step 3f) convert as written: the Rhai,
     /// checked at other settings, has the UF's sizes there and runs as it.
     #[test]

@@ -1103,6 +1103,22 @@ fn array_copy(p: &Program, zero: &IStmt, the_loop: &IStmt) -> Option<(VarId, Var
     (i == k && matches!(j.kind, IExprKind::Var(x) if x == *k)).then_some((*dst, *src))
 }
 
+/// An array filled with zeros as Rhai's `array(n, 0.0)` writes it: its
+/// counter ([`ZERO_FILL`], a name no script can write) set to zero, then
+/// the loop setting each element. The array.
+fn zero_fill(p: &Program, zero: &IStmt, the_loop: &IStmt) -> Option<VarId> {
+    let IStmt::Assign(Place::Var(k), _) = zero else { return None };
+    if !p.vars[*k].name.ends_with(ZERO_FILL) {
+        return None;
+    }
+    let IStmt::While { body, .. } = the_loop else { return None };
+    let [IStmt::SetElem { var, .. }, _] = &body[..] else { return None };
+    Some(*var)
+}
+
+/// What names the counter of a fill with zeros ([`zero_fill`]).
+pub(super) const ZERO_FILL: &str = "zero fill";
+
 /// The arrays a body only builds from literals and reads -- a table: each
 /// element set once, a literal at a literal place, the whole array never
 /// set -- with their elements in order. A variation writes each as a
@@ -2861,6 +2877,16 @@ impl<'p> Gen<'p> {
                         i += 2;
                         continue;
                     }
+                }
+            }
+            // An array of zeros made: WGSL's zero value, for the same
+            // reason (cut_kaleido's twin ran 50% slower for the loop,
+            // jac_cn's 43%).
+            if let Some(v) = stmts.get(i + 1).and_then(|next| zero_fill(self.p, &stmts[i], next)) {
+                if self.global_slots[v].is_none() {
+                    let _ = writeln!(out, "{}{} = {}();", "    ".repeat(depth), self.var(v), var_ty(&self.p.vars[v]));
+                    i += 2;
+                    continue;
                 }
             }
             // In an effect, Rhai's `min` and `max` (and so `clamp`), which
@@ -6177,6 +6203,7 @@ fn step(s, p) {
              fn escaped(s, p) { false }\n",
         )
         .expect("compiles");
+        assert!(formula(&p).contains("= array<f32, 8>();"), "WGSL's zero value, not a loop:\n{}", formula(&p));
         let Some(out) = gpu_one_step(&p, &[(0.3, -0.2, 0.0)]) else {
             eprintln!("no GPU");
             return;

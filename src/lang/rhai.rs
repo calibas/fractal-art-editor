@@ -4953,18 +4953,25 @@ impl<'s> Lowerer<'s> {
             // declaration is hoisted to the function's top, so its zeros
             // hold only the first time, and an array made in a loop or a
             // helper called again kept the last one's values (the formula
-            // sessions, 2026-12-22).
-            {
-                let i = self.local("i", TypeName::Int);
-                let at = |k: &str| mk(ExprKind::Name(k.to_string()), span);
-                self.pending.push(ast::Stmt::Decl { ty: TypeName::Int, name: i.clone(), init: Some(mk(ExprKind::Int(0), span)), dims: None, span });
-                let body = vec![
-                    assign(mk(ExprKind::Index(name.clone(), vec![at(&i)]), span), v, span),
-                    assign(at(&i), mk(ExprKind::Binary(BinOp::Add, Box::new(at(&i)), Box::new(mk(ExprKind::Int(1), span))), span), span),
-                ];
-                let cond = mk(ExprKind::Binary(BinOp::Lt, Box::new(at(&i)), Box::new(n)), span);
-                self.pending.push(ast::Stmt::While { cond, body, span });
+            // sessions, 2026-12-22). A zero fill's counter is named for
+            // it: the GPU's is WGSL's own zero value (`wgsl::zero_fill`).
+            fn is_zero(e: &ast::Expr) -> bool {
+                match &e.kind {
+                    ExprKind::Int(0) | ExprKind::Bool(false) => true,
+                    ExprKind::Float(x) => x.to_bits() == 0,
+                    ExprKind::Complex(a, b) => is_zero(a) && is_zero(b),
+                    _ => false,
+                }
             }
+            let i = self.local(if is_zero(&v) { super::wgsl::ZERO_FILL } else { "i" }, TypeName::Int);
+            let at = |k: &str| mk(ExprKind::Name(k.to_string()), span);
+            self.pending.push(ast::Stmt::Decl { ty: TypeName::Int, name: i.clone(), init: Some(mk(ExprKind::Int(0), span)), dims: None, span });
+            let body = vec![
+                assign(mk(ExprKind::Index(name.clone(), vec![at(&i)]), span), v, span),
+                assign(at(&i), mk(ExprKind::Binary(BinOp::Add, Box::new(at(&i)), Box::new(mk(ExprKind::Int(1), span))), span), span),
+            ];
+            let cond = mk(ExprKind::Binary(BinOp::Lt, Box::new(at(&i)), Box::new(n)), span);
+            self.pending.push(ast::Stmt::While { cond, body, span });
             return Ok(mk(ExprKind::Name(name), span));
         }
         Ok(match name {
