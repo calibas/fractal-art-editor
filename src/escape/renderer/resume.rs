@@ -22,7 +22,8 @@
 //! the passes past those measured; not below them, since a window's fixed
 //! part -- the state's load and store, the start, the colour -- does not
 //! shrink with fewer passes). A row not yet measured is priced at twice the
-//! costliest that is. A band takes rows while their prices fit the target;
+//! costliest that is. A band takes rows, eight at a time (a workgroup's),
+//! while their prices fit the target;
 //! a window takes as many passes as eight of the costliest rows hold, at
 //! most twice the last window's. The first band of a render is one pass
 //! over the model's rows (the weight times the row's pixels, against
@@ -68,6 +69,10 @@ pub const RESUME_THRESHOLD: f64 = 2.0e7;
 /// thousand lanes at once, about 100 ms; the weight errs high, so in
 /// practice less.
 const FIRST_WINDOW_UNITS: f64 = 3.0e10;
+
+/// The rows of a workgroup, the fewest a dispatch runs: a band is whole
+/// ones, but for the picture's last.
+const GROUP_ROWS: u32 = 8;
 
 /// A window's GPU-time target when the caller sets none (the app's): a
 /// frame's share, with the watchdog's two seconds far away.
@@ -376,25 +381,28 @@ impl EscapeRenderer {
             rs.passes = passes;
             rs.window_end = rs.next.saturating_add(passes).min(max_iter);
         }
-        // The band: rows from here while their prices fit the target, one
-        // at least. Before any measurement, the model's band, at most 64k
-        // pixels (the model knows the formula's step, not the state's load
-        // and store, which at 1080p cost a second a pass).
+        // The band: rows from here while their prices fit the target, in
+        // whole workgroups, one at least -- a dispatch runs nothing less,
+        // and rows it ran past an uneven band's end would run this window
+        // again in the next. Before any measurement, the model's band, at
+        // most 64k pixels (the model knows the formula's step, not the
+        // state's load and store, which at 1080p cost a second a pass).
         let rows = if rs.price(rs.band_y, rs.passes).is_some() {
             let mut sum = 0.0;
             let mut r = rs.band_y;
             while r < h {
-                let c = rs.price(r, rs.passes).unwrap_or(f32::MAX);
+                let end = (r + GROUP_ROWS).min(h);
+                let c: f32 = (r..end).map(|r| rs.price(r, rs.passes).unwrap_or(f32::MAX)).sum();
                 if r > rs.band_y && sum + c > target {
                     break;
                 }
                 sum += c;
-                r += 1;
+                r = end;
             }
             r - rs.band_y
         } else {
             let model = (FIRST_WINDOW_UNITS / (w as f64 * resume.weight.max(0.1))) as u32;
-            model.min(65_536 / w).max(1).min(h)
+            (model.min(65_536 / w) / GROUP_ROWS).max(1) * GROUP_ROWS
         }
         .min(h - rs.band_y);
         let (band_y, iter_start, iter_end) = (rs.band_y, rs.next, rs.window_end);
@@ -436,7 +444,7 @@ impl EscapeRenderer {
                 pass.set_bind_group(2, l.bind_group(), &[]);
             }
             pass.set_bind_group(3, &resume_group, &[]);
-            pass.dispatch_workgroups(w.div_ceil(8), rows.div_ceil(8), 1);
+            pass.dispatch_workgroups(w.div_ceil(8), rows.div_ceil(GROUP_ROWS), 1);
         }
         if let Some(ts) = self.resume.timestamps.as_ref() {
             encoder.resolve_query_set(&ts.query_set, 0..2, &ts.resolve, 0);

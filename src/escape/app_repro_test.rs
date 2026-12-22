@@ -2020,6 +2020,44 @@ mod tests {
         }
     }
 
+    /// **No row of a resumed render runs past the limit**: a target so
+    /// short that each band holds as few rows as it may, over a height
+    /// that is not whole workgroups, gives the direct render's image and
+    /// records. A dispatch runs whole workgroups of eight rows; a band of
+    /// any other height left rows past its end that ran the window here
+    /// and again in the next band -- up to 900 passes at a limit of 500,
+    /// drawn as dashes across the picture (2026-12-22).
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_resumed_render_in_thin_bands_runs_each_pass_once() {
+        let (device, queue) = repro_device();
+        let config = crate::config::FractalConfig::default();
+        let (w, h) = (96u32, 60u32);
+        let renderer = crate::renderer::compute_kernel::FlameRenderer::with_palette_size(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, w, h, &config.flame, config.palette_size);
+        let mut esc = crate::config::escape::EscapeConfig::default();
+        esc.max_iter = 60;
+        esc.bailout = 4.0;
+        esc.coloring = "smooth".into();
+        esc.center_re = "-0.6".into();
+        esc.center_im = "0".into();
+        esc.zoom_log2 = 0.4;
+        let esc = with_rhai(esc, include_str!("../../assets/formulas/mandelbrot.rhai"));
+        crate::escape::custom::ensure(&esc);
+        let (dp, dr, _, _) = settle_with(&device, &queue, &renderer, &esc, (w, h), |e| e.disable_interior = true);
+        let (rp, rr, rpaths, calls) = settle_with(&device, &queue, &renderer, &esc, (w, h), |e| {
+            e.force_resumable = true;
+            e.set_chunk_time_target(1e-6);
+        });
+        println!("{calls} calls");
+        assert!(rpaths.contains("resumable"), "{rpaths:?}");
+        assert!(calls > 60 * 8, "a window took fewer than its eight bands ({calls} calls)");
+        assert_eq!(dr.len(), rr.len());
+        let over = rr.iter().zip(&dr).filter(|(r, d)| r.n != d.n).count();
+        assert_eq!(over, 0, "records whose count differs, the highest {}", rr.iter().map(|r| r.n as u32).max().unwrap_or(0));
+        let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        assert_eq!(bits(&dp), bits(&rp), "the images differ");
+    }
+
     /// **An expensive formula resumes on its own, and only it does**
     /// (docs/projects/resumable-orbits.md): a step with an inner loop
     /// bounded by a parameter (the shape of the Taylor integrators) routes
