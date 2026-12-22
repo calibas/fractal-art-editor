@@ -262,6 +262,14 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 
 ## Escape-time
 
+- **The perturbed path without timestamp queries is never measured**
+  (found 2026-12-22): `ts_prepare` returns false on such a device, so
+  `ts_after_dispatch` is never called and its completion-time fallback
+  (`gpu_done_pending`) never runs. In a browser without the feature a
+  deep zoom's chunks stay at the static seed. Not simply switched on: a
+  completion errs long by a frame or two, against a 10 ms target, and
+  would shrink the chunks (as the resumable windows' did, before their
+  wall-clock floor). Needs that floor, and testing in Firefox and Safari.
 - **Colouring pipeline candidates**: P8 separate inside colouring, P9
   phase add, P10 OKLab palette interpolation and a finer table; O1
   ordered dither on 8-bit export; a deeper itinerary that survives zoom; Sphere

@@ -27,6 +27,8 @@ use crate::config::escape::EscapeConfig;
 use super::assembler::{self, LAYER_PARAM_VEC4S, PARAM_VEC4S};
 use super::reference::OrbitCache;
 
+mod band_times;
+mod breaker;
 mod clearance;
 mod resume;
 mod solid_path;
@@ -193,25 +195,6 @@ pub const DIRECT_DISPATCH_BUDGET: u64 = 250_000_000_000;
 // DF mantissas cost ~3-5x per iteration vs plain f32 CFe.
 pub const PERTURB_CHUNK_BUDGET_FE: u64 = 600_000_000;
 
-/// Session-wide halvings of [`DIRECT_DISPATCH_BUDGET`] (clamped to 6).
-///
-/// The budget is a px-iteration bound, but the COST of a px-iteration
-/// is config-dependent (formula + coloring), and a band over the set
-/// interior runs every pixel to full max_iter -- observed in the
-/// field as a band that exceeded Windows' ~2 s TDR window on a config
-/// the calibrated budget survived elsewhere, giving a fatal loop:
-/// device loss -> recovery -> restart from the top -> the same band
-/// dies again. Two SHRINK-ONLY triggers feed this: a device loss
-/// while a banded direct render was in flight (the band is almost
-/// certainly what killed the device), and a surviving band measured
-/// over [`DIRECT_BAND_SLOW_MS`]. It never grows back within a session
-/// -- growth is exactly the feedback the ledger measured losing the
-/// device -- and it only affects renders big enough to be banded at
-/// all: even at shift 6 (~3.9e9 px-iters) an ordinary iteration count
-/// still renders in one full-height dispatch.
-static DIRECT_BUDGET_SHIFT: std::sync::atomic::AtomicU32 =
-    std::sync::atomic::AtomicU32::new(0);
-
 /// Mode D's dispatch budget, in WALK STEPS: one candidate advanced
 /// down one branch at one level, so `levels * beam * maps` per pixel.
 ///
@@ -220,7 +203,7 @@ static DIRECT_BUDGET_SHIFT: std::sync::atomic::AtomicU32 =
 /// 512x512 dragon at levels 40, beam 8, two maps -- 168M steps in
 /// 114 ms above the harness floor, so **1.5e9 steps/s**. At that rate
 /// this budget is a ~300 ms band, which is inside
-/// [`DIRECT_BAND_SLOW_MS`] and leaves the breaker room to halve if a
+/// [`breaker::SLOW_MS`] and leaves the breaker room to halve if a
 /// slower device disagrees.
 ///
 /// Getting this wrong is not a slow render, it is a hang: mode D's
@@ -345,42 +328,12 @@ fn direct_band_rows(budget: u32, stride: u32, height: u32) -> u32 {
 static DIRECT_RENDER_IN_FLIGHT: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
-/// A surviving band slower than this still halves the session budget
-/// (shrink only -- see [`DIRECT_BUDGET_SHIFT`]): it is pushing the
-/// ~2 s window, and it is also what "the app hangs between lines" is.
-const DIRECT_BAND_SLOW_MS: u128 = 700;
-
-/// Halvings of the PERTURBED path's chunk budget and ceiling, the
-/// mirror of [`DIRECT_BUDGET_SHIFT`] for the other generator.
-///
-/// The perturbed path chunks by ITERATION, and its adaptive sizer has
-/// a structural blind spot: at high max_iter over a view containing
-/// set interior the early chunks are nearly free (most pixels escape
-/// at once, BLA skips the rest), so the size doubles to the ceiling
-/// -- and then the cost profile flips, because the pixels still alive
-/// are exactly the ones where skips stop applying and they grind
-/// per-step. Cost per iteration is violently non-stationary, so no
-/// feedback loop can see that cliff coming; this bounds what happens
-/// when it arrives.
-static PERTURB_BUDGET_SHIFT: std::sync::atomic::AtomicU32 =
-    std::sync::atomic::AtomicU32::new(0);
-
 /// True while a perturbed render still has chunks to go -- the window
 /// in which a device loss is attributed to our chunk size. Mutually
 /// exclusive with [`DIRECT_RENDER_IN_FLIGHT`] by construction: a
 /// render is one path or the other, and each closes the other's flag.
 static PERTURB_RENDER_IN_FLIGHT: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
-
-/// Halvings of mode D's PATH TRACER's dispatch ceiling and band cap
-/// (`renderer::solid_path`), the third generator's mirror of
-/// [`DIRECT_BUDGET_SHIFT`]. Its own, not the walk's: the walk's shift is
-/// learned from escape renders at any iteration count, and a machine's
-/// four halvings there made the path tracer's bands a row high. Raised
-/// by a call measured past the slow mark (the session) and by a device
-/// loss while a call was in flight (persisted).
-pub(super) static PATH_BUDGET_SHIFT: std::sync::atomic::AtomicU32 =
-    std::sync::atomic::AtomicU32::new(0);
 
 /// The solid path tracer's calls submitted and not yet complete -- the
 /// window in which a device loss is attributed to its dispatch size. A
@@ -401,161 +354,6 @@ pub(super) static PATH_COMPILES_IN_FLIGHT: std::sync::atomic::AtomicU32 =
 /// ~0 ms) cannot run away into a TDR-length dispatch.
 const CHUNK_ITERS_MAX_BASE: u32 = 1_048_576;
 
-/// Both session shifts, persisted across runs.
-///
-/// Without persistence every session re-learns the same lesson by
-/// losing the device one to four times, and each loss is a spin of
-/// the driver-state roulette (the field crash.log shows losses
-/// ~10 s apart while a user hunted for a working setting). The file
-/// sits next to the orbit cache rather than in SystemSettings: this
-/// is renderer-side state written from a device-lost callback with no
-/// ConfigManager in reach, and it is machine tuning, not a user
-/// preference -- it should not travel with a synced profile.
-#[cfg(not(target_arch = "wasm32"))]
-mod tuning {
-    #[cfg(not(test))]
-    use std::sync::atomic::Ordering;
-
-    #[cfg(not(test))]
-    fn path() -> Option<std::path::PathBuf> {
-        Some(crate::storage::backend::get_app_data_dir().ok()?.join("gpu_tuning.json"))
-    }
-
-    /// The file's contents for a pair of shifts.
-    pub(super) fn encode(direct: u32, perturb: u32, path: u32) -> String {
-        serde_json::json!({ "direct_shift": direct, "perturb_shift": perturb, "path_shift": path }).to_string()
-    }
-
-    /// Shifts from file contents. Anything unreadable, missing or out
-    /// of range reads as zero-to-six: a hand-edited or corrupted file
-    /// must never be able to shrink a budget into uselessness, and a
-    /// missing key just means that generator never lost a device.
-    pub(super) fn decode(text: &str) -> (u32, u32, u32) {
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else {
-            return (0, 0, 0);
-        };
-        let get = |k: &str| v.get(k).and_then(|x| x.as_u64()).unwrap_or(0).min(6) as u32;
-        (get("direct_shift"), get("perturb_shift"), get("path_shift"))
-    }
-
-    /// Load once per process, before the first read of either shift.
-    ///
-    /// Inert under `cfg(test)`: the shifts are process-global, so a
-    /// developer whose real machine has learned a shift would
-    /// otherwise get different test results than one whose has not.
-    /// [`decode`] carries the parsing, and is tested directly.
-    pub(super) fn ensure_loaded() {
-        #[cfg(test)]
-        {
-            // See above: tests start from an unshifted, deterministic
-            // state and never consult the machine's tuning file.
-        }
-        #[cfg(not(test))]
-        {
-            static ONCE: std::sync::Once = std::sync::Once::new();
-            ONCE.call_once(|| {
-                let Some(p) = path() else { return };
-                let Ok(text) = std::fs::read_to_string(&p) else { return };
-                let (d, pt, pa) = decode(&text);
-                super::DIRECT_BUDGET_SHIFT.store(d, Ordering::Relaxed);
-                super::PERTURB_BUDGET_SHIFT.store(pt, Ordering::Relaxed);
-                super::PATH_BUDGET_SHIFT.store(pa, Ordering::Relaxed);
-                if d > 0 || pt > 0 || pa > 0 {
-                    log::info!(
-                        "escape: restored GPU tuning from a previous session \
-                         (direct shift {d}, perturbed shift {pt}, path shift {pa}) -- \
-                         this machine lost the device at the unshifted budgets"
-                    );
-                }
-            });
-        }
-    }
-
-    /// Best effort: tuning is an optimization, never a correctness
-    /// input, so a write failure is silent.
-    ///
-    /// Inert under `cfg(test)` for a blunter reason than [`ensure_loaded`]:
-    /// the breaker tests drive the shift to its clamp, and writing that
-    /// to the developer's real tuning file would quietly cripple their
-    /// app's chunk budgets from then on.
-    pub(super) fn save() {
-        #[cfg(not(test))]
-        {
-            let Some(p) = path() else { return };
-            let _ = std::fs::write(
-                p,
-                encode(
-                    super::DIRECT_BUDGET_SHIFT.load(Ordering::Relaxed),
-                    super::PERTURB_BUDGET_SHIFT.load(Ordering::Relaxed),
-                    super::PATH_BUDGET_SHIFT.load(Ordering::Relaxed),
-                ),
-            );
-        }
-    }
-}
-
-/// The browser mirror: same file, in localStorage through the
-/// storage backend. Without this the breaker could halve a budget
-/// within a session but every reload started unshifted -- and a
-/// browser does not recover a lost device at all (there is no window
-/// to rebuild a surface on), so "reload and lose it again at the same
-/// budget" was the whole loop.
-#[cfg(target_arch = "wasm32")]
-mod tuning {
-    use std::sync::atomic::Ordering;
-
-    const KEY: &str = "gpu_tuning.json";
-
-    /// The path tracer's shift, under a name of its own since 2026-11-22:
-    /// before then a browser's first call on a new pipeline carried its
-    /// compile, and the shift learned from it (a slow call, a loss during
-    /// the compile) was the compile's, not the GPU's -- an M2 had reached
-    /// four halvings. The old `path_shift` is left unread.
-    const PATH_KEY: &str = "path_shift_v2";
-
-    pub(super) fn encode(direct: u32, perturb: u32, path: u32) -> String {
-        serde_json::json!({ "direct_shift": direct, "perturb_shift": perturb, PATH_KEY: path }).to_string()
-    }
-
-    pub(super) fn decode(text: &str) -> (u32, u32, u32) {
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else {
-            return (0, 0, 0);
-        };
-        let get = |k: &str| v.get(k).and_then(|x| x.as_u64()).unwrap_or(0).min(6) as u32;
-        (get("direct_shift"), get("perturb_shift"), get(PATH_KEY))
-    }
-
-    pub(super) fn ensure_loaded() {
-        static ONCE: std::sync::Once = std::sync::Once::new();
-        ONCE.call_once(|| {
-            let Ok(text) = crate::storage::backend::read_file(std::path::Path::new(KEY)) else {
-                return;
-            };
-            let (d, pt, pa) = decode(&text);
-            super::DIRECT_BUDGET_SHIFT.store(d, Ordering::Relaxed);
-            super::PERTURB_BUDGET_SHIFT.store(pt, Ordering::Relaxed);
-            super::PATH_BUDGET_SHIFT.store(pa, Ordering::Relaxed);
-            if d > 0 || pt > 0 || pa > 0 {
-                log::info!(
-                    "escape: restored GPU tuning from a previous session \
-                     (direct shift {d}, perturbed shift {pt}, path shift {pa})"
-                );
-            }
-        });
-    }
-
-    pub(super) fn save() {
-        let _ = crate::storage::backend::write_file(
-            std::path::Path::new(KEY),
-            &encode(
-                super::DIRECT_BUDGET_SHIFT.load(Ordering::Relaxed),
-                super::PERTURB_BUDGET_SHIFT.load(Ordering::Relaxed),
-                super::PATH_BUDGET_SHIFT.load(Ordering::Relaxed),
-            ),
-        );
-    }
-}
-
 /// Called by the GPU device-lost callback (`gpu::device`): halve the
 /// budget of whichever generator was mid-render, so the
 /// post-recovery retry cannot repeat the fatal dispatch. The flags
@@ -564,64 +362,30 @@ mod tuning {
 /// nothing: this only learns from losses it can attribute.
 pub fn note_device_lost() {
     use std::sync::atomic::Ordering;
-    tuning::ensure_loaded();
-    let mut changed = false;
     if DIRECT_RENDER_IN_FLIGHT.swap(false, Ordering::Relaxed) {
-        let s = DIRECT_BUDGET_SHIFT.load(Ordering::Relaxed).min(5) + 1;
-        DIRECT_BUDGET_SHIFT.store(s, Ordering::Relaxed);
-        changed = true;
-        log::warn!(
-            "escape: device lost during a banded direct render -- halving the \
-             direct dispatch budget to {} px-iters for this session",
-            DIRECT_DISPATCH_BUDGET >> s
-        );
+        breaker::DIRECT.lost();
     }
     if PERTURB_RENDER_IN_FLIGHT.swap(false, Ordering::Relaxed) {
-        let s = PERTURB_BUDGET_SHIFT.load(Ordering::Relaxed).min(5) + 1;
-        PERTURB_BUDGET_SHIFT.store(s, Ordering::Relaxed);
-        changed = true;
-        log::warn!(
-            "escape: device lost during a perturbed render -- halving the \
-             perturbed chunk budget (ceiling now {} iterations) for this session",
-            CHUNK_ITERS_MAX_BASE >> s
-        );
+        breaker::PERTURB.lost();
     }
     if PATH_COMPILES_IN_FLIGHT.swap(0, Ordering::Relaxed) > 0 {
-        log::warn!(
-            "escape: device lost while the solid path tracer's pipeline compiled --              a compile too long for the browser, not a dispatch too large"
-        );
+        log::warn!("escape: device lost while the solid path tracer's pipeline compiled -- a compile too long for the browser, not a dispatch too large");
     }
     if PATH_CALLS_IN_FLIGHT.swap(0, Ordering::Relaxed) > 0 {
-        let s = PATH_BUDGET_SHIFT.load(Ordering::Relaxed).min(5) + 1;
-        PATH_BUDGET_SHIFT.store(s, Ordering::Relaxed);
-        changed = true;
-        log::warn!(
-            "escape: device lost while the solid path tracer had work in flight -- \
-             halving its dispatch ceiling (shift {s})"
-        );
+        breaker::PATH.lost();
     }
-    if changed {
-        tuning::save();
-    }
-}
-
-/// The path shift, loaded: the tuning file read first, once.
-pub(super) fn path_budget_shift() -> u32 {
-    tuning::ensure_loaded();
-    PATH_BUDGET_SHIFT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// The perturbed path's seed chunk for a pixel count, after the
 /// session shift. Free function so the sizing is testable without a
 /// GPU (the renderer method just supplies its own dimensions).
 fn perturb_chunk_seed(floatexp: bool, px: u64) -> u32 {
-    tuning::ensure_loaded();
     let budget = if floatexp {
         PERTURB_CHUNK_BUDGET_FE
     } else {
         PERTURB_CHUNK_BUDGET
     };
-    let shift = PERTURB_BUDGET_SHIFT.load(std::sync::atomic::Ordering::Relaxed);
+    let shift = breaker::PERTURB.shift();
     // Floor 16, not 256: at supersampled resolutions (or plain 4K+),
     // 256 iterations x tens of megapixels is a multi-second dispatch --
     // the TDR class of crash the budget exists to prevent. 16 still
@@ -631,8 +395,7 @@ fn perturb_chunk_seed(floatexp: bool, px: u64) -> u32 {
 
 /// The adaptively-grown ceiling, after the session shift.
 fn perturb_chunk_ceiling(seed: u32) -> u32 {
-    tuning::ensure_loaded();
-    let shift = PERTURB_BUDGET_SHIFT.load(std::sync::atomic::Ordering::Relaxed);
+    let shift = breaker::PERTURB.shift();
     let base = (CHUNK_ITERS_MAX_BASE >> shift).max(64);
     // A MULTIPLE OF THE CALIBRATED SEED, not an absolute count. The
     // seed is `budget / pixels` -- the whole TDR calibration lives in
@@ -1241,11 +1004,8 @@ pub struct EscapeRenderer {
     /// First row the next DIRECT dispatch covers (row-band chunking;
     /// the perturbed path chunks by iteration instead).
     direct_tile_y: u32,
-    /// When the previous direct band was dispatched (same render):
-    /// while the escape-dirty loop is saturated the inter-frame gap
-    /// approximates that band's GPU time, and a slow band shrinks the
-    /// session budget (see [`DIRECT_BUDGET_SHIFT`]).
-    direct_last: Option<web_time::Instant>,
+    /// What its bands cost the GPU, for the breaker.
+    band_times: band_times::BandTimes,
 
     /// Largest chunk that PROVABLY completed inside the target: the
     /// next call after it came in on time. Growth is capped at a
@@ -1276,6 +1036,8 @@ pub struct EscapeRenderer {
     /// dispatches per redraw (1 disables batching). The render must be
     /// IDENTICAL at every setting — the batching test checks that.
     chunk_batch_env: Option<u32>,
+    /// What the perturbed picture's chunks cost, for the breaker.
+    perturb_cost: PerturbCost,
     /// GPU-time pacing, when the device supports timestamp queries.
     timestamps: Option<TimestampPacer>,
     /// Milliseconds per iteration measured on the GPU by the most
@@ -1388,6 +1150,42 @@ pub struct EscapeRenderer {
     /// `palette_generation`): part of the iteration's identity for a
     /// colouring that samples it inside the loop (`PaletteInLoop`).
     palette_generation: u64,
+}
+
+/// What a perturbed picture's measured chunks say of the budget
+/// (`breaker::PERTURB`), of those it held back: at the ceiling, or a
+/// render's first, sized from the seed. One chunk a call is measured, so
+/// not all; the room asked of them has the margin for that.
+#[derive(Default)]
+struct PerturbCost {
+    /// Chunks measured at the ceiling: the budget held the picture back.
+    at_ceiling: u32,
+    /// The longest of those the budget sized, in milliseconds.
+    worst_ms: f32,
+}
+
+impl PerturbCost {
+    fn note(&mut self, ms: f32, iters: u32, from_start: bool, regime: CostRegime) {
+        let seed = perturb_chunk_seed(regime.floatexp, regime.width as u64 * regime.height as u64);
+        let at_ceiling = iters >= perturb_chunk_ceiling(seed);
+        if !(at_ceiling || from_start) {
+            return;
+        }
+        if ms > breaker::SLOW_MS {
+            breaker::PERTURB.slow(ms, breaker::PERTURB.shift());
+        } else if ms > breaker::ROOM_MS {
+            breaker::PERTURB.tight();
+        }
+        self.at_ceiling += at_ceiling as u32;
+        self.worst_ms = self.worst_ms.max(ms);
+    }
+
+    fn picture_done(&mut self) {
+        let was = std::mem::take(self);
+        if was.at_ceiling > 0 && was.worst_ms <= breaker::ROOM_MS {
+            breaker::PERTURB.room();
+        }
+    }
 }
 
 /// GPU-time pacing for the perturbed path (TDR-safety plan item C).
@@ -2195,7 +1993,8 @@ impl EscapeRenderer {
             chunk_proven: 0,
             chunk_since_growth: 0,
             direct_tile_y: 0,
-            direct_last: None,
+            band_times: Default::default(),
+            perturb_cost: Default::default(),
             chunk_base_ms: f32::MAX,
             chunk_last: None,
             chunk_target_ms: 0.0,
@@ -2645,6 +2444,7 @@ impl EscapeRenderer {
         // feeds exactly what a timestamp result would.
         if let Some(sample) = self.gpu_done.lock().ok().and_then(|mut g| g.take()) {
             if sample.ms > 0.0 && sample.iters > 0 {
+                self.perturb_cost.note(sample.ms, sample.iters, sample.from_start, sample.regime);
                 self.apply_gpu_measurement(
                     sample.ms / sample.iters as f32,
                     sample.from_start,
@@ -2674,6 +2474,7 @@ impl EscapeRenderer {
                 if ms > 0.0 && ts.iters > 0 {
                     let mspi = ms / ts.iters as f32;
                     if let Some(regime) = regime {
+                        self.perturb_cost.note(ms, ts.iters, from_start, regime);
                         self.apply_gpu_measurement(mspi, from_start, regime);
                     }
                 }
@@ -5192,10 +4993,8 @@ impl EscapeRenderer {
     }
 
     fn direct_rows_per_dispatch(&self, escape: &EscapeConfig) -> u32 {
-        // The session shift only ever shrinks (see DIRECT_BUDGET_SHIFT),
-        // and carries over from previous sessions.
-        tuning::ensure_loaded();
-        let shift = DIRECT_BUDGET_SHIFT.load(std::sync::atomic::Ordering::Relaxed);
+        // What this machine has learned (`breaker`).
+        let shift = breaker::DIRECT.shift();
 
         // Mode D iterates no `max_iter` at all: it walks, and a walk
         // step is a different unit with a budget of its own.
@@ -9452,6 +9251,7 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
                         self.chunk_iters,
                         self.chunk_base_ms,
                     );
+                    self.perturb_cost.picture_done();
                     // A repeat of the same render starts fresh.
                     self.chunk_key = None;
                     self.reset_chunk_pacing();
@@ -9497,7 +9297,7 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
         if self.chunk_key.as_deref() != Some(key.as_str()) {
             self.chunk_key = Some(key);
             self.direct_tile_y = 0;
-            self.direct_last = None;
+            self.band_times.begin();
             if solid_geom {
                 // Zero is "no surface" (see `ifs_pack_geom`): rows the
                 // new pass has not reached yet must read as absent,
@@ -9512,27 +9312,11 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
                 self.diag_settle_start = Some(web_time::Instant::now());
             }
         }
-        // Shrink-only pacing: while continuing a banded render, the
-        // gap since the previous band approximates that band's GPU
-        // time (the dirty loop redraws as fast as the GPU drains). A
-        // band that survived but ran long still halves the session
-        // budget; growth is never attempted (measured losing the
-        // device -- see DIRECT_BUDGET_SHIFT).
-        if self.direct_tile_y > 0 {
-            if let Some(t0) = self.direct_last {
-                if t0.elapsed().as_millis() > DIRECT_BAND_SLOW_MS {
-                    use std::sync::atomic::Ordering;
-                    let sh = DIRECT_BUDGET_SHIFT.load(Ordering::Relaxed);
-                    if sh < 6 {
-                        DIRECT_BUDGET_SHIFT.store(sh + 1, Ordering::Relaxed);
-                    }
-                    // A custom formula that slow resumes from now on: a
-                    // thinner band cannot split one pixel's orbit.
-                    if super::custom::resume(&escape.formula).is_some() {
-                        resume::mark_heavy(&escape.formula);
-                    }
-                }
-            }
+        // The bands finished since, for the budget. A custom formula whose
+        // band ran slow resumes from now on: a thinner band cannot split
+        // one pixel's orbit.
+        if self.band_times.poll(queue, &breaker::DIRECT) && super::custom::resume(&escape.formula).is_some() {
+            resume::mark_heavy(&escape.formula);
         }
         let stride = self.stride(escape);
         let rows = direct_band_rows(self.direct_rows_per_dispatch(escape), stride, self.height);
@@ -9623,11 +9407,12 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
         };
 
         let key = self.ensure_pipeline(device, escape);
+        let timed = self.band_times.start(device, queue);
         let pipeline = &self.pipelines[&key];
 
         let mut pass = encoder.begin_compute_pass(&ComputePassDescriptor {
             label: Some("Escape Pass"),
-            timestamp_writes: None,
+            timestamp_writes: self.band_times.writes(timed),
         });
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &bind_group, &[]);
@@ -9643,6 +9428,7 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
             1,
         );
         drop(pass);
+        self.band_times.sent(timed, encoder, breaker::DIRECT.shift(), tile_y0.saturating_add(band) >= self.height);
         if solid_geom {
             // The picture, from everything walked so far and the
             // lighting of now. The walk wrote no pixels.
@@ -9655,7 +9441,6 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
             !done && band < self.height,
             std::sync::atomic::Ordering::Relaxed,
         );
-        self.direct_last = Some(web_time::Instant::now());
         self.last_path = "direct";
         super::diag::update(|d| {
             d.path = "direct";
@@ -9692,7 +9477,6 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
             // A repeat of the same render starts from the top.
             self.chunk_key = None;
             self.direct_tile_y = 0;
-            self.direct_last = None;
         }
         done
     }
@@ -9752,6 +9536,7 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
             p.destroy();
         }
         self.resume.destroy();
+        self.band_times.destroy();
         self.output_texture.destroy();
         self.params_buffer.destroy();
         self.perturb_params_buffer.destroy();
@@ -9892,7 +9677,7 @@ mod tests {
     fn device_loss_halves_the_perturbed_budget_only_when_attributable() {
         use std::sync::atomic::Ordering;
         let _guard = BREAKER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        PERTURB_BUDGET_SHIFT.store(0, Ordering::Relaxed);
+        breaker::PERTURB.set(Default::default());
         PERTURB_RENDER_IN_FLIGHT.store(false, Ordering::Relaxed);
         DIRECT_RENDER_IN_FLIGHT.store(false, Ordering::Relaxed);
         let seed0 = perturb_chunk_seed(false, 1920 * 1080);
@@ -9900,14 +9685,14 @@ mod tests {
 
         note_device_lost();
         assert_eq!(
-            PERTURB_BUDGET_SHIFT.load(Ordering::Relaxed),
+            breaker::PERTURB.shift(),
             0,
             "a loss with no perturbed render in flight must not shrink"
         );
 
         PERTURB_RENDER_IN_FLIGHT.store(true, Ordering::Relaxed);
         note_device_lost();
-        assert_eq!(PERTURB_BUDGET_SHIFT.load(Ordering::Relaxed), 1);
+        assert_eq!(breaker::PERTURB.shift(), 1);
         assert!(
             !PERTURB_RENDER_IN_FLIGHT.load(Ordering::Relaxed),
             "attribution consumes the in-flight window"
@@ -9925,32 +9710,32 @@ mod tests {
             note_device_lost();
         }
         assert_eq!(
-            PERTURB_BUDGET_SHIFT.load(Ordering::Relaxed),
+            breaker::PERTURB.shift(),
             6,
             "clamped: even the floor is a usable budget"
         );
         assert!(perturb_chunk_seed(false, 1920 * 1080) >= 16, "floor holds");
-        PERTURB_BUDGET_SHIFT.store(0, Ordering::Relaxed);
+        breaker::PERTURB.set(Default::default());
         // A GPU test's path call out meanwhile took these losses as its.
-        PATH_BUDGET_SHIFT.store(0, Ordering::Relaxed);
+        breaker::PATH.set(Default::default());
     }
 
     #[test]
     fn device_loss_halves_the_direct_budget_only_when_attributable() {
         use std::sync::atomic::Ordering;
         let _guard = BREAKER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        DIRECT_BUDGET_SHIFT.store(0, Ordering::Relaxed);
+        breaker::DIRECT.set(Default::default());
         DIRECT_RENDER_IN_FLIGHT.store(false, Ordering::Relaxed);
         PERTURB_RENDER_IN_FLIGHT.store(false, Ordering::Relaxed);
         note_device_lost();
         assert_eq!(
-            DIRECT_BUDGET_SHIFT.load(Ordering::Relaxed),
+            breaker::DIRECT.shift(),
             0,
             "a loss with no banded render in flight must not shrink"
         );
         DIRECT_RENDER_IN_FLIGHT.store(true, Ordering::Relaxed);
         note_device_lost();
-        assert_eq!(DIRECT_BUDGET_SHIFT.load(Ordering::Relaxed), 1);
+        assert_eq!(breaker::DIRECT.shift(), 1);
         assert!(
             !DIRECT_RENDER_IN_FLIGHT.load(Ordering::Relaxed),
             "attribution consumes the in-flight window"
@@ -9960,14 +9745,84 @@ mod tests {
             note_device_lost();
         }
         assert_eq!(
-            DIRECT_BUDGET_SHIFT.load(Ordering::Relaxed),
+            breaker::DIRECT.shift(),
             6,
             "clamped: even the floor is a usable budget"
         );
-        DIRECT_BUDGET_SHIFT.store(0, Ordering::Relaxed);
+        breaker::DIRECT.set(Default::default());
         DIRECT_RENDER_IN_FLIGHT.store(false, Ordering::Relaxed);
         // A GPU test's path call out meanwhile took these losses as its.
-        PATH_BUDGET_SHIFT.store(0, Ordering::Relaxed);
+        breaker::PATH.set(Default::default());
+    }
+
+    /// **Budgets recover on the pictures they hold back** (`breaker`): from
+    /// six halvings, a direct render and a perturbed one drawn again and
+    /// again take their budgets back a step at a time, as far as those
+    /// pictures need and no further, in fewer calls and with not a pixel
+    /// changed.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn budgets_recover_on_the_pictures_they_hold_back() {
+        use breaker::{Learned, DIRECT, PERTURB};
+        let _guard = BREAKER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        // With timestamps, as the app's: the perturbed path is measured by
+        // nothing else.
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let options = wgpu::RequestAdapterOptions { power_preference: wgpu::PowerPreference::HighPerformance, ..Default::default() };
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&options)) else { return };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            required_features: adapter.features() & (wgpu::Features::CLEAR_TEXTURE | wgpu::Features::TIMESTAMP_QUERY),
+            required_limits: adapter.limits(),
+            ..Default::default()
+        }))
+        .expect("device");
+        if !device.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+            return;
+        }
+        let config = crate::config::FractalConfig::default();
+        let (w, h) = (640u32, 360u32);
+        let flame = crate::renderer::compute_kernel::FlameRenderer::with_palette_size(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, w, h, &config.flame, config.palette_size);
+        let file = |f: &str| crate::config::FractalConfig::from_json(&std::fs::read_to_string(format!("tests/visual/configs/escape/{f}.fae")).unwrap()).unwrap().escape;
+        for (breaker, name, max_iter) in [(&DIRECT, "mandelbrot-smooth", 100_000u32), (&PERTURB, "deep-zoom-42", 100_000)] {
+            let mut esc = file(name);
+            esc.max_iter = max_iter;
+            breaker.set(Learned { shift: breaker::MAX_SHIFT, ..Default::default() });
+            let mut r = EscapeRenderer::new(&device, w, h);
+            r.set_chunk_time_target(100.0);
+            let mut first: Option<(Vec<u8>, u32)> = None;
+            let (mut last_calls, mut shifts) = (0, vec![breaker::MAX_SHIFT]);
+            for picture in 0..60 {
+                // Drawn from the start, not relit from its records.
+                r.results_key = None;
+                r.chunk_key = None;
+                last_calls = 0;
+                loop {
+                    let mut enc = device.create_command_encoder(&Default::default());
+                    let done = r.render(&device, &queue, &mut enc, &esc, flame.palette_view(), flame.palette_generation());
+                    queue.submit(std::iter::once(enc.finish()));
+                    let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+                    last_calls += 1;
+                    if done {
+                        break;
+                    }
+                }
+                let px = crate::escape::terrain::gpu_tests::read_texture(&device, &queue, r.output_texture_for_test(), 0, w, h, 16);
+                let (want, _) = first.get_or_insert_with(|| (px.clone(), last_calls));
+                assert!(*want == px, "{name}: picture {picture} differs");
+                let s = breaker.learned().shift;
+                if *shifts.last().unwrap() != s {
+                    shifts.push(s);
+                }
+            }
+            r.destroy();
+            let calls = first.unwrap().1;
+            println!("{name}: {calls} calls to {last_calls}, halvings {shifts:?}, {:?}", breaker.learned());
+            assert!(shifts.windows(2).all(|p| p[1] + 1 == p[0]), "{name}: {shifts:?}");
+            assert!(shifts.len() > 2, "{name}: {shifts:?}");
+            assert!(last_calls < calls, "{name}: {calls} calls, then {last_calls}");
+            assert!(breaker.learned().shift > 0, "{name}: a budget these pictures do not need stays where it was");
+            breaker.set(Default::default());
+        }
     }
 
     /// The solid path tracer's losses are its own: a device lost while
@@ -9983,37 +9838,16 @@ mod tests {
         let _guard = BREAKER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         DIRECT_RENDER_IN_FLIGHT.store(false, Ordering::Relaxed);
         PERTURB_RENDER_IN_FLIGHT.store(false, Ordering::Relaxed);
-        PATH_BUDGET_SHIFT.store(0, Ordering::Relaxed);
+        breaker::PATH.set(Default::default());
         PATH_CALLS_IN_FLIGHT.fetch_add(1000, Ordering::Relaxed);
         note_device_lost();
-        assert_eq!(PATH_BUDGET_SHIFT.load(Ordering::Relaxed), 1);
-        assert_eq!(path_budget_shift(), 1);
+        assert_eq!(breaker::PATH.shift(), 1);
         for _ in 0..10 {
             PATH_CALLS_IN_FLIGHT.fetch_add(1000, Ordering::Relaxed);
             note_device_lost();
         }
-        assert_eq!(PATH_BUDGET_SHIFT.load(Ordering::Relaxed), 6, "clamped");
-        PATH_BUDGET_SHIFT.store(0, Ordering::Relaxed);
-    }
-
-    /// The persisted tuning file: round-trip, and refuse to let a
-    /// broken one do damage. Persistence is the whole point of the
-    /// breaker -- without it every session re-learns by losing the
-    /// device -- but a file that says "shift 40" must not be believed.
-    #[test]
-    fn tuning_file_round_trips_and_clamps_hostile_input() {
-        assert_eq!(tuning::decode(&tuning::encode(0, 0, 0)), (0, 0, 0));
-        assert_eq!(tuning::decode(&tuning::encode(2, 5, 1)), (2, 5, 1));
-        assert_eq!(tuning::decode(&tuning::encode(6, 6, 6)), (6, 6, 6));
-        // Out of range, wrong types, missing keys, and outright
-        // garbage all read as "no tuning learned" or a clamp. A file
-        // from before the path tracer had a shift reads it as zero.
-        assert_eq!(tuning::decode(r#"{"direct_shift":40,"perturb_shift":99}"#), (6, 6, 0));
-        assert_eq!(tuning::decode(r#"{"direct_shift":4,"perturb_shift":6}"#), (4, 6, 0));
-        assert_eq!(tuning::decode(r#"{"direct_shift":"lots"}"#), (0, 0, 0));
-        assert_eq!(tuning::decode("{}"), (0, 0, 0));
-        assert_eq!(tuning::decode("not json at all"), (0, 0, 0));
-        assert_eq!(tuning::decode(""), (0, 0, 0));
+        assert_eq!(breaker::PATH.shift(), 6, "clamped");
+        breaker::PATH.set(Default::default());
     }
 
     /// The reference orbit's parameter must be the SAME VALUE the

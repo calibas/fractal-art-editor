@@ -133,7 +133,7 @@ struct Pending {
 /// that, bands shrank to one row and windows to one pass, and the
 /// four-body formula took tens of seconds a row (the user, 2026-12-10;
 /// the CLI waits on each window, so its measurements were tight).
-struct Timestamps {
+pub(super) struct Timestamps {
     query_set: wgpu::QuerySet,
     resolve: Buffer,
     staging: Buffer,
@@ -141,7 +141,7 @@ struct Timestamps {
 }
 
 impl Timestamps {
-    fn new(device: &Device, queue: &Queue) -> Option<Self> {
+    pub(super) fn new(device: &Device, queue: &Queue) -> Option<Self> {
         if !device.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
             return None;
         }
@@ -158,9 +158,30 @@ impl Timestamps {
         })
     }
 
+    /// The writes of the pass measured.
+    pub(super) fn writes(&self) -> wgpu::ComputePassTimestampWrites<'_> {
+        wgpu::ComputePassTimestampWrites { query_set: &self.query_set, beginning_of_pass_write_index: Some(0), end_of_pass_write_index: Some(1) }
+    }
+
+    /// The pair just written, copied to where [`Self::map`] reads it.
+    pub(super) fn resolve(&self, encoder: &mut CommandEncoder) {
+        encoder.resolve_query_set(&self.query_set, 0..2, &self.resolve, 0);
+        encoder.copy_buffer_to_buffer(&self.resolve, 0, &self.staging, 0, 16);
+    }
+
+    /// Ask for the copy, once it is submitted.
+    pub(super) fn map(&self, then: impl FnOnce(bool) + Send + 'static) {
+        self.staging.slice(..).map_async(wgpu::MapMode::Read, move |r| then(r.is_ok()));
+    }
+
+    pub(super) fn destroy(&self) {
+        self.resolve.destroy();
+        self.staging.destroy();
+    }
+
     /// The mapped pair's span in milliseconds; `None` for a pair that
     /// makes no sense (an end before its start, nothing written).
-    fn read(&self) -> Option<f32> {
+    pub(super) fn read(&self) -> Option<f32> {
         let span = {
             let view = self.staging.slice(..).get_mapped_range();
             let start = u64::from_le_bytes(view[0..8].try_into().ok()?);
@@ -206,8 +227,7 @@ impl ResumeState {
             b.destroy();
         }
         if let Some(ts) = &self.timestamps {
-            ts.resolve.destroy();
-            ts.staging.destroy();
+            ts.destroy();
         }
         if let Some(b) = &self.params {
             b.destroy();
@@ -326,8 +346,8 @@ impl EscapeRenderer {
                 let (done, t0) = (p.done.clone(), p.t0);
                 match self.resume.timestamps.as_ref().filter(|_| p.timed) {
                     // Its timestamps mapped: done when they land.
-                    Some(ts) => ts.staging.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-                        let us = if r.is_ok() { t0.elapsed().as_micros().min(u32::MAX as u128 - 2) as u32 } else { u32::MAX - 1 };
+                    Some(ts) => ts.map(move |ok| {
+                        let us = if ok { t0.elapsed().as_micros().min(u32::MAX as u128 - 2) as u32 } else { u32::MAX - 1 };
                         done.store(us, Ordering::Release);
                     }),
                     None => queue.on_submitted_work_done(move || {
@@ -436,7 +456,7 @@ impl EscapeRenderer {
         let timed = self.resume.timestamps.is_some();
         {
             let pipeline = &self.pipelines[&pipeline_key];
-            let writes = self.resume.timestamps.as_ref().map(|ts| wgpu::ComputePassTimestampWrites { query_set: &ts.query_set, beginning_of_pass_write_index: Some(0), end_of_pass_write_index: Some(1) });
+            let writes = self.resume.timestamps.as_ref().map(Timestamps::writes);
             let mut pass = encoder.begin_compute_pass(&ComputePassDescriptor { label: Some("Escape Resume Pass"), timestamp_writes: writes });
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, &bind_group, &[]);
@@ -447,8 +467,7 @@ impl EscapeRenderer {
             pass.dispatch_workgroups(w.div_ceil(8), rows.div_ceil(GROUP_ROWS), 1);
         }
         if let Some(ts) = self.resume.timestamps.as_ref() {
-            encoder.resolve_query_set(&ts.query_set, 0..2, &ts.resolve, 0);
-            encoder.copy_buffer_to_buffer(&ts.resolve, 0, &ts.staging, 0, 16);
+            ts.resolve(encoder);
         }
         self.run_resolve(device, queue, encoder, escape);
 
