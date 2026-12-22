@@ -1,7 +1,8 @@
 //! The Settings panel (`PanelType::Preferences`): the device's preferences
 //! that belong to no other panel -- the online account, the pickers'
 //! downloads, the language. `SystemSettings` only, saved at once and
-//! outside the undo history; never anything of the loaded config.
+//! outside the undo history; never anything of the loaded config. And what
+//! the app has learned of the GPU, shown, to be reset and not set.
 //!
 //! Not the old "Settings" panel, which became the Rendering panel
 //! (`ui::settings`, `PanelType::Rendering`): the chaos game's and the
@@ -71,12 +72,42 @@ pub fn render_preferences_panel(ui: &mut egui::Ui, config_manager: &mut ConfigMa
         if let Some(name) = ui.ctx().data(|d| d.get_temp::<String>(missing_font)) {
             ui.colored_label(ui.visuals().warn_fg_color, t!("preferences.font_missing", language = name));
         }
+        ui.add_space(8.0);
+
+        // ---- GPU limits ----
+        // Learned from lost devices and measured dispatches
+        // (`escape::renderer::breaker`), not a preference: shown always.
+        ui.heading(t!("preferences.gpu_limits")).on_hover_text(t!("preferences.gpu_limits_tip").as_ref());
+        let limits = crate::escape::gpu_limits();
+        egui::Grid::new("preferences_gpu_limits").num_columns(2).show(ui, |ui| {
+            for (name, share) in [
+                (t!("preferences.gpu_limit_direct"), limits.direct),
+                (t!("preferences.gpu_limit_perturbed"), limits.perturbed),
+                (t!("preferences.gpu_limit_path"), limits.path),
+            ] {
+                ui.label(name.as_ref()).on_hover_text(t!("preferences.gpu_limits_tip").as_ref());
+                if share == 1 {
+                    ui.label(t!("preferences.gpu_limit_full").as_ref());
+                } else {
+                    ui.label(t!("preferences.gpu_limit_share", share = share).as_ref());
+                }
+                ui.end_row();
+            }
+        });
+        if ui
+            .add_enabled(limits.learned, egui::Button::new(t!("preferences.gpu_limits_reset").as_ref()))
+            .on_hover_text(t!("preferences.gpu_limits_reset_tip").as_ref())
+            .on_disabled_hover_text(t!("preferences.gpu_limits_reset_none").as_ref())
+            .clicked()
+        {
+            crate::escape::reset_gpu_limits();
+        }
     });
 }
 
 #[cfg(test)]
 mod tests {
-    /// The panel shows its three sections and the switches as the settings
+    /// The panel shows its four sections and the switches as the settings
     /// stand. (Not clicked: a change saves the settings file.)
     #[test]
     fn the_settings_panel_shows_the_preferences() {
@@ -101,7 +132,7 @@ mod tests {
                 walk(&s.shape, &mut texts);
             }
         }
-        for key in ["preferences.online", "preferences.catalog", "preferences.language", "menu.online_account", "menu.picker_downloads"] {
+        for key in ["preferences.online", "preferences.catalog", "preferences.language", "preferences.gpu_limits", "preferences.gpu_limits_reset", "menu.online_account", "menu.picker_downloads"] {
             let text = t!(key).to_string();
             assert!(texts.iter().any(|t| *t == text), "{key} is drawn: {texts:?}");
         }

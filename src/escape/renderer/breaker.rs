@@ -221,6 +221,34 @@ fn decode(text: &str) -> [Learned; 3] {
     })
 }
 
+/// What this machine has learned to send at once, for the Settings panel:
+/// the share of its calibrated budget each generator has, as the
+/// denominator (1 is all of it).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GpuLimits {
+    pub direct: u32,
+    pub perturbed: u32,
+    pub path: u32,
+    /// Something is learned that [`reset_gpu_limits`] would forget: a
+    /// halving, or a strike against the next recovery.
+    pub learned: bool,
+}
+
+pub fn gpu_limits() -> GpuLimits {
+    ensure_loaded();
+    let all = [&DIRECT, &PERTURB, &PATH].map(Breaker::learned);
+    let [direct, perturbed, path] = all.map(|l| 1 << l.shift);
+    GpuLimits { direct, perturbed, path, learned: all.iter().any(|l| l.shift > 0 || l.strikes > 0) }
+}
+
+/// Forget it all, and save: every generator back at its calibrated budget.
+pub fn reset_gpu_limits() {
+    ensure_loaded();
+    [&DIRECT, &PERTURB, &PATH].iter().for_each(|b| b.set(Default::default()));
+    log::info!("escape: the dispatch budgets are reset");
+    save();
+}
+
 /// Read the saved breakers, once a process, before the first is asked.
 ///
 /// The file sits next to the orbit cache rather than in SystemSettings:

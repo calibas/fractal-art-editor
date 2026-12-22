@@ -2815,8 +2815,8 @@ is lost with that generator's work in flight (`note_device_lost`, from
 the device-lost callback in `gpu::device`) and when a dispatch is measured
 past 700 ms (`SLOW_MS`; the resumable path sizes its own windows and has
 none). It comes down again, a halving at a time, on measurements alone:
-after 8 pictures the budget held back (more than one direct band, a
-perturbed chunk at the ceiling, a path call at its cap or ceiling), every
+after 8 pictures the budget held back (a direct band cut short by it and
+not by its measured rate, a perturbed chunk at the ceiling, a path call at its cap or ceiling), every
 one of their dispatches measured with room for twice the work (150 ms, or
 350 for a path tracer's call). The doubled budget is measured in its turn
 before the next step. A recovered budget that fails is a strike: the next
@@ -2831,7 +2831,8 @@ recover on such a device.
 All three are saved in `gpu_tuning.json` -- in the app data directory on
 desktop, in browser storage on the web -- with a version: one from before
 version 2 (2026-12-22), when a shift only ever grew, is read as nothing
-learned.
+learned. The Settings panel shows the three and resets them
+(`gpu_limits`, `reset_gpu_limits`).
 
 ### Antialiasing
 

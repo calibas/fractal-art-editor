@@ -28,6 +28,7 @@ use super::assembler::{self, LAYER_PARAM_VEC4S, PARAM_VEC4S};
 use super::reference::OrbitCache;
 
 mod band_times;
+pub use breaker::{gpu_limits, reset_gpu_limits, GpuLimits};
 mod breaker;
 mod clearance;
 mod resume;
