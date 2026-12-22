@@ -6160,6 +6160,33 @@ fn step(s, p) {
         }
     }
 
+    /// `array(n, 0.0)` made in a loop is zeros every time round: its
+    /// declaration is hoisted to the function's top, so the zero the
+    /// declaration gives held only the first time, and an array of zeros
+    /// went unfilled -- the second time round it kept the first's values
+    /// (the formula sessions, 2026-12-22: 3, not 1). A helper's array
+    /// too, called twice.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn zero_filled_arrays_start_at_zero_every_time_on_the_gpu() {
+        let p = super::super::rhai::program(
+            "fn bump(x) {\n    let b = array(4, 0.0);\n    b[1] = b[1] + x;\n    b[1]\n}\n\
+             fn start(pixel, p) { #{ z: pixel, c: pixel } }\n\
+             fn step(s, p) {\n    let r = 0.0;\n    for i in 0..3 {\n        let a = array(8, 0.0);\n        a[0] = a[0] + 1.0;\n        r = a[0];\n    }\n    \
+             let h = bump(1.0) + bump(1.0);\n    s.z = complex(r, h);\n    s\n}\n\
+             fn escaped(s, p) { false }\n",
+        )
+        .expect("compiles");
+        let Some(out) = gpu_one_step(&p, &[(0.3, -0.2, 0.0)]) else {
+            eprintln!("no GPU");
+            return;
+        };
+        let params = super::super::interp::ParamValues::defaults(&p);
+        let want = super::super::interp::run(&p, &params, None, &super::super::interp::Env::at(super::super::builtins::C64::new(0.3f32 as f64, -0.2f32 as f64), 1)).z;
+        assert_eq!((want.re, want.im), (1.0, 2.0), "the interpreter");
+        assert_eq!((out[0].0, out[0].1), (1.0, 2.0), "the GPU");
+    }
+
     /// Every user function's derivative (`uf_user_d`) against its f64
     /// one: `z = @f(#pixel)` carries `dz = f'(pixel)`; a fold or a part,
     /// with none, its Jacobian (phase 4, step 9d), as the interpreter

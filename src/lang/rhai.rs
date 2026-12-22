@@ -4949,19 +4949,12 @@ impl<'s> Lowerer<'s> {
             }
             let ty = self.ty_of(&v);
             let name = self.new_array(ty, n.clone(), span);
-            fn is_zero(e: &ast::Expr) -> bool {
-                match &e.kind {
-                    ExprKind::Int(0) | ExprKind::Bool(false) => true,
-                    ExprKind::Float(x) => *x == 0.0,
-                    ExprKind::Complex(a, b) => is_zero(a) && is_zero(b),
-                    _ => false,
-                }
-            }
-            // What every element starts as already (a converted UF
-            // array's `array(n, complex(0.0, 0.0))` among them).
-            let zero = is_zero(&v);
-            if !zero {
-                // Each element set, by a counter of its own.
+            // Each element set, by a counter of its own -- zeros too: the
+            // declaration is hoisted to the function's top, so its zeros
+            // hold only the first time, and an array made in a loop or a
+            // helper called again kept the last one's values (the formula
+            // sessions, 2026-12-22).
+            {
                 let i = self.local("i", TypeName::Int);
                 let at = |k: &str| mk(ExprKind::Name(k.to_string()), span);
                 self.pending.push(ast::Stmt::Decl { ty: TypeName::Int, name: i.clone(), init: Some(mk(ExprKind::Int(0), span)), dims: None, span });
@@ -6237,6 +6230,22 @@ fn escaped(s, p) {
         refused(" let a = [[1.0], [2.0]];\n s.z = s.z * a[0][0];", "an array of arrays");
         refused(" let x = 2.0;\n s.z = s.z * x.len();", "an array's length");
         refused(" let x = 2.0;\n s.z = s.z * x[0];", "only an array is indexed");
+    }
+
+    /// A colouring's field that `step` writes and only `color` reads is
+    /// kept per pixel: `color` is a function of its own that unpacks the
+    /// state, as `finish` does, and the state was chosen by what `finish`
+    /// read alone -- the field arrived as 0 (the formula sessions,
+    /// 2026-12-22).
+    #[test]
+    fn a_field_only_color_reads_is_kept() {
+        let src = "fn start(z, p) { #{ a: 0.0, b: 0.0 } }\n\
+                   fn step(s, z, p) { s.a = 0.5; s.b = 0.25; s }\n\
+                   fn finish(s, z, p) { s.b }\n\
+                   fn color(s, z, p) { vec3(s.a, 0.0, 0.0) }\n";
+        let p = coloring(src).unwrap_or_else(|d| panic!("{:?}", d.iter().map(|x| x.render(src)).collect::<Vec<_>>()));
+        let kept: Vec<&str> = p.state.iter().map(|&v| p.vars[v].name.as_str()).collect();
+        assert!(kept.contains(&"s_a") && kept.contains(&"s_b"), "{kept:?}");
     }
 
     /// A solid's derivative along its position is read where it can be:

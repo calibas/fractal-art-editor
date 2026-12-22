@@ -2337,17 +2337,23 @@ impl Checker {
         let mut loop_flow = Flow::default();
         flow(&p.loop_body, &mut loop_flow);
         state.extend(loop_flow.exposed.iter().copied().filter(|&v| !p.vars[v].global));
-        // Read in final, written before it.
+        // Read in final, or in `color` (the transform section, a function
+        // of its own that unpacks the state as final does), written before
+        // it. `color` was left out: a field `step` wrote and only `color`
+        // read was no state, and arrived as 0 (the formula sessions,
+        // 2026-12-22).
         let mut written: HashSet<VarId> = HashSet::new();
         let mut init_flow = Flow::default();
         flow(&p.init, &mut init_flow);
         written.extend(init_flow.any_write.iter().copied());
         written.extend(loop_flow.any_write.iter().copied());
-        let mut final_flow = Flow::default();
-        flow(&p.final_body, &mut final_flow);
-        for v in &final_flow.exposed {
-            if written.contains(v) {
-                state.insert(*v);
+        for section in [&p.final_body, &p.transform] {
+            let mut read_flow = Flow::default();
+            flow(section, &mut read_flow);
+            for v in &read_flow.exposed {
+                if written.contains(v) {
+                    state.insert(*v);
+                }
             }
         }
         // A complex whose every assignment is real keeps one float. The
@@ -2359,6 +2365,7 @@ impl Checker {
         collect_assigns(&p.init, &mut assigns);
         collect_assigns(&p.loop_body, &mut assigns);
         collect_assigns(&p.final_body, &mut assigns);
+        collect_assigns(&p.transform, &mut assigns);
         loop {
             let before = real.len();
             for (v, e) in &assigns {
