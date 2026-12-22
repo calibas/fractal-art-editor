@@ -436,7 +436,12 @@ no other panel -- the **online account** (`SystemSettings::online_account`;
 [ONLINE.md](ONLINE.md)), **Offer downloads in pickers**
 (`picker_downloads`; [CATALOG.md](CATALOG.md)) and the **language** (the
 desktop's globe menu does the same; on the compact layout this is the
-only one; `menu_bar::choose_locale` is their one path). Saved at once,
+only one; `menu_bar::choose_locale` is their one path). Last, the **GPU
+Limits**: the share of its full budget each escape-time generator has on
+this machine (Escape-time, Deep zoom, Solid path tracer: `Full` or
+`1/8 of full`), always shown, with a **Reset** button its only control --
+the app learns them ([ESCAPE.md](ESCAPE.md#chunking-and-the-gpu-watchdog),
+*Circuit breakers*; `escape::gpu_limits`). The preferences are saved at once,
 outside the undo history; never anything of the loaded config. A
 preference with a panel of its own stays there (the chaos game's and the
 display's in Rendering, the camera's in View, the export's in Export),

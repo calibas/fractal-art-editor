@@ -2176,6 +2176,70 @@ mod tests {
         }
     }
 
+    /// **A heavy formula never holds the window's frame** (`band_times`):
+    /// one whose work is all in a single pass, which no window of passes
+    /// can split, drawn as the app draws -- a call a frame, three frames in
+    /// flight, nothing waited on -- while its view changes and then to the
+    /// end. No submission takes half a second to finish: at a second the
+    /// window's wait for its next frame loses the device. It used to go out
+    /// as one band of the whole picture, three at a time.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_heavy_single_pass_never_holds_a_frame() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        const HEAVY: &str = "const PARAMS = #{ bailout: 4.0 };\nconst INFO = #{ title: \"Heavy Single Pass\" };\n\
+                             fn start(pixel, p) { #{ z: complex(0.0, 0.0), c: pixel } }\n\
+                             fn step(s, p) {\n    let w = s.c;\n    for j in 0..100 {\n        for k in 0..1000 {\n            w = w * complex(0.999, 0.001) + s.c * 0.0001;\n        }\n    }\n    \
+                             s.z = w;\n    s\n}\n\
+                             fn escaped(s, p) { s.z.norm_sqr() > p.bailout }\n";
+        let (device, queue) = repro_device();
+        let config = crate::config::FractalConfig::default();
+        let (w, h) = (1152u32, 648u32);
+        let renderer = crate::renderer::compute_kernel::FlameRenderer::with_palette_size(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, w, h, &config.flame, config.palette_size);
+        let mut esc = crate::config::escape::EscapeConfig::default();
+        esc.max_iter = 1;
+        let mut esc = with_rhai(esc, HEAVY);
+        crate::escape::custom::ensure(&esc);
+        println!("weight {:.0}", crate::escape::custom::resume(&esc.formula).expect("compiled").weight);
+        let mut escape = crate::escape::EscapeRenderer::new(&device, w, h);
+        let out = std::sync::Arc::new(AtomicU32::new(0));
+        let worst = std::sync::Arc::new(AtomicU32::new(0));
+        let began = std::time::Instant::now();
+        let mut calls = 0;
+        loop {
+            if calls < 40 {
+                esc.zoom_log2 = calls as f64 * 0.01;
+            }
+            let mut enc = device.create_command_encoder(&Default::default());
+            let done = escape.render(&device, &queue, &mut enc, &esc, renderer.palette_view(), renderer.palette_generation());
+            queue.submit(std::iter::once(enc.finish()));
+            let (o, worst, t0) = (out.clone(), worst.clone(), std::time::Instant::now());
+            o.fetch_add(1, Ordering::Relaxed);
+            queue.on_submitted_work_done(move || {
+                worst.fetch_max(t0.elapsed().as_millis() as u32, Ordering::Relaxed);
+                o.fetch_sub(1, Ordering::Relaxed);
+            });
+            calls += 1;
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(8));
+                let _ = device.poll(wgpu::PollType::Poll);
+                if out.load(Ordering::Relaxed) < 3 {
+                    break;
+                }
+            }
+            if done && calls >= 40 {
+                break;
+            }
+            assert!(calls < 10_000, "never settled");
+        }
+        let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+        assert_eq!(escape.last_path, "direct");
+        escape.destroy();
+        let worst = worst.load(Ordering::Relaxed);
+        println!("{calls} calls in {:.1} s, the slowest finished in {worst} ms", began.elapsed().as_secs_f32());
+        assert!(worst < 500, "a frame waited {worst} ms");
+    }
+
     /// **A `u32` parameter is exact on the GPU** (exact-u32-parameters.md,
     /// section 5), and so is the integer plane it makes (section 4): XTEA
     /// keyed by four `u32` parameters -- one set through the config to

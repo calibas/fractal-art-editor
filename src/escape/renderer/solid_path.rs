@@ -70,7 +70,7 @@ use wgpu::{
     Texture, TextureSampleType, TextureView, TextureViewDimension,
 };
 
-use super::{assembler, EscapeParamsGpu, EscapeRenderer};
+use super::{assembler, breaker, EscapeParamsGpu, EscapeRenderer};
 use std::sync::{Arc, Mutex};
 
 /// The GPU time a viewport frame gives the path tracer, in ms: the UI
@@ -94,9 +94,10 @@ pub const IDLE_FRAME_MS: f32 = EXPORT_FRAME_MS;
 /// The walk's band, as its model is calibrated: about 300 ms.
 const MODEL_BAND_MS: f32 = 300.0;
 
-/// A call past this, measured, halves the cap and the ceiling for the
-/// session.
-const SLOW_CALL_MS: f32 = 700.0;
+/// The most a call the budget held back may take and leave room for twice
+/// it (`breaker`): over an export's [`EXPORT_FRAME_MS`], which its calls
+/// are planned to fill; twice it is still a third of the watchdog's time.
+const ROOM_CALL_MS: f32 = 350.0;
 
 /// No dispatch is planned past this, in ms, before the path shift: a
 /// quarter of the watchdog's two seconds, so a measurement off by four
@@ -135,17 +136,26 @@ struct Band {
     list: Option<(u32, u32)>,
 }
 
-/// Calls the GPU has finished, for the sizing: (generation, the
-/// dispatches, ms), the ms from the later of the call's first submission
+/// Calls the GPU has finished, for the sizing: ([`Call`], ms), the ms from the later of the call's first submission
 /// and the previous call's completion. One measurement a call: callbacks
 /// run when wgpu next looks, so bands finishing together could not be
 /// told apart. And the calls not yet finished: the viewport waits for
 /// none before its next, so each is measured alone.
 #[derive(Default)]
 struct BandClock {
-    done: Vec<(u32, Vec<Band>, f32)>,
+    done: Vec<(Call, f32)>,
     last: Option<web_time::Instant>,
     outstanding: u32,
+}
+
+/// One call's dispatches.
+struct Call {
+    generation: u32,
+    bands: Vec<Band>,
+    /// The path shift it was sent at, and whether that held a dispatch
+    /// back: its cap or its ceiling, not the call's time or the picture.
+    shift: u32,
+    held: bool,
 }
 
 /// What the solid's path tracer keeps between frames.
@@ -183,6 +193,12 @@ pub(super) struct SolidPath {
     /// cost.
     row_ms: Vec<f32>,
     max_ms: f32,
+    /// What the picture's calls say of the budget (`breaker::PATH`),
+    /// since it restarted: whether one was held back, the longest of
+    /// those, and whether the picture has been counted.
+    held: bool,
+    held_ms: f32,
+    counted: bool,
     /// Restarts so far: a band measured before one is not this picture's.
     generation: u32,
     clock: Arc<Mutex<BandClock>>,
@@ -280,6 +296,9 @@ impl SolidPath {
             finished: false,
             row_ms: vec![0.0; h as usize],
             max_ms: 0.0,
+            held: false,
+            held_ms: 0.0,
+            counted: false,
             generation: 0,
             clock: Arc::new(Mutex::new(BandClock::default())),
             compiling: false,
@@ -303,6 +322,9 @@ impl SolidPath {
         self.finished = false;
         self.row_ms.iter_mut().for_each(|c| *c = 0.0);
         self.max_ms = 0.0;
+        self.held = false;
+        self.held_ms = 0.0;
+        self.counted = false;
         self.generation = self.generation.wrapping_add(1);
     }
 
@@ -324,14 +346,18 @@ impl SolidPath {
     fn collect(&mut self) {
         let done = self.clock.lock().map(|mut c| std::mem::take(&mut c.done)).unwrap_or_default();
         let w = self.width.max(1) as f32;
-        for (generation, bands, ms) in done {
-            if ms > SLOW_CALL_MS {
-                let shift = super::PATH_BUDGET_SHIFT.load(std::sync::atomic::Ordering::Relaxed);
-                super::PATH_BUDGET_SHIFT.store((shift + 1).min(6), std::sync::atomic::Ordering::Relaxed);
-                log::warn!("escape solid path: a call took {ms:.0} ms; halving its bands for the session");
+        for (Call { generation, bands, shift, held }, ms) in done {
+            if ms > breaker::SLOW_MS {
+                breaker::PATH.slow(ms, shift);
+            } else if held && ms > ROOM_CALL_MS {
+                breaker::PATH.tight();
             }
             if generation != self.generation {
                 continue;
+            }
+            if held {
+                self.held = true;
+                self.held_ms = self.held_ms.max(ms);
             }
             // A call that traced the list prices an entry-sample by the
             // entries taken to be there (past the list's end threads return
@@ -356,6 +382,13 @@ impl SolidPath {
                 }
             }
             self.max_ms = self.max_ms.max(per);
+        }
+        // Every row measured: the picture has shown what it costs.
+        if !self.counted && self.held && self.frame_ms().is_some() {
+            self.counted = true;
+            if self.held_ms <= ROOM_CALL_MS {
+                breaker::PATH.room();
+            }
         }
     }
 
@@ -615,10 +648,10 @@ impl EscapeRenderer {
         // The model's calibrated band prices a row no call has measured;
         // halved by the path shift, it caps every dispatch, rows times
         // samples, as the shift halves the ceiling. (Not the walk's
-        // shift: see `PATH_BUDGET_SHIFT`.)
+        // shift: see `breaker::PATH`.)
         let model_rows = self.solid_path_rows(escape, def, settings.bounces, w);
         let model_ms = MODEL_BAND_MS / model_rows as f32;
-        let shift = super::path_budget_shift();
+        let shift = breaker::PATH.shift();
         let cap = (model_rows >> shift).max(8);
         let ceiling = DISPATCH_CEILING_MS / (1u32 << shift) as f32;
 
@@ -680,6 +713,7 @@ impl EscapeRenderer {
         #[cfg(test)]
         let ceiling = path.ceiling.unwrap_or(ceiling);
         let mut traced: Vec<Band> = Vec::new();
+        let mut held = false;
         let mut first_submit: Option<web_time::Instant> = None;
         queue.write_buffer(&path.params, 0, bytemuck::bytes_of(&params));
         let mut spent = 0.0f32;
@@ -822,6 +856,13 @@ impl EscapeRenderer {
                 None => (b.rows * b.n, cap, b.cols),
             });
             spent += ms;
+            // Twice the budget would have sent more: a band as tall as the
+            // cap, or one out of room at the ceiling and not the call's.
+            held |= shift > 0
+                && match b.list {
+                    Some((taken, _)) => taken as u64 * b.n as u64 * 4 >= cap_entries,
+                    None => (b.rows * b.n) as u64 * 5 / 4 >= cap as u64 || (ceiling < frame_ms && ms * 1.25 >= ceiling),
+                };
             if let Some((_, bound)) = b.list {
                 path.entry += b.rows;
                 if path.entry >= bound {
@@ -863,7 +904,7 @@ impl EscapeRenderer {
                 if let Ok(mut c) = clock.lock() {
                     let now = web_time::Instant::now();
                     let from = c.last.map_or(submitted, |l| l.max(submitted));
-                    c.done.push((generation, traced, now.duration_since(from).as_secs_f32() * 1000.0));
+                    c.done.push((Call { generation, bands: traced, shift, held }, now.duration_since(from).as_secs_f32() * 1000.0));
                     c.last = Some(now);
                     c.outstanding = c.outstanding.saturating_sub(1);
                 }
@@ -1555,6 +1596,36 @@ mod tests {
         r.destroy();
     }
 
+    /// The path tracer's budget recovers too (`breaker`): from four
+    /// halvings, a solid traced again and again takes some back, a step at
+    /// a time, its calls measured with room.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn the_path_tracers_budget_recovers() {
+        let (device, queue) = device().expect("gpu");
+        let (_pt, palette) = white_palette(&device, &queue);
+        let old = breaker::PATH.learned();
+        breaker::PATH.set(breaker::Learned { shift: 4, ..Default::default() });
+        let c = cube_config();
+        let mut r = renderer_for(&device, &c, 640, 360);
+        let mut shifts = vec![4];
+        for _ in 0..40 {
+            r.reset_solid_path();
+            while r.solid_path_samples() < 2 {
+                r.trace_solid(&device, &queue, &c, &palette, 3, VIEWPORT_FRAME_MS);
+                wait(&device);
+            }
+            let s = breaker::PATH.learned().shift;
+            if *shifts.last().unwrap() != s {
+                shifts.push(s);
+            }
+        }
+        println!("halvings {shifts:?}, {:?}", breaker::PATH.learned());
+        breaker::PATH.set(old);
+        r.destroy();
+        assert!(shifts.len() > 1 && shifts.windows(2).all(|p| p[1] + 1 == p[0]), "{shifts:?}");
+    }
+
     /// The viewport's pace, measured: a solid driven a frame at a time as
     /// the app drives it (a step, then the GPU's completion), under a path
     /// shift as a machine's tuning file can leave it (PACE_SHIFT). The
@@ -1564,12 +1635,12 @@ mod tests {
     #[test]
     #[ignore = "measurement; needs a GPU"]
     fn the_viewport_pace() {
-        use std::sync::atomic::Ordering;
         let (device, queue) = device().expect("gpu");
         let (_pt, palette) = white_palette(&device, &queue);
         let env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u32>().ok());
         let shift = env("PACE_SHIFT").unwrap_or(0);
-        let old = super::super::PATH_BUDGET_SHIFT.swap(shift, Ordering::Relaxed);
+        let old = breaker::PATH.learned();
+        breaker::PATH.set(breaker::Learned { shift, ..old });
         let w = env("PACE_W").unwrap_or(1920);
         let h = w * 9 / 16;
         let c = if env("PACE_MENGER") == Some(1) {
@@ -1620,7 +1691,7 @@ mod tests {
             d.len(),
             d.iter().filter(|&&(_, _, cols)| cols < w).count(),
         );
-        super::super::PATH_BUDGET_SHIFT.store(old, Ordering::Relaxed);
+        breaker::PATH.set(old);
         r.destroy();
     }
 

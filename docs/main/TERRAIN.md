@@ -876,9 +876,10 @@ frame's rows in bands the GPU's watchdog never notices:
 - **Budgets:** the viewport gives the tracer 40 ms a frame
   (`VIEWPORT_FRAME_MS`), an export 250 ms a call (`EXPORT_FRAME_MS`).
 - **Losing the device is learned from.** A device loss while the
-  tracer's calls are out halves the ceiling and the cap, and is
-  persisted in the tuning file as `path_shift`. A call measured past
-  700 ms halves them for the session.
+  tracer's calls are out halves the ceiling and the cap, as does a call
+  measured past 700 ms; both come back as pictures measure with room
+  ([ESCAPE.md](ESCAPE.md#chunking-and-the-gpu-watchdog), *Circuit
+  breakers*).
 
 It is slow. The shipped Menger sponge at 1080p takes seconds a sample
 (256 samples is tens of minutes on a GTX 1660 SUPER). The measurements

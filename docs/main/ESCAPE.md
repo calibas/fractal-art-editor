@@ -2737,9 +2737,21 @@ Windows) loses the device, so no path issues an unbounded one.
 
 - **Direct and field** renders have no per-pixel resume state, so they
   split by **row band**: `DIRECT_DISPATCH_BUDGET` (2.5e11
-  pixel-iterations) per dispatch. A custom formula's pixel-iterations
+  pixel-iterations) per dispatch, in whole workgroups of eight rows. A custom formula's pixel-iterations
   count its step weight (`lang::cost::step_weight`, in Mandelbrot steps:
-  every built-in is 1), so its bands are that much thinner.
+  every built-in is 1) and what its `start` does (`start_weight`), so its
+  bands are that much thinner. The model is only the ceiling: each band's
+  measured time (`renderer/band_times.rs`) sizes the next ones to about
+  100 ms (an export's 200), the last picture's rate carried to the next of
+  the same pipeline, so a higher antialiasing starts from what a sample is
+  known to cost. A formula or colouring someone wrote starts at 64k pixels
+  and grows at most eightfold past the largest band measured. **And no
+  more than 250 ms of bands is queued at once** (`BandTimes::full`): a call
+  that would pass it sends nothing. The app has several frames in flight,
+  and a window that waits 1 s for its next frame loses the device (wgpu 29
+  takes the timeout for a loss; Windows logs no driver reset) -- a formula
+  whose full budget came to about 1.7 s a band did that whenever the
+  antialiasing went up (`a_heavy_single_pass_never_holds_a_frame`).
 - **Resumable** renders ([resumable-orbits.md](../projects/resumable-orbits.md);
   `renderer/resume.rs`) are for an expensive custom formula, whose one
   pixel's orbit no band can split: a pixel's estimated cost, step weight
@@ -2796,14 +2808,31 @@ Mid-render, an unfinished pixel keeps the previous frame's value, so a
 chunked render never flashes black. Batching does not change the result:
 the settled image is the same at any chunk size.
 
-**Circuit breakers.** Each generator has a shift that halves its budget:
-`direct_shift`, `perturb_shift`, `path_shift`, clamped to 6. The GPU
-device-lost callback (`gpu::device`) calls `note_device_lost`, which
-raises the shift of whichever generator had work in flight and saves all
-three to `gpu_tuning.json` — in the app data directory on desktop, in
-browser storage on the web — so the next session starts below the budget
-that lost the device. A direct band that survives but takes over 700 ms
-also halves the direct budget, for the session only.
+**Circuit breakers** (`renderer/breaker.rs`). Each generator -- direct
+(with field renders and mode D's walk), perturbed, the solid path tracer
+-- has a shift, 0 to 6 halvings of its budget. It goes up when the device
+is lost with that generator's work in flight (`note_device_lost`, from
+the device-lost callback in `gpu::device`) and when a dispatch is measured
+past 700 ms (`SLOW_MS`; the resumable path sizes its own windows and has
+none). It comes down again, a halving at a time, on measurements alone:
+after 8 pictures the budget held back (a direct band cut short by it and
+not by its measured rate, a perturbed chunk at the ceiling, a path call at its cap or ceiling), every
+one of their dispatches measured with room for twice the work (150 ms, or
+350 for a path tracer's call). The doubled budget is measured in its turn
+before the next step. A recovered budget that fails is a strike: the next
+step takes four times the pictures, up to 2,048.
+
+A direct render's bands carry GPU timestamps of their own
+(`renderer/band_times.rs`), and a picture with a band unmeasured says
+nothing. Without timestamp queries a band's completion is timed instead;
+a perturbed chunk is not measured at all there, so that budget does not
+recover on such a device.
+
+All three are saved in `gpu_tuning.json` -- in the app data directory on
+desktop, in browser storage on the web -- with a version: one from before
+version 2 (2026-12-22), when a shift only ever grew, is read as nothing
+learned. The Settings panel shows the three and resets them
+(`gpu_limits`, `reset_gpu_limits`).
 
 ### Antialiasing
 

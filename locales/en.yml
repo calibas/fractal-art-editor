@@ -328,6 +328,16 @@ preferences:
   catalog: "Catalog"
   language: "Language"
   font_missing: "%{language} needs a font this build does not have; the language is English."
+  gpu_limits: "GPU Limits"
+  gpu_limits_tip: "How much work the app sends the GPU at once. It halves a limit when the GPU is lost or a piece of work runs too long, and raises it again as pictures show there is room. A lower limit makes heavy pictures fill in more slowly; it never changes the picture."
+  gpu_limit_direct: "Escape-time"
+  gpu_limit_perturbed: "Deep zoom"
+  gpu_limit_path: "Solid path tracer"
+  gpu_limit_full: "Full"
+  gpu_limit_share: "1/%{share} of full"
+  gpu_limits_reset: "Reset"
+  gpu_limits_reset_tip: "Go back to the full limits. If the GPU is lost again, the app lowers them again."
+  gpu_limits_reset_none: "Every limit is full."
 
 # Random Generator Panel
 random_generator:

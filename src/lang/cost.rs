@@ -35,6 +35,14 @@ pub fn step_weight(p: &Program) -> f64 {
     (raw / MANDELBROT_UNITS).max(0.1)
 }
 
+/// The estimated cost of what `p` does once a pixel, before its loop, in
+/// Mandelbrot steps. A formula may do all its work there (a decision map:
+/// a small network and 200 training points in `start`, one pass of
+/// nothing), and counted by its step alone it looked free.
+pub fn start_weight(p: &Program) -> f64 {
+    Cost { p }.stmts(&p.init) / MANDELBROT_UNITS
+}
+
 struct Cost<'a> {
     p: &'a Program,
 }
@@ -204,6 +212,15 @@ mod tests {
     fn the_mandelbrot_weighs_one() {
         let w = weight(include_str!("../../assets/formulas/mandelbrot.rhai"));
         assert!((0.5..=2.0).contains(&w), "{w}");
+    }
+
+    /// What `start` does is counted apart from the step.
+    #[test]
+    fn the_start_weighs_its_own_work() {
+        let src = "fn start(pixel, p) { let z = pixel; for k in 0..500 { z = z * z + pixel; } #{ z: z } }\nfn step(s, p) { s }\nfn escaped(s, p) { false }\n";
+        let p = super::super::rhai::program(src).unwrap_or_else(|d| panic!("{d:?}"));
+        assert!(step_weight(&p) < 1.0, "{}", step_weight(&p));
+        assert!((250.0..=1000.0).contains(&start_weight(&p)), "{}", start_weight(&p));
     }
 
     /// A loop inside the step counts by its trips: a literal bound, a
