@@ -2739,7 +2739,19 @@ Windows) loses the device, so no path issues an unbounded one.
   split by **row band**: `DIRECT_DISPATCH_BUDGET` (2.5e11
   pixel-iterations) per dispatch, in whole workgroups of eight rows. A custom formula's pixel-iterations
   count its step weight (`lang::cost::step_weight`, in Mandelbrot steps:
-  every built-in is 1), so its bands are that much thinner.
+  every built-in is 1) and what its `start` does (`start_weight`), so its
+  bands are that much thinner. The model is only the ceiling: each band's
+  measured time (`renderer/band_times.rs`) sizes the next ones to about
+  100 ms (an export's 200), the last picture's rate carried to the next of
+  the same pipeline, so a higher antialiasing starts from what a sample is
+  known to cost. A formula or colouring someone wrote starts at 64k pixels
+  and grows at most eightfold past the largest band measured. **And no
+  more than 250 ms of bands is queued at once** (`BandTimes::full`): a call
+  that would pass it sends nothing. The app has several frames in flight,
+  and a window that waits 1 s for its next frame loses the device (wgpu 29
+  takes the timeout for a loss; Windows logs no driver reset) -- a formula
+  whose full budget came to about 1.7 s a band did that whenever the
+  antialiasing went up (`a_heavy_single_pass_never_holds_a_frame`).
 - **Resumable** renders ([resumable-orbits.md](../projects/resumable-orbits.md);
   `renderer/resume.rs`) are for an expensive custom formula, whose one
   pixel's orbit no band can split: a pixel's estimated cost, step weight

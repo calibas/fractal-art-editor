@@ -105,6 +105,8 @@ fn registry() -> &'static RwLock<Registry> {
 #[derive(Clone, Copy, Debug)]
 pub struct Resume {
     pub weight: f64,
+    /// What a pixel costs before its first pass (`lang::cost::start_weight`).
+    pub start: f64,
     pub wgsl: &'static str,
     pub words: u32,
     pub wgsl_derivative: &'static str,
@@ -817,7 +819,7 @@ fn compile_program(p: ir::Program, name: &str) -> Result<&'static FormulaDef, Ve
     let resume = {
         let (wgsl, words) = lang::wgsl::formula_resume(&p);
         let (wgsl_derivative, words_derivative) = lang::wgsl::formula_resume_with_derivative(&p).unwrap_or_default();
-        Resume { weight: lang::cost::step_weight(&p), wgsl: leak(wgsl), words, wgsl_derivative: leak(wgsl_derivative), words_derivative }
+        Resume { weight: lang::cost::step_weight(&p), start: lang::cost::start_weight(&p), wgsl: leak(wgsl), words, wgsl_derivative: leak(wgsl_derivative), words_derivative }
     };
     #[cfg(not(target_arch = "wasm32"))]
     for w in [&wgsl, &derivative] {

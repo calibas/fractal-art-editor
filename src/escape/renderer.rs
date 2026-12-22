@@ -303,13 +303,25 @@ pub fn ifs_rows_per_dispatch(
     maps: usize,
     budget: u64,
 ) -> u32 {
+    let rows = budget / ifs_row_cost(width, levels, beam, maps);
+    (rows.max(1) as u32).min(height.max(1))
+}
+
+/// A row's modelled cost in a mode D walk, in its budget's units.
+fn ifs_row_cost(width: u32, levels: u32, beam: u32, maps: usize) -> u64 {
     let per_pixel = (levels.max(1) as u64)
         .saturating_mul(beam.max(1) as u64)
         .saturating_mul(maps.max(1) as u64);
-    let per_row = (width.max(1) as u64).saturating_mul(per_pixel);
-    let rows = budget / per_row.max(1);
-    (rows.max(1) as u32).min(height.max(1))
+    (width.max(1) as u64).saturating_mul(per_pixel).max(1)
 }
+
+/// What a direct band should take where its pipeline's cost has been
+/// measured: far from the watchdog's two seconds, longer than a frame.
+const DIRECT_TARGET_MS: f32 = 100.0;
+
+/// The first band of a formula or colouring someone wrote, before any of
+/// it is measured.
+const FIRST_BAND_PIXELS: f64 = 65_536.0;
 
 /// The rows a direct render's band advances, its budget holding `budget`
 /// of them. A band costs a quarter at stride 2, so it may be four times as
@@ -4992,10 +5004,9 @@ impl EscapeRenderer {
         self.ifs_seed_key = key;
     }
 
-    fn direct_rows_per_dispatch(&self, escape: &EscapeConfig) -> u32 {
-        // What this machine has learned (`breaker`).
-        let shift = breaker::DIRECT.shift();
-
+    /// A direct render's modelled cost a row, and the budget a dispatch
+    /// has in the same units, before the breaker's halvings.
+    fn direct_model(&self, escape: &EscapeConfig) -> (f64, u64) {
         // Mode D iterates no `max_iter` at all: it walks, and a walk
         // step is a different unit with a budget of its own.
         if let Some(def) = super::ifs::get_ifs(&escape.formula) {
@@ -5041,14 +5052,7 @@ impl EscapeRenderer {
                 (_, Some(p)) => p.rows.len(),
                 (_, None) => 1,
             };
-            return ifs_rows_per_dispatch(
-                self.width,
-                self.height,
-                param("levels", 24.0) as u32,
-                param("beam", 8.0).max(1.0) as u32 * steps.max(1),
-                maps,
-                budget >> shift,
-            );
+            return (ifs_row_cost(self.width, param("levels", 24.0) as u32, param("beam", 8.0).max(1.0) as u32 * steps.max(1), maps) as f64, budget);
         }
 
         // Offset relief and Embossed run two orbits beside the pixel's
@@ -5057,14 +5061,30 @@ impl EscapeRenderer {
         // A custom formula's pass costs its step weight in Mandelbrot
         // passes (`lang::cost`; docs/projects/resumable-orbits.md): its bands
         // are that much thinner. A built-in's is 1, its band as it was.
-        let weight = super::custom::resume(&escape.formula).map_or(1.0, |r| r.weight.max(1.0));
-        let per_row = ((self.width as u64).saturating_mul(escape.max_iter.max(1) as u64) * orbits) as f64 * weight;
-        let per_row = per_row.min(u64::MAX as f64) as u64;
-        let budget = DIRECT_DISPATCH_BUDGET >> shift;
-        let rows = budget / per_row.max(1);
-        (rows.max(1) as u32).min(self.height.max(1))
+        let (weight, start) = super::custom::resume(&escape.formula).map_or((1.0, 0.0), |r| (r.weight.max(1.0), r.start));
+        let per_pixel = (escape.max_iter.max(1) as f64 * weight + start) * orbits as f64;
+        (self.width.max(1) as f64 * per_pixel, DIRECT_DISPATCH_BUDGET)
     }
 
+    /// What someone wrote is priced by an estimate, a colouring not at all.
+    fn cost_is_a_guess(escape: &EscapeConfig) -> bool {
+        [&escape.formula, &escape.coloring].iter().any(|n| n.starts_with(super::custom::PREFIX))
+    }
+
+    /// The next direct band's rows of samples at full stride: the budget's,
+    /// or fewer where this pipeline's bands have measured dearer than the
+    /// model (`band_times`). With a row's modelled cost, and whether it is
+    /// the budget that holds the band back.
+    fn direct_rows_per_dispatch(&self, escape: &EscapeConfig) -> (u32, f64, bool) {
+        let (per_row, budget) = self.direct_model(escape);
+        // What this machine has learned (`breaker`).
+        let budget = (budget >> breaker::DIRECT.shift()) as f64;
+        let guess = Self::cost_is_a_guess(escape);
+        let first = per_row / self.width.max(1) as f64 * FIRST_BAND_PIXELS;
+        let measured = self.band_times.holds(self.chunk_target_ms.max(DIRECT_TARGET_MS), guess, first);
+        let rows = (budget.min(measured) / per_row.max(1.0)).max(1.0).min(self.height.max(1) as f64) as u32;
+        (rows, per_row, budget <= measured && rows < self.height)
+    }
 
     /// The map's continuous parameter, which is part of the reference
     /// orbit's identity (a different `p` is a different orbit, so a
@@ -9318,13 +9338,21 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
         if self.band_times.poll(queue, &breaker::DIRECT) && super::custom::resume(&escape.formula).is_some() {
             resume::mark_heavy(&escape.formula);
         }
+        let key = self.ensure_pipeline(device, escape);
+        self.band_times.draws(&key);
         let stride = self.stride(escape);
-        let rows = direct_band_rows(self.direct_rows_per_dispatch(escape), stride, self.height);
+        let (rows, per_row, held) = self.direct_rows_per_dispatch(escape);
+        let held = held && rows.saturating_mul(stride * stride) < self.height;
+        let rows = direct_band_rows(rows, stride, self.height);
         if self.direct_tile_y >= self.height {
             self.direct_tile_y = 0;
         }
         let tile_y0 = self.direct_tile_y;
         let band = rows.min(self.height - tile_y0);
+        let units = per_row * band as f64 / (stride * stride) as f64;
+        if self.band_times.full(units, Self::cost_is_a_guess(escape)) {
+            return false;
+        }
         params.tile_y0 = tile_y0;
         queue.write_buffer(&self.params_buffer, 0, bytemuck::bytes_of(&params));
 
@@ -9406,7 +9434,6 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
             None
         };
 
-        let key = self.ensure_pipeline(device, escape);
         let timed = self.band_times.start(device, queue);
         let pipeline = &self.pipelines[&key];
 
@@ -9428,7 +9455,7 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
             1,
         );
         drop(pass);
-        self.band_times.sent(timed, encoder, breaker::DIRECT.shift(), tile_y0.saturating_add(band) >= self.height);
+        self.band_times.sent(timed, encoder, units, breaker::DIRECT.shift(), held, tile_y0.saturating_add(band) >= self.height);
         if solid_geom {
             // The picture, from everything walked so far and the
             // lighting of now. The walk wrote no pixels.

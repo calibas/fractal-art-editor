@@ -182,14 +182,20 @@ impl Timestamps {
     /// The mapped pair's span in milliseconds; `None` for a pair that
     /// makes no sense (an end before its start, nothing written).
     pub(super) fn read(&self) -> Option<f32> {
-        let span = {
+        self.read_pair().map(|(start, end)| (end - start) as f32)
+    }
+
+    /// The mapped pair itself, in milliseconds of the device's clock.
+    pub(super) fn read_pair(&self) -> Option<(f64, f64)> {
+        let pair = {
             let view = self.staging.slice(..).get_mapped_range();
             let start = u64::from_le_bytes(view[0..8].try_into().ok()?);
             let end = u64::from_le_bytes(view[8..16].try_into().ok()?);
-            end.checked_sub(start).filter(|d| *d > 0)
+            (end > start).then_some((start, end))
         };
         self.staging.unmap();
-        span.map(|d| d as f32 * self.period_ns * 1e-6)
+        let ms = |t: u64| t as f64 * self.period_ns as f64 * 1e-6;
+        pair.map(|(start, end)| (ms(start), ms(end)))
     }
 }
 
