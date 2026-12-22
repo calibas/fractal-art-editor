@@ -328,6 +328,16 @@ pub fn ifs_rows_per_dispatch(
     (rows.max(1) as u32).min(height.max(1))
 }
 
+/// The rows a direct render's band advances, its budget holding `budget`
+/// of them. A band costs a quarter at stride 2, so it may be four times as
+/// tall; and it is whole workgroups of blocks, rounded UP -- a dispatch
+/// runs them all whatever the band says, and the rows past an uneven
+/// band's end were drawn again by the next (a budget of one row ran eight
+/// to keep one). Past the last row where that is the picture's.
+fn direct_band_rows(budget: u32, stride: u32, height: u32) -> u32 {
+    budget.saturating_mul(stride * stride).min(height).next_multiple_of(8 * stride)
+}
+
 /// True while a banded (multi-dispatch) direct render still has bands
 /// to go -- the window in which a device loss is attributed to our
 /// band size. (A loss during the LAST band goes uncounted; the next
@@ -9524,15 +9534,8 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
                 }
             }
         }
-        // A band of `rows` costs a quarter at stride 2, so it may be
-        // four times as tall; and its edges land on block boundaries,
-        // or a block straddling two bands would be walked by neither.
         let stride = self.stride(escape);
-        let rows = (self.direct_rows_per_dispatch(escape) * stride * stride)
-            .min(self.height)
-            .max(stride)
-            / stride
-            * stride;
+        let rows = direct_band_rows(self.direct_rows_per_dispatch(escape), stride, self.height);
         if self.direct_tile_y >= self.height {
             self.direct_tile_y = 0;
         }
@@ -9874,6 +9877,16 @@ mod tests {
         (rows.max(1) as u32).min(height.max(1))
     }
 
+
+    /// A band is whole workgroups, whatever its budget and stride, but for
+    /// one that is the whole picture; its bands cover every row once.
+    #[test]
+    fn direct_bands_are_whole_workgroups() {
+        for (budget, stride, height, rows, bands) in [(1, 1, 1080, 8, 135), (12, 1, 1080, 16, 68), (16, 1, 1080, 16, 68), (1, 2, 1080, 16, 68), (3, 2, 1080, 16, 68), (1080, 1, 1080, 1080, 1), (4000, 2, 1081, 1088, 1), (1, 1, 5, 8, 1)] {
+            assert_eq!(direct_band_rows(budget, stride, height), rows, "{budget} rows at stride {stride} of {height}");
+            assert_eq!(height.div_ceil(rows), bands, "{budget} rows at stride {stride} of {height}");
+        }
+    }
 
     #[test]
     fn device_loss_halves_the_perturbed_budget_only_when_attributable() {
