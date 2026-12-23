@@ -626,6 +626,10 @@ the front. Only the active render mode's shader is built; the 2D and 3D
 slots hold the same pipeline. `rebuild_stats()` reports (rebuilds,
 hits, compile ms).
 
+A renderer that draws no flame (`FlameRenderer::for_tail`) has an idle
+cache, `ShaderCache::idle`: an empty shader, and an early return until a
+flame's render mode asks.
+
 Before compiling, on the desktop, `validate_wgsl` parses the source with
 naga. A parse failure is logged with the generated source's error and,
 when downloaded variations are registered, their names, rather than

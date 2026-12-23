@@ -317,9 +317,9 @@ after its encoder is made: finish the frame, or submit what it holds.
   steps while an earlier frame's are still on the GPU
   (`SimRenderer::busy`), so the queue stays a frame deep.
 - Not a fault, but a cost: every escape-time or simulation preview makes
-  a throwaway renderer for the tail ("FlameRenderer Created"), whose
-  `load_config` compiles the flame's compute shaders, which the tail
-  never runs ("Shaders recompiled during preset load").
+  a throwaway renderer for the tail ("FlameRenderer Created"), which
+  compiled the flame's compute shaders and never ran them. Since
+  2026-12-22 it compiles none (`ShaderCache::idle`).
 
 **Switches for a phone**, read from the page's address (`url_param` in
 `src/lib.rs`), logged at start (`URL switches: ...`):

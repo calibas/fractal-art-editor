@@ -27,6 +27,16 @@ pub struct FlamePipelines {
 
 impl FlamePipelines {
     pub fn new(device: &Device, _surface_format: TextureFormat, flame: &Flame) -> Self {
+        Self::with_shaders(device, ShaderCache::new(device, flame))
+    }
+
+    /// The pipelines of a renderer that draws no flame: its shaders are
+    /// not compiled (`ShaderCache::idle`).
+    pub fn for_tail(device: &Device) -> Self {
+        Self::with_shaders(device, ShaderCache::idle(device))
+    }
+
+    fn with_shaders(device: &Device, shader_cache: ShaderCache) -> Self {
         // Load non-trajectory shaders (these don't need dynamic compilation)
         let accumulate_shader = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("Accumulate Shader"),
@@ -140,9 +150,6 @@ impl FlamePipelines {
                 },
             ],
         });
-
-        // Create shader cache with dynamic trajectory pipelines
-        let shader_cache = ShaderCache::new(device, flame);
 
         // Create accumulation bind group layout
         let accumulate_bind_group_layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {

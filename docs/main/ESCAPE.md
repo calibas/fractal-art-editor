@@ -1013,7 +1013,7 @@ fn escaped(s, p) {
     which lightens the Mandelbulb's outer edges slightly (its estimate is
     halved, the ball's distance not). `solid-samples` reports the solid's
     own distance, without the ball.
-  - `tangent: "position"` (2026-12-21; [solid-tangent.md](../projects/solid-tangent.md)):
+  - `tangent: "position"` (2026-12-21; [solid-tangent.md](../archive/projects/solid-tangent.md)):
     the compiler carries the walk's derivative along the position, and
     `step` and `distance` take a third parameter, `ctx`, to read it:
     `ctx.dpos(s.f, k)` is the column of state field `f` along axis `k`

@@ -1,12 +1,14 @@
 # A solid's tangent along its position
 
-Tier 2 of [basin-distance-estimates.md](../experimental/basin-distance-estimates.md)
+> **Archived 2026-12-22** -- finished: merged (PR #200). Reference: [ESCAPE.md](../../main/ESCAPE.md). Colourings that read the columns are still open, in [BACKLOG.md](../../projects/BACKLOG.md).
+
+Tier 2 of [basin-distance-estimates.md](../../experimental/basin-distance-estimates.md)
 (the formula sessions' item 12), planned 2026-12-21 on branch
 `solid-tangent`. The user's choices: the columns and the stretch
 accessors both (below), and better colouring options for solids are
 planned next, which the columns serve.
 
-**Status (2026-12-21): built**, steps 1-9, unmerged. As planned but for
+**Status: built** 2026-12-21, steps 1-9, and merged. As planned but for
 one addition: `wgsl::local_vars` also keeps a derived companion `distance`
 reads (`final_body`), not only the loop's and the test's. The example
 reads the same as the hand-carried version to the digit on the CPU

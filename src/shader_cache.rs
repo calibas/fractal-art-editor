@@ -113,7 +113,13 @@ pub struct ShaderCache {
     /// Recently compiled pipelines, most-recent first. See
     /// [`CachedPipelines`] and `PIPELINE_CACHE_CAP`.
     lru: Vec<CachedPipelines>,
+
+    /// Made by [`ShaderCache::idle`], and no flame asked for since.
+    idle: bool,
 }
+
+/// The pipeline an idle cache holds: it does nothing and binds nothing.
+const IDLE_SHADER: &str = "@compute @workgroup_size(1) fn main() {}";
 
 /// One compiled pipeline set, keyed by the WGSL that produced it.
 ///
@@ -312,6 +318,43 @@ impl ShaderCache {
             rebuild_ms_total: new_started.elapsed().as_secs_f64() * 1000.0,
             cache_hits: 0,
             lru,
+            idle: false,
+        }
+    }
+
+    /// A cache for a renderer that draws no flame (`FlameRenderer::for_tail`):
+    /// nothing is compiled but an empty shader, until a flame's render mode
+    /// asks. Every escape-time and simulation preview, thumbnail, export and
+    /// video used to compile the flame its config holds, twice (here and at
+    /// the config's load), and run neither.
+    pub fn idle(device: &Device) -> Self {
+        let (pipeline, compute_layout, compute_bindings) = Self::create_compute_pipeline(device, IDLE_SHADER, "No Flame");
+        Self {
+            active_variations: HashMap::new(),
+            path_features_enabled: false,
+            xaos_enabled: false,
+            constants: ShaderConstants::default(),
+            current_render_mode: RenderMode::Escape,
+            last_registry_version: 0,
+            shader_source_2d: IDLE_SHADER.into(),
+            shader_source_3d: IDLE_SHADER.into(),
+            compute_pipeline_2d: pipeline.clone(),
+            compute_pipeline_3d: pipeline,
+            orbit_words: 0,
+            compute_layout,
+            compute_bindings,
+            init_pipeline: None,
+            init_shader_source: None,
+            init_pair_count: 0,
+            init_bind_group_layout: Self::create_init_bind_group_layout(device),
+            specialization_key: Vec::new(),
+            init_signature: Vec::new(),
+            variation_order_signature: Vec::new(),
+            rebuilds: 0,
+            rebuild_ms_total: 0.0,
+            cache_hits: 0,
+            lru: Vec::new(),
+            idle: true,
         }
     }
 
@@ -505,6 +548,11 @@ impl ShaderCache {
         // compared against the cache's `current_render_mode` below.
         render_mode: RenderMode,
     ) -> bool {
+        if self.idle && render_mode.is_non_flame() {
+            return false;
+        }
+        let was_idle = std::mem::replace(&mut self.idle, false);
+
         let needed = flame.extract_active_variations();
         let xaos_enabled = flame.has_xaos();
 
@@ -553,7 +601,7 @@ impl ShaderCache {
             flame.active_variation_names_ordered(&crate::variations::global_registry());
         let order_changed = new_variation_order != self.variation_order_signature;
 
-        if !variations_changed && !path_features_changed && !xaos_changed
+        if !was_idle && !variations_changed && !path_features_changed && !xaos_changed
             && !constants_changed && !mode_changed && !registry_changed
             && !specialization_changed && !init_changed && !order_changed
         {

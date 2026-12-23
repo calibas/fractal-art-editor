@@ -229,7 +229,7 @@ pub enum Host {
     Buffer,
     BufferTexel,
     /// A solid's derivative along its position
-    /// (docs/projects/solid-tangent.md): a state part's derivative along
+    /// (docs/archive/projects/solid-tangent.md): a state part's derivative along
     /// axis `k` (0, 1, 2), divided by the running scale; the same a pass
     /// ago; and the scale's log. Placeholders, the first argument a state
     /// part, the second a literal: `derive::with_position_tangent`

@@ -359,8 +359,8 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
   tiers. Tier 1 built 2026-12-21: the recipe in ESCAPE.md (*A basin
   solid*) and `solid-newton-basins.rhai`, checked against a brute-force
   distance and on the GPU (band-free shading where the heuristic is
-  grainy). Tier 2 built 2026-12-21 on branch `solid-tangent`
-  ([solid-tangent.md](solid-tangent.md)): `INFO.tangent: "position"`,
+  grainy). Tier 2 merged 2026-12-22 (PR #200)
+  ([solid-tangent.md](../archive/projects/solid-tangent.md)): `INFO.tangent: "position"`,
   `ctx.dpos` / `dpos_scale` / `stretch` / `dstretch`, the example on it;
   tier 3 too, `ctx.basin_distance(s.z)` (the order and the root's
   constant estimated from the last three steps). Left: colourings of
@@ -499,16 +499,6 @@ tracker's P9 has the table).
   export never run in a page ([v0.6.0-release.md](../archive/projects/v0.6.0-release.md)).
 - **Load on demand** (A variations as data, B a language module, C
   wasm-split): see the size study and decision 15.
-- **The tail renderer compiles the flame's shaders.** Every escape-time
-  and simulation render that is not the viewport's (a Catalog preview, a
-  thumbnail, an export, a video frame) makes a throwaway `FlameRenderer`
-  for the tail alone (`for_tail`: "FlameRenderer Created"), and its
-  `load_config` compiles the flame's compute shaders for whatever flame
-  the config holds, which the tail never runs ("Shaders recompiled during
-  preset load"). A full shader compile a preview: slow and memory-hungry
-  on a phone. Skipping it touches how every non-flame render builds its
-  renderer, the viewport's included. [WASM.md](../WASM.md), *A lost
-  device on Safari*.
 - **Catalog previews from the API.** The server has every built-in's and
   curated item's preview already (`export_previews --upload`,
   [previews.md](../archive/projects/previews.md)); the Catalog renders its own on the device
@@ -545,34 +535,6 @@ tracker's P9 has the table).
   a take records only while the track editor is open; OSC output, OSC
   query and direct MIDI are not in it (the bridge script stands in).
   [signals-in-tracks.md](../archive/projects/signals-in-tracks.md) §"9", §"10".
-
-- **A lost GPU device aborts the desktop app** (found 2026-12-10). The app
-  rebuilds the GPU context after a loss (the device-lost callback raises
-  `gpu::device::take_device_lost`; the redraw handler rebuilds), but three
-  crashes in crash.log never got there. **Merged 2026-12-10** (branch
-  `device-loss-recovery`, `9d72d553`), two causes fixed: the rebuild missed the GPU frame timer (its query set
-  from the dead device: wgpu-core's "QuerySet does not exist" on the next
-  frame -- the first Buddhabrot crash) and the upscaler, both now remade;
-  and once the callback has fired, nothing in the frame polls the dead
-  device again (`gpu::device::lost_pending`: the frame's closing poll, the
-  frame timer's collect, Catalog previews, the escape renderer's
-  readbacks). **Left, the user's decision:** a poll that is itself the
-  first to meet a driver reset still aborts. wgpu 29 raises "Parent device
-  is lost" from `Device::poll` as a fatal error (its `PollError` has only
-  `Timeout` and `WrongSubmissionIndex`), the callback and the panic from
-  the same call (the point-vortex preview's crash). Two ways out, both
-  outside the code proper: a patched wgpu (`[patch.crates-io]`, one match
-  arm returning an error instead of the fatal handler), or desktop builds
-  with `panic = "unwind"` (dist is `abort`) and the frame's polls wrapped
-  in `catch_unwind`. Neither is tested by a GPU test: a device destroyed on
-  purpose fires its callback inside `poll`, which then returns, unlike a
-  reset (measured), and resets are not induced on purpose. Resumable
-  orbits ([resumable-orbits.md](resumable-orbits.md)) remove the resets
-  heavy escape formulas caused. **Decided 2026-12-11: the unwinding build,
-  in 0.7.0**, with quarantine of what lost the device:
-  [crash-safe-rendering.md](../archive/projects/crash-safe-rendering.md). **Done, merged
-  2026-12-12** (PR #193): a mid-frame loss is caught and the GPU rebuilt;
-  what was rendering is quarantined or held. Closed.
 
 - **Shader compile times**: a solid's walk is compiled once in its lit
   walk and its path tracer since the compile-times branch (5-18x faster).
