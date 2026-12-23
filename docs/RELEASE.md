@@ -490,7 +490,12 @@ version under the new one ([curated-content.md](archive/projects/curated-content
 `cargo run --release --bin export_previews -- --upload --api https://fractalsforall.com`
 renders every built-in's picture and uploads what the server lacks or
 has from another render ([previews.md](archive/projects/previews.md)). It is not
-a `release.py` stage yet. Close the app first: the build replaces
+a `release.py` stage yet. The app downloads these pictures in place of
+rendering its own, when they are of the same config
+([CATALOG.md](main/CATALOG.md), *Previews*), so an item changed since the last
+upload is rendered on each user's device, a phone's too, until the next one.
+`catalog_previews_on_the_server` (ignored) counts the entries an
+`export_previews` run covers. Close the app first: the build replaces
 `FractalArtEditor.exe`.
 
 **Web:** run `python scripts/release.py sync-web`, which copies

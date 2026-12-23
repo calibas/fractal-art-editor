@@ -15,6 +15,7 @@ pub mod script_run;
 mod inventory_online;
 mod trust_window;
 mod inventory_preview;
+mod server_previews;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod preview_export;
 mod inventory_view;

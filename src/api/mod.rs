@@ -230,6 +230,32 @@ pub async fn check_api_health(base_url: &str, token: &str) -> HealthCheckOutcome
     }
 }
 
+/// Every preview picture on the server, its URL by its source hash
+/// (`ui::server_previews`): public, asked for without the sign-in.
+pub async fn preview_index() -> FetchResult<std::collections::HashMap<String, String>> {
+    #[derive(serde::Deserialize)]
+    struct Item {
+        source_hash: String,
+        url: String,
+    }
+    #[derive(serde::Deserialize)]
+    struct Reply {
+        items: Vec<Item>,
+    }
+    let reply: Reply = client::api_get_unauth(&build_url(API_BASE_URL, "/api/v1/previews")).await?;
+    Ok(reply.items.into_iter().map(|p| (p.source_hash, p.url)).collect())
+}
+
+/// One of [`preview_index`]'s pictures: a path is the API's, a whole URL
+/// (a CDN, one day) asked as it is.
+pub async fn preview_picture(url: &str) -> FetchResult<Vec<u8>> {
+    if url.starts_with('/') {
+        client::api_get_bytes(&build_url(API_BASE_URL, url)).await
+    } else {
+        client::api_get_bytes(url).await
+    }
+}
+
 /// Central API state coordinator.
 ///
 /// Manages auth and cached API data (flame list, etc.).
