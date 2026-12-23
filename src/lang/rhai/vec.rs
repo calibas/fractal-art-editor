@@ -309,7 +309,7 @@ impl Lowerer<'_> {
                     // `p.f(v)`: a function parameter of a vector.
                     Expr::MethodCall(f, _) if matches!(owner, Owner::Params) && rest.is_none() && f.args.len() == 1 => self.vec_kind(&f.args[0], scope),
                     // A solid's `ctx.dpos(s.z, k)` of a vector field: a
-                    // vector of its kind (docs/projects/solid-tangent.md).
+                    // vector of its kind (docs/archive/projects/solid-tangent.md).
                     Expr::MethodCall(f, _) if matches!(owner, Owner::Ctx) && self.solid && f.name.as_str() == "dpos" && f.args.len() == 2 => {
                         let kind = self.vec_kind(&f.args[0], scope)?;
                         match rest {
@@ -810,7 +810,7 @@ impl Lowerer<'_> {
 
     /// Every part of `v` held ([`Self::hold`]).
     /// A solid's `ctx.dpos(s.z, k)` of a vector field: its column along
-    /// axis `k`, a part at a time (docs/projects/solid-tangent.md).
+    /// axis `k`, a part at a time (docs/archive/projects/solid-tangent.md).
     pub(super) fn dpos_vector(&mut self, f: &FnCallExpr, fp: Position, scope: &mut Scope) -> R<Vector> {
         self.needs_position_tangent(fp, "dpos")?;
         let (kind, parts) = self.dpos_parts(&f.args[0], scope)?;

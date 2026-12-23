@@ -662,7 +662,7 @@ fn with_tangent(p: Program, names: &[String]) -> Result<Program, String> {
         }
         return Ok(p);
     }
-    // A solid's: along its position (docs/projects/solid-tangent.md).
+    // A solid's: along its position (docs/archive/projects/solid-tangent.md).
     if p.kind == EntryKind::Solid {
         return super::derive::with_position_tangent(&p);
     }
@@ -1149,7 +1149,7 @@ struct Lowerer<'s> {
     solid: bool,
     /// A solid's `INFO.tangent: "position"`: its `step` and `distance`
     /// read its derivative along its position (`ctx.dpos`, `ctx.stretch`,
-    /// `ctx.dstretch`; docs/projects/solid-tangent.md).
+    /// `ctx.dstretch`; docs/archive/projects/solid-tangent.md).
     position_tangent: bool,
     /// Lowering an effect (P2): `fn effect`, its reads of the image.
     effect: bool,
@@ -1892,7 +1892,7 @@ impl<'s> Lowerer<'s> {
                 // `ctx.growth`, `ctx.lyapunov`, `ctx.fli` and `ctx.megno`
                 // measure (`derive::with_tangent`).
                 // A solid's: its derivative along its position, along the
-                // three axes (docs/projects/solid-tangent.md).
+                // three axes (docs/archive/projects/solid-tangent.md).
                 "tangent" if kind == EntryKind::Solid => match v {
                     Expr::StringConstant(s, _) if s.as_str() == "position" => {
                         tangent.push("position".to_string());
@@ -2794,7 +2794,7 @@ impl<'s> Lowerer<'s> {
         }
         // `step` and `distance` take the context as a third parameter: a
         // solid's is its derivative along its position, `ctx.dpos` and
-        // the rest (docs/projects/solid-tangent.md). `escaped` stays one
+        // the rest (docs/archive/projects/solid-tangent.md). `escaped` stays one
         // test of the state.
         let with = |l: &Self, f: &ScriptFuncDef, what: &str| -> R<Scope> {
             let most = if what == "escaped" { 2 } else { 3 };
@@ -4645,7 +4645,7 @@ impl<'s> Lowerer<'s> {
                             ),
                         ),
                     },
-                    // A solid's (docs/projects/solid-tangent.md): its
+                    // A solid's (docs/archive/projects/solid-tangent.md): its
                     // derivative's scale; the rest are calls.
                     Base::Ctx if self.solid => match name {
                         "dpos_scale" => {
@@ -5114,7 +5114,7 @@ impl<'s> Lowerer<'s> {
         }
     }
 
-    /// A solid's context call (docs/projects/solid-tangent.md):
+    /// A solid's context call (docs/archive/projects/solid-tangent.md):
     /// `ctx.dpos(s.field, k)` of a number field (a vector's is `vec`'s),
     /// `ctx.stretch(s.field, u)` -- `ln |J^T u|`, `J` the field's three
     /// columns -- and `ctx.dstretch(s.field, u)`, the same of the change
@@ -5204,7 +5204,7 @@ impl<'s> Lowerer<'s> {
         Ok(bin(BinOp::Add, half, scale))
     }
 
-    /// `ctx.basin_distance(s.field)` (docs/projects/solid-tangent.md, tier
+    /// `ctx.basin_distance(s.field)` (docs/archive/projects/solid-tangent.md, tier
     /// 3): the band-free basin distance of a field that converges, its
     /// root's order and constant estimated from the last three steps. With
     /// `v` the last step's length, `v1` and `v2` the two before's and `u`
@@ -6258,7 +6258,7 @@ fn escaped(s, p) {
     /// A solid's derivative along its position is read where it can be:
     /// with `tangent: "position"`, in `step` and `distance`, of a state
     /// field, along a literal axis; every other use says what is wrong
-    /// (docs/projects/solid-tangent.md).
+    /// (docs/archive/projects/solid-tangent.md).
     #[test]
     fn a_solids_derivative_is_refused_where_it_cannot_be_read() {
         let refused = |info: &str, step: &str, dist: &str, want: &str| {

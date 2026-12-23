@@ -805,7 +805,7 @@ pub fn with_tangent(p: &Program, seeds: &[Seed]) -> Result<Program, String> {
 }
 
 /// **A solid's derivative along its position** (`INFO.tangent:
-/// "position"`; docs/projects/solid-tangent.md): the derivative of the
+/// "position"`; docs/archive/projects/solid-tangent.md): the derivative of the
 /// state the solid reads it of -- the fields its `ctx.dpos`, `ctx.stretch`
 /// and `ctx.dstretch` name, the [`Host::Dpos`] placeholders the lowering
 /// left -- with respect to its position's three axes.

@@ -360,7 +360,7 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
   solid*) and `solid-newton-basins.rhai`, checked against a brute-force
   distance and on the GPU (band-free shading where the heuristic is
   grainy). Tier 2 merged 2026-12-22 (PR #200)
-  ([solid-tangent.md](solid-tangent.md)): `INFO.tangent: "position"`,
+  ([solid-tangent.md](../archive/projects/solid-tangent.md)): `INFO.tangent: "position"`,
   `ctx.dpos` / `dpos_scale` / `stretch` / `dstretch`, the example on it;
   tier 3 too, `ctx.basin_distance(s.z)` (the order and the root's
   constant estimated from the last three steps). Left: colourings of

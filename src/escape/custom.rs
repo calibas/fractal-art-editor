@@ -2391,7 +2391,7 @@ mod tests {
     }
 
     /// **A solid's derivative along its position**
-    /// (docs/projects/solid-tangent.md): the columns `ctx.dpos` gives,
+    /// (docs/archive/projects/solid-tangent.md): the columns `ctx.dpos` gives,
     /// times `exp(ctx.dpos_scale)`, are the walk's own derivative --
     /// central differences of `z` after the same steps, through
     /// `solid_samples` -- on a quaternion Julia map and on one that folds
@@ -2443,7 +2443,7 @@ mod tests {
         }
     }
 
-    /// **`ctx.basin_distance`** (docs/projects/solid-tangent.md, tier 3) is
+    /// **`ctx.basin_distance`** (docs/archive/projects/solid-tangent.md, tier 3) is
     /// the band-free basin estimate written out in Rhai -- the last step's
     /// length and direction, `ctx.dstretch` along it, the order and the
     /// root's constant from the three steps' lengths -- on Newton's method
