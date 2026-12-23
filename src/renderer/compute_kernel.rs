@@ -1142,7 +1142,7 @@ impl FlameRenderer {
         flame: &Flame,
         palette_size: u32,
     ) -> Self {
-        Self::build(device, queue, surface_format, width, height, flame, palette_size, (width, height))
+        Self::build(device, queue, surface_format, width, height, flame, palette_size, false)
     }
 
     /// A renderer for the shared TAIL alone -- the tonemap of another
@@ -1151,7 +1151,8 @@ impl FlameRenderer {
     /// use it. The flame's own per-pixel state (two histograms and the
     /// accumulator pair, 64 bytes a pixel: 2.1 GB at 8K) is never read
     /// there, so it is made 1x1; the output, and the size the tonemap
-    /// normalises by, are the full frame. Not for drawing a flame.
+    /// normalises by, are the full frame. Nor are the flame's shaders
+    /// compiled (`ShaderCache::idle`). Not for drawing a flame.
     pub fn for_tail(
         device: &Device,
         queue: &Queue,
@@ -1161,7 +1162,7 @@ impl FlameRenderer {
         flame: &Flame,
         palette_size: u32,
     ) -> Self {
-        Self::build(device, queue, surface_format, width, height, flame, palette_size, (1, 1))
+        Self::build(device, queue, surface_format, width, height, flame, palette_size, true)
     }
 
     /// The renderer a job at `width x height` needs: a flame's full one,
@@ -1182,7 +1183,8 @@ impl FlameRenderer {
         build(device, queue, surface_format, width, height, &config.flame, config.palette_size)
     }
 
-    /// The renderer at `width x height`, its flame state at `state`.
+    /// The renderer at `width x height`; for the `tail` alone, or with the
+    /// flame's state and shaders.
     #[allow(clippy::too_many_arguments)]
     fn build(
         device: &Device,
@@ -1192,11 +1194,12 @@ impl FlameRenderer {
         height: u32,
         flame: &Flame,
         palette_size: u32,
-        state: (u32, u32),
+        tail: bool,
     ) -> Self {
         // The variations the user wrote, as `load_config` registers them.
         crate::variations::custom::ensure(flame);
-        let pipelines = FlamePipelines::new(device, surface_format, flame);
+        let pipelines = if tail { FlamePipelines::for_tail(device) } else { FlamePipelines::new(device, surface_format, flame) };
+        let state = if tail { (1, 1) } else { (width, height) };
         let buffers = FlameBuffers::with_palette_size(device, queue, state.0, state.1, flame, palette_size);
 
         let compute_bind_group = pipelines.create_compute_bind_group(device, &buffers);
@@ -7197,6 +7200,46 @@ mod memory_tests {
             let r = FlameRenderer::for_job(&device, &queue, format, 640, 480, &config);
             assert_eq!(r.buffers.size_for_test(), state, "{mode:?}");
             r.destroy();
+        }
+    }
+
+    /// A renderer for another engine's tail compiles no flame shader,
+    /// made or loaded, whatever flame its config holds; asked to draw a
+    /// flame after all, it compiles that one.
+    #[test]
+    fn a_tail_compiles_no_flame_shader() {
+        let Some((device, queue)) = device() else {
+            eprintln!("no GPU adapter; skipping");
+            return;
+        };
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        let mut config = crate::config::FractalConfig::default();
+        config.flame.transforms = vec![Default::default()];
+        for name in ["julian", "bubble", "curl", "waves2"] {
+            config.flame.transforms[0].variations.insert(name.into(), 0.2);
+        }
+        let load = |r: &mut FlameRenderer, c: &crate::config::FractalConfig| {
+            let mut enc = device.create_command_encoder(&Default::default());
+            r.load_config(&device, &mut enc, &queue, c, &c.palette, 64, 20);
+            queue.submit(Some(enc.finish()));
+        };
+        for mode in [crate::scene::transforms::RenderMode::Escape, crate::scene::transforms::RenderMode::Simulation] {
+            config.render_mode = mode;
+            let t = std::time::Instant::now();
+            let mut tail = FlameRenderer::for_job(&device, &queue, format, 64, 64, &config);
+            load(&mut tail, &config);
+            let tail_ms = t.elapsed().as_secs_f64() * 1000.0;
+            assert_eq!(tail.pipelines.shader_cache.rebuild_stats().0, 0, "{mode:?}");
+            let t = std::time::Instant::now();
+            let mut full = FlameRenderer::with_palette_size(&device, &queue, format, 64, 64, &config.flame, config.palette_size);
+            load(&mut full, &config);
+            println!("{mode:?}: a tail in {tail_ms:.0} ms; with the flame's shaders {:.0} ms, {:?}", t.elapsed().as_secs_f64() * 1000.0, full.pipelines.shader_cache.rebuild_stats());
+            full.destroy();
+            let mut flame = config.clone();
+            flame.render_mode = crate::scene::transforms::RenderMode::TwoD;
+            load(&mut tail, &flame);
+            assert_eq!(tail.pipelines.shader_cache.rebuild_stats().0, 1, "{mode:?}, then a flame");
+            tail.destroy();
         }
     }
 

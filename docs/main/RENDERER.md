@@ -59,7 +59,10 @@ Constructors:
 `for_tail` builds `FlameBuffers` at 1x1 — the two histograms and the
 accumulator pair, 64 bytes a pixel, are never read when another engine
 supplies the image — while `fractal_texture` and the size the tone map
-normalises by are the full frame. It is not for drawing a flame.
+normalises by are the full frame. It compiles no flame shader either
+(`ShaderCache::idle`, an empty stand-in), made or loaded: 11 to 19 ms
+instead of 41 to 232 (GTX 1660 SUPER, a four-variation flame, the driver's
+cache warm and cold). It is not for drawing a flame.
 
 The shade pass is sized on first use: every renderer starts it at 1x1
 and `run_shade_pass` resizes it the first time a lit 3D solid runs.
