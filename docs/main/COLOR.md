@@ -503,10 +503,10 @@ dynamic blend is off). `FlameRenderer` turns them into
 The name `use_dynamic_blend` predates the cumulative mean; it now
 selects it. Changing either control restarts accumulation.
 
-**Solid rendering** adds one rule. When a pixel's nearest depth moves
-closer by more than about 1.5 × `surface_thickness`, its history is
-discarded, because that history belongs to a surface now known to be
-hidden ([solid-rendering.md](../archive/projects/solid-rendering.md)).
+**Solid rendering** adds one rule. When a pixel's surface moves, its
+history counts for less by how far it moved, in units of
+`surface_thickness`, because it belongs to another surface
+([RENDERER.md](RENDERER.md), *Solid rendering*).
 
 ---
 

@@ -1826,6 +1826,9 @@ impl HighResExporter {
                         search.copy_maps(&mut e, maps);
                         self.queue.submit(std::iter::once(e.finish()));
                     }
+                    if let Some(shade) = self.shade_pass.as_mut() {
+                        shade.set_depth_cell(search.cell());
+                    }
                     search.destroy();
                     let _ = self.device.poll(PollType::Wait { submission_index: None, timeout: None });
                 }
@@ -2265,6 +2268,45 @@ impl HighResExporter {
         reporter.progress(1.0, "Encoding…");
 
         Ok(pixels)
+    }
+
+    /// Light the image's rows from `y0`, `rows` of them, `albedo` theirs,
+    /// into `out`: in bands of `SHADE_PIXELS`, each waited for.
+    fn shade_rows(&self, shade: &crate::renderer::shade_pass::ShadePass, config: &FractalConfig, depth: &Buffer, albedo: &TextureView, out: &TextureView, y0: u32, rows: u32) {
+        const SHADE_PIXELS: u32 = 2 * 1024 * 1024;
+        let band = (SHADE_PIXELS / self.width.max(1) / 8 * 8).max(8);
+        for from in (0..rows).step_by(band as usize) {
+            shade.set_band(from, band);
+            let mut encoder = self.device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Export Shade Encoder") });
+            shade.run_region(
+                &self.device,
+                &self.queue,
+                &mut encoder,
+                albedo,
+                depth,
+                out,
+                &config.solid_shading,
+                config.zoom,
+                config.rotation,
+                config.pan_x as f32,
+                config.pan_y as f32,
+                config.perspective_strength,
+                self.surface_thickness,
+                self.width,
+                self.height,
+                0,
+                y0,
+                rows,
+                (config.camera_rotation_x, config.camera_rotation_y, config.camera_bank, [config.camera_x, config.camera_y, config.camera_z]),
+                self.shadow_maps_buffer.as_ref().map(|_| (self.width * self.height, self.shadow_fit.0, self.shadow_fit.1)),
+                (config.fog_strength, config.fog_start, config.background_color),
+                0.0,
+                None,
+                None,
+            );
+            self.queue.submit(std::iter::once(encoder.finish()));
+            let _ = self.device.poll(PollType::Wait { submission_index: None, timeout: None });
+        }
     }
 
     /// The tone map's `sample_density`. A targeted export is counted as
@@ -3220,39 +3262,7 @@ impl HighResExporter {
                     view_formats: &[],
                 }).await?;
                 let view = tex.create_view(&TextureViewDescriptor::default());
-                let mut shade_encoder = self.device.create_command_encoder(&CommandEncoderDescriptor {
-                    label: Some("Export Strip Shade Encoder"),
-                });
-                shade.run_region(
-                    &self.device,
-                    &self.queue,
-                    &mut shade_encoder,
-                    &strip_accum_view,
-                    depth,
-                    &view,
-                    &config.solid_shading,
-                    config.zoom,
-                    config.rotation,
-                    config.pan_x as f32,
-                    config.pan_y as f32,
-                    config.perspective_strength,
-                    self.surface_thickness,
-                    self.width,
-                    self.height,
-                    0,
-                    y0,
-                    sh,
-                    (config.camera_rotation_x, config.camera_rotation_y, config.camera_bank,
-                     [config.camera_x, config.camera_y, config.camera_z]),
-                    self.shadow_maps_buffer.as_ref().map(|_| {
-                        (self.width * self.height, self.shadow_fit.0, self.shadow_fit.1)
-                    }),
-                    (config.fog_strength, config.fog_start, config.background_color),
-                    0.0,
-                    None,
-                    None,
-                );
-                self.queue.submit(std::iter::once(shade_encoder.finish()));
+                self.shade_rows(shade, config, depth, &strip_accum_view, &view, y0, sh);
                 strip_shade = Some((tex, view));
             }
             let strip_input_view: &TextureView =
@@ -3454,39 +3464,7 @@ impl HighResExporter {
                 view_formats: &[],
             }).await?;
             let view = tex.create_view(&TextureViewDescriptor::default());
-            let mut shade_encoder = self.device.create_command_encoder(&CommandEncoderDescriptor {
-                label: Some("Export Shade Encoder"),
-            });
-            shade.run_region(
-                &self.device,
-                &self.queue,
-                &mut shade_encoder,
-                &accumulation_view,
-                depth,
-                &view,
-                &config.solid_shading,
-                config.zoom,
-                config.rotation,
-                config.pan_x as f32,
-                config.pan_y as f32,
-                config.perspective_strength,
-                self.surface_thickness,
-                self.width,
-                self.height,
-                0,
-                0,
-                self.height,
-                (config.camera_rotation_x, config.camera_rotation_y, config.camera_bank,
-                 [config.camera_x, config.camera_y, config.camera_z]),
-                self.shadow_maps_buffer.as_ref().map(|_| {
-                    (self.width * self.height, self.shadow_fit.0, self.shadow_fit.1)
-                }),
-                (config.fog_strength, config.fog_start, config.background_color),
-                0.0,
-                None,
-                None,
-            );
-            self.queue.submit(std::iter::once(shade_encoder.finish()));
+            self.shade_rows(shade, config, depth, &accumulation_view, &view, 0, self.height);
             log::info!("High-res export: applied solid lighting (shade pass)");
             shade_holder = Some((tex, view));
         }

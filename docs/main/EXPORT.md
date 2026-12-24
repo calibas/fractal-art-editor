@@ -130,7 +130,8 @@ maps, then a reset; then dispatches of 128 workgroups × 64 threads ×
 `iterations_per_thread` until the target is reached, accumulated every
 four dispatches, counting the samples `compute_pass` reports as plotted.
 Then the tail: the transparent mode if asked, the solid density
-renormalisation, the shade pass and depth of field, density effects,
+renormalisation, the shade pass (in bands of rows, each waited for, so a
+large picture never holds the GPU long) and depth of field, density effects,
 the tone map, colour effects, and the readback (`read_fractal_pixels`).
 The escape and simulation paths run the same tail on their own
 `Rgba32Float` image.
@@ -221,7 +222,9 @@ once and mapped after, before the next frame draws over them).
 
 A flame histogram is 16 bytes a pixel; with solid rendering (occluding
 or only lit, `FractalConfig::solid_depth_active`) 20, plus a 16 MiB
-tail of shadow maps (`histogram_size_bytes`). The direct path needs it in one storage
+tail of shadow maps (`histogram_size_bytes`), and on the direct path the
+counts its surface is found by: 40 bytes a pixel and 40 MiB a light
+(`direct_histogram_bytes`). The direct path needs it all in one storage
 binding, so routing compares it with the adapter's own
 `max_storage_buffer_binding_size` — probed from the adapter by the CLI
 (`probe_max_binding_size`), read from the app's device in the app — not
@@ -278,6 +281,17 @@ the unified template), which are accumulated in tiles.
 Tiles are horizontal slices the full width of the image, each sized to
 one binding and with a row count rounded to keep every tile's byte
 offset a multiple of `min_storage_buffer_offset_alignment`.
+
+**A solid's surface is found first** (`export::surface::SurfaceSearch`),
+since the histogram is one sum for the whole export and could not be put
+right behind a surface still settling: dispatches of the search's own, on top
+of the picture's (a quarter as many; up to as many again where the samples
+are few), are counted into cells by the app's rule and pass
+(`accumulate_samples.wgsl`'s `find_main`, `solid_surface.wgsl`). A cell is a
+pixel, or a square of them where the image is so large, or the iterations
+so few, that a pixel would not hold evidence. The cells are read back, lone
+ones mended, and freed before the tile histogram is made; the scatter and
+the CPU path then only test against the surface found.
 
 What `HighResExporter::new` does with each:
 

@@ -70,7 +70,17 @@ pub struct SurfacePass {
     before: u64,
     /// Times the surface was found since the restart.
     found: u32,
+    /// This epoch counts one iteration in `2^share`, and the samples it
+    /// has counted.
+    share: u32,
+    counted: u64,
 }
+
+/// The samples a cell is to be due, of the amount that makes a surface, in
+/// an epoch that counts only a share of them: the count's error is then a
+/// sixth of the amount. Counting is over half a solid's cost, and the
+/// surface needs no more of it than this.
+const ENOUGH: f64 = 32.0;
 
 /// Times a range is closed at every dispatch before epochs double: each
 /// close is to a third or so, and a scene's depth to a shell is a factor of
@@ -121,7 +131,7 @@ impl SurfacePass {
                 usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
             })
         });
-        Self { pipeline, layout, params, epoch: 0, before: 0, found: 0 }
+        Self { pipeline, layout, params, epoch: 0, before: 0, found: 0, share: 0, counted: 0 }
     }
 
     /// Free the GPU resources now (dropping frees nothing on WebGPU).
@@ -136,10 +146,25 @@ impl SurfacePass {
         self.epoch = 0;
         self.before = 0;
         self.found = 0;
+        self.share = 0;
+        self.counted = 0;
     }
 
+    /// Samples plotted under this epoch's share.
     pub fn counted(&mut self, samples: u64) {
         self.epoch += samples;
+        self.counted += samples >> self.share;
+    }
+
+    /// One iteration in 2 to this is counted this epoch.
+    pub fn share(&self) -> u32 {
+        self.share
+    }
+
+    /// The share of an epoch in which all the samples would make a cell
+    /// due `due` of its surface's amount.
+    fn share_for(due: f64) -> u32 {
+        (1..=3).rev().find(|&s| due >= ENOUGH * (1u32 << s) as f64).unwrap_or(0)
     }
 
     /// Whether the epoch is over: at once for the first few, which close
@@ -153,8 +178,8 @@ impl SurfacePass {
     /// Find every surface from the epoch's counts, and start another.
     /// `standing` is the samples the accumulator holds.
     pub fn run(&mut self, device: &Device, queue: &Queue, encoder: &mut CommandEncoder, at: SurfaceCells, view: SurfaceView, standing: u64) {
-        let samples = std::mem::take(&mut self.epoch);
-        self.before += samples;
+        let samples = std::mem::take(&mut self.counted);
+        self.before += std::mem::take(&mut self.epoch);
         self.found += 1;
         let pixels = at.grid.0 * at.grid.1;
         let texels = FlameBuffers::SHADOW_MAP_RES * FlameBuffers::SHADOW_MAP_RES;
@@ -162,6 +187,9 @@ impl SurfacePass {
         // A map's texels to a unit of the world: its side is two radii.
         let texel_scale = FlameBuffers::SHADOW_MAP_RES as f64 / (2.0 * view.shadow_radius.max(1e-6) as f64);
         let amount = |scale: f64| (view.density as f64 * samples as f64 / (scale * scale)) as f32;
+        // The next epoch is half as long as all before it (`due`).
+        let finest = if at.maps.iter().any(|m| m.is_some()) { at.scale.max(texel_scale) } else { at.scale };
+        self.share = Self::share_for(view.density as f64 * (self.before / 2) as f64 / (finest * finest));
         let maps = at.maps.iter().flatten().map(|&o| Some(o));
         for (i, map) in std::iter::once(None).chain(maps).enumerate() {
             let pixel = map.is_none();
@@ -195,5 +223,89 @@ impl SurfacePass {
             pass.set_bind_group(0, &group, &[]);
             pass.dispatch_workgroups((cells.min(ROW)).div_ceil(256), cells.div_ceil(ROW), 1);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// All are counted until an epoch has evidence to spare, and an eighth
+    /// at the least.
+    #[test]
+    fn only_spare_evidence_goes_uncounted() {
+        let share = |due| SurfacePass::share_for(due);
+        assert_eq!([share(0.0), share(63.0), share(64.0), share(130.0), share(1e6)], [0, 0, 1, 2, 3]);
+    }
+    /// A lit ball in a thin cloud of strays, 1 sample in 100.
+    fn ball_in_dust() -> crate::config::FractalConfig {
+        use crate::scene::transforms::{RenderMode, Transform};
+        let mut cfg = crate::config::FractalConfig::default();
+        cfg.render_mode = RenderMode::ThreeD;
+        cfg.zoom = 1.2;
+        cfg.solid_strength = 1.0;
+        cfg.solid_shading.shading_strength = 1.0;
+        cfg.solid_shading.shadow_strength = 1.0;
+        cfg.flame.transforms = [(1.0f32, 0.1f32, 1.0f32), (3.0, 1.0, 0.01)]
+            .into_iter()
+            .map(|(amount, thickness, weight)| {
+                let mut t = Transform::default();
+                t.weight = weight;
+                t.variations.clear();
+                t.variation_order.clear();
+                t.set_variation("solid_sphere", amount);
+                t.variation_params.insert("solid_sphere.thickness".into(), thickness);
+                t
+            })
+            .collect();
+        cfg
+    }
+
+    /// **A solid settles.** The nearest sample was its surface, and in time
+    /// a stray claimed every pixel: this ball lost its light to its dust as
+    /// the iterations went up. It is found by mass now, and twenty times the
+    /// iterations give the same picture; and the exporter, which finds it
+    /// apart, gives the renderer's.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_solid_settles_and_exports_alike() {
+        const W: u32 = 240;
+        const H: u32 = 180;
+        let (device, queue) = pollster::block_on(crate::probe::run::open_device("solid settles")).expect("a GPU");
+        let cfg = ball_in_dust();
+        let render = |iterations: u64| {
+            let job = crate::renderer::RenderJob::new(&cfg, W, H).with_iterations(iterations);
+            pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).expect("a render").rgba_data
+        };
+        // The ball's middle, in blocks of 8 pixels: noise aside.
+        let blocks = |rgba: &[u8]| -> Vec<f64> {
+            let mut out = Vec::new();
+            for by in 8..14 {
+                for bx in 11..19 {
+                    let mut sum = 0.0;
+                    for i in 0..64 {
+                        let at = 4 * ((by * 8 + i / 8) * W as usize + bx * 8 + i % 8);
+                        sum += rgba[at..at + 3].iter().map(|&v| v as f64).sum::<f64>();
+                    }
+                    out.push(sum / 192.0);
+                }
+            }
+            out
+        };
+        let far = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max);
+        let (short, long) = (blocks(&render(20_000_000)), blocks(&render(400_000_000)));
+        let brightest = long.iter().fold(0.0f64, |m, v| m.max(*v));
+        println!("  brightest block {brightest:.1}; 20M to 400M moves a block {:.1} at most", far(&short, &long));
+        assert!(brightest > 60.0, "the ball is dark: {brightest}");
+        assert!(far(&short, &long) < 5.0);
+
+        struct Quiet;
+        impl crate::export::ExportReporter for Quiet {
+            fn progress(&mut self, _: f32, _: &str) {}
+        }
+        let mut exporter = pollster::block_on(crate::export::HighResExporter::new(&cfg, W, H, Some(1024))).expect("an exporter");
+        let exported = blocks(&pollster::block_on(exporter.export(&cfg, 400_000_000, false, false, &mut Quiet)).expect("an export"));
+        println!("  the export's blocks are {:.1} off the render's at most", far(&exported, &long));
+        assert!(far(&exported, &long) < 3.0);
     }
 }

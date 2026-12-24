@@ -872,7 +872,7 @@ pub struct GpuParams {
     // flag is set. Mirror in shaders/core/header.wgsl.
     pub solid_strength: f32,    // Occlusion strength: 0 = off, 1 = hard surface
     pub surface_thickness: f32, // Depth shell accepted as "the surface" (world units)
-    pub depth_prime: u32,       // 1 = depth-priming batch (record depth, plot nothing)
+    pub depth_prime: u32,       // bit 0: depth-priming batch (record depth, plot nothing); 1-5: the slices a surface is found by; 8-9: one iteration in 2^this is counted
 
     // Post-symmetry — plot-time density replication. Each chaos-game
     // sample also deposits at K−1 mirrored/rotated positions before the

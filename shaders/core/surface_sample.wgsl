@@ -18,8 +18,18 @@
 // The surface's encoding: the depth's bits made monotone and INVERTED, so
 // larger is nearer, 0 is "no sample", and atomicMax keeps the nearest. Its
 // four lowest bits hold the opacity, 15 = whole.
-fn surface_sample(depth_slot: u32, aux: u32, d: f32, slices: u32) -> vec2<f32> {
+//
+// `quiet`: a sample not counted, where the render has evidence to spare
+// (`SurfacePass::share`): the surface is only read.
+fn surface_sample(depth_slot: u32, aux: u32, d: f32, slices: u32, quiet: bool) -> vec2<f32> {
     if (slices != 0u && aux != 0u) {
+        if (quiet) {
+            let found = atomicLoad(&histogram[depth_slot]);
+            if (found == 0u) {
+                return vec2<f32>(3.0e38, 0.0);
+            }
+            return surface_decode(found);
+        }
         let lo_bits = atomicLoad(&histogram[aux]);
         if (lo_bits != 0u) {
             let lo = bitcast<f32>(lo_bits);

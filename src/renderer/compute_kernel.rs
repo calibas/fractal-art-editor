@@ -1812,6 +1812,7 @@ impl FlameRenderer {
                     surface.run(device, queue, encoder, cells, view, self.samples_in_buffer);
                 }
             }
+            depth_prime_flag |= surface.share() << 8;
         }
         let params = GpuParams {
             num_transforms: self.num_transforms,
@@ -2585,6 +2586,12 @@ impl FlameRenderer {
             if self.overwrite_mode { 0.0 } else { 0.85 },
         );
         true
+    }
+
+    /// Shade again at the next pass, for a timing.
+    #[cfg(test)]
+    pub(crate) fn touch_shade(&mut self) {
+        self.shade_dirty = true;
     }
 
     /// Shaded output view (valid after `run_shade_pass` returned true).

@@ -15,7 +15,8 @@
 //! Written to `output/flame-timing/<label>.txt`; `FLAME_TIMING_ONLY=a,b`
 //! times the flames whose names contain one of them, and
 //! `FLAME_TIMING_VARIATIONS=a,b` a flame of each of those variations
-//! instead (2D and 3D), a built-in's before and after. A flame's speed
+//! instead (2D and 3D), a built-in's before and after;
+//! `FLAME_TIMING_CONFIGS=a.fae,b.fae` times those files. A flame's speed
 //! depends on where its buffers land -- which every buffer made before
 //! them moves, a size changed anywhere (the parameter buffer's moved one
 //! flame 24% and another -26%, the same shader's work) -- so each is
@@ -38,6 +39,10 @@ fn flames() -> Vec<(String, FractalConfig)> {
     if let Ok(names) = std::env::var("FLAME_TIMING_VARIATIONS") {
         return names.split(',').flat_map(|n| [false, true].map(|three| variation_flame(n, three))).collect();
     }
+    let read = |path: &str| FractalConfig::from_json(&std::fs::read_to_string(path).expect("the config")).expect("it parses");
+    if let Ok(paths) = std::env::var("FLAME_TIMING_CONFIGS") {
+        return paths.split(',').map(|p| (p.rsplit('/').next().unwrap_or(p).to_string(), read(p))).collect();
+    }
     let presets = FractalConfig::from_json_multi(&std::fs::read_to_string("assets/presets.fae").expect("the presets")).expect("they parse");
     let mut out: Vec<(String, FractalConfig)> = presets.into_iter().take(8).map(|c| (c.flame.name.clone(), c)).collect();
     for path in [
@@ -48,8 +53,7 @@ fn flames() -> Vec<(String, FractalConfig)> {
         "tests/visual/configs/2d/subflame-julian.fflame",
         "tests/visual/configs/3d/swirl3D_wf-smoke.fae",
     ] {
-        let cfg = FractalConfig::from_json(&std::fs::read_to_string(path).expect("the config")).expect("it parses");
-        out.push((path.rsplit('/').next().unwrap_or(path).trim_end_matches(".fflame").to_string(), cfg));
+        out.push((path.rsplit('/').next().unwrap_or(path).trim_end_matches(".fflame").to_string(), read(path)));
     }
     out
 }
@@ -175,4 +179,48 @@ fn time_ordinary_flames() {
     let dir = std::path::Path::new("output/flame-timing");
     std::fs::create_dir_all(dir).unwrap();
     std::fs::write(dir.join(format!("{label}.txt")), lines.join("\n") + "\n").unwrap();
+}
+
+/// A lit solid's shade pass, normals and all: ms a frame, at 960x540 after a
+/// few dispatches and after many (`FLAME_TIMING_CONFIGS`).
+#[test]
+#[ignore = "times the GPU"]
+fn time_the_shade_pass() {
+    let (device, queue) = pollster::block_on(crate::probe::run::open_device("shade timing")).expect("a GPU");
+    let wait = || {
+        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+    };
+    for (name, mut cfg) in flames().into_iter().filter(|(_, c)| c.solid_shading.active()) {
+        cfg.deterministic_rng = false;
+        let mut r = FlameRenderer::with_palette_size(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, 960, 540, &cfg.flame, cfg.palette_size);
+        let mut enc = device.create_command_encoder(&Default::default());
+        r.load_config(&device, &mut enc, &queue, &cfg, &cfg.palette, IPT, 0);
+        queue.submit(Some(enc.finish()));
+        let mut line = format!("{name:32}");
+        for dispatches in [4, 60] {
+            for _ in 0..dispatches {
+                let mut enc = device.create_command_encoder(&Default::default());
+                r.compute_pass(
+                    &mut enc, &queue, &device, GROUPS, IPT, 20, cfg.zoom, cfg.pan_x as f32, cfg.pan_y as f32, cfg.rotation, cfg.camera_rotation_x,
+                    cfg.camera_rotation_y, cfg.camera_bank, cfg.camera_x, cfg.camera_y, cfg.camera_z, cfg.speed_factor, true, false,
+                );
+                queue.submit(Some(enc.finish()));
+                wait();
+            }
+            let start = web_time::Instant::now();
+            for _ in 0..8 {
+                r.touch_shade();
+                let mut enc = device.create_command_encoder(&Default::default());
+                r.run_shade_pass(
+                    &device, &queue, &mut enc, cfg.zoom, cfg.rotation, cfg.pan_x as f32, cfg.pan_y as f32, cfg.camera_rotation_x, cfg.camera_rotation_y,
+                    cfg.camera_bank, cfg.camera_x, cfg.camera_y, cfg.camera_z,
+                );
+                queue.submit(Some(enc.finish()));
+                wait();
+            }
+            line += &format!("  after {dispatches:3} more: {:6.2} ms", start.elapsed().as_secs_f64() * 1e3 / 8.0);
+        }
+        println!("{line}");
+        r.destroy();
+    }
 }

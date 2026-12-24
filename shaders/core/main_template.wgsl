@@ -219,6 +219,12 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
 
     // Iterate
     for (var i = 0u; i < params.iterations_per_thread; i++) {
+{{#if SOLID}}
+{{#if OUTPUT_HISTOGRAM_DIRECT}}
+        // A solid with evidence to spare counts one iteration in 2^share.
+        let surface_quiet = (i & ((1u << ((params.depth_prime >> 8u) & 3u)) - 1u)) != 0u;
+{{/if}}
+{{/if}}
         // Save old position for speed calculation
         let old_pos = current;
 
@@ -869,11 +875,11 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                     if (sproj.pixel.x >= 0 && sproj.pixel.x < i32(params.width) &&
                         sproj.pixel.y >= 0 && sproj.pixel.y < i32(params.height)) {
                         let s_idx = u32(sproj.pixel.y) * params.width + u32(sproj.pixel.x);
-                        let s_ignored = surface_sample(params.width * params.height * 4u + s_idx, surface_aux_base() + s_idx * ((params.depth_prime >> 1u) + 2u), -sproj.camera_space.z, params.depth_prime >> 1u);
+                        let s_ignored = surface_sample(params.width * params.height * 4u + s_idx, surface_aux_base() + s_idx * (surface_slices() + 2u), -sproj.camera_space.z, surface_slices(), surface_quiet);
                     }
                 }
                 // ...and the emitted geometry casts shadows too.
-                if (params.shadow_count > 0u) {
+                if (params.shadow_count > 0u && !surface_quiet) {
                     shadow_map_splat(svp);
                 }
 {{/if}}
@@ -1197,7 +1203,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 // with the extra region only when this shader is built),
                 // the pixel's surface; its range and counts are past the
                 // shadow maps (`surface_sample`).
-                let solid_near = surface_sample(params.width * params.height * 4u + pixel_idx, surface_aux_base() + pixel_idx * ((params.depth_prime >> 1u) + 2u), solid_d, params.depth_prime >> 1u);
+                let solid_near = surface_sample(params.width * params.height * 4u + pixel_idx, surface_aux_base() + pixel_idx * (surface_slices() + 2u), solid_d, surface_slices(), surface_quiet);
                 var solid_occ = 1.0;
                 if ((params.depth_prime & 1u) != 0u) {
                     // Priming batch right after a reset: record depth only,
@@ -1214,7 +1220,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 // Light-space shadow maps (Stage 2): record this sample
                 // toward every enabled light. Accumulates during the
                 // priming batch too (it's depth-only data).
-                if (params.shadow_count > 0u) {
+                if (params.shadow_count > 0u && !surface_quiet) {
                     shadow_map_splat(plot_pos);
                 }
                 // Attractor bounds (subsampled 1/16 threads): running

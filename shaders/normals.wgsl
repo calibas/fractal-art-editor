@@ -81,6 +81,11 @@ fn reconstruct(px: f32, py: f32, d: f32) -> vec3<f32> {
     return vec3<f32>(t * zr, -d);
 }
 
+// Every pixel has a depth of its own here.
+fn depth_cell() -> i32 {
+    return 1;
+}
+
 //__SOLID_NORMAL__
 
 @compute @workgroup_size(8, 8, 1)

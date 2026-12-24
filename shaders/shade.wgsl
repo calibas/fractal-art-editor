@@ -155,8 +155,10 @@ struct ShadeParams {
     // and the density that shows as the colour's full strength.
     even_brightness: f32,
     even_density: f32,
-    _pad_even0: f32,
-    _pad_even1: f32,
+    depth_cell: u32,
+    // The texture's row this dispatch starts at: a large export shades in
+    // bands, a submission each.
+    band_y: u32,
 }
 
 @group(0) @binding(0) var accum_tex: texture_2d<f32>;
@@ -264,19 +266,6 @@ fn depth_at(px: i32, py: i32) -> f32 {
     return bitcast<f32>(bits);
 }
 
-// How opaque a pixel's surface is: its depth's four lowest bits, 15 whole
-// (solid_surface.wgsl). 1 where there is none.
-fn opacity_at(px: i32, py: i32) -> f32 {
-    let enc = histogram[sp.depth_word_offset + u32(py) * sp.width + u32(px)];
-    if (enc == 0u) {
-        return 1.0;
-    }
-    // The decoded bits: `depth_at`.
-    let ord = ~enc;
-    let bits = select(~ord, ord ^ 0x80000000u, (ord & 0x80000000u) != 0u);
-    return f32(bits & 15u) / 15.0;
-}
-
 // Camera-space position for a pixel at depth d — the inverse of
 // project_3d_full's pixel mapping. Camera looks down -z; the point sits
 // at camera z = -d.
@@ -358,20 +347,25 @@ fn coat_fresnel3(f0: vec3<f32>, c: f32) -> vec3<f32> {
 // (`renderer::coat::coat_energy_wgsl`), spliced here at load.
 //__COAT_ENERGY__
 
+// Pixels between depths found apart (the exporter's cells).
+fn depth_cell() -> i32 {
+    return max(i32(sp.depth_cell), 1);
+}
+
 //__SOLID_NORMAL__
 
 @compute @workgroup_size(8, 8, 1)
 fn shade_main(@builtin(global_invocation_id) gid: vec3<u32>) {
-    if (gid.x >= sp.width || gid.y >= sp.tex_height) {
+    if (gid.x >= sp.width || gid.y + sp.band_y >= sp.tex_height) {
         return;
     }
     // Local (texture) vs global (image) coordinates: albedo reads and the
     // output write are texture-local; depth, reconstruction, and SSAO use
     // full-image coordinates so strips shade identically to a one-shot.
     let lx = i32(gid.x);
-    let ly = i32(gid.y);
+    let ly = i32(gid.y + sp.band_y);
     let px = lx;
-    let py = i32(gid.y + sp.tex_y0);
+    let py = ly + i32(sp.tex_y0);
     let accum = textureLoad(accum_tex, vec2<i32>(lx, ly), 0);
 
     var d = depth_at(px, py);
@@ -541,10 +535,11 @@ fn shade_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     n = normalize(n);
 
-    // SSAO: 8 spiral taps. A tap occludes when its surface point is
-    // closer to the camera than the center's tangent plane allows
-    // (bias grows with slope), with a range falloff so distant
-    // foreground objects don't darken the background.
+    // SSAO: spiral taps. A tap occludes by how high its surface point
+    // stands over this one's tangent plane -- the sine of its elevation,
+    // so that a slope does not occlude itself and nothing switches on at a
+    // line -- and less the farther it is, so that distant foreground does
+    // not darken the background. Dust, which has no plane, has none.
     var ao = 1.0;
     if ((sp.use_normal_tex & 2u) != 0u) {
         // The generator's own occlusion. A screen-space estimate
@@ -559,9 +554,12 @@ fn shade_main(@builtin(global_invocation_id) gid: vec3<u32>) {
         let radius_px = max(sp.ssao_radius * scale * sp.zoom / max(zr, 1e-3), 1.5);
         var occl = 0.0;
         var taps = 0.0;
-        for (var i = 0; i < 8; i = i + 1) {
+        let reach = 4.0 * sp.ssao_radius + 1e-6;
+        // A depth's own error is no height.
+        let bias = 0.5 * sp.surface_thickness;
+        for (var i = 0; i < 24; i = i + 1) {
             let ang = f32(i) * 2.39996323;          // golden angle spiral
-            let r = radius_px * sqrt((f32(i) + 0.5) / 8.0);
+            let r = radius_px * sqrt((f32(i) + 0.5) / 24.0);
             let sx = px + i32(round(cos(ang) * r));
             let sy = py + i32(round(sin(ang) * r));
             let sd = depth_at(sx, sy);
@@ -569,15 +567,14 @@ fn shade_main(@builtin(global_invocation_id) gid: vec3<u32>) {
                 continue;
             }
             taps = taps + 1.0;
-            let diff = d - sd;                       // >0: neighbor nearer
-            let bias = 0.01 + 0.02 * sp.ssao_radius;
-            if (diff > bias) {
-                // Range check: fade occlusion from far-foreground objects.
-                occl = occl + clamp(1.0 - (diff - bias) / (4.0 * sp.ssao_radius + 1e-6), 0.0, 1.0);
-            }
+            let to = reconstruct(f32(sx), f32(sy), sd) - pos;
+            let far = max(length(to), 1e-6);
+            let near = clamp(1.0 - far / reach, 0.0, 1.0);
+            occl = occl + clamp((dot(to, n) - bias) / far, 0.0, 1.0) * near;
         }
         if (taps > 0.0) {
-            ao = 1.0 - sp.ssao_strength * (occl / taps);
+            // Twice: a wall at a floor's edge stands over half the taps.
+            ao = 1.0 - sp.ssao_strength * belief * min(2.0 * occl / taps, 1.0);
         }
     }
 

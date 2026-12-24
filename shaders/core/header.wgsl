@@ -121,7 +121,7 @@ struct Params {
     // Mirror in `src/gpu/buffers.rs`.
     solid_strength: f32,     // Occlusion strength: 0 = off (transparent), 1 = hard surface
     surface_thickness: f32,  // Depth shell accepted as "the surface" (world units)
-    depth_prime: u32,        // 1 = depth-priming batch (record depth, plot nothing)
+    depth_prime: u32,        // bit 0: depth-priming batch (record depth, plot nothing); 1-5: the slices a surface is found by; 8-9: one iteration in 2^this is counted
     post_symmetry: PostSymmetry,  // Plot-time symmetry (gated by HAS_POST_SYMMETRY)
     // Light-space shadow maps (solid rendering Stage 2): ortho fit +
     // world-space light directions. shadow_count = 0 disables the
@@ -229,6 +229,11 @@ fn bounds_enc(v: f32) -> u32 {
 
 //__SURFACE_SAMPLE__
 
+// The slices a surface is found by; 0, the nearest sample is it.
+fn surface_slices() -> u32 {
+    return (params.depth_prime >> 1u) & 31u;
+}
+
 // Where the ranges and counts begin: past the shadow maps' surfaces. The
 // pixels' come first, then each casting light's.
 fn surface_aux_base() -> u32 {
@@ -273,9 +278,9 @@ fn shadow_map_splat(p: vec3<f32>) {
         let slot = params.width * params.height * 5u + 8u + li * (res * res) + texel;
         var aux = 0u;
         if (ld.w > 1.5) {
-            aux = surface_aux_base() + (params.width * params.height + (u32(ld.w) - 2u) * res * res + texel) * ((params.depth_prime >> 1u) + 2u);
+            aux = surface_aux_base() + (params.width * params.height + (u32(ld.w) - 2u) * res * res + texel) * (surface_slices() + 2u);
         }
-        let ignored = surface_sample(slot, aux, -dot(rel, l_dir), params.depth_prime >> 1u);
+        let ignored = surface_sample(slot, aux, -dot(rel, l_dir), surface_slices(), false);
     }
 }
 {{/if}}

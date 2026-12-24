@@ -128,7 +128,7 @@ struct Params {
     // Mirror in `src/gpu/buffers.rs`.
     solid_strength: f32,     // Occlusion strength: 0 = off (transparent), 1 = hard surface
     surface_thickness: f32,  // Depth shell accepted as "the surface" (world units)
-    depth_prime: u32,        // 1 = depth-priming batch (record depth, plot nothing)
+    depth_prime: u32,        // bit 0: depth-priming batch (record depth, plot nothing); 1-5: the slices a surface is found by; 8-9: one iteration in 2^this is counted
     post_symmetry: PostSymmetry,  // Plot-time symmetry (gated by HAS_POST_SYMMETRY)
     // Light-space shadow maps (solid rendering Stage 2): ortho fit +
     // world-space light directions. shadow_count = 0 disables the
@@ -225,8 +225,18 @@ fn bounds_enc(v: f32) -> u32 {
 // The surface's encoding: the depth's bits made monotone and INVERTED, so
 // larger is nearer, 0 is "no sample", and atomicMax keeps the nearest. Its
 // four lowest bits hold the opacity, 15 = whole.
-fn surface_sample(depth_slot: u32, aux: u32, d: f32, slices: u32) -> vec2<f32> {
+//
+// `quiet`: a sample not counted, where the render has evidence to spare
+// (`SurfacePass::share`): the surface is only read.
+fn surface_sample(depth_slot: u32, aux: u32, d: f32, slices: u32, quiet: bool) -> vec2<f32> {
     if (slices != 0u && aux != 0u) {
+        if (quiet) {
+            let found = atomicLoad(&histogram[depth_slot]);
+            if (found == 0u) {
+                return vec2<f32>(3.0e38, 0.0);
+            }
+            return surface_decode(found);
+        }
         let lo_bits = atomicLoad(&histogram[aux]);
         if (lo_bits != 0u) {
             let lo = bitcast<f32>(lo_bits);
@@ -260,6 +270,11 @@ fn surface_order(v: f32) -> u32 {
     return select(b | 0x80000000u, ~b, (b & 0x80000000u) != 0u);
 }
 
+
+// The slices a surface is found by; 0, the nearest sample is it.
+fn surface_slices() -> u32 {
+    return (params.depth_prime >> 1u) & 31u;
+}
 
 // Where the ranges and counts begin: past the shadow maps' surfaces. The
 // pixels' come first, then each casting light's.
@@ -305,9 +320,9 @@ fn shadow_map_splat(p: vec3<f32>) {
         let slot = params.width * params.height * 5u + 8u + li * (res * res) + texel;
         var aux = 0u;
         if (ld.w > 1.5) {
-            aux = surface_aux_base() + (params.width * params.height + (u32(ld.w) - 2u) * res * res + texel) * ((params.depth_prime >> 1u) + 2u);
+            aux = surface_aux_base() + (params.width * params.height + (u32(ld.w) - 2u) * res * res + texel) * (surface_slices() + 2u);
         }
-        let ignored = surface_sample(slot, aux, -dot(rel, l_dir), params.depth_prime >> 1u);
+        let ignored = surface_sample(slot, aux, -dot(rel, l_dir), surface_slices(), false);
     }
 }
 
@@ -1423,6 +1438,12 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
 
     // Iterate
     for (var i = 0u; i < params.iterations_per_thread; i++) {
+
+
+        // A solid with evidence to spare counts one iteration in 2^share.
+        let surface_quiet = (i & ((1u << ((params.depth_prime >> 8u) & 3u)) - 1u)) != 0u;
+
+
         // Save old position for speed calculation
         let old_pos = current;
 
@@ -1706,7 +1727,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 // with the extra region only when this shader is built),
                 // the pixel's surface; its range and counts are past the
                 // shadow maps (`surface_sample`).
-                let solid_near = surface_sample(params.width * params.height * 4u + pixel_idx, surface_aux_base() + pixel_idx * ((params.depth_prime >> 1u) + 2u), solid_d, params.depth_prime >> 1u);
+                let solid_near = surface_sample(params.width * params.height * 4u + pixel_idx, surface_aux_base() + pixel_idx * (surface_slices() + 2u), solid_d, surface_slices(), surface_quiet);
                 var solid_occ = 1.0;
                 if ((params.depth_prime & 1u) != 0u) {
                     // Priming batch right after a reset: record depth only,
@@ -1723,7 +1744,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 // Light-space shadow maps (Stage 2): record this sample
                 // toward every enabled light. Accumulates during the
                 // priming batch too (it's depth-only data).
-                if (params.shadow_count > 0u) {
+                if (params.shadow_count > 0u && !surface_quiet) {
                     shadow_map_splat(plot_pos);
                 }
                 // Attractor bounds (subsampled 1/16 threads): running

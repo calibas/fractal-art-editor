@@ -63,6 +63,7 @@ cached and bound with a layout of exactly the bindings it names.
 | `replay.wgsl` | `ct_apply_symbol`, `ct_apply_finals`, the forced-arm hooks | `cylinder_replay` |
 | `replay_delta.wgsl` | the forward-difference forms the offset replay runs (`ct_offsets`, `ct_fwd_diff`) | `cylinder_replay` and `cylinder_offsets` |
 | `accumulate_samples.wgsl` | the scatter pass for the sample-emit export path | not spliced; its own pipeline |
+| `surface_sample.wgsl` | one sample of a solid's cell, counted | into `header.wgsl` and `accumulate_samples.wgsl` at `//__SURFACE_SAMPLE__` |
 | `plan_eval.wgsl`, `plan_gather.wgsl`, `plan_offsets.wgsl` | the deep-zoom planner's GPU kernels | not part of a render; see [below](#deep-zoom-planner-shaders) |
 
 Variation WGSL is not in a shader file. Each variation carries its 2D
@@ -81,7 +82,8 @@ flame's variation set.
 | `histogram_blur.wgsl` | separable Gaussian on the batch histogram (Apophysis `filter`), two dispatches when the radius is above 0 | `FlamePipelines` |
 | `blur_convolve.wgsl`, `blur_upscale.wgsl` | analytic blur, stages 2 and 3: low-resolution convolution, then B-spline upscale-and-add into the histogram | `FlamePipelines` |
 | `tonemap.wgsl` | the display tone map; a render pipeline (`vs_main`/`fs_main`), not compute | `FlamePipelines`, and the high-res exporter ([src/export/high_res.rs](../../src/export/high_res.rs)) |
-| `normals.wgsl`, `atrous.wgsl`, `shade.wgsl` | solid rendering: normal estimation, à-trous smoothing, deferred shading | [src/renderer/shade_pass.rs](../../src/renderer/shade_pass.rs) |
+| `solid_surface.wgsl` | solid rendering: each cell's surface from its counts | [src/renderer/solid_surface.rs](../../src/renderer/solid_surface.rs) |
+| `normals.wgsl`, `atrous.wgsl`, `shade.wgsl` (with `solid_normal.wgsl` spliced into the first and last) | solid rendering: normal estimation, à-trous smoothing, deferred shading | [src/renderer/shade_pass.rs](../../src/renderer/shade_pass.rs) |
 | `dof.wgsl` | solid rendering's post-process depth of field (`coc_main`, `max_main`, `dof_main`) | [src/renderer/dof_pass.rs](../../src/renderer/dof_pass.rs) |
 | `core/accumulate_samples.wgsl` | scatters the sample stream into a histogram region | [src/export/accumulate.rs](../../src/export/accumulate.rs) |
 | `effects/color/*`, `effects/density/*`, `effects/common/blend_modes.wgsl` | the post-effect chain; an effect that needs blend modes carries the line `// INCLUDE_BLEND_MODES`, which is replaced with `blend_modes.wgsl` | [src/effects/mod.rs](../../src/effects/mod.rs) — see [EFFECTS.md](EFFECTS.md) |
@@ -358,7 +360,7 @@ block is built). Each is processed in `header.wgsl`,
 | `CYLINDER_RELATIVE` | `constants.cylinder_relative` | view-relative plot; `world_to_pixel` skips the pan |
 | `CYLINDER_OFFSETS` | `cylinder_offsets && cylinder_replay` | the replay's steps in offsets from reference orbits |
 | `FRAME_COVERAGE` | `constants.frame_coverage` | the `coverage` counters (16) |
-| `SOLID` | `solid_enabled && render_3d` | nearest-depth `atomicMax`, occlusion, shadow-map splats |
+| `SOLID` | `solid_enabled && render_3d` | the surface's counts (`surface_sample`), occlusion, shadow-map splats |
 | `PROBE` | `constants.probe` | the `probe_main` entry point |
 | `FLATTEN_Z_PER_ITER` | always `false` | an end-of-iteration z flatten kept in the template but never enabled; per-variation z gating replaced it |
 

@@ -67,7 +67,7 @@ field loads with its default.
 | 2D view | `zoom` (f32), `pan_x`, `pan_y` (f64), `rotation` (radians) |
 | 3D camera | `camera_rotation_x` (pitch), `camera_rotation_y` (yaw), `camera_bank`, `camera_x`, `camera_y`, `camera_z` |
 | depth effects | `dof_focus_distance`, `dof_blur_strength`, `fog_strength`, `fog_start` |
-| solid rendering | `solid_strength`, `surface_thickness`, `solid_shading` (`SolidShadingSettings`: lights, ambient/diffuse/specular, the material's gloss, roughness and glow, SSAO, shadows) |
+| solid rendering | `solid_strength`, `surface_thickness`, `surface_density`, `solid_shading` (`SolidShadingSettings`: lights, ambient/diffuse/specular, the material's gloss, roughness and glow, SSAO, shadows) |
 | accumulation | `density_scale`, `speed_factor`, `max_iterations`, `blend_factor`, `use_dynamic_blend`, `deterministic_rng`, `filter_radius`, `filter_blur_edges` |
 | colour | `color_mode` (`Palette`, `Speed`, `PathMap`), `path_map_style`, `path_map_level`, `palette` (the palette itself, always embedded), `palette_rotation`, `palette_size`, `palette_squeeze`, `palette_squeeze_mode`, `palette_squeeze_falloff`, `palette_log_strength`, `palette_reverse`, `background_color` |
 | tone mapping | `tonemap_mode`, `highlight_mode`, `tonemap_curve`, `use_curve`, `exposure`, `gamma`, `gamma_threshold`, `brightness`, `vibrancy`, `white_level`, `saturation`, `hue_shift`, `alpha_blend_low`, `alpha_blend_high`, `levels_enabled`, `levels_low`, `levels_high`, `levels_gamma` |
@@ -263,7 +263,7 @@ Animations do the same for their own fields and generators
 
 ## Versioning and migration
 
-`CURRENT_CONFIG_VERSION` is **7** (`src/config/fractal_config.rs`).
+`CURRENT_CONFIG_VERSION` is **9** (`src/config/fractal_config.rs`).
 `migrate_value` upgrades one version per arm:
 
 | arm | what it does |
@@ -275,6 +275,8 @@ Animations do the same for their own fields and generators
 | v4 → v5 | the Shadows default rose from 0.7 to 0.98 (2026-10-19): an absent `shadow` becomes 0.7 in `escape.formula_params` when the formula is a solid (a built-in solid's name, or a `custom-` formula whose carried source has `fn distance`), and in `escape.terrain` and `sim.terrain` when the file has them |
 | v5 → v6 | a solid's directional lights became the fractal's (2026-10-19): `solid_shading.lights_follow_camera` becomes true when the formula is a solid (as v4 → v5 tells one), so an older solid keeps the camera's lights and renders as it did. The shipped solid presets were converted to the fractal's at their own cameras and saved as v6 (`scripts/presets_lights_to_world.py`) |
 | v6 → v7 | a Rhai variation is keyed by its id and version, not its `INFO.name` (2026-11-02; [VARIATIONS.md](VARIATIONS.md#variations-written-in-rhai)): each a flame or subflame carries under its name takes `scripted::key(derived_id(name), source)`, the key it now registers under, and every place the config names it follows -- a transform's weight, `name.param` parameters, `variation_order` and priority at every level, the escape lens and transformations (`migrate_custom_variation_keys`, a string rewrite). An animation track that names one by its old key is not rewritten |
+| v7 → v8 | a simulation's grid became the config's own: one that followed the window is fixed at the size it would export at ([SIMULATION.md](SIMULATION.md)) |
+| v8 → v9 | a flame's lights: a positive elevation raised a light in name and lit from below. It is fixed, and an older flame's elevations are negated so its picture stays as it was, in the config and in the flame settings stashed by another engine (`migrate_flame_light_elevation`) |
 
 A value **without a `version`** is read as v0, with two exceptions. A
 top-level `render_mode` with none on `flame`, or one of `"escape"` or

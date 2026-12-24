@@ -87,7 +87,9 @@ struct ShadeParams {
     // colour's full strength.
     even_brightness: f32,
     even_density: f32,
-    _pad_even: [f32; 2],
+    /// Pixels between depths found apart (`ShadePass::set_depth_cell`).
+    depth_cell: u32,
+    band_y: u32,
 }
 
 /// The direction TO a directional light in the flame's camera space:
@@ -245,6 +247,10 @@ pub struct ShadePass {
     pixel_scale: f32,
     /// See [`Self::set_even_density`]; 0 until it is.
     even_density: f32,
+    depth_cell: u32,
+    /// The rows of the output the next `run_region` shades, from and how
+    /// many ([`Self::set_band`]).
+    band: std::cell::Cell<(u32, u32)>,
 }
 
 /// The density, in samples a pixel of the whole picture, that shows as a
@@ -543,7 +549,25 @@ impl ShadePass {
             height,
             pixel_scale: 1.0,
             even_density: 0.0,
+            depth_cell: 1,
+            band: std::cell::Cell::new((0, u32::MAX)),
         }
+    }
+
+    /// Have the next `run_region` shade `rows` of its output's rows from
+    /// `from` on, a multiple of 8, and no more: normals fitted to the
+    /// depths of a large picture in one dispatch would keep a GPU longer
+    /// than its driver allows. The parameters are the queue's, so each band
+    /// is submitted by itself.
+    pub fn set_band(&self, from: u32, rows: u32) {
+        self.band.set((from, rows));
+    }
+
+    /// The side in pixels of the cells the depths were found by, where they
+    /// are coarser than a pixel (`export::surface`): their noise shows at
+    /// that distance.
+    pub fn set_depth_cell(&mut self, cell: u32) {
+        self.depth_cell = cell.max(1);
     }
 
     /// The tone map's `sample_density`, which a surface of even brightness
@@ -854,7 +878,8 @@ impl ShadePass {
             lights,
             even_brightness: if pinhole || self.even_density <= 0.0 { 0.0 } else { shading.even_brightness.clamp(0.0, 1.0) },
             even_density: self.even_density,
-            _pad_even: [0.0; 2],
+            depth_cell: self.depth_cell,
+            band_y: self.band.get().0,
         };
         queue.write_buffer(&self.params_buffer, 0, bytemuck::bytes_of(&params));
         #[cfg(test)]
@@ -966,7 +991,8 @@ impl ShadePass {
         });
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &bind_group, &[]);
-        pass.dispatch_workgroups(full_width.div_ceil(8), tex_height.div_ceil(8), 1);
+        let (from, rows) = self.band.get();
+        pass.dispatch_workgroups(full_width.div_ceil(8), tex_height.saturating_sub(from).min(rows).div_ceil(8), 1);
     }
 }
 
@@ -1135,6 +1161,13 @@ mod tests {
             a[off..off + 4].fill(0);
             b[off..off + 4].fill(0);
         }
+        // A pinhole's camera space has y up, the splat's down: the lights
+        // are the same ones, said the other way.
+        for i in 0..4 {
+            let y = std::mem::offset_of!(ShadeParams, lights) + i * std::mem::size_of::<ShadeLight>() + 4;
+            let said: f32 = bytemuck::pod_read_unaligned(&b[y..y + 4]);
+            b[y..y + 4].copy_from_slice(&(-said).to_ne_bytes());
+        }
         assert_eq!(
             a, b,
             "supplying geometry changed a field the extension does not own"
@@ -1190,6 +1223,6 @@ mod tests {
         assert!(!src.contains("_pad_fog"), "shade.wgsl still declares _pad_fog");
         assert!(!src.contains("_pad_sm"), "shade.wgsl still declares _pad_sm");
         // 368 bytes, as the struct's own doc records.
-        assert_eq!(std::mem::size_of::<ShadeParams>(), 352);
+        assert_eq!(std::mem::size_of::<ShadeParams>(), 368);
     }
 }

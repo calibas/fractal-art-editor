@@ -25,6 +25,9 @@ const FEWEST: u64 = 8;
 /// cells grow instead.
 const EVIDENCE: f64 = 2.0;
 
+/// And past this many it needs no more: a long export's search is shorter.
+const PLENTY: f64 = 64.0;
+
 /// The most the cells may take. Past it a cell is 2x2 pixels, or more.
 const BUDGET: u64 = 1_600 * 1024 * 1024;
 
@@ -69,7 +72,8 @@ fn plan(dispatches: u64, due: f64) -> (u64, f64) {
     let least = (dispatches / SHARE).max(FEWEST);
     let half = |searches: u64| due * searches as f64 / dispatches.max(1) as f64 * 0.5;
     let wanted = (least as f64 * EVIDENCE / half(least).max(1e-12)).ceil();
-    let searches = (wanted as u64).clamp(least, dispatches.max(least));
+    let plenty = (least as f64 * PLENTY / half(least).max(1e-12)).ceil() as u64;
+    let searches = (wanted as u64).clamp(least, dispatches.max(least)).min(plenty.max(2 * FEWEST)).max(FEWEST);
     (searches, half(searches))
 }
 
@@ -183,6 +187,11 @@ impl SurfaceSearch {
     /// The dispatches it takes.
     pub fn dispatches(&self) -> u64 {
         self.dispatches
+    }
+
+    /// Pixels to a cell's side.
+    pub fn cell(&self) -> u32 {
+        self.cell
     }
 
     fn pixels(&self) -> u32 {
@@ -321,6 +330,7 @@ mod tests {
     #[test]
     fn a_thin_export_searches_longer_then_coarser() {
         assert_eq!(plan(400, 100.0).0, 100);
+        assert_eq!(plan(4000, 1000.0).0, 512);
         let (searches, due) = plan(400, 8.0);
         assert_eq!((searches, due), (200, EVIDENCE));
         let (searches, due) = plan(400, 1.0);
