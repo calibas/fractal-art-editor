@@ -499,14 +499,6 @@ tracker's P9 has the table).
   export never run in a page ([v0.6.0-release.md](../archive/projects/v0.6.0-release.md)).
 - **Load on demand** (A variations as data, B a language module, C
   wasm-split): see the size study and decision 15.
-- **Catalog previews from the API.** The server has every built-in's and
-  curated item's preview already (`export_previews --upload`,
-  [previews.md](../archive/projects/previews.md)); the Catalog renders its own on the device
-  instead, one at a time. On an iPhone the Coupled Turing Lattice's
-  preview takes 35-40 s (a 17 x 17 kernel on the preview's 512 x 512
-  grid, paced so it no longer loses the device). Fetch the API's, and
-  render on the device only what the API lacks (a local file, an edited
-  entry).
 - **`ship`'s stages**, found in the 0.6.0 run: not stages yet, the
   previews upload, and a curated sync that `deploy-api` skipped for want
   of `FFAPI_TOKEN`. (Its order is fixed: `deploy-web` accepts builds

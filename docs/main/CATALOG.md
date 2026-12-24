@@ -475,7 +475,24 @@ does (a scratch `ConfigManager` and `use_entry`) and rendered by the
 gallery's machinery -- `renderer::render_preview`, at 256 points, one a
 frame on desktop, one in flight on the web -- then kept in the shared
 `ThumbnailCache` (its limit, its eviction) under the configs' hash and the
-entry's version, so an update or an edit makes a new one:
+entry's version, so an update or an edit makes a new one.
+
+**What the server has is downloaded, not rendered**
+([src/ui/server_previews.rs](../../src/ui/server_previews.rs)): one
+simulation's preview can take a phone 40 s. The server holds a picture of
+every built-in and curated item, made by this program
+([RELEASE.md](../RELEASE.md), *Previews*) and stamped with the same key
+(`source_hash`: an epoch and the preview's key). The app asks once a
+session for the index of them (`GET /api/v1/previews`, a hash and a URL
+each) and looks its own key up there. A match is what it would have
+rendered, whichever version made it: downloaded, four at once, shrunk to
+256 and cached as a rendered one is. No match -- an entry of yours, an
+item changed since the last upload -- is rendered here, as is everything
+when the server cannot be reached or has no index. Previews wait 4 s at
+most for the index and 10 s for a picture. An effect's "before" is the
+reference preset's own picture on the server.
+
+What each kind renders:
 
 | Kind | Its preview |
 |---|---|

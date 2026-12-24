@@ -39,11 +39,6 @@ pub const SIZE: u32 = 512;
 /// LinkedIn show, 1.91:1 (docs/archive/projects/og-images.md).
 pub const OG_SIZE: (u32, u32) = (1200, 630);
 
-/// Prefixed to every `source_hash`: a change to how previews are rendered
-/// (size, density) moves it, and every picture is made again. A renderer
-/// fix that changes pixels without changing a config needs `--force`.
-pub const EPOCH: &str = "preview-512-1";
-
 /// What a run does.
 #[derive(Debug, Clone)]
 pub struct Options {
@@ -283,7 +278,7 @@ fn render(opts: &Options, index: &mut Vec<Indexed>) -> Result<(), String> {
                 (config, preview.key)
             }
         };
-        let source_hash = format!("{EPOCH}:{key}");
+        let source_hash = super::server_previews::source_hash(&key);
         let file = format!("{}/{}.jpg", p.kind, p.name.to_ascii_lowercase());
         let path = opts.out.join(&file);
         let current = index

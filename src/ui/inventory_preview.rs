@@ -22,6 +22,10 @@
 //! The key is the configs' hash with the entry's version, so an update or
 //! an edit makes a new preview.
 //!
+//! What the server has a picture of is downloaded instead
+//! ([`super::server_previews`], found by the same key): a simulation's
+//! preview is up to 40 s of a phone's GPU.
+//!
 //! One set of previews serves the Catalog and every picker ([`with`]): its
 //! frame begins in the UI's frame, before any panel draws
 //! ([`begin_frame`]), and the app makes one a frame of what was asked.
@@ -48,6 +52,11 @@ pub struct Preview {
     /// presets' gallery cached it (`ThumbnailCache::config_hash`), so the
     /// pictures made before are found.
     pub raw: bool,
+    /// The key the server's picture of each config goes by
+    /// (`ui::server_previews`): the last is this preview's own (an
+    /// effect's picture there is its "after"); one before it, the
+    /// reference fractal, is a preset's, by its config.
+    sources: Vec<String>,
 }
 
 impl Preview {
@@ -342,15 +351,15 @@ pub fn preview(e: &Entry, ctx: &egui::Context, palettes: &[crate::scene::palette
     if let EntryKey::Preset(name) = &e.key {
         let config = crate::inventory::preset(name)?;
         let key = crate::storage::thumbnail_cache::ThumbnailCache::config_hash(&config);
-        return Some(Preview { configs: vec![config], key, raw: true });
+        return Some(Preview { configs: vec![config], sources: vec![key.clone()], key, raw: true });
     }
     let configs = configs(e, ctx, palettes)?;
-    let mut seed = String::from("catalog-preview-1");
-    for c in &configs {
-        seed.push_str(&crate::storage::thumbnail_cache::ThumbnailCache::config_hash(c));
+    let mut sources: Vec<String> = configs.iter().map(crate::storage::thumbnail_cache::ThumbnailCache::config_hash).collect();
+    let key = hash16(&format!("catalog-preview-1{}{}", sources.concat(), e.version.as_deref().unwrap_or("")));
+    if let Some(last) = sources.last_mut() {
+        *last = key.clone();
     }
-    seed.push_str(e.version.as_deref().unwrap_or(""));
-    Some(Preview { configs, key: hash16(&seed), raw: false })
+    Some(Preview { configs, key, raw: false, sources })
 }
 
 fn hash16(s: &str) -> String {
@@ -410,6 +419,8 @@ pub struct Previews {
     /// Asked for this frame and not made: rendered first-asked first.
     wanted: Vec<Preview>,
     failed: HashSet<String>,
+    /// The server's pictures, tried before rendering.
+    server: super::server_previews::ServerPreviews,
     /// How many previews were asked for this frame (made or not).
     asked: usize,
     /// The textures showing a quarantined preview's placeholder
@@ -422,6 +433,17 @@ pub struct Previews {
     /// Made on the web: the key, its pictures, whether one is a placeholder.
     #[cfg(target_arch = "wasm32")]
     landed: std::rc::Rc<std::cell::RefCell<Vec<(String, Vec<image::RgbaImage>, bool)>>>,
+}
+
+/// Keep a picture in the shared thumbnail cache (not a test's: on disk,
+/// the cache is the user's).
+fn save(key: &str, image: &image::RgbaImage) {
+    if cfg!(test) {
+        return;
+    }
+    if let Err(e) = crate::storage::thumbnail_cache::shared_thumbnail_cache().save(key, image) {
+        log::info!("catalog preview not cached: {e}");
+    }
 }
 
 fn upload(ctx: &egui::Context, key: &str, images: &[image::RgbaImage]) -> Vec<egui::TextureHandle> {
@@ -441,6 +463,7 @@ impl Previews {
     pub fn begin_frame(&mut self, ctx: &egui::Context) {
         self.wanted.clear();
         self.asked = 0;
+        self.server.poll(ctx.input(|i| i.time));
         let releases = crate::gpu::recovery::releases();
         if releases != self.releases_seen {
             self.releases_seen = releases;
@@ -462,7 +485,6 @@ impl Previews {
                 self.textures.insert(key, textures);
             }
         }
-        let _ = ctx;
     }
 
     /// The quarantined configs behind `e`'s preview, when it shows a
@@ -501,6 +523,11 @@ impl Previews {
             self.built.insert(id.clone(), p);
         }
         let Some(p) = self.built.get(&id).cloned().flatten() else { return Shown::None };
+        self.want_preview(p, ctx)
+    }
+
+    /// `p` as it stands, asking for it when it is not made.
+    fn want_preview(&mut self, p: Preview, ctx: &egui::Context) -> Shown {
         if let Some(t) = self.textures.get(&p.key) {
             return Shown::Ready(t.clone());
         }
@@ -516,11 +543,37 @@ impl Previews {
             self.textures.insert(p.key.clone(), t.clone());
             return Shown::Ready(t);
         }
+        // On the server: downloaded, not rendered.
+        use super::server_previews::Found;
+        let found: Vec<Found> = p.sources.iter().map(|s| self.server.ask(s, ctx)).collect();
+        if found.contains(&Found::Waiting) {
+            // A landing wakes the UI itself; this is for the time limits.
+            ctx.request_repaint_after(std::time::Duration::from_millis(250));
+            return Shown::Pending;
+        }
+        if !found.contains(&Found::No) {
+            let images: Vec<image::RgbaImage> = self.downloaded(&p).into_iter().flatten().collect();
+            if images.len() == p.configs.len() {
+                for (i, img) in images.iter().enumerate() {
+                    save(&p.image(i), img);
+                }
+                let t = upload(ctx, &p.key, &images);
+                self.textures.insert(p.key.clone(), t.clone());
+                return Shown::Ready(t);
+            }
+        }
         if !self.wanted.iter().any(|w| w.key == p.key) {
             self.wanted.push(p);
         }
         ctx.request_repaint();
         Shown::Pending
+    }
+
+    /// `p`'s pictures the server gave, `None` for one to render. The
+    /// reference fractal's is kept: every effect's preview starts with it.
+    fn downloaded(&mut self, p: &Preview) -> Vec<Option<image::RgbaImage>> {
+        let last = p.sources.len().saturating_sub(1);
+        p.sources.iter().enumerate().map(|(i, s)| self.server.picture(s, i < last)).collect()
     }
 
     /// Desktop: make the first preview asked for (one a frame, after the
@@ -534,16 +587,12 @@ impl Previews {
         self.wanted.remove(0);
         // `None`: quarantined after a lost device (`gpu::recovery`): its
         // placeholder is shown and never cached, so trying it again renders.
-        let made: Vec<Option<image::RgbaImage>> = p.configs.iter().map(&render).collect();
-        let mut cache = crate::storage::thumbnail_cache::shared_thumbnail_cache();
+        let made: Vec<Option<image::RgbaImage>> = self.downloaded(&p).into_iter().zip(&p.configs).map(|(d, c)| d.or_else(|| render(c))).collect();
         for (i, img) in made.iter().enumerate() {
             if let Some(img) = img {
-                if let Err(e) = cache.save(&p.image(i), img) {
-                    log::info!("catalog preview not cached: {e}");
-                }
+                save(&p.image(i), img);
             }
         }
-        drop(cache);
         if made.iter().any(Option::is_none) {
             self.placeholders.insert(p.key.clone());
         }
@@ -561,12 +610,17 @@ impl Previews {
         }
         let Some(p) = self.wanted.first().cloned() else { return };
         self.in_flight = Some(p.key.clone());
+        let downloaded = self.downloaded(&p);
         let (device, queue, ctx, landed) = (device.clone(), queue.clone(), ctx.clone(), self.landed.clone());
         wasm_bindgen_futures::spawn_local(async move {
             use crate::gpu::recovery;
             let mut images = Vec::new();
             let mut placeholder = false;
-            for c in &p.configs {
+            for (c, downloaded) in p.configs.iter().zip(downloaded) {
+                if let Some(image) = downloaded {
+                    images.push(image);
+                    continue;
+                }
                 // Quarantined after a lost device: the placeholder. In
                 // flight while it renders, so a reload after a loss finds it.
                 let key = recovery::preview_key(c);
@@ -663,6 +717,76 @@ mod tests {
             .into_iter()
             .find(|e| e.kind == kind && e.key == EntryKey::Registered(kind, name.to_string()))
             .unwrap_or_else(|| panic!("no {kind:?} {name}"))
+    }
+
+    /// A preview the server has is shown without rendering, an effect's
+    /// "before" being the reference preset's own picture there; with one of
+    /// the two missing, that one alone is rendered.
+    #[test]
+    fn a_preview_on_the_server_is_not_rendered() {
+        use crate::ui::server_previews::ServerPreviews;
+        let ctx = egui::Context::default();
+        let names: Vec<String> = crate::effects::global_effect_registry().all().take(2).map(|i| i.name.clone()).collect();
+        let (a, b) = (entry(Kind::Effect, &names[0]), entry(Kind::Effect, &names[1]));
+        let (pa, pb) = (preview(&a, &ctx, &[]).unwrap(), preview(&b, &ctx, &[]).unwrap());
+        assert_eq!(pa.sources[1], pa.key);
+        assert_eq!(pa.sources[0], pb.sources[0], "one reference");
+        let preset = crate::scene::presets::global_preset_library().presets().iter().any(|c| crate::storage::thumbnail_cache::ThumbnailCache::config_hash(c) == pa.sources[0]);
+        assert!(preset, "a preset's own key");
+
+        // Keys the user's cache cannot hold.
+        let keyed = |mut p: Preview, key: &str| {
+            p.key = key.to_string();
+            p.sources[1] = key.to_string();
+            p
+        };
+        let (pa, pb) = (keyed(pa, "test-a"), keyed(pb, "test-b"));
+        let colour = |r: u8| image::RgbaImage::from_pixel(8, 8, image::Rgba([r, 0, 0, 255]));
+        let mut previews = Previews { server: ServerPreviews::with_index(&[]), ..Default::default() };
+        previews.server.land(&pa.sources[0], colour(1));
+        previews.server.land("test-a", colour(2));
+        assert!(matches!(previews.want_preview(pa, &ctx), Shown::Ready(t) if t.len() == 2));
+        assert!(previews.wanted.is_empty(), "nothing to render");
+
+        assert!(matches!(previews.want_preview(pb.clone(), &ctx), Shown::Pending));
+        let rendered = std::cell::RefCell::new(Vec::new());
+        let made = previews.generate_one(&ctx, |c| {
+            rendered.borrow_mut().push(crate::storage::thumbnail_cache::ThumbnailCache::config_hash(c));
+            Some(colour(3))
+        });
+        assert!(made);
+        let after = crate::storage::thumbnail_cache::ThumbnailCache::config_hash(&pb.configs[1]);
+        assert_eq!(*rendered.borrow(), [after], "the reference is not rendered again");
+        assert!(matches!(previews.want_preview(pb, &ctx), Shown::Ready(t) if t.len() == 2));
+    }
+
+    /// How many of the Catalog's previews the server would have, by the
+    /// exporter's index (`output/server-previews/index.json`): what a
+    /// release that forgot `export_previews --upload` renders on the device.
+    #[test]
+    #[ignore = "a report; needs an export_previews run"]
+    fn catalog_previews_on_the_server() {
+        let text = std::fs::read_to_string("output/server-previews/index.json").expect("an export_previews run");
+        let index: Vec<crate::ui::preview_export::Indexed> = serde_json::from_str(&text).unwrap();
+        let there: HashSet<String> = index.into_iter().filter(|x| !x.blank).map(|x| x.source_hash).collect();
+        let ctx = egui::Context::default();
+        let library = crate::scene::palette::global_palette_library().read().unwrap().clone();
+        let mut counts: std::collections::BTreeMap<String, (usize, Vec<String>)> = Default::default();
+        for e in crate::inventory::scan(&library, crate::inventory::Online::default()) {
+            if super::super::inventory::compile_pending(&e) {
+                super::super::inventory::compile_requested();
+            }
+            let Some(p) = preview(&e, &ctx, &[]) else { continue };
+            let row = counts.entry(format!("{:?}", e.kind)).or_default();
+            if p.sources.iter().all(|s| there.contains(&crate::ui::server_previews::source_hash(s))) {
+                row.0 += 1;
+            } else {
+                row.1.push(e.title.clone());
+            }
+        }
+        for (kind, (found, missing)) in counts {
+            println!("{kind}: {found} found, {} not: {:?}", missing.len(), &missing[..missing.len().min(8)]);
+        }
     }
 
     /// A variation's preview is its image of the plane: four even
