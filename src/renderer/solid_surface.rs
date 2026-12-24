@@ -261,6 +261,109 @@ mod tests {
         cfg
     }
 
+    /// **A drag let go settles.** A drag's frames are each cleared, and their
+    /// surface the nearest sample, there being too few for another; once it
+    /// ends, the surface by mass takes over, and the picture must come to
+    /// a render's that was never dragged. `DRAG_CONFIG` and `DRAG_OUT` replay
+    /// a file, and write its frames.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_solid_settles_after_a_drag() {
+        let written = std::env::var("DRAG_OUT").ok();
+        let cfg = match std::env::var("DRAG_CONFIG") {
+            Ok(path) => crate::config::FractalConfig::from_json(&std::fs::read_to_string(path).expect("the file")).expect("a config"),
+            Err(_) => ball_in_dust(),
+        };
+        let (w, h) = if written.is_some() { (960, 540) } else { (240, 180) };
+        let (device, queue) = pollster::block_on(crate::probe::run::open_device("solid drag")).expect("a GPU");
+        let start = || {
+            let mut r = crate::renderer::FlameRenderer::with_palette_size(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, w, h, &cfg.flame, cfg.palette_size);
+            let mut enc = device.create_command_encoder(&Default::default());
+            r.load_config(&device, &mut enc, &queue, &cfg, &cfg.palette, 256, 20);
+            queue.submit(Some(enc.finish()));
+            r
+        };
+        // The app's frame: a dispatch of about a sample a pixel, folded.
+        let frame = |r: &mut crate::renderer::FlameRenderer, yaw: f32| {
+            let mut enc = device.create_command_encoder(&Default::default());
+            let c = &cfg;
+            let n = r.compute_pass(&mut enc, &queue, &device, 32, 256, 20, c.zoom, c.pan_x as f32, c.pan_y as f32, c.rotation, c.camera_rotation_x, yaw, c.camera_bank, c.camera_x, c.camera_y, c.camera_z, c.speed_factor, true, false);
+            r.accumulate_pass(&mut enc, &queue, &device, n);
+            r.update_density_stats(&device, &queue, &mut enc);
+            // Every frame: the light is blended over the frames.
+            r.run_shade_pass(&device, &queue, &mut enc, c.zoom, c.rotation, c.pan_x as f32, c.pan_y as f32, c.camera_rotation_x, yaw, c.camera_bank, c.camera_x, c.camera_y, c.camera_z);
+            queue.submit(Some(enc.finish()));
+            let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        };
+        let shot = |r: &mut crate::renderer::FlameRenderer, name: &str| -> Vec<u8> {
+            let c = &cfg;
+            let kept = r.read_density_blocking(&device, &queue);
+            println!("  {name}: {:.4} of the samples kept, {:.4} tone mapped", kept.iter().sum::<f64>(), r.kept_fraction());
+            let mut enc = device.create_command_encoder(&Default::default());
+            r.update_tonemap(&queue, c.tonemap_mode, c.highlight_mode, c.use_curve, c.exposure, c.gamma, c.gamma_threshold, c.brightness, c.vibrancy, c.white_level, c.saturation, c.hue_shift, c.alpha_blend_low, c.alpha_blend_high, w, h, r.total_iterations(), c.max_iterations, c.zoom, 256, 1, false, c.effective_levels_enabled(), c.levels_low, c.levels_high, c.levels_gamma);
+            let shaded = r.run_shade_pass(&device, &queue, &mut enc, c.zoom, c.rotation, c.pan_x as f32, c.pan_y as f32, c.camera_rotation_x, c.camera_rotation_y, c.camera_bank, c.camera_x, c.camera_y, c.camera_z);
+            assert!(shaded, "{name} was not lit");
+            crate::renderer::tail::Tail::new(c, 0.0).tone_map(r, &device, &queue, &mut enc, None, crate::renderer::tail::Picture::flame(shaded, false));
+            queue.submit(Some(enc.finish()));
+            let (_, _, rgba) = pollster::block_on(r.read_fractal_pixels(&device, &queue, false, c.background_color)).expect("the pixels");
+            if let Some(dir) = &written {
+                image::RgbaImage::from_raw(w, h, rgba.clone()).unwrap().save(format!("{dir}/{name}.png")).unwrap();
+            }
+            rgba
+        };
+        let yaw = cfg.camera_rotation_y;
+        let mut r = start();
+        for _ in 0..40 {
+            frame(&mut r, yaw - 0.4);
+        }
+        shot(&mut r, "0-before");
+        r.set_overwrite_mode(true);
+        for k in 0..=20 {
+            frame(&mut r, yaw - 0.4 + 0.02 * k as f32);
+        }
+        shot(&mut r, "1-last-dragged");
+        r.set_overwrite_mode(false);
+        r.reset_iteration_counter_keep_buffer();
+        let mut settled = Vec::new();
+        let mut early = 0.0f64;
+        let mut done = 0;
+        for after in [1, 4, 16, 64, 600] {
+            while done < after {
+                frame(&mut r, yaw);
+                done += 1;
+            }
+            settled = shot(&mut r, &format!("2-after-{after:03}"));
+            if after == 64 {
+                early = r.kept_fraction() as f64;
+            }
+        }
+        let mut fresh = start();
+        for _ in 0..600 {
+            frame(&mut fresh, yaw);
+        }
+        let fresh = shot(&mut fresh, "3-never-dragged");
+        // The brightness was hundreds of frames behind once. (A replay's
+        // larger picture is still finding its surface 64 frames on.)
+        let late = r.kept_fraction() as f64;
+        assert!(written.is_some() || (early / late - 1.0).abs() < 0.2, "64 frames on, tone mapped by {early:.4} for {late:.4}");
+        // In blocks: the dust's own noise aside.
+        let blocks = |rgba: &[u8]| -> Vec<f64> {
+            let (cols, rows) = (w as usize / 8, h as usize / 8);
+            let mut sums = vec![0.0; cols * rows];
+            for (i, p) in rgba.chunks_exact(4).enumerate() {
+                let (x, y) = (i % w as usize / 8, i / w as usize / 8);
+                if x < cols && y < rows {
+                    sums[y * cols + x] += p[..3].iter().map(|&v| v as f64).sum::<f64>() / 192.0;
+                }
+            }
+            sums
+        };
+        let (settled, fresh) = (blocks(&settled), blocks(&fresh));
+        let mean = settled.iter().zip(&fresh).map(|(a, b)| (a - b).abs()).sum::<f64>() / fresh.len() as f64;
+        println!("  dragged and not: {mean:.2} apart on average");
+        assert!(mean < 1.5);
+    }
+
     /// **A solid settles.** The nearest sample was its surface, and in time
     /// a stray claimed every pixel: this ball lost its light to its dust as
     /// the iterations went up. It is found by mass now, and twenty times the

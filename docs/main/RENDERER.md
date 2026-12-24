@@ -349,8 +349,9 @@ levels_density = max(sample_density / cylinder_iteration_scale(), 1e-6)
 | `cylinder_iteration_scale()` | Focused Rendering is drawing a plan | `Cylinders::iteration_scale` — see [FOCUSED-RENDERING.md](FOCUSED-RENDERING.md) |
 
 The interactive path reads the two measured fractions asynchronously
-every 16 frames (`update_density_stats`, `BoundsTracker`) and smooths
-them (`0.7 × old + 0.3 × new`); a one-shot render reads them once,
+(`update_density_stats`, `BoundsTracker`): the solid's every 4 frames,
+its first reading taken whole and the rest averaged with the last; the
+coverage every 16, smoothed (`0.7 × old + 0.3 × new`). A one-shot render reads them once,
 blocking, before its final tone map (`apply_exact_density_fraction`).
 Whole-struct writes of `TonemapParams` (`update_tonemap`,
 `set_transparent_mode`) compute a plainer `sample_density`; the

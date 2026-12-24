@@ -1,11 +1,68 @@
 # Solid and lit 3D flames: what is wrong, and the options
 
-**Status:** research, 2026-12-24. Nothing built; decisions at the end.
+**Status:** built on branch `flame-solids`, 2026-12-24, on the
+recommended choices; waiting for review. *What was built* is next; the
+research it came from follows as it was written.
 Reported on `output/3dcup-new-solid.fae`: lighting a 3D flame gives holes,
 bands, poor shadows, a middle that darkens with more iterations, and a
 Metallic slider that jumps. How it works now:
 [RENDERER.md](../main/RENDERER.md), *Solid rendering*; how it came to be:
 [solid-rendering.md](../archive/projects/solid-rendering.md).
+
+## What was built
+
+The surface is found by mass (option A), in the view, the shadow maps and
+the exports. How it works: [RENDERER.md](../main/RENDERER.md), *Solid
+rendering*.
+
+| # | Finding | Now |
+|---|---|---|
+| 1, 2 | never settles, shadows too | The reported cup is the same picture at 30M, 300M and 3G. A ball in dust (a test) moves an 8-pixel block by 3 levels of 255 at most from 20M to 400M |
+| 3 | the material's viewer | Metallic 0 to 0.001 no longer jumps; roughness widens the highlight |
+| 4 | elevation upside down | Right way up. Files of version 8 and before are converted, so their lights stay where they were (config version 9) |
+| 5 | brightness is density | A slider, **Even Brightness**: 0 (default) as before, 1 the palette's colour, lit |
+| 6 | rings and blotches | Two causes. Normals are a plane fitted to the depths, over a window their noise sets; dust is lit evenly. And the occlusion compared raw depths, so slopes occluded themselves and its 8 taps drew lines; it measures from the tangent plane now, with 24 |
+
+Found on the way: the live view took hundreds of frames to reach its
+brightness after a load or a drag (it read the share of samples a solid
+keeps too seldom, and eased in from 1). It keeps up now.
+
+**What it costs**, on a GTX 1660 SUPER:
+
+| 1024x1024, a dispatch | before | now | now, in a long render |
+|---|---|---|---|
+| the cup, no shadow | 69 ms | 117 | |
+| the cup, shadows | 89 | 172 | 105 |
+| a ball, no shadow | 172 | 273 | |
+| a ball, shadow | 221 | 425 | 204 |
+
+The long render's figures are lower because, with evidence to spare, only
+one iteration in 2 to 8 is counted (measured with shadows only). A flame that is neither solid nor lit
+costs what it did. Memory: 40 bytes a pixel, and 40 MiB a light that casts
+a shadow; where a buffer cannot be that large the view keeps the old rule,
+and says so in the log.
+
+**Limits**
+- A drag's frames have too few samples to find a surface by mass, and use
+  the nearest sample, as before; the surface takes over when it ends, in
+  about 16 frames.
+- At low iterations a few dark dots remain on the cup (30M at 960x540);
+  gone by 300M. A 6400x3600 export at 13 samples a pixel dimples slightly.
+- For about a second after a drag the brightness can still be up to 1.5
+  times low, where the surface is moving.
+- Not looked at in the running app: the frames of a drag were replayed in
+  a test (`a_solid_settles_after_a_drag`; `DRAG_CONFIG` and `DRAG_OUT`
+  replay any file).
+- Options B (absorption) and E (short rounds) were not taken further: B's
+  bands need far more memory than A, and A settled.
+- That JWildfire's light altitude has our new sense is not verified.
+
+**For the review:** the look, D4 (Even Brightness's default), and the six
+`solid-*` visual baselines, which differ on purpose and are not re-made
+(`python tests/visual/run_tests.py --update-baseline`).
+
+Before the next release: the API reads config version 9
+(`scripts/release.py sync-api`).
 
 ## What was measured
 

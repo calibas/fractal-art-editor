@@ -905,6 +905,8 @@ pub struct FlameRenderer {
     shade_pass: crate::renderer::shade_pass::ShadePass, // Deferred shade pass (dispatched only when shading is active)
     dof_pass: crate::renderer::dof_pass::DofPass, // Post-process DoF (solid mode; at-splat DoF compiles out under SOLID)
     dof_dirty: bool, // DoF input (shade output / accumulator) changed since the last DoF dispatch
+    /// Readings of `solid_density_fraction` since the solid was turned on.
+    solid_readings: u32,
     solid_density_fraction: f32, // Measured accepted/dispatched fraction (1.0 = no correction); scales tonemap sample_density
     /// Measured share of plot attempts that landed inside the frame
     /// (1.0 = no correction). Scales the tonemap's `sample_density` so
@@ -1339,6 +1341,7 @@ impl FlameRenderer {
             shade_pass: crate::renderer::shade_pass::ShadePass::new(device, 1, 1),
             dof_pass: crate::renderer::dof_pass::DofPass::new(device),
             dof_dirty: true,
+            solid_readings: 0,
             solid_density_fraction: 1.0,
             frame_coverage_fraction: 1.0,
             leak_probe: [0.0; 4],
@@ -2959,6 +2962,12 @@ impl FlameRenderer {
         Some(words)
     }
 
+    /// The share of the samples the tone map takes a solid to have kept.
+    #[cfg(test)]
+    pub(crate) fn kept_fraction(&self) -> f32 {
+        self.solid_density_fraction
+    }
+
     /// Interactive-path density-stats tick (solid brightness renorm):
     /// pumps the async measurement and encodes a fresh reduction every N
     /// frames while occlusion is actively culling. Call once per frame,
@@ -2968,13 +2977,21 @@ impl FlameRenderer {
         // Attractor-bounds tick (shadow-map auto-fit): async readback of
         // the 8-word tail. Applied to `measured_bounds` immediately; the
         // frozen fit only picks it up at the next reset (frozen per run).
+        // The tail's other two words, a solid's brightness, are wanted
+        // sooner; the bounds are not, since the first ones fix the run's
+        // shadow maps, and are taken from one reading in `OFTEN`.
+        const OFTEN: u32 = 4;
+        let every = crate::renderer::density_stats::BoundsTracker::INTERVAL;
         let mut occ_words: Option<(u32, u32)> = None;
         if self.buffers.solid_depth_region {
             let off = self.bounds_tail_offset();
-            if let Some(words) = self.bounds_stats.tick(device, encoder, &self.buffers.histogram_buffer, off) {
-                if let Some(b) = crate::renderer::density_stats::decode_bounds(&words) {
-                    self.measured_bounds = Some(b);
-                    self.bounds_dirty = true;
+            if let Some(words) = self.bounds_stats.tick(device, encoder, &self.buffers.histogram_buffer, off, every / OFTEN) {
+                self.solid_readings = self.solid_readings.wrapping_add(1).max(1);
+                if self.solid_readings % OFTEN == 0 {
+                    if let Some(b) = crate::renderer::density_stats::decode_bounds(&words) {
+                        self.measured_bounds = Some(b);
+                        self.bounds_dirty = true;
+                    }
                 }
                 occ_words = Some((words[6], words[7]));
             }
@@ -2984,7 +3001,7 @@ impl FlameRenderer {
         // histogram tail, so no render mode or region has to be on.
         if self.auto_exposure || self.leak_probe[2] > 0.0 {
             if let Some(words) =
-                self.coverage_stats.tick(device, encoder, &self.buffers.coverage_buffer, 0)
+                self.coverage_stats.tick(device, encoder, &self.buffers.coverage_buffer, 0, every)
             {
                 if self.auto_exposure {
                     if let Some(measured) = Self::coverage_from(words[0], words[1]) {
@@ -3011,6 +3028,7 @@ impl FlameRenderer {
             && self.buffers.solid_depth_region;
         if !active {
             self.solid_density_fraction = 1.0;
+            self.solid_readings = 0;
             return;
         }
         // OCCLUSION-ONLY survival fraction from the tail counters (see
@@ -3023,9 +3041,13 @@ impl FlameRenderer {
             // fraction rather than let a saturated ratio drift.
             if den > 0 && den < 3_000_000_000 {
                 let measured = (num as f32 / den as f32).clamp(0.005, 1.0);
-                // EMA: brightness scalar — smooth over the measurement
-                // lag so fraction drift never pumps the image.
-                self.solid_density_fraction = self.solid_density_fraction * 0.7 + measured * 0.3;
+                // The first is taken whole: eased in from 1, a solid that
+                // keeps one sample in sixteen stayed dim for hundreds of
+                // frames. After it, lightly smoothed over a drag's frames,
+                // each its own small count; a still's is of the whole run,
+                // and steady.
+                let taken = if self.solid_readings <= 1 { 1.0 } else { 0.5 };
+                self.solid_density_fraction += (measured - self.solid_density_fraction) * taken;
             }
         }
     }
