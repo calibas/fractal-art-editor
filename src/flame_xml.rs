@@ -472,6 +472,7 @@ fn parse_flame_element(
         // AO intensity, shadows); everything else keeps our defaults.
         solid_strength: solid_import.as_ref().map_or(crate::config::DEFAULT_SOLID_STRENGTH, |(ss, _)| *ss),
         surface_thickness: crate::config::DEFAULT_SURFACE_THICKNESS,
+        surface_density: crate::config::DEFAULT_SURFACE_DENSITY,
         solid_shading: solid_import.map_or_else(crate::config::SolidShadingSettings::default, |(_, sh)| sh),
         // Our own extensions; no .flame XML attribute (see FractalConfig docs).
         depth_density_compensation: 0.0,

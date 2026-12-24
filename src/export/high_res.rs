@@ -1128,7 +1128,9 @@ impl HighResExporter {
         let device_limits = device.limits();
         let total_hist_size = (width as u64) * (height as u64) * hist_words * 4;
 
-        let mut tile_histograms_buffer: Option<Buffer> = None;
+        // The buffer itself is made when the plotting begins
+        // (`begin_plotting`): a solid's search for its surface comes first,
+        // and needs the room.
         let mut tile_layout: Option<TileLayout> = None;
 
         // `max_buffer_size` is what the DRIVER permits for one buffer —
@@ -1150,12 +1152,6 @@ impl HighResExporter {
                         tile_height, width,
                         total_hist_size / (1024 * 1024),
                     );
-                    tile_histograms_buffer = Some(device.create_buffer(&BufferDescriptor {
-                        label: Some("Export Concatenated Tile Histograms"),
-                        size: total_hist_size,
-                        usage: BufferUsages::STORAGE | BufferUsages::COPY_DST | BufferUsages::COPY_SRC,
-                        mapped_at_creation: false,
-                    }));
                     tile_layout = Some(TileLayout {
                         num_tiles: tiles_y,
                         tile_height,
@@ -1196,12 +1192,6 @@ impl HighResExporter {
                         width, height,
                         total_hist_size / (1024 * 1024),
                     );
-                    tile_histograms_buffer = Some(device.create_buffer(&BufferDescriptor {
-                        label: Some("Export Single-Tile Histogram"),
-                        size: total_hist_size,
-                        usage: BufferUsages::STORAGE | BufferUsages::COPY_DST | BufferUsages::COPY_SRC,
-                        mapped_at_creation: false,
-                    }));
                     tile_layout = Some(TileLayout {
                         num_tiles: 1,
                         tile_height: height,
@@ -1455,9 +1445,7 @@ impl HighResExporter {
             fit_center,
             (4.0 * aspect / config.zoom.max(1e-6)).clamp(1e-3, 1e6),
         );
-        // Maps only on the GPU-tiled path (the CPU-histogram fallback
-        // has no scatter dispatch to write them, v1).
-        let shadow_maps_buffer = if shadow_wanted && tile_histograms_buffer.is_some() {
+        let shadow_maps_buffer = if shadow_wanted {
             Some(device.create_buffer(&BufferDescriptor {
                 label: Some("Export Shadow Maps"),
                 // + 8 bytes: occlusion-survival counter pair at the tail.
@@ -1466,9 +1454,6 @@ impl HighResExporter {
                 mapped_at_creation: false,
             }))
         } else {
-            if shadow_wanted {
-                log::warn!("High-res export: shadow maps unavailable on the CPU-histogram path");
-            }
             None
         };
         // Also the occlusion-counter home when shadow maps are absent —
@@ -1507,7 +1492,7 @@ impl HighResExporter {
             accumulate_pipeline,
             accumulate_bind_group_layout,
             accumulate_params_buffer,
-            tile_histograms_buffer,
+            tile_histograms_buffer: None,
             tile_layout,
             fold,
             folded_blur: None,
@@ -1606,14 +1591,9 @@ impl HighResExporter {
         // incrementally per-dispatch.
         let num_pixels = (self.width as usize) * (self.height as usize);
         let mut histogram: Vec<HistogramPixel> = vec![HistogramPixel::default(); num_pixels];
-        // Solid rendering (CPU accumulate path): per-pixel nearest depth,
-        // persisted across dispatches like the GPU depth regions. The CPU
-        // path is sequential per row, so its gating is deterministic.
-        let mut depth_near: Vec<f32> = if self.solid_enabled && self.tile_histograms_buffer.is_none() {
-            vec![f32::INFINITY; num_pixels]
-        } else {
-            Vec::new()
-        };
+        // Solid rendering: each pixel's surface, as the shaders hold it
+        // (surface_sample.wgsl), once the search has found it.
+        let mut surface: Vec<u32> = Vec::new();
 
         // GPU accumulate path uses this scale to widen the [0,1] sample
         // RGB into u32 atomic-add precision; we divide back by it on
@@ -1621,19 +1601,7 @@ impl HighResExporter {
         // path's (r,g,b ∈ [0,n], count = sample count). Hardcoded — was
         // a user-tunable slider, removed (see shader const comment).
         let color_scale_f: f32 = 100.0;
-        let use_gpu_accumulate = self.tile_histograms_buffer.is_some();
-
-        // Pre-zero the concatenated tile-histogram buffer. The per-tile
-        // accumulate dispatches below treat their sub-range bindings as
-        // independent histograms, so the whole buffer needs to start at
-        // zero exactly once per export.
-        if let Some(hist) = self.tile_histograms_buffer.as_ref() {
-            let mut clear_encoder = self.device.create_command_encoder(&CommandEncoderDescriptor {
-                label: Some("Export GPU Histogram Clear"),
-            });
-            clear_encoder.clear_buffer(hist, 0, None);
-            self.queue.submit(std::iter::once(clear_encoder.finish()));
-        }
+        let use_gpu_accumulate = self.tile_layout.is_some();
 
         // Nothing folded yet (`export::fold`).
         self.fold.watch.reset();
@@ -1762,67 +1730,9 @@ impl HighResExporter {
             }
         }
 
-        // Accumulate bind groups. Created once outside the loop —
-        // buffer handles are long-lived and bind groups are reusable
-        // across iterate dispatches.
-        //
-        // ParallelTiles path: one bind group per tile, each binding
-        // a sub-range of the concatenated buffer at the tile's byte
-        // offset with size equal to the tile's pixel-count × 16
-        // bytes. The shader's bound_x/bound_y/bound_width/bound_height
-        // uniform filters out samples that don't belong to the
-        // currently-bound tile, and `local_pixel_idx` indexes into
-        // the sub-range as if it were a fresh tile-sized buffer.
-        // For `num_tiles == 1` this degenerates to a single
-        // full-image bind group — the path that used to live behind
-        // the dedicated Direct branch.
-        //
-        // CPU fallback path: empty vec; the dispatch loop reads back
-        // samples and bins them on the host instead.
-        let tile_accumulate_bind_groups: Vec<BindGroup> = match (
-            self.tile_histograms_buffer.as_ref(),
-            self.tile_layout,
-        ) {
-            (Some(hist), Some(layout)) => (0..layout.num_tiles)
-                .map(|tile_idx| {
-                    let offset = layout.tile_byte_offset(tile_idx);
-                    let tile_pixels = (layout.image_width as u64)
-                        * (layout.tile_actual_height(tile_idx) as u64);
-                    let size = tile_pixels * (layout.words_per_pixel as u64) * 4;
-                    self.device.create_bind_group(&BindGroupDescriptor {
-                        label: Some("Export Accumulate Bind Group (Tile)"),
-                        layout: &self.accumulate_bind_group_layout,
-                        entries: &[
-                            BindGroupEntry {
-                                binding: 0,
-                                resource: self.sample_buffer.as_entire_binding(),
-                            },
-                            BindGroupEntry {
-                                binding: 1,
-                                resource: self.accumulate_params_buffer.as_entire_binding(),
-                            },
-                            BindGroupEntry {
-                                binding: 2,
-                                resource: BindingResource::Buffer(BufferBinding {
-                                    buffer: hist,
-                                    offset,
-                                    size: std::num::NonZeroU64::new(size),
-                                }),
-                            },
-                            BindGroupEntry {
-                                binding: 3,
-                                resource: self
-                                    .shadow_maps_buffer
-                                    .as_ref()
-                                    .unwrap_or(&self.shadow_dummy_buffer)
-                                    .as_entire_binding(),
-                            },
-                        ],
-                    })
-                })
-                .collect(),
-            _ => Vec::new(),
-        };
+        // The scatter's bind groups, a tile each, once the plotting begins;
+        // none on the CPU path.
+        let mut tile_accumulate_bind_groups: Vec<BindGroup> = Vec::new();
 
         // Create readback buffer for samples (CPU path only). On the
         // GPU path the samples never leave the GPU; the accumulate
@@ -1877,18 +1787,57 @@ impl HighResExporter {
             self.queue.submit(std::iter::once(e.finish()));
         }
 
-        for dispatch in 0..num_dispatches {
+        // A solid's surface is found first, by dispatches of its own on
+        // top of the picture's (`export::surface`).
+        let world_scale = self.width.min(self.height) as f64 * 0.25 * config.zoom.max(1e-6) as f64;
+        let mut search = self.solid_enabled.then(|| {
+            super::surface::SurfaceSearch::new(
+                &self.device,
+                &self.accumulate_bind_group_layout,
+                &self.sample_buffer,
+                &self.shadow_dummy_buffer,
+                (self.width, self.height),
+                &if self.shadow_maps_buffer.is_some() { self.shadow_dirs } else { [[0.0; 4]; 4] },
+                (num_dispatches, total_iterations),
+                world_scale,
+                config.surface_density,
+            )
+        });
+        let searches = search.as_ref().map_or(0, |s| s.dispatches());
+
+        for step in 0..searches + num_dispatches {
             // Rendering is the bulk of the work; map it to 0..0.9 and reserve
             // the tail for accumulate/tonemap/encode.
-            let frac = (dispatch + 1) as f32 / num_dispatches as f32 * 0.9;
-            reporter.progress(frac, &format!("Rendering · pass {}/{}", dispatch + 1, num_dispatches));
+            let frac = (step + 1) as f32 / (searches + num_dispatches) as f32 * 0.9;
+            let searching = step < searches;
+            let dispatch = step.saturating_sub(searches);
+            if searching {
+                reporter.progress(frac, &format!("Finding the surface · pass {}/{}", step + 1, searches));
+            } else {
+                reporter.progress(frac, &format!("Rendering · pass {}/{}", dispatch + 1, num_dispatches));
+            }
+            if step == searches {
+                if let Some(search) = search.take() {
+                    let (cells, bytes) = search.found();
+                    let words = self.read_spans(cells, &[(0, bytes)], "surface").await?;
+                    surface = search.spread(&words, self.width, self.height, self.surface_thickness);
+                    if let Some(maps) = self.shadow_maps_buffer.as_ref() {
+                        let mut e = self.device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Export Shadow Maps Copy") });
+                        search.copy_maps(&mut e, maps);
+                        self.queue.submit(std::iter::once(e.finish()));
+                    }
+                    search.destroy();
+                    let _ = self.device.poll(PollType::Wait { submission_index: None, timeout: None });
+                }
+                tile_accumulate_bind_groups = self.begin_plotting(&surface);
+            }
 
             // Reset sample counter
             self.queue
                 .write_buffer(&self.sample_counter_buffer, 0, &[0u8; 4]);
 
             // Update params
-            let seed = self.seed_base.wrapping_add(dispatch as u32 * 12345);
+            let seed = self.seed_base.wrapping_add((step as u32).wrapping_mul(12345));
 
             let params = GpuParams {
                 num_transforms: config.flame.transforms.len() as u32,
@@ -1965,14 +1914,19 @@ impl HighResExporter {
             };
             self.queue
                 .write_buffer(&self.params_buffer, 0, bytemuck::bytes_of(&params));
-            if self.orbit_words > 0 {
-                plotted += self.orbit_fuses.dispatch(
+            let plots = if self.orbit_words > 0 {
+                self.orbit_fuses.dispatch(
                     workgroups_per_dispatch * Self::THREADS_PER_WORKGROUP as u32,
                     self.iterations_per_thread,
                     20,
                     self.orbit_refresh_period,
                     seed,
-                );
+                )
+            } else {
+                iterations_per_dispatch
+            };
+            if !searching {
+                plotted += plots;
             }
 
             // Dispatch compute
@@ -2009,9 +1963,22 @@ impl HighResExporter {
             // Read sample count, and this dispatch's coverage
             let words = self.read_counter(&counter_readback_buffer).await?;
             let sample_count = words[0];
-            if self.frame_coverage {
+            if self.frame_coverage && !searching {
                 cov_hits += words[1] as u64;
                 cov_attempts += words[2] as u64;
+            }
+
+            if let (true, Some(search)) = (searching, search.as_mut()) {
+                let params = self.scatter_params(sample_count, color_scale_f);
+                let view = crate::renderer::solid_surface::SurfaceView {
+                    perspective: config.perspective_strength,
+                    strength: self.solid_strength,
+                    thickness: self.surface_thickness,
+                    density: config.surface_density,
+                    shadow_radius: self.shadow_fit.1,
+                };
+                search.count(&self.device, &self.queue, params, plots, step, world_scale, view);
+                continue;
             }
 
             if sample_count > 0 {
@@ -2044,41 +2011,9 @@ impl HighResExporter {
                     let layout = self.tile_layout.expect("tile_layout present when bind groups are");
                     for (tile_idx, tile_bg) in tile_accumulate_bind_groups.iter().enumerate() {
                         let tile_idx_u32 = tile_idx as u32;
-                        let acc_params = crate::export::accumulate::AccumulateParams {
-                            bound_x: 0,
-                            bound_y: layout.tile_y_origin(tile_idx_u32),
-                            bound_width: layout.image_width,
-                            bound_height: layout.tile_actual_height(tile_idx_u32),
-                            sample_count,
-                            color_scale: color_scale_f,
-                            solid_strength: if self.solid_enabled { self.solid_strength } else { 0.0 },
-                            surface_thickness: self.surface_thickness,
-                            // First dispatch primes the depth region (depth
-                            // only, nothing plotted) — mirrors the interactive
-                            // renderer's post-reset priming.
-                            depth_prime: u32::from(self.solid_enabled && dispatch == 0),
-                            _pad0: 0,
-                            _pad1: 0,
-                            _pad2: 0,
-                            full_width: self.width,
-                            full_height: self.height,
-                            shadow_count: if self.shadow_maps_buffer.is_some() { 4 } else { 0 },
-                            occ_stats_offset: if self.shadow_maps_buffer.is_some() { 4 * 1024 * 1024 } else { 0 },
-                            zoom: self.shadow_view.0,
-                            rotation: self.shadow_view.1,
-                            pan_x: self.shadow_view.2,
-                            pan_y: self.shadow_view.3,
-                            persp: self.shadow_view.4,
-                            _pad4: 0.0,
-                            _pad5: 0.0,
-                            _pad6: 0.0,
-                            cam_row0: [self.shadow_cam_rows[0][0], self.shadow_cam_rows[0][1], self.shadow_cam_rows[0][2], 0.0],
-                            cam_row1: [self.shadow_cam_rows[1][0], self.shadow_cam_rows[1][1], self.shadow_cam_rows[1][2], 0.0],
-                            cam_row2: [self.shadow_cam_rows[2][0], self.shadow_cam_rows[2][1], self.shadow_cam_rows[2][2], 0.0],
-                            cam_pos: [self.shadow_cam_pos[0], self.shadow_cam_pos[1], self.shadow_cam_pos[2], 0.0],
-                            shadow_fit: [self.shadow_fit.0[0], self.shadow_fit.0[1], self.shadow_fit.0[2], self.shadow_fit.1],
-                            shadow_dirs: self.shadow_dirs,
-                        };
+                        let mut acc_params = self.scatter_params(sample_count, color_scale_f);
+                        acc_params.bound_y = layout.tile_y_origin(tile_idx_u32);
+                        acc_params.bound_height = layout.tile_actual_height(tile_idx_u32);
                         self.queue.write_buffer(
                             &self.accumulate_params_buffer,
                             0,
@@ -2143,12 +2078,8 @@ impl HighResExporter {
 
                     let cs = color_scale_f as f64;
                     if self.solid_enabled {
-                        // Solid rendering: nearest-depth gating, mirroring the
-                        // GPU scatter (update depth FIRST so a pixel's own
-                        // nearest sample always passes; prime dispatch records
-                        // depth only). Rows are independent, samples within a
-                        // row process in readback order — deterministic.
-                        let prime = dispatch == 0;
+                        // Solid rendering: each sample against its pixel's
+                        // surface, as the GPU scatter gates them.
                         let solid_strength = self.solid_strength;
                         let surface_thickness = self.surface_thickness;
                         // Occlusion-survival counters (exact on this
@@ -2158,7 +2089,7 @@ impl HighResExporter {
                         let occ_den = std::sync::atomic::AtomicU64::new(0);
                         histogram
                             .par_chunks_mut(width_usize)
-                            .zip(depth_near.par_chunks_mut(width_usize))
+                            .zip(surface.par_chunks(width_usize))
                             .enumerate()
                             .for_each(|(row_idx, (row_pixels, row_depth))| {
                                 let mut row_occ: u64 = 0;
@@ -2167,16 +2098,11 @@ impl HighResExporter {
                                     let x = sample.x as i32;
                                     if x >= 0 && x < width {
                                         let xi = x as usize;
-                                        if sample.depth < row_depth[xi] {
-                                            row_depth[xi] = sample.depth;
-                                        }
-                                        if prime {
-                                            continue;
-                                        }
                                         let mut w = sample.weight;
                                         let mut occ = 1.0f32;
-                                        if sample.depth > row_depth[xi] + surface_thickness {
-                                            occ = 1.0 - solid_strength;
+                                        let (near, opacity) = super::surface::decode(row_depth[xi]);
+                                        if row_depth[xi] != 0 && sample.depth > near + surface_thickness {
+                                            occ = 1.0 - solid_strength * opacity;
                                             w *= occ;
                                         }
                                         row_occ += (occ * 16.0).round() as u64;
@@ -2271,7 +2197,7 @@ impl HighResExporter {
 
         // Solid shading: gather the full-image depth (per-tile regions /
         // CPU depth vec) BEFORE the tile buffer is freed below.
-        self.prepare_shade_depth(&depth_near);
+        self.prepare_shade_depth(&surface);
 
         // Free the GPU tile histogram (up to ~2 GB) now that it's all in the
         // CPU `histogram` Vec — the tonemap + color-effect passes below
@@ -2325,6 +2251,11 @@ impl HighResExporter {
             1.0
         };
 
+        let density = self.sample_density(total_iters_dispatched);
+        if let Some(shade) = self.shade_pass.as_mut() {
+            shade.set_even_density(density);
+        }
+
         #[cfg(test)]
         {
             self.last_density = Some((histogram.clone(), total_iters_dispatched));
@@ -2336,11 +2267,145 @@ impl HighResExporter {
         Ok(pixels)
     }
 
+    /// The tone map's `sample_density`. A targeted export is counted as
+    /// the untargeted iterations it stands for, as
+    /// `FlameRenderer::refresh_sample_density` counts a targeted frame --
+    /// the same expression, so the two agree.
+    fn sample_density(&self, total_iterations: u64) -> f32 {
+        let total_pixels = (self.width as f32) * (self.height as f32);
+        ((total_iterations as f32) * self.solid_density_fraction
+            * self.frame_coverage_fraction
+            * self.cylinder_iteration_scale as f32
+            / total_pixels.max(1.0))
+            .max(1e-6)
+    }
+
+    /// What the scatter and the surface's search read of a dispatch, for
+    /// the whole image as one region.
+    fn scatter_params(&self, sample_count: u32, color_scale: f32) -> crate::export::accumulate::AccumulateParams {
+        let rows = &self.shadow_cam_rows;
+        let row = |i: usize| [rows[i][0], rows[i][1], rows[i][2], 0.0];
+        crate::export::accumulate::AccumulateParams {
+            bound_x: 0,
+            bound_y: 0,
+            bound_width: self.width,
+            bound_height: self.height,
+            sample_count: sample_count.min(self.samples_per_dispatch as u32),
+            color_scale,
+            solid_strength: if self.solid_enabled { self.solid_strength } else { 0.0 },
+            surface_thickness: self.surface_thickness,
+            slices: 0,
+            cell: 0,
+            maps_offset: 0,
+            aux_offset: 0,
+            full_width: self.width,
+            full_height: self.height,
+            shadow_count: 0,
+            occ_stats_offset: if self.shadow_maps_buffer.is_some() { 4 * 1024 * 1024 } else { 0 },
+            zoom: self.shadow_view.0,
+            rotation: self.shadow_view.1,
+            pan_x: self.shadow_view.2,
+            pan_y: self.shadow_view.3,
+            persp: self.shadow_view.4,
+            _pad4: 0.0,
+            _pad5: 0.0,
+            _pad6: 0.0,
+            cam_row0: row(0),
+            cam_row1: row(1),
+            cam_row2: row(2),
+            cam_pos: [self.shadow_cam_pos[0], self.shadow_cam_pos[1], self.shadow_cam_pos[2], 0.0],
+            shadow_fit: [self.shadow_fit.0[0], self.shadow_fit.0[1], self.shadow_fit.0[2], self.shadow_fit.1],
+            shadow_dirs: self.shadow_dirs,
+        }
+    }
+
+    /// Make the tile histogram (GPU path; zeroed as made), write each
+    /// tile's part of a solid's `surface` into it, and bind it.
+    fn begin_plotting(&mut self, surface: &[u32]) -> Vec<BindGroup> {
+        let Some(layout) = self.tile_layout else { return Vec::new() };
+        let hist = self.device.create_buffer(&BufferDescriptor {
+            label: Some("Export Tile Histograms"),
+            size: self.width as u64 * self.height as u64 * layout.words_per_pixel as u64 * 4,
+            usage: BufferUsages::STORAGE | BufferUsages::COPY_DST | BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        if layout.words_per_pixel > 4 && !surface.is_empty() {
+            for tile in 0..layout.num_tiles {
+                let pixels = layout.image_width as usize * layout.tile_actual_height(tile) as usize;
+                let first = layout.image_width as usize * layout.tile_y_origin(tile) as usize;
+                self.queue.write_buffer(&hist, layout.tile_byte_offset(tile) + pixels as u64 * 16, bytemuck::cast_slice(&surface[first..first + pixels]));
+            }
+        }
+        self.tile_histograms_buffer = Some(hist);
+
+        // Accumulate bind groups. Created once outside the loop —
+        // buffer handles are long-lived and bind groups are reusable
+        // across iterate dispatches.
+        //
+        // ParallelTiles path: one bind group per tile, each binding
+        // a sub-range of the concatenated buffer at the tile's byte
+        // offset with size equal to the tile's pixel-count × 16
+        // bytes. The shader's bound_x/bound_y/bound_width/bound_height
+        // uniform filters out samples that don't belong to the
+        // currently-bound tile, and `local_pixel_idx` indexes into
+        // the sub-range as if it were a fresh tile-sized buffer.
+        // For `num_tiles == 1` this degenerates to a single
+        // full-image bind group — the path that used to live behind
+        // the dedicated Direct branch.
+        //
+        // CPU fallback path: empty vec; the dispatch loop reads back
+        // samples and bins them on the host instead.
+        match (
+            self.tile_histograms_buffer.as_ref(),
+            self.tile_layout,
+        ) {
+            (Some(hist), Some(layout)) => (0..layout.num_tiles)
+                .map(|tile_idx| {
+                    let offset = layout.tile_byte_offset(tile_idx);
+                    let tile_pixels = (layout.image_width as u64)
+                        * (layout.tile_actual_height(tile_idx) as u64);
+                    let size = tile_pixels * (layout.words_per_pixel as u64) * 4;
+                    self.device.create_bind_group(&BindGroupDescriptor {
+                        label: Some("Export Accumulate Bind Group (Tile)"),
+                        layout: &self.accumulate_bind_group_layout,
+                        entries: &[
+                            BindGroupEntry {
+                                binding: 0,
+                                resource: self.sample_buffer.as_entire_binding(),
+                            },
+                            BindGroupEntry {
+                                binding: 1,
+                                resource: self.accumulate_params_buffer.as_entire_binding(),
+                            },
+                            BindGroupEntry {
+                                binding: 2,
+                                resource: BindingResource::Buffer(BufferBinding {
+                                    buffer: hist,
+                                    offset,
+                                    size: std::num::NonZeroU64::new(size),
+                                }),
+                            },
+                            BindGroupEntry {
+                                binding: 3,
+                                resource: self
+                                    .shadow_maps_buffer
+                                    .as_ref()
+                                    .unwrap_or(&self.shadow_dummy_buffer)
+                                    .as_entire_binding(),
+                            },
+                        ],
+                    })
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
     /// Gather the full-image encoded depth for the shade pass — from the
     /// per-tile depth regions (GPU path) or the CPU depth vec — BEFORE the
     /// tile histogram buffer is freed. Disables shading (with a warning)
     /// when no depth source exists or the buffer exceeds one binding.
-    fn prepare_shade_depth(&mut self, cpu_depth: &[f32]) {
+    fn prepare_shade_depth(&mut self, surface: &[u32]) {
         self.shade_depth_buffer = None;
         if self.shade_pass.is_none() {
             return;
@@ -2380,44 +2445,12 @@ impl HighResExporter {
             );
             self.queue.submit(std::iter::once(enc.finish()));
         }
-        match (self.tile_histograms_buffer.as_ref(), self.tile_layout) {
-            (Some(hist), Some(layout)) if layout.words_per_pixel > 4 => {
-                let mut encoder = self.device.create_command_encoder(&CommandEncoderDescriptor {
-                    label: Some("Export Shade Depth Gather"),
-                });
-                let mut dst: u64 = 0;
-                for tile_idx in 0..layout.num_tiles {
-                    let rows = layout.tile_actual_height(tile_idx) as u64;
-                    let tile_pixels = (layout.image_width as u64) * rows;
-                    let src = layout.tile_byte_offset(tile_idx) + tile_pixels * 16;
-                    encoder.copy_buffer_to_buffer(hist, src, &buf, dst, tile_pixels * 4);
-                    dst += tile_pixels * 4;
-                }
-                self.queue.submit(std::iter::once(encoder.finish()));
-            }
-            _ if !cpu_depth.is_empty() => {
-                // CPU accumulate path: encode world depths into the shader's
-                // inverted ordered-float format (INFINITY = empty = 0).
-                let words: Vec<u32> = cpu_depth
-                    .par_iter()
-                    .map(|d| {
-                        if !d.is_finite() {
-                            0u32
-                        } else {
-                            let b = d.to_bits();
-                            let ord = if b & 0x8000_0000 != 0 { !b } else { b | 0x8000_0000 };
-                            !ord
-                        }
-                    })
-                    .collect();
-                self.queue.write_buffer(&buf, 0, bytemuck::cast_slice(&words));
-            }
-            _ => {
-                log::warn!("High-res export: no depth source for lighting — rendering unlit");
-                self.shade_pass = None;
-                return;
-            }
+        if surface.is_empty() {
+            log::warn!("High-res export: no depth source for lighting — rendering unlit");
+            self.shade_pass = None;
+            return;
         }
+        self.queue.write_buffer(&buf, 0, bytemuck::cast_slice(surface));
         self.shade_depth_buffer = Some(buf);
     }
 
@@ -2901,15 +2934,7 @@ impl HighResExporter {
         let pixels_per_unit_zoomed = base_pixels_per_unit * 2.0_f32.powf(apophysis_zoom);
         let area = (self.width as f32 * self.height as f32) / (pixels_per_unit_zoomed * pixels_per_unit_zoomed);
 
-        let total_pixels = (self.width as f32) * (self.height as f32);
-        // A targeted export is counted as the untargeted iterations it
-        // stands for, as `FlameRenderer::refresh_sample_density` counts a
-        // targeted frame -- the same expression, so the two agree.
-        let sample_density = ((total_iterations as f32) * self.solid_density_fraction
-            * self.frame_coverage_fraction
-            * self.cylinder_iteration_scale as f32
-            / total_pixels.max(1.0))
-            .max(1e-6);
+        let sample_density = self.sample_density(total_iterations);
 
         let tonemap_mode = match config.tonemap_mode {
             crate::scene::tonemap::ToneMapMode::Linear => 0u32,
@@ -3522,15 +3547,7 @@ impl HighResExporter {
         // combined with `area = pixels / ppu²` and this `sample_density`
         // yields a scale-invariant `density × k2` so brightness doesn't
         // drift with sample count.
-        let total_pixels = (self.width as f32) * (self.height as f32);
-        // A targeted export is counted as the untargeted iterations it
-        // stands for, as `FlameRenderer::refresh_sample_density` counts a
-        // targeted frame -- the same expression, so the two agree.
-        let sample_density = ((total_iterations as f32) * self.solid_density_fraction
-            * self.frame_coverage_fraction
-            * self.cylinder_iteration_scale as f32
-            / total_pixels.max(1.0))
-            .max(1e-6);
+        let sample_density = self.sample_density(total_iterations);
 
         let tonemap_mode = match config.tonemap_mode {
             crate::scene::tonemap::ToneMapMode::Linear => 0u32,
@@ -3857,6 +3874,32 @@ mod targeting_tests {
         cfg.pan_x = 0.5;
         cfg.pan_y = 0.25;
         cfg
+    }
+
+    /// INSPECTION: configs through this exporter, whatever their size,
+    /// next to the renderer's own pictures of them.
+    /// `INSPECT="a.fae=a.png;b.fae=b.png"`, `INSPECT_SIZE=WxH`,
+    /// `INSPECT_CPU=1` for the CPU histogram.
+    #[test]
+    #[ignore = "inspection; needs a GPU and INSPECT"]
+    fn export_configs_for_inspection() {
+        let list = std::env::var("INSPECT").unwrap_or_default();
+        let (w, h) = std::env::var("INSPECT_SIZE")
+            .ok()
+            .and_then(|s| s.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))))
+            .unwrap_or((960, 540));
+        for pair in list.split(';').filter(|p| !p.is_empty()) {
+            let (from, to) = pair.split_once('=').expect("from=to");
+            let cfg = crate::config::FractalConfig::from_json(&std::fs::read_to_string(from).expect("a file")).expect("a config");
+            let start = std::time::Instant::now();
+            let mut exporter = pollster::block_on(HighResExporter::new(&cfg, w, h, Some(1024))).expect("exporter");
+            if std::env::var("INSPECT_CPU").is_ok() {
+                exporter.tile_layout = None;
+            }
+            let rgba = pollster::block_on(exporter.export(&cfg, cfg.max_iterations, false, false, &mut Quiet)).expect("export");
+            image::save_buffer(to, &rgba, w, h, image::ColorType::Rgba8).expect("saved");
+            println!("  {to}: {:.1} s", start.elapsed().as_secs_f64());
+        }
     }
 
     /// **An auto-exposed export is exposed as the render is.** The tiled

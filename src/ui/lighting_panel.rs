@@ -214,6 +214,7 @@ fn shading(ui: &mut egui::Ui, config_manager: &mut ConfigManager, config: &Fract
         rig.slider(ui, config_manager, ConfigPath::SsaoRadius, "view.ssao_radius", "", shading.ssao_radius, 0.01..=1.0, 0.01);
         rig.slider(ui, config_manager, ConfigPath::NormalSmoothing, "view.normal_smoothing", "", shading.normal_smoothing as f32, 0.0..=3.0, 1.0);
         rig.slider(ui, config_manager, ConfigPath::GapFill, "view.gap_fill", "", shading.gap_fill as f32, 0.0..=3.0, 1.0);
+        rig.slider(ui, config_manager, ConfigPath::SolidEvenBrightness, "view.even_brightness", "view.tooltip_even_brightness", shading.even_brightness, 0.0..=1.0, 0.01);
         return;
     }
     // The walk's occlusion, the lit tier's stand-in for the sky the path
@@ -311,6 +312,14 @@ fn surface(ui: &mut egui::Ui, config_manager: &mut ConfigManager, config: &Fract
             };
             row(ui, config_manager, ConfigPath::SolidStrength, "view.solid_strength", "view.tooltip_solid_strength", config.solid_strength, 0.0..=1.0, 0.01);
             row(ui, config_manager, ConfigPath::SurfaceThickness, "view.surface_thickness", "view.tooltip_surface_thickness", config.surface_thickness, 0.001..=0.5, 0.001);
+            let mut v = config.surface_density;
+            if ui
+                .add(super::VkbSlider::new(&mut v, 0.0001..=0.1).logarithmic(true).text(t!("view.surface_density").as_ref()))
+                .on_hover_text(t!("view.tooltip_surface_density"))
+                .changed()
+            {
+                let _ = config_manager.update_param(ConfigPath::SurfaceDensity, v.into());
+            }
         }
         #[cfg(feature = "terrain")]
         ViewKind::EscapeTerrain => {

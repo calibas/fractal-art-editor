@@ -364,6 +364,11 @@ pub struct FractalConfig {
     /// `solid_strength > 0`.
     #[serde(default = "default_surface_thickness", skip_serializing_if = "is_default_surface_thickness")]
     pub surface_thickness: f32,
+    /// Solid rendering: the mass in front that makes a surface, as the
+    /// share of the flame's samples on a unit square of the world
+    /// (shaders/solid_surface.wgsl). Less, and thinner parts are solid.
+    #[serde(default = "default_surface_density", skip_serializing_if = "is_default_surface_density")]
+    pub surface_density: f32,
 
     /// Solid rendering Phase 1: deferred lighting (normals from the depth
     /// buffer, ambient + up to 4 directional lights, SSAO). Off when
@@ -1040,6 +1045,14 @@ fn is_default_filter_radius(v: &f32) -> bool {
     v.abs() < FLOAT_EPSILON  // Default is 0.0 (filter off)
 }
 
+fn default_surface_density() -> f32 {
+    super::defaults::DEFAULT_SURFACE_DENSITY
+}
+
+fn is_default_surface_density(v: &f32) -> bool {
+    *v == super::defaults::DEFAULT_SURFACE_DENSITY
+}
+
 fn default_surface_thickness() -> f32 {
     super::defaults::DEFAULT_SURFACE_THICKNESS
 }
@@ -1294,6 +1307,12 @@ pub struct SolidShadingSettings {
     /// bound. The UI offers 1, 3 and 10.
     #[serde(skip_serializing_if = "is_one_f32")]
     pub ray_tolerance: f32,
+    /// A solid FLAME's brightness: 0, the default, its density, as a
+    /// flame's is, so a surface seen edge on or thinly plotted is dimmer;
+    /// 1 its palette colour alone, under the lights, as the escape solids'
+    /// is. Between, a power of the density. Dust keeps its density.
+    #[serde(skip_serializing_if = "is_zero_f32")]
+    pub even_brightness: f32,
 }
 
 impl Default for SolidShadingSettings {
@@ -1322,6 +1341,7 @@ impl Default for SolidShadingSettings {
             metallic: 0.0,
             reflectance: 1.0,
             ray_tolerance: 1.0,
+            even_brightness: 0.0,
         }
     }
 }
@@ -1344,6 +1364,7 @@ impl SolidShadingSettings {
             metallic: d.metallic,
             reflectance: d.reflectance,
             ray_tolerance: d.ray_tolerance,
+            even_brightness: d.even_brightness,
             lights_follow_camera: d.lights_follow_camera,
             ..self.clone()
         } == d
@@ -1409,6 +1430,7 @@ impl Default for FractalConfig {
             far_density_fade_start: 0.0,
             solid_strength: super::defaults::DEFAULT_SOLID_STRENGTH,
             surface_thickness: super::defaults::DEFAULT_SURFACE_THICKNESS,
+            surface_density: super::defaults::DEFAULT_SURFACE_DENSITY,
             solid_shading: SolidShadingSettings::default(),
             escape: super::escape::EscapeConfig::default(),
             sim: super::sim::SimConfig::default(),

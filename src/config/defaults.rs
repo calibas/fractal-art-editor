@@ -95,6 +95,9 @@ pub const DEFAULT_FOG_START: f32 = 0.0; // Depth where fog begins (camera-space 
 // Solid rendering (Phase 0: nearest-depth occlusion)
 pub const DEFAULT_SOLID_STRENGTH: f32 = 0.0; // 0.0 = off (classic transparency), 1.0 = hard surface
 pub const DEFAULT_SURFACE_THICKNESS: f32 = 0.02; // Depth shell treated as "the surface" (world units)
+/// The mass that makes a surface: the share of a flame's samples on a unit
+/// square of the world, seen from the eye, before what is behind is hidden.
+pub const DEFAULT_SURFACE_DENSITY: f32 = 0.003;
 
 // Other
 pub const DEFAULT_MAX_ITERATIONS: u64 = 1_000_000_000;

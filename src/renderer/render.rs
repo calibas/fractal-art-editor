@@ -455,6 +455,10 @@ impl std::error::Error for RenderError {}
 // Constants for render loop
 const NUM_WORKGROUPS: u32 = 128;
 const BATCH_SIZE: u32 = 4;
+/// Dispatches, an eighth the size, that look for a solid's surface before
+/// a render plots anything (`FlameRenderer::set_surface_primes`): the first
+/// finds each pixel's range of depths, the rest close it.
+const SURFACE_PRIMES: u32 = 8;
 
 /// The most dispatches a render keeps queued on the GPU (see the render
 /// loop): two, so the next is always waiting when one finishes.
@@ -749,6 +753,10 @@ pub async fn render_with(
     // Not under Focused Rendering, whose plans are one view's.
     let moments: &[FractalConfig] = if job.config.cylinder_targeting { &[] } else { job.moments };
     let mut dispatches = 0usize;
+    // A solid's surface first: small dispatches that only look for it, on
+    // top of the picture's own (solid_surface.rs).
+    renderer.set_surface_primes(SURFACE_PRIMES);
+    let mut primes = 0usize;
 
     while total_rendered < target || (!moments.is_empty() && dispatches % moments.len() != 0) {
         // Check for cancellation
@@ -764,20 +772,25 @@ pub async fn render_with(
         let clear_histogram = batch_frame_count == 0;
         let clear_paths = total_rendered == 0 && clear_histogram;
 
+        let priming = renderer.primes_next();
         let view = if moments.is_empty() {
             job.config
         } else {
-            let moment = &moments[dispatches % moments.len()];
+            let moment = &moments[if priming { primes } else { dispatches } % moments.len()];
             renderer.set_moment(device, queue, moment, job.iterations_per_thread, job.burn_in);
-            renderer.set_continuing_frame(dispatches > 0);
+            renderer.set_continuing_frame(dispatches + primes > 0);
             moment
         };
-        dispatches += 1;
+        if priming {
+            primes += 1;
+        } else {
+            dispatches += 1;
+        }
         let plotted = renderer.compute_pass(
             &mut encoder,
             queue,
             device,
-            NUM_WORKGROUPS,
+            if priming { NUM_WORKGROUPS / 8 } else { NUM_WORKGROUPS },
             job.iterations_per_thread,
             job.burn_in,
             view.zoom,
@@ -795,7 +808,9 @@ pub async fn render_with(
             clear_paths,
         );
 
-        total_rendered += plotted;
+        if !priming {
+            total_rendered += plotted;
+        }
         batch_samples += plotted;
         batch_frame_count += 1;
         empty_dispatches = if plotted == 0 { empty_dispatches + 1 } else { 0 };

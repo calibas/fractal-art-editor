@@ -227,11 +227,20 @@ fn bounds_enc(v: f32) -> u32 {
     return select(b | 0x80000000u, ~b, (b & 0x80000000u) != 0u);
 }
 
+//__SURFACE_SAMPLE__
+
+// Where the ranges and counts begin: past the shadow maps' surfaces. The
+// pixels' come first, then each casting light's.
+fn surface_aux_base() -> u32 {
+    return params.width * params.height * 5u + 8u + 4u * 1024u * 1024u;
+}
+
 // Light-space shadow-map splat (solid rendering Stage 2). Each of up
 // to 4 enabled lights owns a SHADOW_MAP_RES² ortho depth map in the
 // histogram tail (after the depth region + bounds words): the map
-// stores the ordered-float MAX of dot(p − center, L) per texel — the
-// occluder closest to the light. Written for every plotted sample and
+// stores per texel the depth from the light of the surface it sees first
+// (`surface_sample`), as the ordered float of dot(p − center, L). A
+// light's `w` is 1 + its place among the maps' counts, or 1 with none. Written for every plotted sample and
 // every side-emitted point, so shadows resolve at SPLAT resolution
 // (the goal a voxel grid could never deliver). Runtime-gated by
 // shadow_count, so toggling Shadow Strength needs no shader rebuild.
@@ -260,11 +269,13 @@ fn shadow_map_splat(p: vec3<f32>) {
         let res = 1024u;
         let tx = min(u32(mu * f32(res)), res - 1u);
         let ty = min(u32(mv * f32(res)), res - 1u);
-        let dl = dot(rel, l_dir);
-        let db = bitcast<u32>(dl);
-        let de = select(db | 0x80000000u, ~db, (db & 0x80000000u) != 0u);
-        let slot = params.width * params.height * 5u + 8u + li * (res * res) + ty * res + tx;
-        atomicMax(&histogram[slot], de);
+        let texel = ty * res + tx;
+        let slot = params.width * params.height * 5u + 8u + li * (res * res) + texel;
+        var aux = 0u;
+        if (ld.w > 1.5) {
+            aux = surface_aux_base() + (params.width * params.height + (u32(ld.w) - 2u) * res * res + texel) * ((params.depth_prime >> 1u) + 2u);
+        }
+        let ignored = surface_sample(slot, aux, -dot(rel, l_dir), params.depth_prime >> 1u);
     }
 }
 {{/if}}

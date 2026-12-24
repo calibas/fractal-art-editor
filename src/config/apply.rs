@@ -1707,6 +1707,10 @@ pub fn apply(config: &mut FractalConfig, target: EditingTarget, path: &ConfigPat
             ConfigPath::SurfaceThickness => {
                 config.surface_thickness = value.try_into()?;
             }
+            ConfigPath::SurfaceDensity => {
+                let v: f32 = value.try_into()?;
+                config.surface_density = if v.is_finite() { v.clamp(1.0e-6, 10.0) } else { super::defaults::DEFAULT_SURFACE_DENSITY };
+            }
             ConfigPath::SolidShadowStrength => {
                 config.solid_shading.shadow_strength = value.try_into()?;
             }
@@ -1736,6 +1740,10 @@ pub fn apply(config: &mut FractalConfig, target: EditingTarget, path: &ConfigPat
             ConfigPath::SolidMetallic => {
                 let v: f32 = value.try_into()?;
                 config.solid_shading.metallic = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
+            }
+            ConfigPath::SolidEvenBrightness => {
+                let v: f32 = value.try_into()?;
+                config.solid_shading.even_brightness = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
             }
             ConfigPath::SolidRayTolerance => {
                 let v: f32 = value.try_into()?;

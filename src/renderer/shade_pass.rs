@@ -26,7 +26,9 @@ struct ShadeLight {
 /// `//__COAT_ENERGY__` (`renderer::coat::coat_energy_wgsl`, the path
 /// tracer's and the rig's own text).
 fn shade_wgsl() -> String {
-    include_str!("../../shaders/shade.wgsl").replace("//__COAT_ENERGY__", &crate::renderer::coat::coat_energy_wgsl("coat_"))
+    include_str!("../../shaders/shade.wgsl")
+        .replace("//__COAT_ENERGY__", &crate::renderer::coat::coat_energy_wgsl("coat_"))
+        .replace("//__SOLID_NORMAL__", include_str!("../../shaders/solid_normal.wgsl"))
 }
 
 /// Mirrors WGSL `ShadeParams` (shade.wgsl) — 20 scalars + 4 camera
@@ -81,6 +83,11 @@ struct ShadeParams {
     glow: f32,
     metallic: f32,
     lights: [ShadeLight; 4],
+    // A flame's own (`even_brightness`), and the density that shows as its
+    // colour's full strength.
+    even_brightness: f32,
+    even_density: f32,
+    _pad_even: [f32; 2],
 }
 
 /// The direction TO a directional light in the flame's camera space:
@@ -236,7 +243,15 @@ pub struct ShadePass {
     /// Render pixels per logical viewport point (`set_pixel_scale`): the
     /// gap fill's radius is in points. 1 for the exporters.
     pixel_scale: f32,
+    /// See [`Self::set_even_density`]; 0 until it is.
+    even_density: f32,
 }
+
+/// The density, in samples a pixel of the whole picture, that shows as a
+/// surface's full colour under `SolidShadingSettings::even_brightness`:
+/// about what a flame that fills the frame has on its surfaces, so that
+/// the setting evens a picture out more than it brightens it.
+const EVEN_DENSITY: f32 = 2.0;
 
 impl ShadePass {
     /// Free the GPU resources now (dropping frees nothing on WebGPU).
@@ -384,7 +399,7 @@ impl ShadePass {
         // ── Normal estimation pipeline ──
         let normals_shader = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("Solid Normals Shader"),
-            source: ShaderSource::Wgsl(include_str!("../../shaders/normals.wgsl").into()),
+            source: ShaderSource::Wgsl(include_str!("../../shaders/normals.wgsl").replace("//__SOLID_NORMAL__", include_str!("../../shaders/solid_normal.wgsl")).into()),
         });
         let normals_bgl = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
             label: Some("Normals Bind Group Layout"),
@@ -527,7 +542,14 @@ impl ShadePass {
             width,
             height,
             pixel_scale: 1.0,
+            even_density: 0.0,
         }
+    }
+
+    /// The tone map's `sample_density`, which a surface of even brightness
+    /// is a set number of times.
+    pub fn set_even_density(&mut self, sample_density: f32) {
+        self.even_density = sample_density * EVEN_DENSITY;
     }
 
     /// The viewport's render scale (docs/archive/projects/quality-governor.md):
@@ -830,6 +852,9 @@ impl ShadePass {
             glow: shading.glow.max(0.0),
             metallic: shading.metallic.clamp(0.0, 1.0),
             lights,
+            even_brightness: if pinhole || self.even_density <= 0.0 { 0.0 } else { shading.even_brightness.clamp(0.0, 1.0) },
+            even_density: self.even_density,
+            _pad_even: [0.0; 2],
         };
         queue.write_buffer(&self.params_buffer, 0, bytemuck::bytes_of(&params));
         #[cfg(test)]
@@ -1151,6 +1176,8 @@ mod tests {
             "glow: f32,",
             "metallic: f32,",
             "lights: array<ShadeLight, 4>,",
+            "even_brightness: f32,",
+            "even_density: f32,",
         ];
         let mut at = 0usize;
         for field in order {
@@ -1162,7 +1189,7 @@ mod tests {
         // And nothing that used to be padding still claims to be.
         assert!(!src.contains("_pad_fog"), "shade.wgsl still declares _pad_fog");
         assert!(!src.contains("_pad_sm"), "shade.wgsl still declares _pad_sm");
-        // 352 bytes, as the struct's own doc records.
+        // 368 bytes, as the struct's own doc records.
         assert_eq!(std::mem::size_of::<ShadeParams>(), 352);
     }
 }

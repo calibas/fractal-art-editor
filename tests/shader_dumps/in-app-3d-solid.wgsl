@@ -205,11 +205,74 @@ fn bounds_enc(v: f32) -> u32 {
     return select(b | 0x80000000u, ~b, (b & 0x80000000u) != 0u);
 }
 
+// Spliced into the flame shader (core/header.wgsl) and the exporter's
+// scatter (core/accumulate_samples.wgsl), after their `histogram`.
+
+// One sample of a cell -- a pixel's, or a shadow map texel's -- at depth
+// `d` (away from the eye, or from the light): recorded, and the cell's
+// surface returned (its depth, and its opacity).
+//
+// `depth_slot` is the word of the surface; `aux` the cell's range and
+// counts (shaders/solid_surface.wgsl): lo, hi, then `slices` counts --
+// in front of lo, the range's equal slices, from hi on. The surface is
+// then what that pass last found, and this only counts.
+//
+// A cell with no range yet (lo's bits 0: the first samples after a reset,
+// and always while a drag clears it each frame), or none to have (`aux` 0,
+// `slices` 0), keeps the nearest sample as its surface, and with counts to
+// keep, how many there were and the farthest.
+//
+// The surface's encoding: the depth's bits made monotone and INVERTED, so
+// larger is nearer, 0 is "no sample", and atomicMax keeps the nearest. Its
+// four lowest bits hold the opacity, 15 = whole.
+fn surface_sample(depth_slot: u32, aux: u32, d: f32, slices: u32) -> vec2<f32> {
+    if (slices != 0u && aux != 0u) {
+        let lo_bits = atomicLoad(&histogram[aux]);
+        if (lo_bits != 0u) {
+            let lo = bitcast<f32>(lo_bits);
+            let hi = bitcast<f32>(atomicLoad(&histogram[aux + 1u]));
+            let inner = slices - 2u;
+            var slice = 1u + min(u32(clamp((d - lo) / (hi - lo), 0.0, 1.0) * f32(inner)), inner - 1u);
+            if (d < lo) {
+                slice = 0u;
+            } else if (d >= hi) {
+                slice = slices - 1u;
+            }
+            atomicAdd(&histogram[aux + 2u + slice], 1u);
+            return surface_decode(atomicLoad(&histogram[depth_slot]));
+        }
+        atomicAdd(&histogram[aux + 2u], 1u);
+        atomicMax(&histogram[aux + 1u], surface_order(d));
+    }
+    let enc = ~surface_order(bitcast<f32>(bitcast<u32>(d) | 15u));
+    return surface_decode(max(atomicMax(&histogram[depth_slot], enc), enc));
+}
+
+fn surface_decode(enc: u32) -> vec2<f32> {
+    let ord = ~enc;
+    let bits = select(~ord, ord ^ 0x80000000u, (ord & 0x80000000u) != 0u);
+    return vec2<f32>(bitcast<f32>(bits), f32(bits & 15u) / 15.0);
+}
+
+// The bits of `v` as a u32 that rises with it.
+fn surface_order(v: f32) -> u32 {
+    let b = bitcast<u32>(v);
+    return select(b | 0x80000000u, ~b, (b & 0x80000000u) != 0u);
+}
+
+
+// Where the ranges and counts begin: past the shadow maps' surfaces. The
+// pixels' come first, then each casting light's.
+fn surface_aux_base() -> u32 {
+    return params.width * params.height * 5u + 8u + 4u * 1024u * 1024u;
+}
+
 // Light-space shadow-map splat (solid rendering Stage 2). Each of up
 // to 4 enabled lights owns a SHADOW_MAP_RES² ortho depth map in the
 // histogram tail (after the depth region + bounds words): the map
-// stores the ordered-float MAX of dot(p − center, L) per texel — the
-// occluder closest to the light. Written for every plotted sample and
+// stores per texel the depth from the light of the surface it sees first
+// (`surface_sample`), as the ordered float of dot(p − center, L). A
+// light's `w` is 1 + its place among the maps' counts, or 1 with none. Written for every plotted sample and
 // every side-emitted point, so shadows resolve at SPLAT resolution
 // (the goal a voxel grid could never deliver). Runtime-gated by
 // shadow_count, so toggling Shadow Strength needs no shader rebuild.
@@ -238,11 +301,13 @@ fn shadow_map_splat(p: vec3<f32>) {
         let res = 1024u;
         let tx = min(u32(mu * f32(res)), res - 1u);
         let ty = min(u32(mv * f32(res)), res - 1u);
-        let dl = dot(rel, l_dir);
-        let db = bitcast<u32>(dl);
-        let de = select(db | 0x80000000u, ~db, (db & 0x80000000u) != 0u);
-        let slot = params.width * params.height * 5u + 8u + li * (res * res) + ty * res + tx;
-        atomicMax(&histogram[slot], de);
+        let texel = ty * res + tx;
+        let slot = params.width * params.height * 5u + 8u + li * (res * res) + texel;
+        var aux = 0u;
+        if (ld.w > 1.5) {
+            aux = surface_aux_base() + (params.width * params.height + (u32(ld.w) - 2u) * res * res + texel) * ((params.depth_prime >> 1u) + 2u);
+        }
+        let ignored = surface_sample(slot, aux, -dot(rel, l_dir), params.depth_prime >> 1u);
     }
 }
 
@@ -1638,36 +1703,22 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
 
                 // Depth region: one u32 per pixel at offset W*H*4 inside the
                 // histogram buffer (same binding — the buffer is allocated
-                // with the extra region only when this shader is built).
-                //
-                // Encoding: IEEE-754 bits made monotone (sign-flip trick),
-                // then INVERTED, so numerically LARGER encodings are NEARER
-                // samples and 0 means "no sample yet". A plain zero-clear
-                // therefore initializes the region, and `atomicMax` tracks
-                // the nearest depth. (NaN depths encode small and lose the
-                // max — harmlessly ignored.)
-                let sd_bits = bitcast<u32>(solid_d);
-                let sd_ord = select(sd_bits | 0x80000000u, ~sd_bits, (sd_bits & 0x80000000u) != 0u);
-                let sd_enc = ~sd_ord;
-                let solid_slot = params.width * params.height * 4u + pixel_idx;
-                let solid_prev = atomicMax(&histogram[solid_slot], sd_enc);
+                // with the extra region only when this shader is built),
+                // the pixel's surface; its range and counts are past the
+                // shadow maps (`surface_sample`).
+                let solid_near = surface_sample(params.width * params.height * 4u + pixel_idx, surface_aux_base() + pixel_idx * ((params.depth_prime >> 1u) + 2u), solid_d, params.depth_prime >> 1u);
                 var solid_occ = 1.0;
-                if (params.depth_prime != 0u) {
+                if ((params.depth_prime & 1u) != 0u) {
                     // Priming batch right after a reset: record depth only,
                     // plot nothing — keeps interior ghosting out of the
-                    // accumulator while the depth buffer converges.
+                    // accumulator while there is no surface yet.
                     density_weight = 0.0;
-                } else {
-                    // Decode the nearest depth seen so far (incl. this sample).
-                    let near_ord = ~max(solid_prev, sd_enc);
-                    let near_bits = select(~near_ord, near_ord ^ 0x80000000u, (near_ord & 0x80000000u) != 0u);
-                    let d_near = bitcast<f32>(near_bits);
-                    if (solid_d > d_near + params.surface_thickness) {
-                        // Behind the surface shell: fade by solid_strength
-                        // (1 = fully occluded, 0 = classic transparency).
-                        solid_occ = 1.0 - params.solid_strength;
-                        density_weight *= solid_occ;
-                    }
+                } else if (solid_d > solid_near.x + params.surface_thickness) {
+                    // Behind the surface shell: fade by solid_strength
+                    // (1 = fully occluded, 0 = classic transparency), as
+                    // far as the surface is opaque.
+                    solid_occ = 1.0 - params.solid_strength * solid_near.y;
+                    density_weight *= solid_occ;
                 }
                 // Light-space shadow maps (Stage 2): record this sample
                 // toward every enabled light. Accumulates during the
@@ -1698,7 +1749,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 // far-fade dial and dimmed it against depth-comp
                 // (field-audited: fade 3.0 polluted the fraction by
                 // -13%, comp 1.0 by +6%).
-                if ((thread_id & 1023u) == 0u && params.depth_prime == 0u) {
+                if ((thread_id & 1023u) == 0u && (params.depth_prime & 1u) == 0u) {
                     let obase = params.width * params.height * 5u;
                     atomicAdd(&histogram[obase + 6u], u32(round(solid_occ * 16.0)));
                     atomicAdd(&histogram[obase + 7u], 16u);

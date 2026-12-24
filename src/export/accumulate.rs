@@ -47,11 +47,13 @@ pub struct AccumulateParams {
     pub solid_strength: f32,
     /// Solid rendering: world-space thickness of the accepted depth shell.
     pub surface_thickness: f32,
-    /// 1 = depth-priming dispatch (record depth only, plot nothing).
-    pub depth_prime: u32,
-    pub _pad0: u32,
-    pub _pad1: u32,
-    pub _pad2: u32,
+    /// The search for the surface (`export::surface`): a cell's counts,
+    /// its width in pixels, and where the maps' surfaces and the ranges
+    /// and counts begin, in words. 0 in a scatter.
+    pub slices: u32,
+    pub cell: u32,
+    pub maps_offset: u32,
+    pub aux_offset: u32,
     // ── Light-space shadow maps (Stage 2, export path) ──
     /// Full-image dimensions (sample coords are full-image pixels; the
     /// world reconstruction needs the whole view transform).
@@ -152,7 +154,18 @@ pub fn create_pipeline(
     device: &Device,
     bind_group_layout: &BindGroupLayout,
 ) -> ComputePipeline {
-    let shader_source = include_str!("../../shaders/core/accumulate_samples.wgsl");
+    pipeline(device, bind_group_layout, "accumulate_main")
+}
+
+/// The same shader's search for a solid's surface (`export::surface`), on
+/// the same bindings.
+pub fn create_find_pipeline(device: &Device, bind_group_layout: &BindGroupLayout) -> ComputePipeline {
+    pipeline(device, bind_group_layout, "find_main")
+}
+
+fn pipeline(device: &Device, bind_group_layout: &BindGroupLayout, entry: &str) -> ComputePipeline {
+    let shader_source = include_str!("../../shaders/core/accumulate_samples.wgsl")
+        .replace("//__SURFACE_SAMPLE__", include_str!("../../shaders/core/surface_sample.wgsl"));
     let module = device.create_shader_module(ShaderModuleDescriptor {
         label: Some("Accumulate Samples Shader"),
         source: ShaderSource::Wgsl(shader_source.into()),
@@ -166,7 +179,7 @@ pub fn create_pipeline(
         label: Some("Accumulate Samples Pipeline"),
         layout: Some(&pipeline_layout),
         module: &module,
-        entry_point: Some("accumulate_main"),
+        entry_point: Some(entry),
         compilation_options: Default::default(),
         cache: None,
     })

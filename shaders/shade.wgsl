@@ -150,6 +150,13 @@ struct ShadeParams {
     metallic: f32,
 
     lights: array<ShadeLight, 4>,
+
+    // How far a flame's brightness is its colour's and not its density's,
+    // and the density that shows as the colour's full strength.
+    even_brightness: f32,
+    even_density: f32,
+    _pad_even0: f32,
+    _pad_even1: f32,
 }
 
 @group(0) @binding(0) var accum_tex: texture_2d<f32>;
@@ -183,13 +190,13 @@ fn dir_to_world(c: vec3<f32>) -> vec3<f32> {
     return c.x * sp.cam_row0.xyz + c.y * sp.cam_row1.xyz + c.z * sp.cam_row2.xyz;
 }
 // Light-space shadow-map factor for light `li` at world position
-// `wpos` (lw = world-space direction TO the light): 1 = fully lit,
-// 0 = fully occluded. 4-tap PCF against the splat-resolution ortho
-// depth map in the histogram tail — shadows resolve at SPLAT
-// resolution, which no affordable voxel grid can deliver. The basis
-// derivation must match shadow_map_splat in core/header.wgsl exactly.
-fn shadow_map_factor(wpos: vec3<f32>, lw: vec3<f32>, li: u32) -> f32 {
-    let rel = wpos - sp.shadow_fit.xyz;
+// `wpos` (lw = world-space direction TO the light; nw = the surface's
+// normal there, its length how far to believe it): 1 = fully lit,
+// 0 = fully occluded, against the splat-resolution ortho depth map in the
+// histogram tail. A 4x4 window of texels, weighed as a 3x3 box slides over
+// them, so an edge is even whichever way it runs. The basis derivation
+// must match shadow_map_splat in core/header.wgsl exactly.
+fn shadow_map_factor(wpos: vec3<f32>, nw: vec3<f32>, lw: vec3<f32>, li: u32) -> f32 {
     var bu = cross(lw, vec3<f32>(0.0, 0.0, 1.0));
     if (dot(bu, bu) < 1e-6) {
         bu = cross(lw, vec3<f32>(1.0, 0.0, 0.0));
@@ -198,31 +205,44 @@ fn shadow_map_factor(wpos: vec3<f32>, lw: vec3<f32>, li: u32) -> f32 {
     let bv = cross(lw, bu);
     let r = max(sp.shadow_fit.w, 1e-6);
     let res = f32(sp.shadow_res);
+    let texel = 2.0 * r / res;
+    // Looked up from off the surface, by the window's reach (3.5 texels,
+    // corner to corner) times how
+    // steeply it stands to the light: a slope then does not shadow itself
+    // where the map's texels step across it (acne), and nothing facing the
+    // light is moved (which would detach its shadow).
+    let slope = length(cross(nw, lw));
+    let rel = wpos + nw * (3.6 * texel * slope) - sp.shadow_fit.xyz;
     let mu = (dot(rel, bu) / r * 0.5 + 0.5) * res;
     let mv = (dot(rel, bv) / r * 0.5 + 0.5) * res;
     if (mu < 0.0 || mu >= res || mv < 0.0 || mv >= res) {
         return 1.0;
     }
-    let my_d = dot(rel, lw);
-    // Bias ~2.5 texels of world size: below it, surface samples shadow
-    // themselves (acne); far above it, shadows detach (peter-panning).
-    let bias = 2.5 * (2.0 * r / res);
+    // The map's surface and the picture's are each found to a tenth of a
+    // shell; and 2.5 texels, for what has no normal to be moved along.
+    let my_d = dot(rel, lw) + 2.5 * texel + 0.2 * sp.surface_thickness;
+    let at = vec2<f32>(mu, mv) - 0.5;
+    let base = floor(at);
+    let f = at - base;
+    let wx = vec4<f32>(1.0 - f.x, 1.0, 1.0, f.x);
+    let wy = vec4<f32>(1.0 - f.y, 1.0, 1.0, f.y);
     var lit = 0.0;
-    for (var t = 0u; t < 4u; t = t + 1u) {
-        let ox = select(-0.75, 0.75, (t & 1u) != 0u);
-        let oy = select(-0.75, 0.75, (t & 2u) != 0u);
-        let tx = u32(clamp(mu + ox, 0.0, res - 1.0));
-        let ty = u32(clamp(mv + oy, 0.0, res - 1.0));
-        let enc = histogram[sp.shadow_word_offset + li * sp.shadow_res * sp.shadow_res + ty * sp.shadow_res + tx];
-        if (enc == 0u) {
-            lit = lit + 1.0;
-            continue;
+    for (var y = 0; y < 4; y = y + 1) {
+        for (var x = 0; x < 4; x = x + 1) {
+            let tx = u32(clamp(base.x + f32(x - 1), 0.0, res - 1.0));
+            let ty = u32(clamp(base.y + f32(y - 1), 0.0, res - 1.0));
+            let enc = histogram[sp.shadow_word_offset + li * sp.shadow_res * sp.shadow_res + ty * sp.shadow_res + tx];
+            var open = 1.0;
+            if (enc != 0u) {
+                let ord = select(~enc, enc & 0x7FFFFFFFu, (enc & 0x80000000u) != 0u);
+                // As far as the texel's surface is opaque (its four lowest
+                // bits).
+                open = select(1.0 - f32(ord & 15u) / 15.0, 1.0, bitcast<f32>(ord) <= my_d);
+            }
+            lit = lit + open * wx[x] * wy[y];
         }
-        let ord = select(~enc, enc & 0x7FFFFFFFu, (enc & 0x80000000u) != 0u);
-        let occ_d = bitcast<f32>(ord);
-        lit = lit + select(0.0, 1.0, occ_d <= my_d + bias);
     }
-    return lit * 0.25;
+    return lit / 9.0;
 }
 
 // Decode the splat path's inverted ordered-float depth encoding.
@@ -242,6 +262,19 @@ fn depth_at(px: i32, py: i32) -> f32 {
     let ord = ~enc;
     let bits = select(~ord, ord ^ 0x80000000u, (ord & 0x80000000u) != 0u);
     return bitcast<f32>(bits);
+}
+
+// How opaque a pixel's surface is: its depth's four lowest bits, 15 whole
+// (solid_surface.wgsl). 1 where there is none.
+fn opacity_at(px: i32, py: i32) -> f32 {
+    let enc = histogram[sp.depth_word_offset + u32(py) * sp.width + u32(px)];
+    if (enc == 0u) {
+        return 1.0;
+    }
+    // The decoded bits: `depth_at`.
+    let ord = ~enc;
+    let bits = select(~ord, ord ^ 0x80000000u, (ord & 0x80000000u) != 0u);
+    return f32(bits & 15u) / 15.0;
 }
 
 // Camera-space position for a pixel at depth d — the inverse of
@@ -324,6 +357,8 @@ fn coat_fresnel3(f0: vec3<f32>, c: f32) -> vec3<f32> {
 // `coat_ess` and `coat_energy`, generated from the path tracer's fit
 // (`renderer::coat::coat_energy_wgsl`), spliced here at load.
 //__COAT_ENERGY__
+
+//__SOLID_NORMAL__
 
 @compute @workgroup_size(8, 8, 1)
 fn shade_main(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -421,71 +456,90 @@ fn shade_main(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
     }
 
-    let pos = reconstruct(f32(px), f32(py), d);
+    // A pixel alone at its depth, among neighbours that agree on another:
+    // a stray sample's, dark for having gathered nothing behind it, or one
+    // that has not met its surface yet. It is taken from its neighbours. In
+    // front, only where it is dark: a bright point is a point.
+    var lone = false;
+    if (!filled && sp.projection != 1u) {
+        let shell = max(sp.surface_thickness, 0.0005);
+        var others = 0.0;
+        var like = 0;
+        var lo = 3.0e38;
+        var hi = -3.0e38;
+        var depth = 0.0;
+        var rgb = vec3<f32>(0.0);
+        var mass = 0.0;
+        var taken = 0.0;
+        for (var k = 0; k < 9; k = k + 1) {
+            let ox = k % 3 - 1;
+            let oy = k / 3 - 1;
+            if (k == 4) {
+                continue;
+            }
+            let nd = depth_at(px + ox, py + oy);
+            if (nd > 1.0e37) {
+                continue;
+            }
+            if (abs(nd - d) <= 2.0 * shell) {
+                like = like + 1;
+                continue;
+            }
+            others = others + 1.0;
+            lo = min(lo, nd);
+            hi = max(hi, nd);
+            depth = depth + nd;
+            // A strip's edge has neighbours in the next one, unread here.
+            if (ly + oy >= 0 && ly + oy < i32(sp.tex_height)) {
+                let a = textureLoad(accum_tex, vec2<i32>(lx + ox, ly + oy), 0);
+                rgb = rgb + a.rgb * a.a;
+                mass = mass + a.a;
+                taken = taken + 1.0;
+            }
+        }
+        if (others >= 5.0 && like <= 1 && mass > 0.0) {
+            depth = depth / others;
+            let away = depth - d;
+            if (hi - lo < 0.5 * abs(away) && (away < 0.0 || accum.a < 0.5 * mass / taken)) {
+                lone = true;
+                d = depth;
+                albedo = rgb / mass;
+                alpha_out = mass / taken;
+            }
+        }
+    }
 
     var n: vec3<f32>;
     if (filled) {
         n = select(vec3<f32>(0.0, 0.0, 1.0), fill_normal, has_fill_normal);
-    } else if ((sp.use_normal_tex & 1u) != 0u) {
+    } else if ((sp.use_normal_tex & 1u) != 0u && !lone) {
         // Pre-computed + à-trous-smoothed normal (full-image texture,
         // global coordinates).
-        n = textureLoad(normal_tex, vec2<i32>(px, py), 0).xyz;
+        let made = textureLoad(normal_tex, vec2<i32>(px, py), 0);
+        n = made.xyz;
+        if (sp.projection != 1u) {
+            d = made.w;
+        }
         if (length(n) < 1e-6) {
             shade_store(lx, ly, accum);
             return;
         }
     } else {
-    // Inline bilateral slope fit: 9x9 window of neighbors whose depth
-    // sits within a few surface-shells of the center. The raw
-    // nearest-depth field carries Monte-Carlo noise comparable to the
-    // shell; the wide in-window average kills it without bleeding across
-    // silhouette edges. Used by the strip-tiled export path (the
-    // full-image normal textures don't exist there); the interactive and
-    // single-shot paths use normals.wgsl + atrous.wgsl instead.
-    let win = max(sp.surface_thickness, 0.005) * 3.0;
-    var tangent_x: vec3<f32>;
-    var tangent_y: vec3<f32>;
-    {
-        var sum_x = 0.0; var w_x = 0.0;
-        var sum_y = 0.0; var w_y = 0.0;
-        for (var oy = -4; oy <= 4; oy = oy + 1) {
-            for (var ox = -4; ox <= 4; ox = ox + 1) {
-                let nd = depth_at(px + ox, py + oy);
-                if (nd > 1.0e37 || abs(nd - d) > win) {
-                    continue;
-                }
-                // Accumulate weighted x/y-slope estimates: each in-window
-                // neighbor contributes its per-pixel depth slope.
-                if (ox != 0) {
-                    sum_x = sum_x + (nd - d) / f32(ox);
-                    w_x = w_x + 1.0;
-                }
-                if (oy != 0) {
-                    sum_y = sum_y + (nd - d) / f32(oy);
-                    w_y = w_y + 1.0;
-                }
-            }
-        }
-        let dzdx = select(0.0, sum_x / w_x, w_x > 0.0);
-        let dzdy = select(0.0, sum_y / w_y, w_y > 0.0);
-        // Tangents from the smoothed slopes, one pixel apart in screen
-        // space, reconstructed into camera space.
-        tangent_x = reconstruct(f32(px + 1), f32(py), d + dzdx) - pos;
-        tangent_y = reconstruct(f32(px), f32(py + 1), d + dzdy) - pos;
+        // The strip-tiled export path: the full-image normal textures do
+        // not exist there, so the fit is made here, unsmoothed; and a lone
+        // pixel's, from the depth it was given.
+        let made = solid_normal(px, py, d);
+        n = made.xyz;
+        d = made.w;
     }
-    var ni = cross(tangent_y, tangent_x);
-    // Face the camera (camera at origin, looking down -z: normals should
-    // have positive z toward the viewer).
-    if (ni.z < 0.0) {
-        ni = -ni;
+    let pos = reconstruct(f32(px), f32(py), d);
+    // How far to believe it (its length), and no farther than the surface is
+    // one: a pixel whose mass makes no surface has no side to be lit on.
+    var belief = 1.0;
+    if (sp.projection != 1u) {
+        belief = min(min(length(n), 1.0), opacity_at(px, py));
     }
-    let nlen = length(ni);
-    if (nlen < 1e-12) {
-        shade_store(lx, ly, accum);
-        return;
-    }
-    n = ni / nlen;
-    }
+    n = normalize(n);
 
     // SSAO: 8 spiral taps. A tap occludes when its surface point is
     // closer to the camera than the center's tangent plane allows
@@ -553,8 +607,10 @@ fn shade_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     lit = lit + albedo * max(sp.glow, 0.0);
     let p1_shadows = sp.shadow_count > 0u && sp.shadow_strength > 0.0;
     var p1_wpos = vec3<f32>(0.0);
+    var p1_nw = vec3<f32>(0.0);
     if (p1_shadows) {
         p1_wpos = cam_to_world(pos);
+        p1_nw = dir_to_world(n * belief);
     }
     for (var li = 0; li < 4; li = li + 1) {
         let intensity = sp.lights[li].dir_intensity.w;
@@ -563,24 +619,28 @@ fn shade_main(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
         let l = sp.lights[li].dir_intensity.xyz;
         let lcol = sp.lights[li].color.rgb * intensity;
-        let ndotl = max(dot(n, l), 0.0);
+        // What faces nowhere takes the light as it falls on every side at
+        // once: a ball's mean, a quarter.
+        let faced = dot(n, l);
+        let ndotl = max(faced, 0.0);
+        let even = mix(0.25, ndotl, belief);
         var shadow = 1.0;
-        if (p1_shadows && ndotl > 0.0) {
-            shadow = mix(1.0, shadow_map_factor(p1_wpos, dir_to_world(l), u32(li)), sp.shadow_strength);
+        if (p1_shadows && even > 0.0) {
+            shadow = mix(1.0, shadow_map_factor(p1_wpos, p1_nw, dir_to_world(l), u32(li)), sp.shadow_strength);
         }
         var diff = 1.0;
         if (coated && ndotl > 0.0) {
             let hc = normalize(l + v);
             let vh = max(dot(v, hc), 0.0);
             let dg = 3.141592654 * coat_d(max(dot(n, hc), 0.0), a2) * coat_g1(ndotl, a2) * coat_g1(nv, a2) / (4.0 * ndotl * nv);
-            lit = lit + lcol * coat_fresnel3(f0c, vh) * energy * (dg * ndotl * shadow);
+            lit = lit + lcol * coat_fresnel3(f0c, vh) * energy * (dg * ndotl * shadow * belief);
             diff = (1.0 - metal) * select(1.0, 1.0 - coat_fresnel(f0, vh), f0 > 0.0);
         }
-        lit = lit + albedo * lcol * (sp.diffuse * diff * ndotl * ao * shadow);
+        lit = lit + albedo * lcol * (sp.diffuse * diff * even * ao * shadow);
         if (sp.specular > 0.0 && ndotl > 0.0) {
             let hh = normalize(l + v);
             let spec = pow(max(dot(n, hh), 0.0), max(sp.shininess, 1.0));
-            lit = lit + lcol * (sp.specular * spec * shadow);
+            lit = lit + lcol * (sp.specular * spec * shadow * belief);
         }
     }
 
@@ -596,6 +656,10 @@ fn shade_main(@builtin(global_invocation_id) gid: vec3<u32>) {
         // a colour lighter than the background behind it.
         let background = pow(max(vec3<f32>(sp.background_r, sp.background_g, sp.background_b), vec3<f32>(0.0)), vec3<f32>(2.2));
         rgb = mix(rgb, background, fog_factor);
+    }
+    if (sp.even_brightness > 0.0 && alpha_out > 0.0) {
+        let even = sp.even_brightness * opacity_at(px, py);
+        alpha_out = pow(alpha_out, 1.0 - even) * pow(sp.even_density, even);
     }
     shade_store(lx, ly, vec4<f32>(rgb, alpha_out));
 }

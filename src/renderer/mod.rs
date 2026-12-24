@@ -8,6 +8,7 @@ pub mod histogram;
 pub mod raw;
 pub mod render;
 pub mod shade_pass;
+pub mod solid_surface;
 pub mod sticky;
 pub mod tail;
 pub mod dof_pass;

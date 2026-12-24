@@ -2002,7 +2002,8 @@ impl ShaderBuilder {
         // the host-side packing stride), then run the template processor
         // to resolve the binding/struct gates around slots 2 and 6.
         let header = include_str!("../shaders/core/header.wgsl")
-            .replace("{{ATTACHMENT_CAP}}", &constants.attachment_cap.to_string());
+            .replace("{{ATTACHMENT_CAP}}", &constants.attachment_cap.to_string())
+            .replace("//__SURFACE_SAMPLE__", include_str!("../shaders/core/surface_sample.wgsl"));
         let header = processor.process(&header);
         shader.push_str(&header);
         shader.push('\n');

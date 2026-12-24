@@ -608,7 +608,7 @@ mod tests {
         let not_name_gated = [
             "header.wgsl", "utilities.wgsl", "rng.wgsl", "affine.wgsl", "affine_3d.wgsl",
             "complex.wgsl", "main_template.wgsl", "subflame.wgsl", "su_mobius.wgsl",
-            "plan_eval.wgsl", "replay.wgsl", "replay_delta.wgsl",
+            "plan_eval.wgsl", "replay.wgsl", "replay_delta.wgsl", "surface_sample.wgsl",
         ];
         let builder = include_str!("shader_builder_v2.rs");
         for piece in builder.split("include_str!(\"../shaders/core/").skip(1) {

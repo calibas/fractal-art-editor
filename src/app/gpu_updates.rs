@@ -120,6 +120,7 @@ impl App {
                         update_config.reset_orbits,
                         update_config.solid_strength,
                         update_config.surface_thickness,
+                        update_config.surface_density,
                         update_config.solid_shading.clone(),
                     );
                 }
@@ -224,6 +225,7 @@ impl App {
                             update_config.reset_orbits,
                             update_config.solid_strength,
                             update_config.surface_thickness,
+                            update_config.surface_density,
                             update_config.solid_shading.clone(),
                         );
                     } else {
