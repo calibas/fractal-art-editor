@@ -2753,29 +2753,12 @@ impl FlameRenderer {
     /// order matches the lights array so the shade lookup maps
     /// light i ↔ map i directly.
     fn shadow_light_dirs(&self, camera_rotation_x: f32, camera_rotation_y: f32, camera_bank: f32) -> (u32, [[f32; 4]; 4]) {
-        let mut dirs = [[0.0f32; 4]; 4];
         if !self.shadow_capture_wanted() {
-            return (0, dirs);
+            return (0, [[0.0f32; 4]; 4]);
         }
         let rows = crate::renderer::shade_pass::effective_camera_rows(
             camera_rotation_x, camera_rotation_y, camera_bank);
-        for (i, l) in self.solid_shading.lights.iter().enumerate().take(4) {
-            // A point or a headlamp has no world to sit in here.
-            if !(l.directional_on() && l.intensity > 0.0) {
-                continue;
-            }
-            let az = l.azimuth.to_radians();
-            let el = l.elevation.to_radians();
-            // Camera-space direction TO the light (same formula as the
-            // shade pass), rotated to world by E^T.
-            let c = [el.cos() * az.sin(), el.sin(), el.cos() * az.cos()];
-            let mut w = [0.0f32; 3];
-            for k in 0..3 {
-                w[k] = c[0] * rows[0][k] + c[1] * rows[1][k] + c[2] * rows[2][k];
-            }
-            dirs[i] = [w[0], w[1], w[2], 1.0];
-        }
-        (4, dirs)
+        (4, crate::renderer::shade_pass::splat_light_dirs_world(&self.solid_shading.lights, &rows))
     }
 
     /// Byte offset of the attractor-bounds tail in the histogram buffer

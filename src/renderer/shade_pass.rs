@@ -83,6 +83,36 @@ struct ShadeParams {
     lights: [ShadeLight; 4],
 }
 
+/// The direction TO a directional light in the flame's camera space:
+/// azimuth 0, elevation 0 is a headlight (from the viewer, +z), azimuth
+/// swings it around the vertical, and a positive elevation raises it. The
+/// flame's camera space has y DOWN the screen, so up is -y (before config
+/// v9 this was +y, and every raised light shone from below).
+pub(crate) fn splat_light_dir(l: &crate::config::SolidLight) -> [f32; 3] {
+    let (az, el) = (l.azimuth.to_radians(), l.elevation.to_radians());
+    [el.cos() * az.sin(), -el.sin(), el.cos() * az.cos()]
+}
+
+/// Each light slot's direction in the world (xyz) and whether it casts
+/// (w), for the shadow maps: [`splat_light_dir`] by the camera's inverse
+/// (`rows`: `effective_camera_rows`), so a map and the shading it darkens
+/// have the same light. A point or a headlamp has no world to sit in on
+/// the splat's path, and is off.
+pub(crate) fn splat_light_dirs_world(lights: &[crate::config::SolidLight], rows: &[[f32; 3]; 3]) -> [[f32; 4]; 4] {
+    let mut dirs = [[0.0f32; 4]; 4];
+    for (d, l) in dirs.iter_mut().zip(lights) {
+        if !(l.directional_on() && l.intensity > 0.0) {
+            continue;
+        }
+        let c = splat_light_dir(l);
+        for (k, w) in d.iter_mut().take(3).enumerate() {
+            *w = c[0] * rows[0][k] + c[1] * rows[1][k] + c[2] * rows[2][k];
+        }
+        d[3] = 1.0;
+    }
+    dirs
+}
+
 /// Geometry a GENERATOR can hand the shade pass instead of leaving it
 /// to reconstruct (D7).
 ///
@@ -697,21 +727,17 @@ impl ShadePass {
         // every pre-existing caller, and takes the path it always took.
         supplied: Option<ShadeGeometry<'_>>,
     ) {
+        let pinhole = supplied.as_ref().is_some_and(|g| g.pinhole_tan_half.is_some());
         let mut lights = [ShadeLight {
             dir_intensity: [0.0; 4],
             color: [0.0; 4],
         }; 4];
         for (i, l) in shading.lights.iter().enumerate().take(4) {
-            let az = l.azimuth.to_radians();
-            let el = l.elevation.to_radians();
-            // Camera-space direction TO the light: az = 0, el = 0 is a
-            // headlight (from the viewer, +z); az swings around the
-            // vertical axis, el tilts up.
-            let dir = [
-                el.cos() * az.sin(),
-                el.sin(),
-                el.cos() * az.cos(),
-            ];
+            let mut dir = splat_light_dir(l);
+            if pinhole {
+                // A pinhole's camera space has y up.
+                dir[1] = -dir[1];
+            }
             // The splat pass lights in screen space: a point or a headlamp
             // has no world to sit in here, and is off.
             let intensity = if l.directional_on() { l.intensity.max(0.0) } else { 0.0 };
@@ -797,7 +823,7 @@ impl ShadePass {
             shadow_res: 1024,
             shadow_count: if shadow.is_some() && shading.shadow_strength > 0.0 { 4 } else { 0 },
             projection: u32::from(
-                supplied.as_ref().is_some_and(|g| g.pinhole_tan_half.is_some()),
+                pinhole,
             ),
             gloss: shading.gloss.clamp(0.0, 1.0),
             roughness: shading.roughness.clamp(0.02, 1.0),

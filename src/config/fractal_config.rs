@@ -105,7 +105,13 @@ fn json_is_solid(esc: &serde_json::Map<String, serde_json::Value>) -> bool {
 /// simulation's resolve defaults -- bicubic to magnify (was nearest),
 /// Mitchell to minify (was box) -- and the same arm writes the old ones
 /// where a sim block omitted them.
-pub const CURRENT_CONFIG_VERSION: u32 = 8;
+///
+/// v9 raises a lit 3D flame's lights where they claimed to be: a positive
+/// elevation shone from BELOW (the flame's camera has y down the screen;
+/// docs/projects/flame-solids.md). The v8->v9 arm negates the elevations
+/// of an older lit flame, so its light stays where it was
+/// ([`migrate_flame_light_elevation`]).
+pub const CURRENT_CONFIG_VERSION: u32 = 9;
 
 /// The lowest config version whose readers read what this build writes
 /// correctly: written as every config's `min_reader`
@@ -1493,6 +1499,25 @@ pub(crate) fn for_each_stash(obj: &mut serde_json::Map<String, serde_json::Value
     }
 }
 
+/// The v8→v9 arm, on one set of flame-engine settings: the directional
+/// lights of a LIT flame, their elevations negated -- the default rig
+/// written out where the file omitted it. An unlit flame's are left: they
+/// draw nothing, and whoever lights it wants them where they say.
+fn migrate_flame_light_elevation(obj: &mut serde_json::Map<String, serde_json::Value>) {
+    let Some(shading) = obj.get_mut("solid_shading") else { return };
+    // One that does not parse is `from_value`'s to report.
+    let Ok(mut parsed) = serde_json::from_value::<SolidShadingSettings>(shading.clone()) else { return };
+    if !parsed.active() {
+        return;
+    }
+    for l in parsed.lights.iter_mut().filter(|l| l.kind == LightKind::Directional) {
+        l.elevation = -l.elevation;
+    }
+    if let (Some(s), Ok(lights)) = (shading.as_object_mut(), serde_json::to_value(parsed.lights)) {
+        s.insert("lights".to_string(), lights);
+    }
+}
+
 /// The v7→v8 arm: a simulation grid bound to the viewport becomes the
 /// fixed grid Export PNG rendered it at, the config's `image_size` times
 /// its scale (the scale clamped to 0.125-4, as it was; each side to
@@ -2002,6 +2027,16 @@ impl FractalConfig {
                 // v7 -> v8: a simulation's grid is its own, never the
                 // viewport's. Not an engine-owned field, so no stash.
                 7 => migrate_bound_grid(obj),
+                // v8 -> v9: a flame's raised light shone from below.
+                8 => {
+                    let mode = obj.get("render_mode").and_then(|m| m.as_str());
+                    if !matches!(mode, Some("escape") | Some("simulation")) {
+                        migrate_flame_light_elevation(obj);
+                    }
+                    if let Some(stash) = obj.get_mut("engine_settings").and_then(|s| s.get_mut("flame")).and_then(|s| s.as_object_mut()) {
+                        migrate_flame_light_elevation(stash);
+                    }
+                }
                 // From here on, an arm also runs inside every engine's
                 // stash (`engine_settings`, which appeared after v7): call
                 // it on `obj`, then `for_each_stash(obj, ..)` with the same
@@ -2661,6 +2696,34 @@ mod tests {
         let json = r#"{"version": 1, "flame": {"name": "test", "transforms": []}}"#;
         let result = FractalConfig::from_json(json);
         assert!(result.is_ok());
+    }
+
+    /// A v8 lit flame's lights keep their place on screen: its elevations
+    /// shone the other way up (v9), so they are negated, the default rig's
+    /// too, in the engine's stash as at the top; an unlit flame's, a
+    /// solid's and a v9 file's are left.
+    #[test]
+    fn an_older_lit_flame_keeps_its_light() {
+        let load = |v: serde_json::Value| FractalConfig::from_json(&v.to_string()).unwrap();
+        let shading = serde_json::json!({"shading_strength": 1.0});
+        let flame = serde_json::json!({"name": "t", "transforms": []});
+        let file = |version: u32, mode: &str| serde_json::json!({"version": version, "render_mode": mode, "flame": flame.clone(), "solid_shading": shading.clone()});
+        let of = |c: &FractalConfig| [c.solid_shading.lights[0].elevation, c.solid_shading.lights[1].elevation];
+        assert_eq!(of(&load(file(8, "3d"))), [-40.0, -10.0], "the default rig, written out");
+        assert_eq!(of(&load(file(9, "3d"))), [40.0, 10.0]);
+        assert_eq!(of(&load(file(8, "escape"))), [40.0, 10.0], "a solid's were right");
+        let mut unlit = file(8, "3d");
+        unlit["solid_shading"]["shading_strength"] = serde_json::json!(0.0);
+        assert_eq!(of(&load(unlit)), [40.0, 10.0]);
+
+        let mut stashed = file(8, "escape");
+        stashed["engine_settings"] = serde_json::json!({"flame": {"solid_shading": shading.clone()}, "escape": {"solid_shading": shading.clone()}});
+        let c = load(stashed);
+        assert_eq!(c.engine_settings["flame"]["solid_shading"]["lights"][0]["elevation"], -40.0);
+        assert!(c.engine_settings["escape"]["solid_shading"].get("lights").is_none());
+        // Once: a second load of what it saves changes nothing.
+        let once = load(file(8, "3d"));
+        assert_eq!(of(&FractalConfig::from_json(&once.to_json().unwrap()).unwrap()), of(&once));
     }
 
     /// Levels gamma survives a save at every value: the save once

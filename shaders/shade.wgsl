@@ -298,17 +298,27 @@ fn coat_g1(nx: f32, a2: f32) -> f32 {
     return 2.0 * nx / (nx + sqrt(a2 + (1.0 - a2) * nx * nx));
 }
 
+//
+// Its value at grazing is 1 for anything that reflects 2% or more head on,
+// and falls to 0 with the reflectance below that (the usual rule: nothing
+// real reflects less), so a coat turned up from 0 comes in gradually
+// rather than lighting every edge at once.
+fn coat_f90(f0: f32) -> f32 {
+    return clamp(50.0 * f0, 0.0, 1.0);
+}
+
 fn coat_fresnel(f0: f32, c: f32) -> f32 {
     let m = clamp(1.0 - c, 0.0, 1.0);
     let m2 = m * m;
-    return f0 + (1.0 - f0) * m2 * m2 * m;
+    return f0 + (coat_f90(f0) - f0) * m2 * m2 * m;
 }
 
 // Schlick's Fresnel on a coloured reflectance: a metal's.
 fn coat_fresnel3(f0: vec3<f32>, c: f32) -> vec3<f32> {
     let m = clamp(1.0 - c, 0.0, 1.0);
     let m2 = m * m;
-    return f0 + (vec3<f32>(1.0, 1.0, 1.0) - f0) * (m2 * m2 * m);
+    let f90 = coat_f90(max(f0.x, max(f0.y, f0.z)));
+    return f0 + max(vec3<f32>(f90, f90, f90) - f0, vec3<f32>(0.0, 0.0, 0.0)) * (m2 * m2 * m);
 }
 
 // `coat_ess` and `coat_energy`, generated from the path tracer's fit
@@ -524,7 +534,11 @@ fn shade_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     // the ambient sky at this view; and the glow.
     // A metal's (P4) reflectance is the albedo's colour, with nothing
     // under it; either is given back what single scattering loses.
-    let v = normalize(-pos);
+    // The eye: at camera z = 1/perspective in the splat's projection
+    // (`zr = 1 - persp * z` is zero there), so the way to it is this, and
+    // straight down z when orthographic; a pinhole's is the origin.
+    let to_eye = vec3<f32>(-sp.perspective_strength * pos.xy, 1.0 - sp.perspective_strength * pos.z);
+    let v = select(normalize(to_eye), normalize(-pos), sp.projection == 1u);
     let f0 = clamp(sp.gloss, 0.0, 1.0);
     let metal = clamp(sp.metallic, 0.0, 1.0);
     let coated = f0 > 0.0 || metal > 0.0;

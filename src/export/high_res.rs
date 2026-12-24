@@ -1439,24 +1439,8 @@ impl HighResExporter {
             config.camera_bank,
         );
         let shadow_cam_pos = [config.camera_x, config.camera_y, config.camera_z];
-        let mut shadow_dirs = [[0.0f32; 4]; 4];
-        let mut any_light = false;
-        for (i, l) in config.solid_shading.lights.iter().enumerate().take(4) {
-            if !(l.enabled && l.intensity > 0.0) {
-                continue;
-            }
-            any_light = true;
-            let az = l.azimuth.to_radians();
-            let el = l.elevation.to_radians();
-            let c = [el.cos() * az.sin(), el.sin(), el.cos() * az.cos()];
-            let mut w = [0.0f32; 3];
-            for k in 0..3 {
-                w[k] = c[0] * shadow_cam_rows[0][k]
-                    + c[1] * shadow_cam_rows[1][k]
-                    + c[2] * shadow_cam_rows[2][k];
-            }
-            shadow_dirs[i] = [w[0], w[1], w[2], 1.0];
-        }
+        let shadow_dirs = crate::renderer::shade_pass::splat_light_dirs_world(&config.solid_shading.lights, &shadow_cam_rows);
+        let any_light = shadow_dirs.iter().any(|d| d[3] > 0.0);
         let shadow_wanted =
             solid_enabled && config.solid_shading.shadow_strength > 0.0 && any_light;
         // View-derived fit (no bounds measurement on this path): center
