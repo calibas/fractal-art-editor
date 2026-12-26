@@ -185,7 +185,7 @@ fn find_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let cell = (u32(s.y) / ap.cell) * ap.bound_width + u32(s.x) / ap.cell;
     let ignored = surface_sample(cell, ap.aux_offset + cell * (ap.slices + 2u), s.depth, ap.slices, false);
     if (ap.shadow_count > 0u) {
-        let cpos = sm_reconstruct(s.x, s.y, s.depth);
+        let cpos = sm_reconstruct(floor(s.x), floor(s.y), s.depth);
         sm_splat(ap.cam_pos.xyz
             + cpos.x * ap.cam_row0.xyz
             + cpos.y * ap.cam_row1.xyz
@@ -203,7 +203,8 @@ fn accumulate_main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     // Reject samples outside the bound histogram region. Coords come
     // from the iteration shader as f32 pixel positions (it converts
-    // from world space and stores `f32(pixel.x), f32(pixel.y)`); cast
+    // from world space and stores the pixel, and for a solid the place
+    // in it as the fraction); cast
     // to i32 so out-of-range values fail the bounds check rather than
     // wrapping when rounded into u32.
     let px = i32(s.x);
@@ -231,7 +232,13 @@ fn accumulate_main(@builtin(global_invocation_id) gid: vec3<u32>) {
         let word = atomicLoad(&histogram[ap.bound_width * ap.bound_height * 4u + pixel_idx]);
         let near = surface_decode(word);
         if (word != 0u && s.depth > near.x + ap.surface_thickness) {
-            solid_weight = 1.0 - ap.solid_strength * near.y;
+            // ...measured where the sample is in the pixel (the direct
+            // path's test).
+            let px_world = 4.0 * max(1.0 + ap.persp * near.x, 1.0e-3) / (f32(min(ap.full_width, ap.full_height)) * max(ap.zoom, 1.0e-6));
+            let tilt = surface_tilt(ap.bound_width * ap.bound_height * 4u, vec2<u32>(local_x, local_y), vec2<u32>(ap.bound_width, ap.bound_height), near.x, px_world, fract(vec2<f32>(s.x, s.y)));
+            if (s.depth > near.x + ap.surface_thickness + tilt) {
+                solid_weight = 1.0 - ap.solid_strength * near.y;
+            }
         }
         // Occlusion-survival counters (subsampled, 4-bit fixed point) —
         // must accumulate BEFORE the fully-occluded early-out so culled

@@ -258,6 +258,56 @@ fn surface_sample(depth_slot: u32, aux: u32, d: f32, slices: u32, quiet: bool) -
     return surface_decode(max(atomicMax(&histogram[depth_slot], enc), enc));
 }
 
+// How far behind a pixel's surface (`here`, its nearest part) that surface
+// is at the sample's own place in the pixel, `within` it (0 to 1): the shell
+// is measured from there. Measured from the nearest part alone, a pixel near
+// a ball's edge hides the rest of its own surface, and the ball wears a dark
+// rim some pixels wide; and with all the pixel's depth let through, a bright
+// one, an edge-on surface having more samples to a pixel.
+//
+// The slope along each axis is the lesser of the two sides' where they
+// agree in sign, and none where they do not: a jump to another surface is
+// on one side only, and noise is on either. At most eight pixels' width a
+// pixel (`pixel`, in the world, at the surface).
+//
+// `base` is the first word of a `size` grid of surfaces, `at` the pixel.
+fn surface_tilt(base: u32, at: vec2<u32>, size: vec2<u32>, here: f32, pixel: f32, within: vec2<f32>) -> f32 {
+    let slot = base + at.y * size.x + at.x;
+    var left = 0u;
+    var right = 0u;
+    var up = 0u;
+    var down = 0u;
+    if (at.x > 0u) {
+        left = atomicLoad(&histogram[slot - 1u]);
+    }
+    if (at.x + 1u < size.x) {
+        right = atomicLoad(&histogram[slot + 1u]);
+    }
+    if (at.y > 0u) {
+        up = atomicLoad(&histogram[slot - size.x]);
+    }
+    if (at.y + 1u < size.y) {
+        down = atomicLoad(&histogram[slot + size.x]);
+    }
+    let slope = clamp(vec2<f32>(surface_slope(left, right, here), surface_slope(up, down, here)), vec2<f32>(-8.0 * pixel), vec2<f32>(8.0 * pixel));
+    let from_nearest = select(vec2<f32>(1.0) - within, within, slope >= vec2<f32>(0.0));
+    return dot(abs(slope), from_nearest);
+}
+
+// The slope between two neighbours' surfaces; one with no surface (0)
+// leaves the other's word for it.
+fn surface_slope(before: u32, after: u32, here: f32) -> f32 {
+    let a = here - surface_decode(before).x;
+    let b = surface_decode(after).x - here;
+    if (before == 0u) {
+        return select(b, 0.0, after == 0u);
+    }
+    if (after == 0u) {
+        return a;
+    }
+    return select(select(b, a, abs(a) < abs(b)), 0.0, (a < 0.0) != (b < 0.0));
+}
+
 fn surface_decode(enc: u32) -> vec2<f32> {
     let ord = ~enc;
     let bits = select(~ord, ord ^ 0x80000000u, (ord & 0x80000000u) != 0u);
@@ -1113,6 +1163,10 @@ fn world_to_pixel_3d(p: vec3<f32>) -> vec2<i32> {
 struct Projection3D {
     pixel: vec2<i32>,
     camera_space: vec3<f32>,
+
+    // Where in the pixel, 0 to 1.
+    within: vec2<f32>,
+
 }
 
 fn project_3d_full(p: vec3<f32>) -> Projection3D {
@@ -1150,7 +1204,9 @@ fn project_3d_full(p: vec3<f32>) -> Projection3D {
     let pixel = center + transformed * scale;
     // floor, not i32(): truncating toward zero would fold the strip just
     // left of (above) the frame, (-1, 0), into column (row) 0.
-    return Projection3D(vec2<i32>(i32(floor(pixel.x)), i32(floor(pixel.y))), camera_space);
+
+    return Projection3D(vec2<i32>(i32(floor(pixel.x)), i32(floor(pixel.y))), camera_space, fract(pixel));
+
 }
 
 // Convert 2D fractal coords to pixel coords
@@ -1735,11 +1791,17 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                     // accumulator while there is no surface yet.
                     density_weight = 0.0;
                 } else if (solid_d > solid_near.x + params.surface_thickness) {
-                    // Behind the surface shell: fade by solid_strength
-                    // (1 = fully occluded, 0 = classic transparency), as
-                    // far as the surface is opaque.
-                    solid_occ = 1.0 - params.solid_strength * solid_near.y;
-                    density_weight *= solid_occ;
+                    // Behind the surface shell, measured where the sample
+                    // is in the pixel (the surface may slope away through
+                    // it): fade by solid_strength (1 = fully occluded, 0 =
+                    // classic transparency), as far as the surface is
+                    // opaque.
+                    let solid_px = 4.0 * max(1.0 + params.perspective_strength * solid_near.x, 1.0e-3) / (f32(min(params.width, params.height)) * max(params.zoom, 1.0e-6));
+                    let solid_tilt = surface_tilt(params.width * params.height * 4u, vec2<u32>(pixel_idx % params.width, pixel_idx / params.width), vec2<u32>(params.width, params.height), solid_near.x, solid_px, proj.within);
+                    if (solid_d > solid_near.x + params.surface_thickness + solid_tilt) {
+                        solid_occ = 1.0 - params.solid_strength * solid_near.y;
+                        density_weight *= solid_occ;
+                    }
                 }
                 // Light-space shadow maps (Stage 2): record this sample
                 // toward every enabled light. Accumulates during the

@@ -23,6 +23,14 @@ rendering*.
 | 5 | brightness is density | A slider, **Even Brightness**: 0 (default) as before, 1 the palette's colour, lit |
 | 6 | rings and blotches | Two causes. Normals are a plane fitted to the depths, over a window their noise sets; dust is lit evenly. And the occlusion compared raw depths, so slopes occluded themselves and its 8 taps drew lines; it measures from the tangent plane now, with 24 |
 
+Found in the review: a ball had a dark rim, 6 to 10 pixels wide at any
+size. The shell behind a pixel's surface was measured from the pixel's
+nearest part, so where the surface slopes steeply a pixel hid the rest of
+its own. It is measured from the surface at the sample's own place in the
+pixel now (`surface_tilt`), and a 960x540 render agrees with a 3840x2160
+one scaled down. It costs 4 to 11% of a solid's dispatch, on top of the
+table below.
+
 Found on the way: the live view took hundreds of frames to reach its
 brightness after a load or a drag (it read the share of samples a solid
 keeps too seldom, and eased in from 1). It keeps up now.
@@ -50,6 +58,10 @@ and says so in the log.
   gone by 300M. A 6400x3600 export at 13 samples a pixel dimples slightly.
 - For about a second after a drag the brightness can still be up to 1.5
   times low, where the surface is moving.
+- An edge pixel is wholly the nearer surface or not at all, so edges are
+  stepped, and look too light over black and too dark over white. The PNG
+  export's 2x Antialiasing blends them rightly; the live view has none for
+  flames.
 - Not looked at in the running app: the frames of a drag were replayed in
   a test (`a_solid_settles_after_a_drag`; `DRAG_CONFIG` and `DRAG_OUT`
   replay any file).

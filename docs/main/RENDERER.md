@@ -388,7 +388,9 @@ or lighting is active (`SolidShadingSettings::active`, i.e.
   8 is counted (`SurfacePass::share`): counting is over half a solid's cost.
 - **Occlusion.** A sample deeper than the surface by more than
   `surface_thickness` has its weight scaled by
-  `1 − solid_strength × opacity`.
+  `1 − solid_strength × opacity`. The surface is taken where the sample is
+  in the pixel, by the slope to its neighbours' (`surface_tilt`), or a
+  steep one would hide the far part of itself: a ball, a dark rim.
 - **Priming.** The first dispatch after a reset (`needs_depth_prime`)
   counts and plots nothing. A one-shot render primes with eight short
   dispatches on top of its iterations (`render::SURFACE_PRIMES`).

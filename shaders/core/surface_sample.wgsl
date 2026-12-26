@@ -51,6 +51,56 @@ fn surface_sample(depth_slot: u32, aux: u32, d: f32, slices: u32, quiet: bool) -
     return surface_decode(max(atomicMax(&histogram[depth_slot], enc), enc));
 }
 
+// How far behind a pixel's surface (`here`, its nearest part) that surface
+// is at the sample's own place in the pixel, `within` it (0 to 1): the shell
+// is measured from there. Measured from the nearest part alone, a pixel near
+// a ball's edge hides the rest of its own surface, and the ball wears a dark
+// rim some pixels wide; and with all the pixel's depth let through, a bright
+// one, an edge-on surface having more samples to a pixel.
+//
+// The slope along each axis is the lesser of the two sides' where they
+// agree in sign, and none where they do not: a jump to another surface is
+// on one side only, and noise is on either. At most eight pixels' width a
+// pixel (`pixel`, in the world, at the surface).
+//
+// `base` is the first word of a `size` grid of surfaces, `at` the pixel.
+fn surface_tilt(base: u32, at: vec2<u32>, size: vec2<u32>, here: f32, pixel: f32, within: vec2<f32>) -> f32 {
+    let slot = base + at.y * size.x + at.x;
+    var left = 0u;
+    var right = 0u;
+    var up = 0u;
+    var down = 0u;
+    if (at.x > 0u) {
+        left = atomicLoad(&histogram[slot - 1u]);
+    }
+    if (at.x + 1u < size.x) {
+        right = atomicLoad(&histogram[slot + 1u]);
+    }
+    if (at.y > 0u) {
+        up = atomicLoad(&histogram[slot - size.x]);
+    }
+    if (at.y + 1u < size.y) {
+        down = atomicLoad(&histogram[slot + size.x]);
+    }
+    let slope = clamp(vec2<f32>(surface_slope(left, right, here), surface_slope(up, down, here)), vec2<f32>(-8.0 * pixel), vec2<f32>(8.0 * pixel));
+    let from_nearest = select(vec2<f32>(1.0) - within, within, slope >= vec2<f32>(0.0));
+    return dot(abs(slope), from_nearest);
+}
+
+// The slope between two neighbours' surfaces; one with no surface (0)
+// leaves the other's word for it.
+fn surface_slope(before: u32, after: u32, here: f32) -> f32 {
+    let a = here - surface_decode(before).x;
+    let b = surface_decode(after).x - here;
+    if (before == 0u) {
+        return select(b, 0.0, after == 0u);
+    }
+    if (after == 0u) {
+        return a;
+    }
+    return select(select(b, a, abs(a) < abs(b)), 0.0, (a < 0.0) != (b < 0.0));
+}
+
 fn surface_decode(enc: u32) -> vec2<f32> {
     let ord = ~enc;
     let bits = select(~ord, ord ^ 0x80000000u, (ord & 0x80000000u) != 0u);

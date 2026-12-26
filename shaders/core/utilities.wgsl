@@ -373,6 +373,10 @@ fn world_to_pixel_3d(p: vec3<f32>) -> vec2<i32> {
 struct Projection3D {
     pixel: vec2<i32>,
     camera_space: vec3<f32>,
+{{#if SOLID}}
+    // Where in the pixel, 0 to 1.
+    within: vec2<f32>,
+{{/if}}
 }
 
 fn project_3d_full(p: vec3<f32>) -> Projection3D {
@@ -410,7 +414,11 @@ fn project_3d_full(p: vec3<f32>) -> Projection3D {
     let pixel = center + transformed * scale;
     // floor, not i32(): truncating toward zero would fold the strip just
     // left of (above) the frame, (-1, 0), into column (row) 0.
+{{#if SOLID}}
+    return Projection3D(vec2<i32>(i32(floor(pixel.x)), i32(floor(pixel.y))), camera_space, fract(pixel));
+{{else}}
     return Projection3D(vec2<i32>(i32(floor(pixel.x)), i32(floor(pixel.y))), camera_space);
+{{/if}}
 }
 
 // Convert 2D fractal coords to pixel coords

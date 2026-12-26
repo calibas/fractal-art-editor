@@ -1211,11 +1211,17 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                     // accumulator while there is no surface yet.
                     density_weight = 0.0;
                 } else if (solid_d > solid_near.x + params.surface_thickness) {
-                    // Behind the surface shell: fade by solid_strength
-                    // (1 = fully occluded, 0 = classic transparency), as
-                    // far as the surface is opaque.
-                    solid_occ = 1.0 - params.solid_strength * solid_near.y;
-                    density_weight *= solid_occ;
+                    // Behind the surface shell, measured where the sample
+                    // is in the pixel (the surface may slope away through
+                    // it): fade by solid_strength (1 = fully occluded, 0 =
+                    // classic transparency), as far as the surface is
+                    // opaque.
+                    let solid_px = 4.0 * max(1.0 + params.perspective_strength * solid_near.x, 1.0e-3) / (f32(min(params.width, params.height)) * max(params.zoom, 1.0e-6));
+                    let solid_tilt = surface_tilt(params.width * params.height * 4u, vec2<u32>(pixel_idx % params.width, pixel_idx / params.width), vec2<u32>(params.width, params.height), solid_near.x, solid_px, proj.within);
+                    if (solid_d > solid_near.x + params.surface_thickness + solid_tilt) {
+                        solid_occ = 1.0 - params.solid_strength * solid_near.y;
+                        density_weight *= solid_occ;
+                    }
                 }
                 // Light-space shadow maps (Stage 2): record this sample
                 // toward every enabled light. Accumulates during the
@@ -1368,8 +1374,14 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 let sample_idx = atomicAdd(&sample_counter.count, 1u);
                 if (sample_idx < arrayLength(&samples)) {
                     samples[sample_idx] = Sample(
+{{#if SOLID}}
+                        // ...and where in the pixel, for the occlusion.
+                        f32(pixel.x) + min(proj.within.x, 0.99),
+                        f32(pixel.y) + min(proj.within.y, 0.99),
+{{else}}
                         f32(pixel.x),
                         f32(pixel.y),
+{{/if}}
                         clamp(final_color.r, 0.0, 1.0),
                         clamp(final_color.g, 0.0, 1.0),
                         clamp(final_color.b, 0.0, 1.0),
