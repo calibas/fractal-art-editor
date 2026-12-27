@@ -313,13 +313,14 @@ read by nothing now and are kept so the fields after them stay put.
 before every tone map (`refresh_sample_density`; see
 [RENDERER.md](RENDERER.md)).
 
-### `AccumulateParams` (48 bytes, uniform)
+### `AccumulateParams` (uniform)
 
 `width`, `height`, `blend_factor`, `use_fixed_ema` (0 cumulative mean,
 1 fixed EMA), `background_r/g/b` (unused by the shader), `_pad1`,
-`surface_thickness`, `has_depth` (1 when the histogram carries the
-depth region and `accum_depth_buffer` exists), `exact_count` (1 when
-`accum_count_buffer` is bound), `_pad2`. `use_fixed_ema` 2 is overwrite,
+`surface_thickness`, `has_depth` (when the histogram carries the depth
+region and `accum_depth_buffer` exists: 2 with the surface's counts, 1
+without), `exact_count` (1 when `accum_count_buffer` is bound), then
+`samples_before` and `samples_batch`, which the solid's re-weighting reads. `use_fixed_ema` 2 is overwrite,
 its own mode; a `blend_factor` is always a rate.
 
 ### `HistogramBlurParams` (32 bytes) and `BlurConvolveParams` (96 bytes)
@@ -349,6 +350,7 @@ word 0                          RGBD: 4 words a pixel, W×H×4 words
 W×H×4                           depth: 1 word a pixel (inverted ordered-float, 0 = none)
 W×H×5                           8-word tail: bounding box (words 0–5), occlusion survival (6–7)
 W×H×5 + 8                       4 shadow maps, 1024 × 1024 words each
+W×H×5 + 8 + 4·1024²             ranges and counts: 10 words a pixel, then 10 a texel of each casting light's map
   ─ or, with the census ─
 W×H×4                           census::TOTAL_WORDS counters (about 126 KB)
 ```
@@ -362,14 +364,19 @@ W×H×4                           census::TOTAL_WORDS counters (about 126 KB)
   recreates the buffer, and every bind group that holds the histogram
   (compute, accumulate, histogram blur H and V) is recreated with it.
   Its encoding makes larger values nearer, so `atomicMax` keeps the
-  nearest depth and a zero clear is a reset.
+  nearest depth and a zero clear is a reset; the depth's four lowest bits
+  hold the surface's opacity, 15 = whole. The word is the cell's surface,
+  found from the counts ([RENDERER.md](RENDERER.md), *Solid rendering*).
+- **Ranges and counts** (`surface_aux_bytes`): `lo`, `hi`, and
+  `SURFACE_SLICES` (8) counts a cell, cleared at each epoch's end. Absent
+  (`surface_lights` is `None`) where the binding has no room for them.
 - **The 8-word tail**: the world bounding box as ordered-float
   `atomicMax` pairs (max and negated min per axis, from 1 thread in 16)
   and the occlusion-survival sums (1 thread in 1024). Read back 32
   bytes at a time by `BoundsTracker` (`src/renderer/density_stats.rs`).
 - **Shadow maps**: four `1024²` light-space depth maps
-  (`FlameBuffers::SHADOW_MAP_RES`, 16 MiB), ordered-float `atomicMax`
-  of the distance toward each light; `shadow_map_word_offset()` gives
+  (`FlameBuffers::SHADOW_MAP_RES`, 16 MiB), each texel's surface toward its
+  light, encoded and found as a pixel's; `shadow_map_word_offset()` gives
   their start for the shade pass.
 - **The census tail** is mutually exclusive with the depth region and
   survives every clear; it is renderer state for `src/census/`, never a
@@ -398,8 +405,9 @@ falls below `f16`'s resolution. Both are cleared with `clear_texture`
 on the desktop and with an empty render pass on the web.
 
 `accum_depth_buffer`, one `u32` a pixel, exists with the depth region:
-the nearest depth the accumulated colour belongs to, for the
-accumulate pass's depth-tightening reset.
+how many samples of the pixel's history still stand after its surface
+moved (`f32` bits; 0 = all), which the surface pass writes and the
+accumulate pass weighs the history by.
 
 `accum_count_buffer`, a `vec2<u32>` a pixel (8 B/px), exists once a
 render has run 2^18 accumulate passes: the pixel's density in the
@@ -491,7 +499,7 @@ Per pixel, at the size the buffers were built for:
 
 | resource | bytes a pixel |
 | --- | --- |
-| histogram (RGBD) | 16 (20 with the depth region, plus 16 MiB of shadow maps and 32 bytes) |
+| histogram (RGBD) | 16 (60 with the depth region and its counts, plus 16 MiB of shadow maps, 40 MiB of counts a casting light and 32 bytes) |
 | scratch histogram | 16 |
 | accumulator pair | 32 |
 | accumulator depth | 4, with the depth region |

@@ -11,8 +11,8 @@ use crate::config::ConfigManager;
 /// blur don't raise the peak — color runs after the iteration buffers are
 /// freed, and the analytic-blur buffers are low-res.
 ///
-/// Solid rendering adds the per-pixel depth word + the accumulator's
-/// depth-ownership tracker (8 B); lighting adds the shade-output
+/// Solid rendering adds the per-pixel depth word, the accumulator's
+/// tracker (8 B) and the counts the surface is found by (40 B); lighting adds the shade-output
 /// ping-pong and the normal ping-pong (4× Rgba32Float = 64 B). These
 /// dominate on WASM, where the FlameRenderer holds the whole image.
 #[cfg(any(test, target_arch = "wasm32"))]
@@ -22,7 +22,7 @@ fn export_bytes_per_pixel(spatial_filter: bool, solid: bool, lighting: bool, dof
         b += 16;
     }
     if solid {
-        b += 8;
+        b += 48;
     }
     if lighting {
         b += 64;
@@ -250,8 +250,8 @@ mod tests {
         assert!(export_bytes_per_pixel(true, false, false, false) > export_bytes_per_pixel(false, false, false, false));
         // Solid adds the depth word + accum-depth tracker; lighting adds
         // the shade-output and normal ping-pongs.
-        assert_eq!(export_bytes_per_pixel(false, true, false, false), 60);
-        assert_eq!(export_bytes_per_pixel(false, true, true, false), 124);
-        assert_eq!(export_bytes_per_pixel(false, true, true, true), 140);
+        assert_eq!(export_bytes_per_pixel(false, true, false, false), 100);
+        assert_eq!(export_bytes_per_pixel(false, true, true, false), 164);
+        assert_eq!(export_bytes_per_pixel(false, true, true, true), 180);
     }
 }

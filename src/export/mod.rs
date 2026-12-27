@@ -12,6 +12,7 @@
 mod high_res;
 pub mod accumulate;
 mod fold;
+mod surface;
 pub mod supersample;
 
 pub use high_res::*;
@@ -58,6 +59,16 @@ pub fn histogram_size_bytes(width: u32, height: u32, solid: bool) -> u64 {
     let bytes_per_pixel: u64 = if solid { 20 } else { 16 };
     let tail = if solid { crate::gpu::buffers::FlameBuffers::SOLID_TAIL_BYTES } else { 0 };
     (width as u64) * (height as u64) * bytes_per_pixel + tail
+}
+
+/// What the direct path (`FlameRenderer`) binds for a flame: the histogram,
+/// and for a solid the counts its surface is found by, with every light
+/// casting. Past the binding it would render without them, the surface the
+/// nearest sample; the high-resolution exporter has room for them always
+/// (`export::surface`), so the size must go there.
+pub fn direct_histogram_bytes(width: u32, height: u32, solid: bool) -> u64 {
+    let counts = if solid { crate::gpu::buffers::FlameBuffers::surface_aux_bytes(width, height, 4) } else { 0 };
+    histogram_size_bytes(width, height, solid) + counts
 }
 
 /// Which engine a custom-size PNG export should use.
@@ -451,6 +462,9 @@ mod custom_size_route_tests {
             route_custom_size_export(RenderMode::ThreeD, super::histogram_size_bytes(w, h, c.solid_depth_active()), 160 * 1024 * 1024, false),
             CustomSizeRoute::HighRes,
         );
+        // And the direct path binds its surface's counts besides.
+        assert_eq!(super::direct_histogram_bytes(100, 100, true) - super::histogram_size_bytes(100, 100, true), 100 * 100 * 40 + 160 * 1024 * 1024);
+        assert_eq!(super::direct_histogram_bytes(100, 100, false), super::histogram_size_bytes(100, 100, false));
         c.render_mode = RenderMode::TwoD;
         assert!(!c.solid_depth_active(), "2D is never a solid");
     }

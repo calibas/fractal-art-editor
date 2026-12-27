@@ -26,7 +26,9 @@ struct ShadeLight {
 /// `//__COAT_ENERGY__` (`renderer::coat::coat_energy_wgsl`, the path
 /// tracer's and the rig's own text).
 fn shade_wgsl() -> String {
-    include_str!("../../shaders/shade.wgsl").replace("//__COAT_ENERGY__", &crate::renderer::coat::coat_energy_wgsl("coat_"))
+    include_str!("../../shaders/shade.wgsl")
+        .replace("//__COAT_ENERGY__", &crate::renderer::coat::coat_energy_wgsl("coat_"))
+        .replace("//__SOLID_NORMAL__", include_str!("../../shaders/solid_normal.wgsl"))
 }
 
 /// Mirrors WGSL `ShadeParams` (shade.wgsl) — 20 scalars + 4 camera
@@ -81,6 +83,43 @@ struct ShadeParams {
     glow: f32,
     metallic: f32,
     lights: [ShadeLight; 4],
+    // A flame's own (`even_brightness`), and the density that shows as its
+    // colour's full strength.
+    even_brightness: f32,
+    even_density: f32,
+    /// Pixels between depths found apart (`ShadePass::set_depth_cell`).
+    depth_cell: u32,
+    band_y: u32,
+}
+
+/// The direction TO a directional light in the flame's camera space:
+/// azimuth 0, elevation 0 is a headlight (from the viewer, +z), azimuth
+/// swings it around the vertical, and a positive elevation raises it. The
+/// flame's camera space has y DOWN the screen, so up is -y (before config
+/// v9 this was +y, and every raised light shone from below).
+pub(crate) fn splat_light_dir(l: &crate::config::SolidLight) -> [f32; 3] {
+    let (az, el) = (l.azimuth.to_radians(), l.elevation.to_radians());
+    [el.cos() * az.sin(), -el.sin(), el.cos() * az.cos()]
+}
+
+/// Each light slot's direction in the world (xyz) and whether it casts
+/// (w), for the shadow maps: [`splat_light_dir`] by the camera's inverse
+/// (`rows`: `effective_camera_rows`), so a map and the shading it darkens
+/// have the same light. A point or a headlamp has no world to sit in on
+/// the splat's path, and is off.
+pub(crate) fn splat_light_dirs_world(lights: &[crate::config::SolidLight], rows: &[[f32; 3]; 3]) -> [[f32; 4]; 4] {
+    let mut dirs = [[0.0f32; 4]; 4];
+    for (d, l) in dirs.iter_mut().zip(lights) {
+        if !(l.directional_on() && l.intensity > 0.0) {
+            continue;
+        }
+        let c = splat_light_dir(l);
+        for (k, w) in d.iter_mut().take(3).enumerate() {
+            *w = c[0] * rows[0][k] + c[1] * rows[1][k] + c[2] * rows[2][k];
+        }
+        d[3] = 1.0;
+    }
+    dirs
 }
 
 /// Geometry a GENERATOR can hand the shade pass instead of leaving it
@@ -206,7 +245,19 @@ pub struct ShadePass {
     /// Render pixels per logical viewport point (`set_pixel_scale`): the
     /// gap fill's radius is in points. 1 for the exporters.
     pixel_scale: f32,
+    /// See [`Self::set_even_density`]; 0 until it is.
+    even_density: f32,
+    depth_cell: u32,
+    /// The rows of the output the next `run_region` shades, from and how
+    /// many ([`Self::set_band`]).
+    band: std::cell::Cell<(u32, u32)>,
 }
+
+/// The density, in samples a pixel of the whole picture, that shows as a
+/// surface's full colour under `SolidShadingSettings::even_brightness`:
+/// about what a flame that fills the frame has on its surfaces, so that
+/// the setting evens a picture out more than it brightens it.
+const EVEN_DENSITY: f32 = 2.0;
 
 impl ShadePass {
     /// Free the GPU resources now (dropping frees nothing on WebGPU).
@@ -354,7 +405,7 @@ impl ShadePass {
         // ── Normal estimation pipeline ──
         let normals_shader = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("Solid Normals Shader"),
-            source: ShaderSource::Wgsl(include_str!("../../shaders/normals.wgsl").into()),
+            source: ShaderSource::Wgsl(include_str!("../../shaders/normals.wgsl").replace("//__SOLID_NORMAL__", include_str!("../../shaders/solid_normal.wgsl")).into()),
         });
         let normals_bgl = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
             label: Some("Normals Bind Group Layout"),
@@ -497,7 +548,32 @@ impl ShadePass {
             width,
             height,
             pixel_scale: 1.0,
+            even_density: 0.0,
+            depth_cell: 1,
+            band: std::cell::Cell::new((0, u32::MAX)),
         }
+    }
+
+    /// Have the next `run_region` shade `rows` of its output's rows from
+    /// `from` on, a multiple of 8, and no more: normals fitted to the
+    /// depths of a large picture in one dispatch would keep a GPU longer
+    /// than its driver allows. The parameters are the queue's, so each band
+    /// is submitted by itself.
+    pub fn set_band(&self, from: u32, rows: u32) {
+        self.band.set((from, rows));
+    }
+
+    /// The side in pixels of the cells the depths were found by, where they
+    /// are coarser than a pixel (`export::surface`): their noise shows at
+    /// that distance.
+    pub fn set_depth_cell(&mut self, cell: u32) {
+        self.depth_cell = cell.max(1);
+    }
+
+    /// The tone map's `sample_density`, which a surface of even brightness
+    /// is a set number of times.
+    pub fn set_even_density(&mut self, sample_density: f32) {
+        self.even_density = sample_density * EVEN_DENSITY;
     }
 
     /// The viewport's render scale (docs/archive/projects/quality-governor.md):
@@ -607,7 +683,8 @@ impl ShadePass {
         queue: &Queue,
         encoder: &mut CommandEncoder,
         accumulation_view: &TextureView,
-        histogram_buffer: &Buffer,
+        // The depths, and the pixels' word offset in them.
+        (depths, depth_word_offset): (&Buffer, u32),
         shading: &SolidShadingSettings,
         zoom: f32,
         rotation: f32,
@@ -632,7 +709,7 @@ impl ShadePass {
             queue,
             encoder,
             accumulation_view,
-            histogram_buffer,
+            depths,
             &output[back].1,
             shading,
             zoom,
@@ -643,7 +720,7 @@ impl ShadePass {
             surface_thickness,
             self.width,
             self.height,
-            self.width * self.height * 4, // depth region inside the histogram
+            depth_word_offset,
             0,
             self.height,
             camera,
@@ -697,21 +774,17 @@ impl ShadePass {
         // every pre-existing caller, and takes the path it always took.
         supplied: Option<ShadeGeometry<'_>>,
     ) {
+        let pinhole = supplied.as_ref().is_some_and(|g| g.pinhole_tan_half.is_some());
         let mut lights = [ShadeLight {
             dir_intensity: [0.0; 4],
             color: [0.0; 4],
         }; 4];
         for (i, l) in shading.lights.iter().enumerate().take(4) {
-            let az = l.azimuth.to_radians();
-            let el = l.elevation.to_radians();
-            // Camera-space direction TO the light: az = 0, el = 0 is a
-            // headlight (from the viewer, +z); az swings around the
-            // vertical axis, el tilts up.
-            let dir = [
-                el.cos() * az.sin(),
-                el.sin(),
-                el.cos() * az.cos(),
-            ];
+            let mut dir = splat_light_dir(l);
+            if pinhole {
+                // A pinhole's camera space has y up.
+                dir[1] = -dir[1];
+            }
             // The splat pass lights in screen space: a point or a headlamp
             // has no world to sit in here, and is off.
             let intensity = if l.directional_on() { l.intensity.max(0.0) } else { 0.0 };
@@ -797,13 +870,17 @@ impl ShadePass {
             shadow_res: 1024,
             shadow_count: if shadow.is_some() && shading.shadow_strength > 0.0 { 4 } else { 0 },
             projection: u32::from(
-                supplied.as_ref().is_some_and(|g| g.pinhole_tan_half.is_some()),
+                pinhole,
             ),
             gloss: shading.gloss.clamp(0.0, 1.0),
             roughness: shading.roughness.clamp(0.02, 1.0),
             glow: shading.glow.max(0.0),
             metallic: shading.metallic.clamp(0.0, 1.0),
             lights,
+            even_brightness: if pinhole || self.even_density <= 0.0 { 0.0 } else { shading.even_brightness.clamp(0.0, 1.0) },
+            even_density: self.even_density,
+            depth_cell: self.depth_cell,
+            band_y: self.band.get().0,
         };
         queue.write_buffer(&self.params_buffer, 0, bytemuck::bytes_of(&params));
         #[cfg(test)]
@@ -915,7 +992,8 @@ impl ShadePass {
         });
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &bind_group, &[]);
-        pass.dispatch_workgroups(full_width.div_ceil(8), tex_height.div_ceil(8), 1);
+        let (from, rows) = self.band.get();
+        pass.dispatch_workgroups(full_width.div_ceil(8), tex_height.saturating_sub(from).min(rows).div_ceil(8), 1);
     }
 }
 
@@ -1084,6 +1162,13 @@ mod tests {
             a[off..off + 4].fill(0);
             b[off..off + 4].fill(0);
         }
+        // A pinhole's camera space has y up, the splat's down: the lights
+        // are the same ones, said the other way.
+        for i in 0..4 {
+            let y = std::mem::offset_of!(ShadeParams, lights) + i * std::mem::size_of::<ShadeLight>() + 4;
+            let said: f32 = bytemuck::pod_read_unaligned(&b[y..y + 4]);
+            b[y..y + 4].copy_from_slice(&(-said).to_ne_bytes());
+        }
         assert_eq!(
             a, b,
             "supplying geometry changed a field the extension does not own"
@@ -1125,6 +1210,8 @@ mod tests {
             "glow: f32,",
             "metallic: f32,",
             "lights: array<ShadeLight, 4>,",
+            "even_brightness: f32,",
+            "even_density: f32,",
         ];
         let mut at = 0usize;
         for field in order {
@@ -1136,7 +1223,7 @@ mod tests {
         // And nothing that used to be padding still claims to be.
         assert!(!src.contains("_pad_fog"), "shade.wgsl still declares _pad_fog");
         assert!(!src.contains("_pad_sm"), "shade.wgsl still declares _pad_sm");
-        // 352 bytes, as the struct's own doc records.
-        assert_eq!(std::mem::size_of::<ShadeParams>(), 352);
+        // 368 bytes, as the struct's own doc records.
+        assert_eq!(std::mem::size_of::<ShadeParams>(), 368);
     }
 }

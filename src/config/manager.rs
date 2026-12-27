@@ -2673,6 +2673,7 @@ impl ConfigManager {
             ConfigPath::FarDensityFade => Ok(config.far_density_fade.into()),
             ConfigPath::SolidStrength => Ok(config.solid_strength.into()),
             ConfigPath::SurfaceThickness => Ok(config.surface_thickness.into()),
+            ConfigPath::SurfaceDensity => Ok(config.surface_density.into()),
             ConfigPath::SolidShadowStrength => Ok(config.solid_shading.shadow_strength.into()),
             ConfigPath::ShadingStrength => Ok(config.solid_shading.shading_strength.into()),
             ConfigPath::SolidAmbient => Ok(config.solid_shading.ambient.into()),
@@ -2680,6 +2681,7 @@ impl ConfigManager {
             ConfigPath::SolidRoughness => Ok(config.solid_shading.roughness.into()),
             ConfigPath::SolidGlow => Ok(config.solid_shading.glow.into()),
             ConfigPath::SolidMetallic => Ok(config.solid_shading.metallic.into()),
+            ConfigPath::SolidEvenBrightness => Ok(config.solid_shading.even_brightness.into()),
             ConfigPath::SolidReflectance => Ok(config.solid_shading.reflectance.into()),
             ConfigPath::SolidRayTolerance => Ok(config.solid_shading.ray_tolerance.into()),
             ConfigPath::SolidDiffuse => Ok(config.solid_shading.diffuse.into()),
@@ -2688,6 +2690,7 @@ impl ConfigManager {
             ConfigPath::SsaoStrength => Ok(config.solid_shading.ssao_strength.into()),
             ConfigPath::SsaoRadius => Ok(config.solid_shading.ssao_radius.into()),
             ConfigPath::NormalSmoothing => Ok((config.solid_shading.normal_smoothing as f32).into()),
+            ConfigPath::GapSize => Ok(config.solid_shading.gap_size.into()),
             ConfigPath::GapFill => Ok((config.solid_shading.gap_fill as f32).into()),
             ConfigPath::SolidLightEnabled { index } => {
                 let l = config.solid_shading.lights.get(*index).ok_or(ConfigError::InvalidIndex)?;

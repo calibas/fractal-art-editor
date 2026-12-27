@@ -17,7 +17,8 @@
 //! scale for the run, in place of the saved setting, which it does not
 //! touch: a measurement needs a known ceiling. `FAE_FRAME_LOG_TARGET_FPS`
 //! does the same for the Target Frame Rate (`display`, or frames a second),
-//! and `FAE_FRAME_LOG_VSYNC` (`on` or `off`) for VSync.
+//! `FAE_FRAME_LOG_VSYNC` (`on` or `off`) for VSync, and
+//! `FAE_FRAME_LOG_ANTIALIASING` for 2x Antialiasing at Rest.
 //! `FAE_FRAME_LOG_NO_GPU_TIMER` starts the app without its frame timer,
 //! as a browser without `timestamp-query` runs: the quality governor's
 //! fallback (`governor::fallback_rung`).
@@ -115,6 +116,15 @@ impl super::App {
             .as_ref()
             .and_then(|l| l.vsync)
             .unwrap_or(self.config_manager.system_settings().vsync_enabled)
+    }
+
+    /// 2x Antialiasing at Rest: the setting's, or the scripted run's
+    /// (`FAE_FRAME_LOG_ANTIALIASING`).
+    pub(super) fn flame_antialiasing(&self) -> bool {
+        self.frame_log
+            .as_ref()
+            .and_then(|l| l.antialiasing)
+            .unwrap_or(self.config_manager.system_settings().flame_antialiasing)
     }
 
     /// The scripted run's part of a frame, after the frame's row: on the
@@ -235,6 +245,16 @@ pub(crate) struct FrameLog {
     render_scale: Option<f32>,
     target_rate: Option<crate::storage::settings::TargetRate>,
     vsync: Option<bool>,
+    antialiasing: Option<bool>,
+}
+
+/// An on-or-off variable's value.
+fn switch(name: &str) -> Option<bool> {
+    crate::env_vars::var(name).and_then(|s| match s.to_ascii_lowercase().as_str() {
+        "on" | "1" | "true" => Some(true),
+        "off" | "0" | "false" => Some(false),
+        _ => None,
+    })
 }
 
 impl FrameLog {
@@ -280,11 +300,8 @@ impl FrameLog {
                 }
                 s.parse::<f32>().ok().filter(|f| f.is_finite() && *f > 0.0).map(TargetRate::Fixed)
             }),
-            vsync: crate::env_vars::var("FRAME_LOG_VSYNC").and_then(|s| match s.to_ascii_lowercase().as_str() {
-                "on" | "1" | "true" => Some(true),
-                "off" | "0" | "false" => Some(false),
-                _ => None,
-            }),
+            vsync: switch("FRAME_LOG_VSYNC"),
+            antialiasing: switch("FRAME_LOG_ANTIALIASING"),
         })
     }
 

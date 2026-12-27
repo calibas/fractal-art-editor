@@ -1681,6 +1681,7 @@ impl EguiLayer {
             render_scale: config_manager.system_settings().render_scale,
             upscaler: config_manager.system_settings().upscaler,
             render_physical_pixels: config_manager.system_settings().render_physical_pixels,
+            flame_antialiasing: config_manager.system_settings().flame_antialiasing,
             target_rate: config_manager.system_settings().target_rate,
             target_fps_now: self.governor_fps,
             export_fps: self.animation_export_settings.fps,
@@ -2696,6 +2697,7 @@ impl EguiLayer {
         if rendering.set_render_scale.is_some()
             || rendering.set_upscaler.is_some()
             || rendering.set_render_physical_pixels.is_some()
+            || rendering.set_flame_antialiasing.is_some()
             || rendering.set_target_rate.is_some()
         {
             let settings = config_manager.system_settings_mut();
@@ -2707,6 +2709,9 @@ impl EguiLayer {
             }
             if let Some(on) = rendering.set_render_physical_pixels {
                 settings.render_physical_pixels = on;
+            }
+            if let Some(on) = rendering.set_flame_antialiasing {
+                settings.flame_antialiasing = on;
             }
             if let Some(rate) = rendering.set_target_rate {
                 settings.target_rate = rate;

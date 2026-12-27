@@ -872,7 +872,7 @@ pub struct GpuParams {
     // flag is set. Mirror in shaders/core/header.wgsl.
     pub solid_strength: f32,    // Occlusion strength: 0 = off, 1 = hard surface
     pub surface_thickness: f32, // Depth shell accepted as "the surface" (world units)
-    pub depth_prime: u32,       // 1 = depth-priming batch (record depth, plot nothing)
+    pub depth_prime: u32,       // bit 0: depth-priming batch (record depth, plot nothing); 1-5: the slices a surface is found by; 8-9: one iteration in 2^this is counted; 10: lit
 
     // Post-symmetry — plot-time density replication. Each chaos-game
     // sample also deposits at K−1 mirrored/rotated positions before the
@@ -1155,18 +1155,22 @@ pub struct AccumulateParams {
     pub background_r: f32,  // Background color RGB (for blending when no samples)
     pub background_g: f32,
     pub background_b: f32,
-    pub _pad1: f32,
+    /// Samples in the accumulator before this batch.
+    pub samples_before: f32,
     /// Solid rendering depth-tightening reset (see accumulate.wgsl):
     /// discard a pixel's accumulated history when its nearest depth
     /// moves closer by more than ~1.5× this.
     pub surface_thickness: f32,
     /// 1 when the histogram carries the depth region AND accum_depth
-    /// is a real buffer.
+    /// is a real buffer; 2 when the surface is found by mass
+    /// (solid_surface.wgsl), where `accum_depth` is how much history
+    /// stands.
     pub has_depth: u32,
     /// 1 when `accum_count_buffer` is bound: the density is counted
     /// exactly (accumulate.wgsl's header).
     pub exact_count: u32,
-    pub _pad2: u32,
+    /// This batch's samples.
+    pub samples_batch: f32,
 }
 
 /// The most words a plan may have and learn its rates from the render
@@ -1224,6 +1228,9 @@ pub struct FlameBuffers {
     pub histogram_buffer_scratch: Buffer,
     // Whether histogram_buffer carries the solid-rendering depth region.
     pub solid_depth_region: bool,
+    /// With the depth region, the casting lights whose shadow maps have
+    /// ranges and counts beside the pixels'; `None` when nothing has.
+    pub surface_lights: Option<u32>,
 
     // Whether histogram_buffer carries the reachability-census tail
     // (census::TOTAL_WORDS u32s after the RGBD pixel data). Mutually
@@ -1653,11 +1660,11 @@ impl FlameBuffers {
             background_r: 0.0,  // Default black background
             background_g: 0.0,
             background_b: 0.0,
-            _pad1: 0.0,
+            samples_before: 0.0,
             surface_thickness: 0.0,
             has_depth: 0,
             exact_count: 0,
-            _pad2: 0,
+            samples_batch: 0.0,
         };
         let accumulate_params_buffer = device.create_buffer_init(&util::BufferInitDescriptor {
             label: Some("Accumulate Params Buffer"),
@@ -1949,6 +1956,7 @@ impl FlameBuffers {
             histogram_buffer,
             histogram_buffer_scratch,
             solid_depth_region: false,
+            surface_lights: None,
             census_region: false,
             accum_depth_buffer: None,
             accum_count_buffer: None,
@@ -2102,6 +2110,55 @@ impl FlameBuffers {
     /// bounds atomics and four SHADOW_MAP_RES² shadow maps (16 MiB).
     pub const SOLID_TAIL_BYTES: u64 = 32 + 4 * (Self::SHADOW_MAP_RES as u64 * Self::SHADOW_MAP_RES as u64) * 4;
 
+    /// Counts a cell keeps to find its surface by mass
+    /// (shaders/solid_surface.wgsl): in front of its range, the range's
+    /// slices, behind it.
+    pub const SURFACE_SLICES: u32 = 8;
+
+    /// Bytes of the cells' ranges and counts, past the shadow maps: the
+    /// pixels' and, for each of `lights` casting lights, a map's texels.
+    pub fn surface_aux_bytes(width: u32, height: u32, lights: u32) -> u64 {
+        let cells = width as u64 * height as u64 + lights as u64 * (Self::SHADOW_MAP_RES as u64).pow(2);
+        cells * (Self::SURFACE_SLICES as u64 + 2) * 4
+    }
+
+    /// Whether `limits` have room for a flame at this size with all it may
+    /// hold: for a 3D one, a solid's surface counts and four shadow maps'.
+    pub fn has_room(limits: &wgpu::Limits, width: u32, height: u32, solid: bool) -> bool {
+        let pixels = width as u64 * height as u64;
+        let bytes = if solid { pixels * 20 + Self::SOLID_TAIL_BYTES + Self::surface_aux_bytes(width, height, 4) } else { pixels * 16 };
+        bytes <= Self::buffer_room(limits)
+    }
+
+    fn buffer_room(limits: &wgpu::Limits) -> u64 {
+        (limits.max_storage_buffer_binding_size as u64).min(limits.max_buffer_size).min(u32::MAX as u64 * 4)
+    }
+
+    /// The cells the surface is found in, `slots` the maps' that cast, in
+    /// order; `None` where there are no counts.
+    pub fn surface_cells(&self, zoom: f32, slots: impl Iterator<Item = u32>) -> Option<crate::renderer::solid_surface::SurfaceCells<'_>> {
+        let lights = self.surface_lights? as usize;
+        let mut maps = [None; 4];
+        for (m, slot) in maps.iter_mut().zip(slots).take(lights) {
+            *m = Some(self.shadow_map_word_offset() + slot * Self::SHADOW_MAP_RES * Self::SHADOW_MAP_RES);
+        }
+        Some(crate::renderer::solid_surface::SurfaceCells {
+            buffer: &self.histogram_buffer,
+            standing: self.accum_depth_buffer.as_ref()?,
+            grid: (self.width, self.height),
+            // `project_3d_full`'s.
+            scale: self.width.min(self.height) as f64 * 0.25 * zoom.max(1e-6) as f64,
+            depth_offset: self.width * self.height * 4,
+            aux_offset: self.surface_aux_word_offset(),
+            maps,
+        })
+    }
+
+    /// Word offset of those ranges and counts.
+    pub fn surface_aux_word_offset(&self) -> u32 {
+        self.shadow_map_word_offset() + 4 * Self::SHADOW_MAP_RES * Self::SHADOW_MAP_RES
+    }
+
     /// Word offset of the shadow-map region inside the solid histogram
     /// (after RGBD + depth region + 8-word bounds tail).
     pub fn shadow_map_word_offset(&self) -> u32 {
@@ -2154,9 +2211,20 @@ impl FlameBuffers {
     /// Returns true when the buffer was recreated. No-op (and no cost) when
     /// the state already matches, so non-solid flames keep today's exact
     /// allocation.
-    pub fn set_solid_depth_region(&mut self, device: &Device, enabled: bool) -> bool {
-        if self.solid_depth_region == enabled {
+    ///
+    /// `lights` is how many casting lights' shadow maps want counts
+    /// (`surface_aux_bytes`). A buffer too large with them for the device
+    /// is made without: `surface_lights` is then `None`, and the surface is
+    /// the nearest sample.
+    pub fn set_solid_depth_region(&mut self, device: &Device, enabled: bool, lights: u32) -> bool {
+        let room = Self::buffer_room(&device.limits());
+        let plain = self.width as u64 * self.height as u64 * 20 + Self::SOLID_TAIL_BYTES;
+        let surface_lights = (enabled && plain + Self::surface_aux_bytes(self.width, self.height, lights) <= room).then_some(lights);
+        if self.solid_depth_region == enabled && self.surface_lights == surface_lights {
             return false;
+        }
+        if enabled && surface_lights.is_none() {
+            log::warn!("Solid rendering at {}x{}: no room for the surface's counts; it is the nearest sample", self.width, self.height);
         }
         let words: u64 = if enabled { 5 } else { 4 };
         // Tail regions when the depth region exists:
@@ -2166,7 +2234,9 @@ impl FlameBuffers {
         //    ordered-float atomicMax depth toward each light) — shadows
         //    at SPLAT resolution, written by the main pass, read by the
         //    shade pass, cleared with the depth region.
-        let tail: u64 = if enabled { Self::SOLID_TAIL_BYTES } else { 0 };
+        //  - the ranges and counts the surface is found by.
+        let aux = surface_lights.map_or(0, |n| Self::surface_aux_bytes(self.width, self.height, n));
+        let tail: u64 = if enabled { Self::SOLID_TAIL_BYTES + aux } else { 0 };
         let size = (self.width as u64) * (self.height as u64) * words * std::mem::size_of::<u32>() as u64 + tail;
         let old = std::mem::replace(&mut self.histogram_buffer, device.create_buffer(&BufferDescriptor {
             label: Some(if enabled {
@@ -2195,6 +2265,7 @@ impl FlameBuffers {
             }));
         }
         self.solid_depth_region = enabled;
+        self.surface_lights = surface_lights;
         true
     }
 

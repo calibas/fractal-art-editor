@@ -219,6 +219,12 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
 
     // Iterate
     for (var i = 0u; i < params.iterations_per_thread; i++) {
+{{#if SOLID}}
+{{#if OUTPUT_HISTOGRAM_DIRECT}}
+        // A solid with evidence to spare counts one iteration in 2^share.
+        let surface_quiet = (i & ((1u << ((params.depth_prime >> 8u) & 3u)) - 1u)) != 0u;
+{{/if}}
+{{/if}}
         // Save old position for speed calculation
         let old_pos = current;
 
@@ -868,15 +874,12 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                     let sproj = project_3d_full(svp);
                     if (sproj.pixel.x >= 0 && sproj.pixel.x < i32(params.width) &&
                         sproj.pixel.y >= 0 && sproj.pixel.y < i32(params.height)) {
-                        let s_d = -sproj.camera_space.z;
-                        let s_bits = bitcast<u32>(s_d);
-                        let s_ord = select(s_bits | 0x80000000u, ~s_bits, (s_bits & 0x80000000u) != 0u);
                         let s_idx = u32(sproj.pixel.y) * params.width + u32(sproj.pixel.x);
-                        atomicMax(&histogram[params.width * params.height * 4u + s_idx], ~s_ord);
+                        let s_ignored = surface_sample(params.width * params.height * 4u + s_idx, surface_aux_base() + s_idx * (surface_slices() + 2u), -sproj.camera_space.z, surface_slices(), surface_quiet);
                     }
                 }
                 // ...and the emitted geometry casts shadows too.
-                if (params.shadow_count > 0u) {
+                if (params.shadow_count > 0u && !surface_quiet) {
                     shadow_map_splat(svp);
                 }
 {{/if}}
@@ -1197,41 +1200,33 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
 {{#if OUTPUT_HISTOGRAM_DIRECT}}
                 // Depth region: one u32 per pixel at offset W*H*4 inside the
                 // histogram buffer (same binding — the buffer is allocated
-                // with the extra region only when this shader is built).
-                //
-                // Encoding: IEEE-754 bits made monotone (sign-flip trick),
-                // then INVERTED, so numerically LARGER encodings are NEARER
-                // samples and 0 means "no sample yet". A plain zero-clear
-                // therefore initializes the region, and `atomicMax` tracks
-                // the nearest depth. (NaN depths encode small and lose the
-                // max — harmlessly ignored.)
-                let sd_bits = bitcast<u32>(solid_d);
-                let sd_ord = select(sd_bits | 0x80000000u, ~sd_bits, (sd_bits & 0x80000000u) != 0u);
-                let sd_enc = ~sd_ord;
-                let solid_slot = params.width * params.height * 4u + pixel_idx;
-                let solid_prev = atomicMax(&histogram[solid_slot], sd_enc);
+                // with the extra region only when this shader is built),
+                // the pixel's surface; its range and counts are past the
+                // shadow maps (`surface_sample`).
+                let solid_near = surface_sample(params.width * params.height * 4u + pixel_idx, surface_aux_base() + pixel_idx * (surface_slices() + 2u), solid_d, surface_slices(), surface_quiet);
                 var solid_occ = 1.0;
-                if (params.depth_prime != 0u) {
+                if ((params.depth_prime & 1u) != 0u) {
                     // Priming batch right after a reset: record depth only,
                     // plot nothing — keeps interior ghosting out of the
-                    // accumulator while the depth buffer converges.
+                    // accumulator while there is no surface yet.
                     density_weight = 0.0;
-                } else {
-                    // Decode the nearest depth seen so far (incl. this sample).
-                    let near_ord = ~max(solid_prev, sd_enc);
-                    let near_bits = select(~near_ord, near_ord ^ 0x80000000u, (near_ord & 0x80000000u) != 0u);
-                    let d_near = bitcast<f32>(near_bits);
-                    if (solid_d > d_near + params.surface_thickness) {
-                        // Behind the surface shell: fade by solid_strength
-                        // (1 = fully occluded, 0 = classic transparency).
-                        solid_occ = 1.0 - params.solid_strength;
+                } else if (solid_d > solid_near.x + params.surface_thickness) {
+                    // Behind the surface shell, measured where the sample
+                    // is in the pixel (the surface may slope away through
+                    // it): fade by solid_strength (1 = fully occluded, 0 =
+                    // classic transparency), as far as the surface is
+                    // opaque.
+                    let solid_px = 4.0 * max(1.0 + params.perspective_strength * solid_near.x, 1.0e-3) / (f32(min(params.width, params.height)) * max(params.zoom, 1.0e-6));
+                    let solid_shell = surface_tilt(params.width * params.height * 4u, vec2<u32>(pixel_idx % params.width, pixel_idx / params.width), vec2<u32>(params.width, params.height), solid_near.x, solid_px, proj.within, params.surface_thickness, (params.depth_prime & 1024u) != 0u);
+                    if (solid_d > solid_near.x + solid_shell) {
+                        solid_occ = 1.0 - params.solid_strength * solid_near.y;
                         density_weight *= solid_occ;
                     }
                 }
                 // Light-space shadow maps (Stage 2): record this sample
                 // toward every enabled light. Accumulates during the
                 // priming batch too (it's depth-only data).
-                if (params.shadow_count > 0u) {
+                if (params.shadow_count > 0u && !surface_quiet) {
                     shadow_map_splat(plot_pos);
                 }
                 // Attractor bounds (subsampled 1/16 threads): running
@@ -1257,7 +1252,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 // far-fade dial and dimmed it against depth-comp
                 // (field-audited: fade 3.0 polluted the fraction by
                 // -13%, comp 1.0 by +6%).
-                if ((thread_id & 1023u) == 0u && params.depth_prime == 0u) {
+                if ((thread_id & 1023u) == 0u && (params.depth_prime & 1u) == 0u) {
                     let obase = params.width * params.height * 5u;
                     atomicAdd(&histogram[obase + 6u], u32(round(solid_occ * 16.0)));
                     atomicAdd(&histogram[obase + 7u], 16u);
@@ -1379,8 +1374,14 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 let sample_idx = atomicAdd(&sample_counter.count, 1u);
                 if (sample_idx < arrayLength(&samples)) {
                     samples[sample_idx] = Sample(
+{{#if SOLID}}
+                        // ...and where in the pixel, for the occlusion.
+                        f32(pixel.x) + min(proj.within.x, 0.99),
+                        f32(pixel.y) + min(proj.within.y, 0.99),
+{{else}}
                         f32(pixel.x),
                         f32(pixel.y),
+{{/if}}
                         clamp(final_color.r, 0.0, 1.0),
                         clamp(final_color.g, 0.0, 1.0),
                         clamp(final_color.b, 0.0, 1.0),

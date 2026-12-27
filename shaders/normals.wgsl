@@ -1,8 +1,8 @@
 // Solid-rendering normal estimation pass (Phase 1, à-trous pipeline).
 //
-// Extracts the shade pass's bilateral slope fit into its own full-image
-// pass: for every pixel with depth, estimate the camera-space normal
-// from the encoded nearest-depth field and write (normal.xyz, depth) to
+// For every pixel with a surface, the camera-space normal fitted to the
+// depths about it (`solid_normal`, solid_normal.wgsl; its length how far to
+// believe it), written as (normal.xyz, depth) to
 // an Rgba32Float texture. Pixels without depth write (0,0,0, 3e38).
 //
 // The à-trous smoothing passes (atrous.wgsl) then refine this texture
@@ -81,6 +81,13 @@ fn reconstruct(px: f32, py: f32, d: f32) -> vec3<f32> {
     return vec3<f32>(t * zr, -d);
 }
 
+// Every pixel has a depth of its own here.
+fn depth_cell() -> i32 {
+    return 1;
+}
+
+//__SOLID_NORMAL__
+
 @compute @workgroup_size(8, 8, 1)
 fn normals_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (gid.x >= sp.width || gid.y >= sp.height) {
@@ -94,44 +101,5 @@ fn normals_main(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
 
-    // Bilateral slope fit (see shade.wgsl's inline variant for the full
-    // rationale): average in-window per-pixel depth slopes over a 9x9
-    // neighborhood; the window rejects other surfaces at silhouettes.
-    let win = max(sp.surface_thickness, 0.005) * 3.0;
-    var sum_x = 0.0;
-    var w_x = 0.0;
-    var sum_y = 0.0;
-    var w_y = 0.0;
-    for (var oy = -4; oy <= 4; oy = oy + 1) {
-        for (var ox = -4; ox <= 4; ox = ox + 1) {
-            let nd = depth_at(px + ox, py + oy);
-            if (nd > 1.0e37 || abs(nd - d) > win) {
-                continue;
-            }
-            if (ox != 0) {
-                sum_x = sum_x + (nd - d) / f32(ox);
-                w_x = w_x + 1.0;
-            }
-            if (oy != 0) {
-                sum_y = sum_y + (nd - d) / f32(oy);
-                w_y = w_y + 1.0;
-            }
-        }
-    }
-    let dzdx = select(0.0, sum_x / w_x, w_x > 0.0);
-    let dzdy = select(0.0, sum_y / w_y, w_y > 0.0);
-
-    let pos = reconstruct(f32(px), f32(py), d);
-    let tangent_x = reconstruct(f32(px + 1), f32(py), d + dzdx) - pos;
-    let tangent_y = reconstruct(f32(px), f32(py + 1), d + dzdy) - pos;
-    var n = cross(tangent_y, tangent_x);
-    if (n.z < 0.0) {
-        n = -n;
-    }
-    let nlen = length(n);
-    if (nlen < 1e-12) {
-        textureStore(normals_out, vec2<i32>(px, py), vec4<f32>(0.0, 0.0, 1.0, d));
-        return;
-    }
-    textureStore(normals_out, vec2<i32>(px, py), vec4<f32>(n / nlen, d));
+    textureStore(normals_out, vec2<i32>(px, py), solid_normal(px, py, d));
 }

@@ -45,6 +45,13 @@ fn atrous_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     let s = i32(ap.stride);
+    // A normal's length is how far to believe it (solid_normal.wgsl). One
+    // little believed takes its neighbours' whatever way they face, and a
+    // believed neighbour counts for more; where they disagree the mean is
+    // short, and stays so.
+    let c_len = max(length(center.xyz), 1e-6);
+    let c_dir = center.xyz / c_len;
+    let believed = min(c_len, 1.0);
     var acc = vec3<f32>(0.0);
     var wsum = 0.0;
     for (var ky = 0; ky < 5; ky = ky + 1) {
@@ -60,10 +67,10 @@ fn atrous_main(@builtin(global_invocation_id) gid: vec3<u32>) {
             }
             let dz = (tap.w - center.w) / max(ap.sigma_z, 1e-6);
             let w_depth = exp(-dz * dz);
-            let ndot = max(dot(center.xyz, tap.xyz), 0.0);
+            let ndot = max(dot(c_dir, tap.xyz / max(length(tap.xyz), 1e-6)), 0.0);
             let w_normal = ndot * ndot;
             let w4 = w_normal * w_normal;      // ndot^4
-            let w = B3[kx] * B3[ky] * w_depth * w4 * w4; // ndot^8
+            let w = B3[kx] * B3[ky] * w_depth * mix(1.0, w4 * w4, believed); // ndot^8
             acc = acc + tap.xyz * w;
             wsum = wsum + w;
         }
@@ -71,9 +78,8 @@ fn atrous_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     var n = center.xyz;
     if (wsum > 1e-9) {
         let smoothed = acc / wsum;
-        let l = length(smoothed);
-        if (l > 1e-9) {
-            n = smoothed / l;
+        if (length(smoothed) > 1e-6) {
+            n = smoothed;
         }
     }
     textureStore(normals_out, vec2<i32>(px, py), vec4<f32>(n, center.w));

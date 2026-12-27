@@ -128,7 +128,7 @@ struct Params {
     // Mirror in `src/gpu/buffers.rs`.
     solid_strength: f32,     // Occlusion strength: 0 = off (transparent), 1 = hard surface
     surface_thickness: f32,  // Depth shell accepted as "the surface" (world units)
-    depth_prime: u32,        // 1 = depth-priming batch (record depth, plot nothing)
+    depth_prime: u32,        // bit 0: depth-priming batch (record depth, plot nothing); 1-5: the slices a surface is found by; 8-9: one iteration in 2^this is counted; 10: lit
     post_symmetry: PostSymmetry,  // Plot-time symmetry (gated by HAS_POST_SYMMETRY)
     // Light-space shadow maps (solid rendering Stage 2): ortho fit +
     // world-space light directions. shadow_count = 0 disables the
@@ -1004,6 +1004,7 @@ fn world_to_pixel_3d(p: vec3<f32>) -> vec2<i32> {
 struct Projection3D {
     pixel: vec2<i32>,
     camera_space: vec3<f32>,
+
 }
 
 fn project_3d_full(p: vec3<f32>) -> Projection3D {
@@ -1041,7 +1042,9 @@ fn project_3d_full(p: vec3<f32>) -> Projection3D {
     let pixel = center + transformed * scale;
     // floor, not i32(): truncating toward zero would fold the strip just
     // left of (above) the frame, (-1, 0), into column (row) 0.
+
     return Projection3D(vec2<i32>(i32(floor(pixel.x)), i32(floor(pixel.y))), camera_space);
+
 }
 
 // Convert 2D fractal coords to pixel coords
@@ -1329,6 +1332,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
 
     // Iterate
     for (var i = 0u; i < params.iterations_per_thread; i++) {
+
         // Save old position for speed calculation
         let old_pos = current;
 
@@ -1685,8 +1689,10 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 let sample_idx = atomicAdd(&sample_counter.count, 1u);
                 if (sample_idx < arrayLength(&samples)) {
                     samples[sample_idx] = Sample(
+
                         f32(pixel.x),
                         f32(pixel.y),
+
                         clamp(final_color.r, 0.0, 1.0),
                         clamp(final_color.g, 0.0, 1.0),
                         clamp(final_color.b, 0.0, 1.0),

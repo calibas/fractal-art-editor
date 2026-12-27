@@ -246,6 +246,17 @@ pub fn render_menu_bar(
                     {
                         menu_actions.rendering.set_render_physical_pixels = Some(physical);
                     }
+                    // A flame's: escape-time has its own antialiasing.
+                    ui.add_enabled_ui(chaos_game, |ui| {
+                        let mut doubled = menu_state.flame_antialiasing;
+                        if ui
+                            .checkbox(&mut doubled, t!("menu.flame_antialiasing"))
+                            .on_hover_text(t!("menu.tooltip_flame_antialiasing"))
+                            .changed()
+                        {
+                            menu_actions.rendering.set_flame_antialiasing = Some(doubled);
+                        }
+                    });
                 });
                 if let super::visibility::Vis::Grey(why) = scaling {
                     ui.weak(t!(why));

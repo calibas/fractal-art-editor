@@ -128,7 +128,7 @@ struct Params {
     // Mirror in `src/gpu/buffers.rs`.
     solid_strength: f32,     // Occlusion strength: 0 = off (transparent), 1 = hard surface
     surface_thickness: f32,  // Depth shell accepted as "the surface" (world units)
-    depth_prime: u32,        // 1 = depth-priming batch (record depth, plot nothing)
+    depth_prime: u32,        // bit 0: depth-priming batch (record depth, plot nothing); 1-5: the slices a surface is found by; 8-9: one iteration in 2^this is counted; 10: lit
     post_symmetry: PostSymmetry,  // Plot-time symmetry (gated by HAS_POST_SYMMETRY)
     // Light-space shadow maps (solid rendering Stage 2): ortho fit +
     // world-space light directions. shadow_count = 0 disables the
@@ -205,11 +205,173 @@ fn bounds_enc(v: f32) -> u32 {
     return select(b | 0x80000000u, ~b, (b & 0x80000000u) != 0u);
 }
 
+// Spliced into the flame shader (core/header.wgsl) and the exporter's
+// scatter (core/accumulate_samples.wgsl), after their `histogram`.
+
+// One sample of a cell -- a pixel's, or a shadow map texel's -- at depth
+// `d` (away from the eye, or from the light): recorded, and the cell's
+// surface returned (its depth, and its opacity).
+//
+// `depth_slot` is the word of the surface; `aux` the cell's range and
+// counts (shaders/solid_surface.wgsl): lo, hi, then `slices` counts --
+// in front of lo, the range's equal slices, from hi on. The surface is
+// then what that pass last found, and this only counts.
+//
+// A cell with no range yet (lo's bits 0: the first samples after a reset,
+// and always while a drag clears it each frame), or none to have (`aux` 0,
+// `slices` 0), keeps the nearest sample as its surface, and with counts to
+// keep, how many there were and the farthest.
+//
+// The surface's encoding: the depth's bits made monotone and INVERTED, so
+// larger is nearer, 0 is "no sample", and atomicMax keeps the nearest. Its
+// four lowest bits hold the opacity, 15 = whole.
+//
+// `quiet`: a sample not counted, where the render has evidence to spare
+// (`SurfacePass::share`): the surface is only read.
+fn surface_sample(depth_slot: u32, aux: u32, d: f32, slices: u32, quiet: bool) -> vec2<f32> {
+    if (slices != 0u && aux != 0u) {
+        if (quiet) {
+            let found = atomicLoad(&histogram[depth_slot]);
+            if (found == 0u) {
+                return vec2<f32>(3.0e38, 0.0);
+            }
+            return surface_decode(found);
+        }
+        let lo_bits = atomicLoad(&histogram[aux]);
+        if (lo_bits != 0u) {
+            let lo = bitcast<f32>(lo_bits);
+            let hi = bitcast<f32>(atomicLoad(&histogram[aux + 1u]));
+            let inner = slices - 2u;
+            var slice = 1u + min(u32(clamp((d - lo) / (hi - lo), 0.0, 1.0) * f32(inner)), inner - 1u);
+            if (d < lo) {
+                slice = 0u;
+            } else if (d >= hi) {
+                slice = slices - 1u;
+            }
+            atomicAdd(&histogram[aux + 2u + slice], 1u);
+            return surface_decode(atomicLoad(&histogram[depth_slot]));
+        }
+        atomicAdd(&histogram[aux + 2u], 1u);
+        atomicMax(&histogram[aux + 1u], surface_order(d));
+    }
+    let enc = ~surface_order(bitcast<f32>(bitcast<u32>(d) | 15u));
+    return surface_decode(max(atomicMax(&histogram[depth_slot], enc), enc));
+}
+
+// How far behind a pixel's surface (`here`, its nearest part) a sample may
+// lie and be of it: the shell (`shell`, `lit` or not) past where the surface
+// is at the sample's own place in the pixel, `within` it (0 to 1). Measured from the nearest part alone, a pixel near
+// a ball's edge hides the rest of its own surface, and the ball wears a dark
+// rim some pixels wide; and with all the pixel's depth let through, a bright
+// one, an edge-on surface having more samples to a pixel.
+//
+// The slope along each axis is the lesser of the two sides' where they
+// agree in sign, and none where they do not: a jump to another surface is
+// on one side only, and noise is on either. At most eight pixels' width a
+// pixel (`pixel`, in the world, at the surface).
+//
+// `base` is the first word of a `size` grid of surfaces, `at` the pixel.
+fn surface_tilt(base: u32, at: vec2<u32>, size: vec2<u32>, here: f32, pixel: f32, within: vec2<f32>, shell: f32, lit: bool) -> f32 {
+    let slot = base + at.y * size.x + at.x;
+    let across = surface_slope(slot, at.x, size.x, 1u, here, 8.0 * pixel);
+    let along = surface_slope(slot, at.y, size.y, size.x, here, 8.0 * pixel);
+    let slope = clamp(vec2<f32>(across.x, along.x), vec2<f32>(-8.0 * pixel), vec2<f32>(8.0 * pixel));
+    let from_nearest = select(vec2<f32>(1.0) - within, within, slope >= vec2<f32>(0.0));
+    // A lit surface's shell is as thick across it however it is turned, and
+    // the shade pass takes back what that adds; an unlit one has no pass to.
+    let facing = select(1.0, length(vec3<f32>(slope * vec2<f32>(across.y, along.y) / pixel, 1.0)), lit);
+    return dot(abs(slope), from_nearest) + shell * facing;
+}
+
+// The slope along an axis (`slot` the pixel's, `at` of `size` along it,
+// `stride` words a step), and how far to believe it is one (0 to 1): noise
+// seldom has the same on both sides.
+//
+// At a surface's edge one side is nothing, or another surface: a jump past
+// `steep`. The slope is then the other side's, believed if the step beyond
+// it has the same. (Unbelieved, the pixel would gather a facing surface's
+// samples where the next one in gathers a steep one's, and look the less
+// covered for it.)
+fn surface_slope(slot: u32, at: u32, size: u32, stride: u32, here: f32, steep: f32) -> vec2<f32> {
+    var before = 0u;
+    var after = 0u;
+    if (at > 0u) {
+        before = atomicLoad(&histogram[slot - stride]);
+    }
+    if (at + 1u < size) {
+        after = atomicLoad(&histogram[slot + stride]);
+    }
+    if (before == 0u && after == 0u) {
+        return vec2<f32>(0.0, 0.0);
+    }
+    var a = 0.0;
+    var b = 0.0;
+    if (before != 0u) {
+        a = here - surface_decode(before).x;
+    }
+    if (after != 0u) {
+        b = surface_decode(after).x - here;
+    }
+    var beyond = 0u;
+    var slope = 0.0;
+    if (before != 0u && (after == 0u || abs(b) > max(steep, 4.0 * abs(a)))) {
+        slope = a;
+        if (at > 1u) {
+            beyond = atomicLoad(&histogram[slot - 2u * stride]);
+        }
+        if (beyond == 0u) {
+            return vec2<f32>(a, 0.0);
+        }
+        b = here - a - surface_decode(beyond).x;
+    } else if (after != 0u && (before == 0u || abs(a) > max(steep, 4.0 * abs(b)))) {
+        slope = b;
+        if (at + 2u < size) {
+            beyond = atomicLoad(&histogram[slot + 2u * stride]);
+        }
+        if (beyond == 0u) {
+            return vec2<f32>(b, 0.0);
+        }
+        a = surface_decode(beyond).x - here - b;
+    }
+    let same = (a < 0.0) == (b < 0.0);
+    let least = min(abs(a), abs(b));
+    let belief = select(0.0, smoothstep(0.1, 0.5, least / max(max(abs(a), abs(b)), 1.0e-20)), same);
+    if (beyond != 0u) {
+        return vec2<f32>(slope, belief);
+    }
+    return vec2<f32>(select(0.0, select(b, a, abs(a) < abs(b)), same), belief);
+}
+
+fn surface_decode(enc: u32) -> vec2<f32> {
+    let ord = ~enc;
+    let bits = select(~ord, ord ^ 0x80000000u, (ord & 0x80000000u) != 0u);
+    return vec2<f32>(bitcast<f32>(bits), f32(bits & 15u) / 15.0);
+}
+
+// The bits of `v` as a u32 that rises with it.
+fn surface_order(v: f32) -> u32 {
+    let b = bitcast<u32>(v);
+    return select(b | 0x80000000u, ~b, (b & 0x80000000u) != 0u);
+}
+
+
+// The slices a surface is found by; 0, the nearest sample is it.
+fn surface_slices() -> u32 {
+    return (params.depth_prime >> 1u) & 31u;
+}
+
+// Where the ranges and counts begin: past the shadow maps' surfaces. The
+// pixels' come first, then each casting light's.
+fn surface_aux_base() -> u32 {
+    return params.width * params.height * 5u + 8u + 4u * 1024u * 1024u;
+}
+
 // Light-space shadow-map splat (solid rendering Stage 2). Each of up
 // to 4 enabled lights owns a SHADOW_MAP_RES² ortho depth map in the
 // histogram tail (after the depth region + bounds words): the map
-// stores the ordered-float MAX of dot(p − center, L) per texel — the
-// occluder closest to the light. Written for every plotted sample and
+// stores per texel the depth from the light of the surface it sees first
+// (`surface_sample`), as the ordered float of dot(p − center, L). A
+// light's `w` is 1 + its place among the maps' counts, or 1 with none. Written for every plotted sample and
 // every side-emitted point, so shadows resolve at SPLAT resolution
 // (the goal a voxel grid could never deliver). Runtime-gated by
 // shadow_count, so toggling Shadow Strength needs no shader rebuild.
@@ -238,11 +400,13 @@ fn shadow_map_splat(p: vec3<f32>) {
         let res = 1024u;
         let tx = min(u32(mu * f32(res)), res - 1u);
         let ty = min(u32(mv * f32(res)), res - 1u);
-        let dl = dot(rel, l_dir);
-        let db = bitcast<u32>(dl);
-        let de = select(db | 0x80000000u, ~db, (db & 0x80000000u) != 0u);
-        let slot = params.width * params.height * 5u + 8u + li * (res * res) + ty * res + tx;
-        atomicMax(&histogram[slot], de);
+        let texel = ty * res + tx;
+        let slot = params.width * params.height * 5u + 8u + li * (res * res) + texel;
+        var aux = 0u;
+        if (ld.w > 1.5) {
+            aux = surface_aux_base() + (params.width * params.height + (u32(ld.w) - 2u) * res * res + texel) * (surface_slices() + 2u);
+        }
+        let ignored = surface_sample(slot, aux, -dot(rel, l_dir), surface_slices(), false);
     }
 }
 
@@ -1033,6 +1197,10 @@ fn world_to_pixel_3d(p: vec3<f32>) -> vec2<i32> {
 struct Projection3D {
     pixel: vec2<i32>,
     camera_space: vec3<f32>,
+
+    // Where in the pixel, 0 to 1.
+    within: vec2<f32>,
+
 }
 
 fn project_3d_full(p: vec3<f32>) -> Projection3D {
@@ -1070,7 +1238,9 @@ fn project_3d_full(p: vec3<f32>) -> Projection3D {
     let pixel = center + transformed * scale;
     // floor, not i32(): truncating toward zero would fold the strip just
     // left of (above) the frame, (-1, 0), into column (row) 0.
-    return Projection3D(vec2<i32>(i32(floor(pixel.x)), i32(floor(pixel.y))), camera_space);
+
+    return Projection3D(vec2<i32>(i32(floor(pixel.x)), i32(floor(pixel.y))), camera_space, fract(pixel));
+
 }
 
 // Convert 2D fractal coords to pixel coords
@@ -1358,6 +1528,12 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
 
     // Iterate
     for (var i = 0u; i < params.iterations_per_thread; i++) {
+
+
+        // A solid with evidence to spare counts one iteration in 2^share.
+        let surface_quiet = (i & ((1u << ((params.depth_prime >> 8u) & 3u)) - 1u)) != 0u;
+
+
         // Save old position for speed calculation
         let old_pos = current;
 
@@ -1638,41 +1814,33 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
 
                 // Depth region: one u32 per pixel at offset W*H*4 inside the
                 // histogram buffer (same binding — the buffer is allocated
-                // with the extra region only when this shader is built).
-                //
-                // Encoding: IEEE-754 bits made monotone (sign-flip trick),
-                // then INVERTED, so numerically LARGER encodings are NEARER
-                // samples and 0 means "no sample yet". A plain zero-clear
-                // therefore initializes the region, and `atomicMax` tracks
-                // the nearest depth. (NaN depths encode small and lose the
-                // max — harmlessly ignored.)
-                let sd_bits = bitcast<u32>(solid_d);
-                let sd_ord = select(sd_bits | 0x80000000u, ~sd_bits, (sd_bits & 0x80000000u) != 0u);
-                let sd_enc = ~sd_ord;
-                let solid_slot = params.width * params.height * 4u + pixel_idx;
-                let solid_prev = atomicMax(&histogram[solid_slot], sd_enc);
+                // with the extra region only when this shader is built),
+                // the pixel's surface; its range and counts are past the
+                // shadow maps (`surface_sample`).
+                let solid_near = surface_sample(params.width * params.height * 4u + pixel_idx, surface_aux_base() + pixel_idx * (surface_slices() + 2u), solid_d, surface_slices(), surface_quiet);
                 var solid_occ = 1.0;
-                if (params.depth_prime != 0u) {
+                if ((params.depth_prime & 1u) != 0u) {
                     // Priming batch right after a reset: record depth only,
                     // plot nothing — keeps interior ghosting out of the
-                    // accumulator while the depth buffer converges.
+                    // accumulator while there is no surface yet.
                     density_weight = 0.0;
-                } else {
-                    // Decode the nearest depth seen so far (incl. this sample).
-                    let near_ord = ~max(solid_prev, sd_enc);
-                    let near_bits = select(~near_ord, near_ord ^ 0x80000000u, (near_ord & 0x80000000u) != 0u);
-                    let d_near = bitcast<f32>(near_bits);
-                    if (solid_d > d_near + params.surface_thickness) {
-                        // Behind the surface shell: fade by solid_strength
-                        // (1 = fully occluded, 0 = classic transparency).
-                        solid_occ = 1.0 - params.solid_strength;
+                } else if (solid_d > solid_near.x + params.surface_thickness) {
+                    // Behind the surface shell, measured where the sample
+                    // is in the pixel (the surface may slope away through
+                    // it): fade by solid_strength (1 = fully occluded, 0 =
+                    // classic transparency), as far as the surface is
+                    // opaque.
+                    let solid_px = 4.0 * max(1.0 + params.perspective_strength * solid_near.x, 1.0e-3) / (f32(min(params.width, params.height)) * max(params.zoom, 1.0e-6));
+                    let solid_shell = surface_tilt(params.width * params.height * 4u, vec2<u32>(pixel_idx % params.width, pixel_idx / params.width), vec2<u32>(params.width, params.height), solid_near.x, solid_px, proj.within, params.surface_thickness, (params.depth_prime & 1024u) != 0u);
+                    if (solid_d > solid_near.x + solid_shell) {
+                        solid_occ = 1.0 - params.solid_strength * solid_near.y;
                         density_weight *= solid_occ;
                     }
                 }
                 // Light-space shadow maps (Stage 2): record this sample
                 // toward every enabled light. Accumulates during the
                 // priming batch too (it's depth-only data).
-                if (params.shadow_count > 0u) {
+                if (params.shadow_count > 0u && !surface_quiet) {
                     shadow_map_splat(plot_pos);
                 }
                 // Attractor bounds (subsampled 1/16 threads): running
@@ -1698,7 +1866,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 // far-fade dial and dimmed it against depth-comp
                 // (field-audited: fade 3.0 polluted the fraction by
                 // -13%, comp 1.0 by +6%).
-                if ((thread_id & 1023u) == 0u && params.depth_prime == 0u) {
+                if ((thread_id & 1023u) == 0u && (params.depth_prime & 1u) == 0u) {
                     let obase = params.width * params.height * 5u;
                     atomicAdd(&histogram[obase + 6u], u32(round(solid_occ * 16.0)));
                     atomicAdd(&histogram[obase + 7u], 16u);

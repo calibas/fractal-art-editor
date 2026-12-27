@@ -79,16 +79,19 @@ struct AccumulateParams {
     background_r: f32, // Unused - kept for struct layout compatibility
     background_g: f32,
     background_b: f32,
-    _pad1: f32,
-    // Solid rendering: depth-tightening reset (see below). Only read
-    // when has_depth != 0 (the histogram carries the depth region and
-    // accum_depth is a real buffer).
+    // Samples in the accumulator before this batch (solid rendering).
+    samples_before: f32,
+    // Solid rendering (see below): 1 when the surface is the nearest
+    // sample (the depth-tightening reset; `accum_depth` holds a depth), 2
+    // when it is found by mass (`accum_depth` holds how much of the
+    // history stands). 0: `accum_depth` is a dummy.
     surface_thickness: f32,
     has_depth: u32,
     // 1 when `accum_count` is a real buffer: the density is counted
     // exactly (see the header). 0: a dummy is bound, never touched.
     exact_count: u32,
-    _pad2: u32,
+    // This batch's samples (solid rendering).
+    samples_batch: f32,
 }
 
 @group(0) @binding(0) var previous_accumulation: texture_2d<f32>;
@@ -138,7 +141,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
     // batches (and makes the shade pass's occlusion repair pop when it
     // hands the pixel back to "own data"). Discard it instead: the
     // pixel restarts cleanly from its first front-surface samples.
-    if (params.has_depth != 0u && !is_overwrite_mode) {
+    if (params.has_depth == 1u && !is_overwrite_mode) {
         let pi = global_id.y * params.width + global_id.x;
         let denc = histogram[params.width * params.height * 4u + pi];
         if (denc != 0u) {
@@ -175,6 +178,26 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
     let color_scale = HISTOGRAM_COLOR_SCALE;
     let new_density = scaled_density / color_scale;
     var total_density = prev.a + new_density;
+
+    // Solid rendering by mass: a pixel whose surface moved gathered part of
+    // its history behind the old one, and `accum_depth` says how many
+    // samples' worth still stands (solid_surface.wgsl; 0: all). The density
+    // is then the RATE over what stands and this batch, times every sample
+    // so far -- what the tonemap divides by -- so an outweighed history
+    // never leaves the pixel dark. Not beside the exact count, which only
+    // a render long past moving binds.
+    var history = prev.a;
+    if (params.has_depth == 2u && !is_overwrite_mode && params.exact_count == 0u) {
+        let si = global_id.y * params.width + global_id.x;
+        let stands = bitcast<f32>(accum_depth[si]);
+        if (stands > 0.0 && params.samples_before > 0.0) {
+            let weight = stands + params.samples_batch;
+            history = prev.a * min(stands / params.samples_before, 1.0);
+            total_density = (history + new_density) * ((params.samples_before + params.samples_batch) / weight);
+            accum_depth[si] = bitcast<u32>(weight);
+            prev.a = total_density;
+        }
+    }
 
     // The exact count, when bound. An empty history (`prev.a == 0`:
     // overwrite, the depth reset, a clear, never hit) empties the count
@@ -222,7 +245,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
     // The delta form `prev + (new - prev) * α`, in every mode:
     // algebraically the density-weighted mean in cumulative mode, and
     // it does not round `1 - α` (see the header).
-    let cumulative_alpha = new_density / total_density;
+    let cumulative_alpha = new_density / select(total_density, history + new_density, params.has_depth == 2u && params.exact_count == 0u);
     let alpha = select(cumulative_alpha, params.blend_factor, params.use_fixed_ema == 1u);
     let blended_rgb = prev.rgb + (new_color - prev.rgb) * alpha;
 

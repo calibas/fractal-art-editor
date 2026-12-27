@@ -202,7 +202,7 @@ field_class!(
     preserve_z, reset_orbits, zoom, pan_x, pan_y, rotation, camera_rotation_x,
     camera_rotation_y, camera_bank, camera_x, camera_y, camera_z, perspective_strength,
     dof_focus_distance, dof_blur_strength, fog_strength, fog_start, depth_density_compensation,
-    far_density_fade, far_density_fade_start, solid_strength, surface_thickness, filter_radius,
+    far_density_fade, far_density_fade_start, solid_strength, surface_thickness, surface_density, filter_radius,
     filter_blur_edges, density_scale, speed_factor, max_iterations, blend_factor,
     use_dynamic_blend, color_mode, path_map_style, path_map_level, importance,
     cylinder_targeting, cylinder_always, cylinder_planner, cylinder_completeness, cylinder_trim,

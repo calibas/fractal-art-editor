@@ -888,11 +888,29 @@ pub struct FlameRenderer {
     /// the state that leaves the shader byte-identical.
     cylinders: Option<std::sync::Arc<crate::scene::cylinder::Cylinders>>,
     surface_thickness: f32, // Solid rendering: depth shell (world units)
+    /// Solid rendering: the mass that makes a surface
+    /// (`FractalConfig::surface_density`), the pass that finds it, made on
+    /// first use, and the samples dispatched but never plotted (a priming
+    /// batch's), which the accumulator must not count.
+    surface_density: f32,
+    solid_surface: Option<crate::renderer::solid_surface::SurfacePass>,
+    /// Closes the gaps in a solid's surface (`SolidShadingSettings::gap_size`),
+    /// there while it does; and whether what it reads changed since.
+    gap_pass: Option<crate::renderer::gap_pass::GapPass>,
+    gap_dirty: bool,
+    unplotted: u64,
+    /// Priming dispatches a one-shot render spends finding the surface
+    /// before it plots (`set_surface_primes`; the app, 1, shows what it has
+    /// at once), and those left of this render's.
+    surface_primes: u32,
+    primes_left: u32,
     needs_depth_prime: bool, // Next compute batch records depth only (set on reset while solid)
     solid_shading: crate::config::SolidShadingSettings, // Phase 1 lighting (shade pass); active() => depth capture even at solid_strength 0
     shade_pass: crate::renderer::shade_pass::ShadePass, // Deferred shade pass (dispatched only when shading is active)
     dof_pass: crate::renderer::dof_pass::DofPass, // Post-process DoF (solid mode; at-splat DoF compiles out under SOLID)
     dof_dirty: bool, // DoF input (shade output / accumulator) changed since the last DoF dispatch
+    /// Readings of `solid_density_fraction` since the solid was turned on.
+    solid_readings: u32,
     solid_density_fraction: f32, // Measured accepted/dispatched fraction (1.0 = no correction); scales tonemap sample_density
     /// Measured share of plot attempts that landed inside the frame
     /// (1.0 = no correction). Scales the tonemap's `sample_density` so
@@ -1312,6 +1330,13 @@ impl FlameRenderer {
             importance: Default::default(),
             cylinders: None,
             surface_thickness: crate::config::DEFAULT_SURFACE_THICKNESS,
+            surface_density: crate::config::DEFAULT_SURFACE_DENSITY,
+            solid_surface: None,
+            gap_pass: None,
+            gap_dirty: true,
+            unplotted: 0,
+            surface_primes: 1,
+            primes_left: 0,
             needs_depth_prime: false,
             solid_shading: crate::config::SolidShadingSettings::default(),
             // Sized on first use (`run_shade_pass`): its four full-frame
@@ -1322,6 +1347,7 @@ impl FlameRenderer {
             shade_pass: crate::renderer::shade_pass::ShadePass::new(device, 1, 1),
             dof_pass: crate::renderer::dof_pass::DofPass::new(device),
             dof_dirty: true,
+            solid_readings: 0,
             solid_density_fraction: 1.0,
             frame_coverage_fraction: 1.0,
             leak_probe: [0.0; 4],
@@ -1463,7 +1489,8 @@ impl FlameRenderer {
         // Bind groups referencing the histogram are recreated just below.
         let solid_enabled = (self.solid_strength > 0.0 || self.solid_shading.active())
             && matches!(self.current_render_mode, crate::scene::transforms::RenderMode::ThreeD);
-        self.buffers.set_solid_depth_region(device, solid_enabled);
+        let lights = Self::casting_lights(solid_enabled, &self.solid_shading);
+        self.buffers.set_solid_depth_region(device, solid_enabled, lights);
         self.buffers.set_census_region(device, self.census);
         self.needs_depth_prime = solid_enabled;
         // The shade pass follows on its next run (`run_shade_pass`), so a
@@ -1656,6 +1683,7 @@ impl FlameRenderer {
         // blending against it would motion-ghost).
         self.shade_pass.reset_temporal();
         self.shade_dirty = true;
+        self.gap_dirty = true;
         self.dof_dirty = true;
 
         // Clear accumulation buffers
@@ -1764,15 +1792,38 @@ impl FlameRenderer {
         // rendering is active) records depth only — the SOLID shader path
         // zeroes every sample's plot weight — so the accumulator never
         // ingests interior samples gated against an empty depth buffer.
-        let depth_prime_flag: u32 = if self.needs_depth_prime {
-            self.needs_depth_prime = false;
-            1
-        } else {
-            0
-        };
-
         let sh_fit = self.frozen_shadow_fit.unwrap_or_else(|| self.shadow_placement(zoom, pan_x, pan_y, camera_rotation_x, camera_rotation_y, camera_bank, [camera_x, camera_y, camera_z]));
         let sh_dirs = self.shadow_light_dirs(camera_rotation_x, camera_rotation_y, camera_bank);
+        let first = std::mem::take(&mut self.needs_depth_prime);
+        if first {
+            self.primes_left = if self.buffers.surface_lights.is_some() { self.surface_primes.max(1) } else { 1 };
+        }
+        let priming = self.primes_left > 0;
+        self.primes_left = self.primes_left.saturating_sub(1);
+        let mut depth_prime_flag = u32::from(priming) | (u32::from(self.solid_shading.active()) << 10);
+        if self.buffers.surface_lights.is_some() {
+            // The surface by mass (solid_surface.wgsl): found from the
+            // counts of the epoch before this dispatch, where one ends. A
+            // drag's frame clears the counts, so each starts again.
+            depth_prime_flag |= crate::gpu::buffers::FlameBuffers::SURFACE_SLICES << 1;
+            let surface = self.solid_surface.get_or_insert_with(|| crate::renderer::solid_surface::SurfacePass::new(device));
+            if first || (self.overwrite_mode && !self.continuing_frame) {
+                surface.restart();
+            } else if surface.due() {
+                let view = crate::renderer::solid_surface::SurfaceView {
+                    perspective: self.perspective_strength,
+                    strength: self.solid_strength,
+                    thickness: self.surface_thickness,
+                    density: self.surface_density,
+                    shadow_radius: sh_fit.1,
+                };
+                let casting = (0..4u32).filter(|&i| sh_dirs.1[i as usize][3] > 1.5);
+                if let Some(cells) = self.buffers.surface_cells(zoom, casting) {
+                    surface.run(device, queue, encoder, cells, view, self.samples_in_buffer);
+                }
+            }
+            depth_prime_flag |= surface.share() << 8;
+        }
         let params = GpuParams {
             num_transforms: self.num_transforms,
             iterations_per_thread,
@@ -1859,6 +1910,12 @@ impl FlameRenderer {
         } else {
             num_workgroups as u64 * threads_per_workgroup * plotted_per_thread
         };
+        if let Some(surface) = &mut self.solid_surface {
+            surface.counted(samples_this_frame);
+        }
+        if priming {
+            self.unplotted += samples_this_frame;
+        }
         // The words' counters count every dispatch, folded into the
         // picture or not; so does what each word was expected to be drawn.
         if let Some(r) = &mut self.rates {
@@ -1979,8 +2036,13 @@ impl FlameRenderer {
     /// Run accumulation pass to blend new samples with previous accumulation
     pub fn accumulate_pass(&mut self, encoder: &mut CommandEncoder, queue: &Queue, device: &Device, samples_this_frame: u64) {
         self.shade_dirty = true;
+        self.gap_dirty = true;
         self.dof_dirty = true;
+        // A priming batch plotted nothing; counted, it left a short render
+        // of a solid darker than a long one.
+        let samples_this_frame = samples_this_frame - std::mem::take(&mut self.unplotted).min(samples_this_frame);
         self.samples_accumulated += samples_this_frame;
+        let samples_before = if self.overwrite_mode { 0 } else { self.samples_in_buffer };
 
         // Update effective_iterations (for brightness) only when NOT in overwrite mode
         // This prevents brightness flash when exiting overwrite/preview mode
@@ -2057,13 +2119,15 @@ impl FlameRenderer {
             background_r: self.background_color[0],
             background_g: self.background_color[1],
             background_b: self.background_color[2],
-            _pad1: 0.0,
+            samples_before: samples_before as f32,
             surface_thickness: self.surface_thickness,
-            has_depth: u32::from(
-                self.buffers.solid_depth_region && self.buffers.accum_depth_buffer.is_some(),
-            ),
+            has_depth: match (self.buffers.solid_depth_region && self.buffers.accum_depth_buffer.is_some(), self.buffers.surface_lights) {
+                (false, _) => 0,
+                (true, None) => 1,
+                (true, Some(_)) => 2,
+            },
             exact_count: u32::from(self.buffers.accum_count_buffer.is_some()),
-            _pad2: 0,
+            samples_batch: samples_this_frame as f32,
         };
 
         self.buffers.update_accumulate_params(queue, &params);
@@ -2429,8 +2493,56 @@ impl FlameRenderer {
         self.palette_generation
     }
 
+    /// The flame as it was plotted, its gaps closed where they are.
     pub fn get_accumulation_view(&self) -> &TextureView {
-        self.buffers.current_accumulation_view()
+        match &self.gap_pass {
+            Some(closed) => closed.picture(),
+            None => self.buffers.current_accumulation_view(),
+        }
+    }
+
+    /// Whether a solid's gaps are closed: the tone map then reads
+    /// [`Self::get_accumulation_view`], not the accumulator.
+    pub fn closes_gaps(&self) -> bool {
+        self.gap_pass.is_some()
+    }
+
+    /// Close the gaps in a solid's surface, for what comes after; no pass,
+    /// and nothing held, where none are to be.
+    fn close_gaps(&mut self, device: &Device, queue: &Queue, encoder: &mut CommandEncoder, zoom: f32, shadow_radius: Option<f32>) {
+        let wanted = self.solid_shading.gap_size > 0.0
+            && matches!(self.current_render_mode, crate::scene::transforms::RenderMode::ThreeD)
+            && self.buffers.solid_depth_region;
+        if !wanted {
+            if let Some(gone) = self.gap_pass.take() {
+                // Not destroyed: this frame's encoder may still name it.
+                drop(gone);
+                self.dof_dirty = true;
+            }
+            return;
+        }
+        if self.gap_pass.is_some() && !self.gap_dirty {
+            return;
+        }
+        self.gap_dirty = false;
+        self.dof_dirty = true;
+        let mut used = [false; 4];
+        for (u, l) in used.iter_mut().zip(&self.solid_shading.lights) {
+            *u = l.directional_on() && l.intensity > 0.0;
+        }
+        let pass = self.gap_pass.get_or_insert_with(|| crate::renderer::gap_pass::GapPass::new(device));
+        let view = crate::renderer::gap_pass::GapView {
+            source: &self.buffers.histogram_buffer,
+            depth_offset: self.width * self.height * 4,
+            width: self.width,
+            height: self.height,
+            maps: shadow_radius.map(|r| (self.buffers.shadow_map_word_offset(), r, used)),
+            zoom,
+            perspective: self.perspective_strength,
+            thickness: self.surface_thickness,
+            gap: self.solid_shading.gap_size,
+        };
+        pass.run(device, queue, encoder, &view, self.buffers.current_accumulation_view());
     }
 
     /// The viewport's render scale (docs/archive/projects/quality-governor.md):
@@ -2474,6 +2586,9 @@ impl FlameRenderer {
         camera_y: f32,
         camera_z: f32,
     ) -> bool {
+        let shadows = (self.shadow_capture_wanted() && self.buffers.solid_depth_region)
+            .then(|| self.frozen_shadow_fit.unwrap_or_else(|| self.shadow_placement(zoom, pan_x, pan_y, camera_rotation_x, camera_rotation_y, camera_bank, [camera_x, camera_y, camera_z])));
+        self.close_gaps(device, queue, encoder, zoom, shadows.map(|(_, radius)| radius));
         let lit = self.solid_shading.active()
             && matches!(self.current_render_mode, crate::scene::transforms::RenderMode::ThreeD)
             && self.buffers.solid_depth_region;
@@ -2495,16 +2610,22 @@ impl FlameRenderer {
         // The shade output is about to change (settling counts too) —
         // any DoF built on it is stale.
         self.dof_dirty = true;
-        let sh_fit = self.frozen_shadow_fit.unwrap_or_else(|| self.shadow_placement(zoom, pan_x, pan_y, camera_rotation_x, camera_rotation_y, camera_bank, [camera_x, camera_y, camera_z]));
         // Its textures at the frame's size: made here, the first time a
         // solid is lit (a no-op once they are).
         self.shade_pass.resize(device, self.width, self.height);
+        self.shade_pass.set_even_density(self.sample_density());
+        let pixels = self.width * self.height;
+        let (picture, depths, maps_offset) = match &self.gap_pass {
+            Some(closed) => (closed.picture(), (closed.depths(), 0), pixels),
+            // The depth region inside the histogram.
+            None => (self.buffers.current_accumulation_view(), (&self.buffers.histogram_buffer, pixels * 4), self.buffers.shadow_map_word_offset()),
+        };
         self.shade_pass.run(
             device,
             queue,
             encoder,
-            self.buffers.current_accumulation_view(),
-            &self.buffers.histogram_buffer,
+            picture,
+            depths,
             &self.solid_shading,
             zoom,
             rotation,
@@ -2513,11 +2634,7 @@ impl FlameRenderer {
             self.perspective_strength,
             self.surface_thickness,
             (camera_rotation_x, camera_rotation_y, camera_bank, [camera_x, camera_y, camera_z]),
-            if self.shadow_capture_wanted() && self.buffers.solid_depth_region {
-                Some((self.buffers.shadow_map_word_offset(), sh_fit.0, sh_fit.1))
-            } else {
-                None
-            },
+            shadows.map(|(centre, radius)| (maps_offset, centre, radius)),
             // Post-lighting fog (owned by the shade pass when active).
             if self.fog_in_shade() {
                 (self.fog_strength, self.fog_start,
@@ -2532,6 +2649,19 @@ impl FlameRenderer {
             if self.overwrite_mode { 0.0 } else { 0.85 },
         );
         true
+    }
+
+    /// Shade again at the next pass, for a timing.
+    #[cfg(test)]
+    pub(crate) fn touch_shade(&mut self) {
+        self.shade_dirty = true;
+        self.gap_dirty = true;
+    }
+
+    /// The next light is not blended with the last: for a picture lit only
+    /// now and then, whose light would lag it by seconds.
+    pub fn forget_last_light(&mut self) {
+        self.shade_pass.reset_temporal();
     }
 
     /// Shaded output view (valid after `run_shade_pass` returned true).
@@ -2567,15 +2697,22 @@ impl FlameRenderer {
         let input: &TextureView = if shade_ran {
             self.shade_pass.output_view()
         } else {
-            self.buffers.current_accumulation_view()
+            match &self.gap_pass {
+                Some(closed) => closed.picture(),
+                None => self.buffers.current_accumulation_view(),
+            }
+        };
+        let (depths, depth_offset) = match &self.gap_pass {
+            Some(closed) => (closed.depths(), 0),
+            None => (&self.buffers.histogram_buffer, self.width * self.height * 4),
         };
         self.dof_pass.run(
             device,
             queue,
             encoder,
             input,
-            &self.buffers.histogram_buffer,
-            self.width * self.height * 4, // depth region inside the histogram
+            depths,
+            depth_offset,
             self.width,
             self.height,
             zoom,
@@ -2602,6 +2739,7 @@ impl FlameRenderer {
         // would lag/ghost the edit — restart the temporal history.
         self.shade_pass.reset_temporal();
         self.shade_dirty = true;
+        self.gap_dirty = true;
         self.dof_dirty = true;
     }
 
@@ -2740,6 +2878,26 @@ impl FlameRenderer {
         if self.fog_in_shade() { 0.0 } else { self.fog_strength }
     }
 
+    /// Dispatches this renderer spends finding a solid's surface, plotting
+    /// nothing, after each restart: for a one-shot render, whose picture is
+    /// then never gathered behind a surface still settling.
+    pub fn set_surface_primes(&mut self, dispatches: u32) {
+        self.surface_primes = dispatches.max(1);
+    }
+
+    /// Whether the next dispatch is one of those, and plots nothing.
+    pub fn primes_next(&self) -> bool {
+        self.needs_depth_prime || self.primes_left > 0
+    }
+
+    /// How many shadow maps keep the counts their surfaces are found by.
+    fn casting_lights(solid_enabled: bool, shading: &crate::config::SolidShadingSettings) -> u32 {
+        if !(solid_enabled && shading.shadow_strength > 0.0) {
+            return 0;
+        }
+        shading.lights.iter().take(4).filter(|l| l.directional_on() && l.intensity > 0.0).count() as u32
+    }
+
     /// Whether shadow maps should capture for the current settings.
     pub fn shadow_capture_wanted(&self) -> bool {
         self.solid_shading.shadow_strength > 0.0
@@ -2753,27 +2911,17 @@ impl FlameRenderer {
     /// order matches the lights array so the shade lookup maps
     /// light i ↔ map i directly.
     fn shadow_light_dirs(&self, camera_rotation_x: f32, camera_rotation_y: f32, camera_bank: f32) -> (u32, [[f32; 4]; 4]) {
-        let mut dirs = [[0.0f32; 4]; 4];
         if !self.shadow_capture_wanted() {
-            return (0, dirs);
+            return (0, [[0.0f32; 4]; 4]);
         }
         let rows = crate::renderer::shade_pass::effective_camera_rows(
             camera_rotation_x, camera_rotation_y, camera_bank);
-        for (i, l) in self.solid_shading.lights.iter().enumerate().take(4) {
-            // A point or a headlamp has no world to sit in here.
-            if !(l.directional_on() && l.intensity > 0.0) {
-                continue;
-            }
-            let az = l.azimuth.to_radians();
-            let el = l.elevation.to_radians();
-            // Camera-space direction TO the light (same formula as the
-            // shade pass), rotated to world by E^T.
-            let c = [el.cos() * az.sin(), el.sin(), el.cos() * az.cos()];
-            let mut w = [0.0f32; 3];
-            for k in 0..3 {
-                w[k] = c[0] * rows[0][k] + c[1] * rows[1][k] + c[2] * rows[2][k];
-            }
-            dirs[i] = [w[0], w[1], w[2], 1.0];
+        let mut dirs = crate::renderer::shade_pass::splat_light_dirs_world(&self.solid_shading.lights, &rows);
+        // A casting light's `w` says where its map's counts are, in the
+        // order they were made in (`shadow_map_splat`).
+        let counted = self.buffers.surface_lights.unwrap_or(0) as usize;
+        for (place, d) in dirs.iter_mut().filter(|d| d[3] > 0.0).enumerate().take(counted) {
+            d[3] = 2.0 + place as f32;
         }
         (4, dirs)
     }
@@ -2889,6 +3037,12 @@ impl FlameRenderer {
         Some(words)
     }
 
+    /// The share of the samples the tone map takes a solid to have kept.
+    #[cfg(test)]
+    pub(crate) fn kept_fraction(&self) -> f32 {
+        self.solid_density_fraction
+    }
+
     /// Interactive-path density-stats tick (solid brightness renorm):
     /// pumps the async measurement and encodes a fresh reduction every N
     /// frames while occlusion is actively culling. Call once per frame,
@@ -2898,13 +3052,21 @@ impl FlameRenderer {
         // Attractor-bounds tick (shadow-map auto-fit): async readback of
         // the 8-word tail. Applied to `measured_bounds` immediately; the
         // frozen fit only picks it up at the next reset (frozen per run).
+        // The tail's other two words, a solid's brightness, are wanted
+        // sooner; the bounds are not, since the first ones fix the run's
+        // shadow maps, and are taken from one reading in `OFTEN`.
+        const OFTEN: u32 = 4;
+        let every = crate::renderer::density_stats::BoundsTracker::INTERVAL;
         let mut occ_words: Option<(u32, u32)> = None;
         if self.buffers.solid_depth_region {
             let off = self.bounds_tail_offset();
-            if let Some(words) = self.bounds_stats.tick(device, encoder, &self.buffers.histogram_buffer, off) {
-                if let Some(b) = crate::renderer::density_stats::decode_bounds(&words) {
-                    self.measured_bounds = Some(b);
-                    self.bounds_dirty = true;
+            if let Some(words) = self.bounds_stats.tick(device, encoder, &self.buffers.histogram_buffer, off, every / OFTEN) {
+                self.solid_readings = self.solid_readings.wrapping_add(1).max(1);
+                if self.solid_readings % OFTEN == 0 {
+                    if let Some(b) = crate::renderer::density_stats::decode_bounds(&words) {
+                        self.measured_bounds = Some(b);
+                        self.bounds_dirty = true;
+                    }
                 }
                 occ_words = Some((words[6], words[7]));
             }
@@ -2914,7 +3076,7 @@ impl FlameRenderer {
         // histogram tail, so no render mode or region has to be on.
         if self.auto_exposure || self.leak_probe[2] > 0.0 {
             if let Some(words) =
-                self.coverage_stats.tick(device, encoder, &self.buffers.coverage_buffer, 0)
+                self.coverage_stats.tick(device, encoder, &self.buffers.coverage_buffer, 0, every)
             {
                 if self.auto_exposure {
                     if let Some(measured) = Self::coverage_from(words[0], words[1]) {
@@ -2941,6 +3103,7 @@ impl FlameRenderer {
             && self.buffers.solid_depth_region;
         if !active {
             self.solid_density_fraction = 1.0;
+            self.solid_readings = 0;
             return;
         }
         // OCCLUSION-ONLY survival fraction from the tail counters (see
@@ -2953,9 +3116,13 @@ impl FlameRenderer {
             // fraction rather than let a saturated ratio drift.
             if den > 0 && den < 3_000_000_000 {
                 let measured = (num as f32 / den as f32).clamp(0.005, 1.0);
-                // EMA: brightness scalar — smooth over the measurement
-                // lag so fraction drift never pumps the image.
-                self.solid_density_fraction = self.solid_density_fraction * 0.7 + measured * 0.3;
+                // The first is taken whole: eased in from 1, a solid that
+                // keeps one sample in sixteen stayed dim for hundreds of
+                // frames. After it, lightly smoothed over a drag's frames,
+                // each its own small count; a still's is of the whole run,
+                // and steady.
+                let taken = if self.solid_readings <= 1 { 1.0 } else { 0.5 };
+                self.solid_density_fraction += (measured - self.solid_density_fraction) * taken;
             }
         }
     }
@@ -3429,6 +3596,7 @@ impl FlameRenderer {
         // Depth capture activates for occlusion OR lighting (see update_flame).
         self.solid_strength = config.solid_strength;
         self.surface_thickness = config.surface_thickness;
+        self.surface_density = config.surface_density;
         self.solid_shading = config.solid_shading.clone();
         // load_config is a full reset point: drop the shade temporal
         // history and force a fresh shade. The VIDEO EXPORT path loads a
@@ -3439,10 +3607,12 @@ impl FlameRenderer {
         // runs in overwrite mode where the blend is disabled).
         self.shade_pass.reset_temporal();
         self.shade_dirty = true;
+        self.gap_dirty = true;
         self.dof_dirty = true;
         let solid_enabled = (config.solid_strength > 0.0 || self.solid_shading.active())
             && matches!(config.render_mode, crate::scene::transforms::RenderMode::ThreeD);
-        let rebind = self.buffers.set_solid_depth_region(device, solid_enabled);
+        let lights = Self::casting_lights(solid_enabled, &self.solid_shading);
+        let rebind = self.buffers.set_solid_depth_region(device, solid_enabled, lights);
         if rebind {
             self.compute_bind_group = self.pipelines.create_compute_bind_group(device, &self.buffers);
             self.accumulate_bind_group = self.pipelines.create_accumulate_bind_group(device, &self.buffers);
@@ -3624,7 +3794,7 @@ impl FlameRenderer {
             c.background_color, c.filter_radius, c.filter_blur_edges,
             c.render_mode, c.perspective_strength, c.depth_density_compensation,
             c.far_density_fade, c.far_density_fade_start, c.preserve_z, c.reset_orbits,
-            c.solid_strength, c.surface_thickness, c.solid_shading.clone(),
+            c.solid_strength, c.surface_thickness, c.surface_density, c.solid_shading.clone(),
         );
     }
 
@@ -3637,7 +3807,7 @@ impl FlameRenderer {
     }
 
     /// Update the flame being rendered
-    pub fn update_flame(&mut self, device: &Device, queue: &Queue, flame: &Flame, iterations_per_thread: u32, burn_in: u32, zoom: f32, pan_x: f32, pan_y: f32, rotation: f32, camera_rotation_x: f32, camera_rotation_y: f32, camera_bank: f32, camera_x: f32, camera_y: f32, camera_z: f32, speed_factor: f32, dof_focus_distance: f32, dof_blur_strength: f32, fog_strength: f32, fog_start: f32, background_color: [f32; 3], filter_radius: f32, filter_blur_edges: f32, render_mode: crate::scene::transforms::RenderMode, perspective_strength: f32, depth_density_compensation: f32, far_density_fade: f32, far_density_fade_start: f32, preserve_z: bool, reset_orbits: bool, solid_strength: f32, surface_thickness: f32, solid_shading: crate::config::SolidShadingSettings) {
+    pub fn update_flame(&mut self, device: &Device, queue: &Queue, flame: &Flame, iterations_per_thread: u32, burn_in: u32, zoom: f32, pan_x: f32, pan_y: f32, rotation: f32, camera_rotation_x: f32, camera_rotation_y: f32, camera_bank: f32, camera_x: f32, camera_y: f32, camera_z: f32, speed_factor: f32, dof_focus_distance: f32, dof_blur_strength: f32, fog_strength: f32, fog_start: f32, background_color: [f32; 3], filter_radius: f32, filter_blur_edges: f32, render_mode: crate::scene::transforms::RenderMode, perspective_strength: f32, depth_density_compensation: f32, far_density_fade: f32, far_density_fade_start: f32, preserve_z: bool, reset_orbits: bool, solid_strength: f32, surface_thickness: f32, surface_density: f32, solid_shading: crate::config::SolidShadingSettings) {
         self.holds_moment = false;
         self.flame_hash = Self::orbit_flame_hash(flame);
         self.orbit_refresh_period = orbit_refresh_period_of(flame);
@@ -3662,6 +3832,7 @@ impl FlameRenderer {
         // histogram depth-region toggle.
         self.solid_strength = solid_strength;
         self.surface_thickness = surface_thickness;
+        self.surface_density = surface_density;
         self.solid_shading = solid_shading;
         // Depth capture activates for occlusion OR lighting: the shade pass
         // needs the depth region even when solid_strength is 0 (gating is a
@@ -3673,7 +3844,8 @@ impl FlameRenderer {
         self.frozen_shadow_fit = Some(self.shadow_placement(zoom, pan_x, pan_y, camera_rotation_x, camera_rotation_y, camera_bank, [camera_x, camera_y, camera_z]));
         self.frozen_fit_measured = self.measured_bounds.is_some();
         self.fit_refit_done = false;
-        let depth_changed = self.buffers.set_solid_depth_region(device, solid_enabled);
+        let lights = Self::casting_lights(solid_enabled, &self.solid_shading);
+        let depth_changed = self.buffers.set_solid_depth_region(device, solid_enabled, lights);
         if depth_changed {
             // Histogram buffer was recreated — every bind group that
             // references it must be too.
@@ -3935,6 +4107,12 @@ impl FlameRenderer {
     pub fn destroy(&self) {
         self.buffers.destroy();
         self.shade_pass.destroy();
+        if let Some(gaps) = &self.gap_pass {
+            gaps.destroy();
+        }
+        if let Some(surface) = &self.solid_surface {
+            surface.destroy();
+        }
         self.dof_pass.destroy();
         self.fractal_texture.destroy();
         for t in &self.replaced_output {

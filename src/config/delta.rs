@@ -248,6 +248,7 @@ pub enum ConfigPath {
     FarDensityFade,
     SolidStrength,
     SurfaceThickness,
+    SurfaceDensity,
     SolidShadowStrength,
     // Solid rendering Phase 1: deferred lighting (shade pass).
     ShadingStrength,
@@ -264,6 +265,9 @@ pub enum ConfigPath {
     SolidGlow,
     /// The material's metallic share (3d-look-and-tools P4).
     SolidMetallic,
+    /// How far a solid flame's brightness is its colour's and not its
+    /// density's.
+    SolidEvenBrightness,
     /// How much of its colour the material reflects.
     SolidReflectance,
     /// A solid's rays leaving a surface: their hit tolerance, in
@@ -272,6 +276,7 @@ pub enum ConfigPath {
     SsaoStrength,
     SsaoRadius,
     NormalSmoothing,
+    GapSize,
     GapFill,
     /// Enable/disable one of the 4 shade-pass lights.
     SolidLightEnabled { index: usize },
@@ -1447,6 +1452,7 @@ impl Display for ConfigPath {
             ConfigPath::FarDensityFade => write!(f, "Far Density Fade"),
             ConfigPath::SolidStrength => write!(f, "Solid Strength"),
             ConfigPath::SurfaceThickness => write!(f, "Surface Thickness"),
+            ConfigPath::SurfaceDensity => write!(f, "Surface Density"),
             ConfigPath::SolidShadowStrength => write!(f, "Shadow Strength"),
             ConfigPath::ShadingStrength => write!(f, "Shading Strength"),
             ConfigPath::SolidAmbient => write!(f, "Ambient Light"),
@@ -1457,11 +1463,13 @@ impl Display for ConfigPath {
             ConfigPath::SolidRoughness => write!(f, "Roughness"),
             ConfigPath::SolidGlow => write!(f, "Glow"),
             ConfigPath::SolidMetallic => write!(f, "Metallic"),
+            ConfigPath::SolidEvenBrightness => write!(f, "Even Brightness"),
             ConfigPath::SolidReflectance => write!(f, "Reflectance"),
             ConfigPath::SolidRayTolerance => write!(f, "Ray Tolerance"),
             ConfigPath::SsaoStrength => write!(f, "SSAO Strength"),
             ConfigPath::SsaoRadius => write!(f, "SSAO Radius"),
             ConfigPath::NormalSmoothing => write!(f, "Normal Smoothing"),
+            ConfigPath::GapSize => write!(f, "Close Gaps"),
             ConfigPath::GapFill => write!(f, "Gap Fill"),
             ConfigPath::SolidLightEnabled { index } => write!(f, "Light {} Enabled", index + 1),
             ConfigPath::SolidLightsFollowCamera => write!(f, "Lights Follow Camera"),
@@ -2211,6 +2219,7 @@ impl ConfigPath {
             ConfigPath::FarDensityFade => I18nKey::simple("history.param.far_density_fade"),
             ConfigPath::SolidStrength => I18nKey::simple("history.param.solid_strength"),
             ConfigPath::SurfaceThickness => I18nKey::simple("history.param.surface_thickness"),
+            ConfigPath::SurfaceDensity => I18nKey::simple("history.param.surface_density"),
             ConfigPath::SolidShadowStrength => I18nKey::simple("history.param.shadow_strength"),
             ConfigPath::ShadingStrength => I18nKey::simple("history.param.shading_strength"),
             ConfigPath::SolidAmbient => I18nKey::simple("history.param.solid_ambient"),
@@ -2221,11 +2230,13 @@ impl ConfigPath {
             ConfigPath::SolidRoughness => I18nKey::simple("history.param.solid_roughness"),
             ConfigPath::SolidGlow => I18nKey::simple("history.param.solid_glow"),
             ConfigPath::SolidMetallic => I18nKey::simple("history.param.solid_metallic"),
+            ConfigPath::SolidEvenBrightness => I18nKey::simple("history.param.solid_even_brightness"),
             ConfigPath::SolidReflectance => I18nKey::simple("history.param.solid_reflectance"),
             ConfigPath::SolidRayTolerance => I18nKey::simple("history.param.solid_ray_tolerance"),
             ConfigPath::SsaoStrength => I18nKey::simple("history.param.ssao_strength"),
             ConfigPath::SsaoRadius => I18nKey::simple("history.param.ssao_radius"),
             ConfigPath::NormalSmoothing => I18nKey::simple("history.param.normal_smoothing"),
+            ConfigPath::GapSize => I18nKey::simple("history.param.gap_size"),
             ConfigPath::GapFill => I18nKey::simple("history.param.gap_fill"),
             ConfigPath::SolidLightEnabled { .. } => I18nKey::simple("history.param.solid_light_enabled"),
             ConfigPath::SolidLightsFollowCamera => I18nKey::simple("history.param.solid_lights_follow_camera"),
@@ -3121,6 +3132,7 @@ impl ConfigPath {
             | ConfigPath::FarDensityFade
             | ConfigPath::SolidStrength
             | ConfigPath::SurfaceThickness
+            | ConfigPath::SurfaceDensity
             | ConfigPath::FarDensityFadeStart
             | ConfigPath::FilterRadius
             | ConfigPath::FilterBlurEdges => UpdateType::IterationReset,
@@ -3141,11 +3153,13 @@ impl ConfigPath {
             | ConfigPath::SolidRoughness
             | ConfigPath::SolidGlow
             | ConfigPath::SolidMetallic
+            | ConfigPath::SolidEvenBrightness
             | ConfigPath::SolidReflectance
             | ConfigPath::SolidRayTolerance
             | ConfigPath::SsaoStrength
             | ConfigPath::SsaoRadius
             | ConfigPath::NormalSmoothing
+            | ConfigPath::GapSize
             | ConfigPath::GapFill
             | ConfigPath::SolidShadowStrength
             | ConfigPath::SolidLightEnabled { .. }
@@ -4017,6 +4031,7 @@ impl ConfigPath {
             ConfigPath::FarDensityFade => "FarDensityFade".to_string(),
             ConfigPath::SolidStrength => "SolidStrength".to_string(),
             ConfigPath::SurfaceThickness => "SurfaceThickness".to_string(),
+            ConfigPath::SurfaceDensity => "SurfaceDensity".to_string(),
             ConfigPath::SolidShadowStrength => "SolidShadowStrength".to_string(),
             ConfigPath::ShadingStrength => "ShadingStrength".to_string(),
             ConfigPath::SolidAmbient => "SolidAmbient".to_string(),
@@ -4027,11 +4042,13 @@ impl ConfigPath {
             ConfigPath::SolidRoughness => "SolidRoughness".to_string(),
             ConfigPath::SolidGlow => "SolidGlow".to_string(),
             ConfigPath::SolidMetallic => "SolidMetallic".to_string(),
+            ConfigPath::SolidEvenBrightness => "SolidEvenBrightness".to_string(),
             ConfigPath::SolidReflectance => "SolidReflectance".to_string(),
             ConfigPath::SolidRayTolerance => "SolidRayTolerance".to_string(),
             ConfigPath::SsaoStrength => "SsaoStrength".to_string(),
             ConfigPath::SsaoRadius => "SsaoRadius".to_string(),
             ConfigPath::NormalSmoothing => "NormalSmoothing".to_string(),
+            ConfigPath::GapSize => "GapSize".to_string(),
             ConfigPath::GapFill => "GapFill".to_string(),
             ConfigPath::SolidLightEnabled { index } => format!("SolidLight.{}.enabled", index),
             ConfigPath::SolidLightsFollowCamera => "SolidLightsFollowCamera".to_string(),
@@ -4172,6 +4189,7 @@ impl ConfigPath {
             "FarDensityFade" => return Some(ConfigPath::FarDensityFade),
             "SolidStrength" => return Some(ConfigPath::SolidStrength),
             "SurfaceThickness" => return Some(ConfigPath::SurfaceThickness),
+            "SurfaceDensity" => return Some(ConfigPath::SurfaceDensity),
             "SolidShadowStrength" => return Some(ConfigPath::SolidShadowStrength),
             "ShadingStrength" => return Some(ConfigPath::ShadingStrength),
             "SolidAmbient" => return Some(ConfigPath::SolidAmbient),
@@ -4182,12 +4200,14 @@ impl ConfigPath {
             "SolidRoughness" => return Some(ConfigPath::SolidRoughness),
             "SolidGlow" => return Some(ConfigPath::SolidGlow),
             "SolidMetallic" => return Some(ConfigPath::SolidMetallic),
+            "SolidEvenBrightness" => return Some(ConfigPath::SolidEvenBrightness),
             "SolidLightsFollowCamera" => return Some(ConfigPath::SolidLightsFollowCamera),
             "SolidReflectance" => return Some(ConfigPath::SolidReflectance),
             "SolidRayTolerance" => return Some(ConfigPath::SolidRayTolerance),
             "SsaoStrength" => return Some(ConfigPath::SsaoStrength),
             "SsaoRadius" => return Some(ConfigPath::SsaoRadius),
             "NormalSmoothing" => return Some(ConfigPath::NormalSmoothing),
+            "GapSize" => return Some(ConfigPath::GapSize),
             "GapFill" => return Some(ConfigPath::GapFill),
             "FarDensityFadeStart" => return Some(ConfigPath::FarDensityFadeStart),
             "SoloTransform" => return Some(ConfigPath::SoloTransform),
@@ -4876,6 +4896,7 @@ pub fn json_to_config_value(json: &serde_json::Value, path: &ConfigPath) -> Opti
         | ConfigPath::DepthDensityCompensation
         | ConfigPath::SolidStrength
         | ConfigPath::SurfaceThickness
+        | ConfigPath::SurfaceDensity
         | ConfigPath::ShadingStrength
         | ConfigPath::SolidAmbient
         | ConfigPath::SolidDiffuse
@@ -4885,10 +4906,12 @@ pub fn json_to_config_value(json: &serde_json::Value, path: &ConfigPath) -> Opti
         | ConfigPath::SolidRoughness
         | ConfigPath::SolidGlow
         | ConfigPath::SolidMetallic
+        | ConfigPath::SolidEvenBrightness
         | ConfigPath::SolidReflectance
         | ConfigPath::SsaoStrength
         | ConfigPath::SsaoRadius
         | ConfigPath::NormalSmoothing
+        | ConfigPath::GapSize
         | ConfigPath::GapFill
         | ConfigPath::SolidShadowStrength
         | ConfigPath::SolidLightParam { .. }
@@ -5993,6 +6016,7 @@ mod tests {
             ConfigPath::FarDensityFade,
             ConfigPath::SolidStrength,
             ConfigPath::SurfaceThickness,
+            ConfigPath::SurfaceDensity,
             ConfigPath::SolidShadowStrength,
             ConfigPath::ShadingStrength,
             ConfigPath::SolidAmbient,
@@ -6003,11 +6027,13 @@ mod tests {
             ConfigPath::SolidRoughness,
             ConfigPath::SolidGlow,
             ConfigPath::SolidMetallic,
+            ConfigPath::SolidEvenBrightness,
             ConfigPath::SolidReflectance,
             ConfigPath::SolidRayTolerance,
             ConfigPath::SsaoStrength,
             ConfigPath::SsaoRadius,
             ConfigPath::NormalSmoothing,
+            ConfigPath::GapSize,
             ConfigPath::GapFill,
             ConfigPath::SolidLightEnabled { index: 2 },
             ConfigPath::SolidLightsFollowCamera,

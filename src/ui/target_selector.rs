@@ -969,6 +969,8 @@ fn get_view_items(config: &FractalConfig) -> Vec<TargetItem> {
             TargetItem::new(ConfigPath::DofBlurStrength, "DOF Blur Strength"),
             TargetItem::new(ConfigPath::SolidStrength, "Solid Strength"),
             TargetItem::new(ConfigPath::SurfaceThickness, "Surface Thickness"),
+            TargetItem::new(ConfigPath::SurfaceDensity, "Surface Density"),
+            TargetItem::new(ConfigPath::GapSize, "Close Gaps"),
         ]);
     }
     // The fog: a 3D flame's, and mode D's, which reads the same fields.
@@ -999,6 +1001,7 @@ fn lighting_items(config: &FractalConfig) -> Vec<TargetItem> {
         // The material's coat and glow: every tier's (materials.md).
         TargetItem::new(ConfigPath::SolidGloss, "Gloss"),
         TargetItem::new(ConfigPath::SolidMetallic, "Metallic"),
+        TargetItem::new(ConfigPath::SolidEvenBrightness, "Even Brightness"),
         TargetItem::new(ConfigPath::SolidReflectance, "Reflectance"),
         TargetItem::new(ConfigPath::SolidRoughness, "Roughness"),
         TargetItem::new(ConfigPath::SolidGlow, "Glow"),

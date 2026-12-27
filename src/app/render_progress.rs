@@ -97,7 +97,7 @@ impl App {
             RenderMode::TwoD | RenderMode::ThreeD => match self.flame_renderer.as_ref() {
                 Some(renderer) => RenderProgress::Flame {
                     done: renderer.total_iterations(),
-                    target: config.max_iterations,
+                    target: self.rest_aa.target(config.max_iterations),
                     paused: self.paused,
                 },
                 None => RenderProgress::Idle,

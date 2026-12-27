@@ -13,6 +13,10 @@
 //! `textureLoad`, clamped at the edges, so no sampler and no uniform
 //! control flow are needed (the WebGPU rule in SHADERS.md).
 //!
+//! The other way, a flame at rest renders at twice the size
+//! (app/rest_aa.rs) and is scaled down (`run_down`) as the PNG export's 2x
+//! antialiasing is, its firefly clamp included.
+//!
 //! When the render is the display's size the pass does not run and the
 //! picture is shown as it is: 100% on a 1x screen is the path it always
 //! was.
@@ -100,8 +104,8 @@ const SHADER: &str = r#"
 struct UpscaleParams {
     // Source pixels per destination pixel, each axis.
     ratio: vec2<f32>,
-    // 0 bilinear, 1 Catmull-Rom, 2 nearest. (`filter` is reserved in
-    // WGSL.)
+    // 0 bilinear, 1 Catmull-Rom, 2 nearest, 3 down. (`filter` is reserved
+    // in WGSL.)
     kind: u32,
     _pad: u32,
 }
@@ -126,6 +130,42 @@ fn upscale_catmull_rom(t: f32) -> vec4<f32> {
     );
 }
 
+fn upscale_bilinear(at: vec2<f32>, size: vec2<i32>) -> vec4<f32> {
+    let base = vec2<i32>(floor(at));
+    let f = at - floor(at);
+    let top = mix(upscale_tap(base, size), upscale_tap(base + vec2<i32>(1, 0), size), f.x);
+    let bottom = mix(upscale_tap(base + vec2<i32>(0, 1), size), upscale_tap(base + vec2<i32>(1, 1), size), f.x);
+    return mix(top, bottom, f.y);
+}
+
+// `export::supersample::downsample_2x_firefly`: the mean of the pixel's four
+// quarters, one far brighter than their median brought down first. At half
+// the size a quarter's middle is a source pixel, and this is the export's;
+// at another ratio it is read between them.
+fn upscale_down(q: vec2<i32>, size: vec2<i32>) -> vec4<f32> {
+    var s: array<vec4<f32>, 4>;
+    var lum: array<f32, 4>;
+    var least = 1.0e9;
+    var most = 0.0;
+    var sum = 0.0;
+    for (var i = 0; i < 4; i = i + 1) {
+        let quarter = vec2<f32>(0.25 + 0.5 * f32(i & 1), 0.25 + 0.5 * f32(i >> 1u));
+        s[i] = upscale_bilinear((vec2<f32>(q) + quarter) * p.ratio - vec2<f32>(0.5), size);
+        lum[i] = s[i].r + 2.0 * s[i].g + s[i].b;
+        least = min(least, lum[i]);
+        most = max(most, lum[i]);
+        sum = sum + lum[i];
+    }
+    // The middle two's mean, four times it, and 64 of 255.
+    let cap = 2.0 * (sum - least - most) + 64.0 / 255.0;
+    var c = vec4<f32>(0.0);
+    for (var i = 0; i < 4; i = i + 1) {
+        let scale = select(1.0, cap / max(lum[i], 1.0e-6), lum[i] > cap);
+        c = c + vec4<f32>(s[i].rgb * scale, s[i].a) * 0.25;
+    }
+    return c;
+}
+
 @compute @workgroup_size(8, 8, 1)
 fn upscale_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let dims = vec2<i32>(textureDimensions(dst_tex));
@@ -140,6 +180,10 @@ fn upscale_main(@builtin(global_invocation_id) gid: vec3<u32>) {
         textureStore(dst_tex, q, upscale_tap(src, size));
         return;
     }
+    if (p.kind == 3u) {
+        textureStore(dst_tex, q, upscale_down(q, size));
+        return;
+    }
     // The destination pixel's centre in source pixels, less half a pixel:
     // the integer part is the tap left of and above it.
     let at = (vec2<f32>(q) + vec2<f32>(0.5)) * p.ratio - vec2<f32>(0.5);
@@ -147,9 +191,7 @@ fn upscale_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let f = at - floor(at);
     var c = vec4<f32>(0.0);
     if (p.kind == 0u) {
-        let top = mix(upscale_tap(base, size), upscale_tap(base + vec2<i32>(1, 0), size), f.x);
-        let bottom = mix(upscale_tap(base + vec2<i32>(0, 1), size), upscale_tap(base + vec2<i32>(1, 1), size), f.x);
-        c = mix(top, bottom, f.y);
+        c = upscale_bilinear(at, size);
     } else {
         let wx = upscale_catmull_rom(f.x);
         let wy = upscale_catmull_rom(f.y);
@@ -435,10 +477,10 @@ impl Upscale {
         dst_size: (u32, u32),
         filter: UpscaleFilter,
     ) {
-        let (w, h) = (dst_size.0.max(1), dst_size.1.max(1));
-        fit(&mut self.output, device, "Viewport Upscale", TextureFormat::Rgba8Unorm, w, h);
-        let (_, dst) = self.output.as_ref().expect("fitted above");
         if filter == UpscaleFilter::Fsr {
+            let (w, h) = (dst_size.0.max(1), dst_size.1.max(1));
+            fit(&mut self.output, device, "Viewport Upscale", TextureFormat::Rgba8Unorm, w, h);
+            let (_, dst) = self.output.as_ref().expect("fitted above");
             self.fsr
                 .get_or_insert_with(|| Fsr::new(FsrTarget::Display))
                 .encode(device, queue, encoder, src, src_size, dst, (w, h));
@@ -452,6 +494,37 @@ impl Upscale {
             UpscaleFilter::CatmullRom => 1,
             UpscaleFilter::Nearest => 2,
         };
+        self.one_pass(device, queue, encoder, src, src_size, dst_size, kind);
+    }
+
+    /// Draw `src`, larger than `dst_size` up to twice a side, scaled down
+    /// into the output as the export's 2x antialiasing is.
+    pub fn run_down(
+        &mut self,
+        device: &Device,
+        queue: &Queue,
+        encoder: &mut CommandEncoder,
+        src: &TextureView,
+        src_size: (u32, u32),
+        dst_size: (u32, u32),
+    ) {
+        self.one_pass(device, queue, encoder, src, src_size, dst_size, 3);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn one_pass(
+        &mut self,
+        device: &Device,
+        queue: &Queue,
+        encoder: &mut CommandEncoder,
+        src: &TextureView,
+        src_size: (u32, u32),
+        dst_size: (u32, u32),
+        kind: u32,
+    ) {
+        let (w, h) = (dst_size.0.max(1), dst_size.1.max(1));
+        fit(&mut self.output, device, "Viewport Upscale", TextureFormat::Rgba8Unorm, w, h);
+        let (_, dst) = self.output.as_ref().expect("fitted above");
         let params = self.params.get_or_insert_with(|| {
             device.create_buffer(&BufferDescriptor {
                 label: Some("Viewport Upscale Params"),
@@ -677,6 +750,27 @@ mod tests {
 
     /// A flat picture stays flat, edges included, at any size and by
     /// either filter: the weights sum to one and the edges clamp.
+    /// The viewport's 2x antialiasing is the export's, firefly and all.
+    #[test]
+    fn half_the_size_is_the_exports_downsample() {
+        let Some((device, queue)) = device() else { return };
+        let (w, h) = (20u32, 12u32);
+        let mut rgba: Vec<u8> = (0..w * h * 4 * 4).map(|i| (i.wrapping_mul(2654435761) >> 24) as u8 / 3).collect();
+        // One bright pixel in a dark quad.
+        rgba[0..4].copy_from_slice(&[255, 255, 255, 255]);
+        let (_keep, view) = image(&device, &queue, w * 2, h * 2, &rgba);
+        let mut up = Upscale::default();
+        let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor { label: None });
+        up.run_down(&device, &queue, &mut encoder, &view, (w * 2, h * 2), (w, h));
+        queue.submit(std::iter::once(encoder.finish()));
+        let got = read(&device, &queue, up.texture().expect("drawn"));
+        let want = crate::export::supersample::downsample_2x_firefly(&rgba, w, h);
+        let off = got.iter().zip(&want).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+        assert_eq!(got.len(), want.len());
+        assert!(off <= 1, "{off} apart");
+        assert!(want[0] < 120, "the bright pixel is held: {}", want[0]);
+    }
+
     #[test]
     fn a_flat_picture_stays_flat() {
         let Some((device, queue)) = device() else {

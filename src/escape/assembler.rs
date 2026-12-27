@@ -7351,17 +7351,23 @@ fn ifs_coat_g1(nx: f32, a2: f32) -> f32 {
     return 2.0 * nx / (nx + sqrt(a2 + (1.0 - a2) * nx * nx));
 }
 
+// The grazing value: `coat_f90` in shade.wgsl.
+fn ifs_coat_f90(f0: f32) -> f32 {
+    return clamp(50.0 * f0, 0.0, 1.0);
+}
+
 fn ifs_coat_fresnel(f0: f32, c: f32) -> f32 {
     let m = clamp(1.0 - c, 0.0, 1.0);
     let m2 = m * m;
-    return f0 + (1.0 - f0) * m2 * m2 * m;
+    return f0 + (ifs_coat_f90(f0) - f0) * m2 * m2 * m;
 }
 
 // Schlick's Fresnel on a coloured reflectance: a metal's.
 fn ifs_coat_fresnel3(f0: vec3<f32>, c: f32) -> vec3<f32> {
     let m = clamp(1.0 - c, 0.0, 1.0);
     let m2 = m * m;
-    return f0 + (vec3<f32>(1.0, 1.0, 1.0) - f0) * (m2 * m2 * m);
+    let f90 = ifs_coat_f90(max(f0.x, max(f0.y, f0.z)));
+    return f0 + max(vec3<f32>(f90, f90, f90) - f0, vec3<f32>(0.0, 0.0, 0.0)) * (m2 * m2 * m);
 }
 
 //__COAT_ENERGY__

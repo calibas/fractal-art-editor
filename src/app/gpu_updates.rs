@@ -120,6 +120,7 @@ impl App {
                         update_config.reset_orbits,
                         update_config.solid_strength,
                         update_config.surface_thickness,
+                        update_config.surface_density,
                         update_config.solid_shading.clone(),
                     );
                 }
@@ -224,6 +225,7 @@ impl App {
                             update_config.reset_orbits,
                             update_config.solid_strength,
                             update_config.surface_thickness,
+                            update_config.surface_density,
                             update_config.solid_shading.clone(),
                         );
                     } else {
@@ -337,6 +339,11 @@ impl App {
                     actions.reset_accumulation || view_changed_by_keyboard || shading_forced_reset;
                 let has_view_or_color_change = actions.update_view || actions.update_palette;
 
+                if should_full_reset || has_view_or_color_change {
+                    self.rest_aa.edited(web_time::Instant::now());
+                } else if actions.update_tone_curve || actions.update_shading {
+                    self.rest_aa.show_now();
+                }
                 if should_full_reset {
                     // Structural changes: Clear buffer and reset counters (blank frame expected)
                     renderer.reset(

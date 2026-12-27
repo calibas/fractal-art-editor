@@ -59,19 +59,20 @@ struct AccumulateParams {
 
     // Solid rendering (0 = off). When active, the bound histogram region
     // carries one extra u32 per pixel at offset bound_width*bound_height*4
-    // — the nearest-depth region (inverted ordered-float encoding, 0 =
-    // "no sample"; identical to the interactive direct path, see
-    // main_template.wgsl SOLID). Samples deeper than nearest +
-    // surface_thickness get weight *= (1 - solid_strength).
+    // — the pixel's surface, found before anything is plotted (`find_main`)
+    // and only read here. Samples deeper than it + surface_thickness get
+    // weight *= (1 - solid_strength x its opacity).
     solid_strength: f32,
     surface_thickness: f32,
-    // 1 = depth-priming dispatch: record depth only, plot nothing (the
-    // host sets this for the export's first batch, mirroring the
-    // interactive renderer's post-reset priming).
-    depth_prime: u32,
-    _pad0: u32,
-    _pad1: u32,
-    _pad2: u32,
+    // `find_main`: the counts a cell keeps, how many pixels wide a cell is
+    // (more than one where an image's cells would not fit), and the word
+    // the shadow maps' surfaces begin at. `bound_width` x `bound_height` is
+    // then the grid of cells.
+    slices: u32,
+    cell: u32,
+    maps_offset: u32,
+    // ...and the word the ranges and counts begin at.
+    aux_offset: u32,
     // ── Light-space shadow maps (Stage 2, export path) ──
     // shadow_count = 0 disables the splat. Sample coords are FULL-image
     // pixels; the world position is reconstructed from (pixel, depth)
@@ -90,7 +91,8 @@ struct AccumulateParams {
     pan_x: f32,
     pan_y: f32,
     persp: f32,
-    _pad4: f32,
+    // Whether the solid is lit (its shade pass runs).
+    lit: u32,
     _pad5: f32,
     _pad6: f32,
     // Effective world→camera rotation rows (world = Σ cam_i · row_i +
@@ -114,9 +116,12 @@ fn sample_round(v: f32, u: f32) -> u32 {
 @group(0) @binding(0) var<storage, read> samples: array<Sample>;
 @group(0) @binding(1) var<uniform> ap: AccumulateParams;
 @group(0) @binding(2) var<storage, read_write> histogram: array<atomic<u32>>;
-// Light-space shadow maps: 4 × 1024² words (ordered-float atomicMax of
-// dot(p − center, L) per texel). 16-byte dummy when shadow_count == 0.
+// The occlusion-survival counters, at `occ_stats_offset`: after the
+// light-space shadow maps' surfaces (4 × 1024² words, which `find_main`
+// found and the shade pass reads), or alone.
 @group(0) @binding(3) var<storage, read_write> shadow_maps: array<atomic<u32>>;
+
+//__SURFACE_SAMPLE__
 
 // Camera-space position for a FULL-image pixel at camera depth d —
 // identical inversion to shade.wgsl::reconstruct.
@@ -133,14 +138,15 @@ fn sm_reconstruct(px: f32, py: f32, d: f32) -> vec3<f32> {
     return vec3<f32>(t * zr, -d);
 }
 
-// Splat one sample's shadow contribution toward every enabled light.
-// The basis derivation must match shadow_map_splat (core/header.wgsl)
-// and shadow_map_factor (shade.wgsl) exactly.
+// Count one sample toward every casting light's map. The basis derivation
+// must match shadow_map_splat (core/header.wgsl) and shadow_map_factor
+// (shade.wgsl) exactly. A casting light's `w` is 1 + its place among the
+// maps being found.
 fn sm_splat(wpos: vec3<f32>) {
     let rel = wpos - ap.shadow_fit.xyz;
     for (var li = 0u; li < ap.shadow_count; li = li + 1u) {
         let ld = ap.shadow_dirs[li];
-        if (ld.w < 0.5) {
+        if (ld.w < 1.5) {
             continue;
         }
         let l_dir = ld.xyz;
@@ -159,10 +165,32 @@ fn sm_splat(wpos: vec3<f32>) {
         let res = 1024u;
         let tx = min(u32(mu * f32(res)), res - 1u);
         let ty = min(u32(mv * f32(res)), res - 1u);
-        let dl = dot(rel, l_dir);
-        let db = bitcast<u32>(dl);
-        let de = select(db | 0x80000000u, ~db, (db & 0x80000000u) != 0u);
-        atomicMax(&shadow_maps[li * (res * res) + ty * res + tx], de);
+        let texel = (u32(ld.w) - 2u) * (res * res) + ty * res + tx;
+        let aux = ap.aux_offset + (ap.bound_width * ap.bound_height + texel) * (ap.slices + 2u);
+        let ignored = surface_sample(ap.maps_offset + texel, aux, -dot(rel, l_dir), ap.slices, false);
+    }
+}
+
+// Solid rendering, before anything is plotted: where each pixel's surface
+// is, and each shadow map texel's (`export::surface`). `histogram` is then
+// the cells: their surfaces, the maps', and the ranges and counts of both.
+@compute @workgroup_size(64, 1, 1)
+fn find_main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if (gid.x >= ap.sample_count) {
+        return;
+    }
+    let s = samples[gid.x];
+    if (!(s.x >= 0.0 && s.y >= 0.0 && s.x < f32(ap.full_width) && s.y < f32(ap.full_height))) {
+        return;
+    }
+    let cell = (u32(s.y) / ap.cell) * ap.bound_width + u32(s.x) / ap.cell;
+    let ignored = surface_sample(cell, ap.aux_offset + cell * (ap.slices + 2u), s.depth, ap.slices, false);
+    if (ap.shadow_count > 0u) {
+        let cpos = sm_reconstruct(floor(s.x), floor(s.y), s.depth);
+        sm_splat(ap.cam_pos.xyz
+            + cpos.x * ap.cam_row0.xyz
+            + cpos.y * ap.cam_row1.xyz
+            + cpos.z * ap.cam_row2.xyz);
     }
 }
 
@@ -176,7 +204,8 @@ fn accumulate_main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     // Reject samples outside the bound histogram region. Coords come
     // from the iteration shader as f32 pixel positions (it converts
-    // from world space and stores `f32(pixel.x), f32(pixel.y)`); cast
+    // from world space and stores the pixel, and for a solid the place
+    // in it as the fraction); cast
     // to i32 so out-of-range values fail the bounds check rather than
     // wrapping when rounded into u32.
     let px = i32(s.x);
@@ -189,42 +218,28 @@ fn accumulate_main(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
 
-    // Light-space shadow splat (Stage 2): tiles partition the image, so
-    // running this after the bounds check records each sample exactly
-    // once. Runs during the priming dispatch too (depth-only data).
-    if (ap.shadow_count > 0u) {
-        let cpos = sm_reconstruct(s.x, s.y, s.depth);
-        sm_splat(ap.cam_pos.xyz
-            + cpos.x * ap.cam_row0.xyz
-            + cpos.y * ap.cam_row1.xyz
-            + cpos.z * ap.cam_row2.xyz);
-    }
-
     let local_x = u32(px - bx0);
     let local_y = u32(py - by0);
     let pixel_idx = local_y * ap.bound_width + local_x;
     let base = pixel_idx * 4u;
 
-    // Solid rendering: nearest-depth test against this tile's depth
-    // region. Runtime-gated (this pass is export-only, not the hot
-    // interactive loop) — with solid off the region doesn't exist and
-    // this block never touches it. Same encoding + race semantics as
-    // the interactive direct path (main_template.wgsl SOLID).
+    // Solid rendering: the pixel's surface, from this tile's depth region.
+    // Runtime-gated (this pass is export-only, not the hot interactive
+    // loop) — with solid off the region doesn't exist and this block never
+    // touches it. A word of 0 is a pixel the search never hit: all is let
+    // through.
     var solid_weight = 1.0;
     if (ap.solid_strength > 0.0) {
-        let sd_bits = bitcast<u32>(s.depth);
-        let sd_ord = select(sd_bits | 0x80000000u, ~sd_bits, (sd_bits & 0x80000000u) != 0u);
-        let sd_enc = ~sd_ord;
-        let solid_slot = ap.bound_width * ap.bound_height * 4u + pixel_idx;
-        let solid_prev = atomicMax(&histogram[solid_slot], sd_enc);
-        if (ap.depth_prime != 0u) {
-            return;  // priming dispatch: depth recorded, nothing plotted
-        }
-        let near_ord = ~max(solid_prev, sd_enc);
-        let near_bits = select(~near_ord, near_ord ^ 0x80000000u, (near_ord & 0x80000000u) != 0u);
-        let d_near = bitcast<f32>(near_bits);
-        if (s.depth > d_near + ap.surface_thickness) {
-            solid_weight = 1.0 - ap.solid_strength;
+        let word = atomicLoad(&histogram[ap.bound_width * ap.bound_height * 4u + pixel_idx]);
+        let near = surface_decode(word);
+        if (word != 0u && s.depth > near.x + ap.surface_thickness) {
+            // ...measured where the sample is in the pixel (the direct
+            // path's test).
+            let px_world = 4.0 * max(1.0 + ap.persp * near.x, 1.0e-3) / (f32(min(ap.full_width, ap.full_height)) * max(ap.zoom, 1.0e-6));
+            let shell = surface_tilt(ap.bound_width * ap.bound_height * 4u, vec2<u32>(local_x, local_y), vec2<u32>(ap.bound_width, ap.bound_height), near.x, px_world, fract(vec2<f32>(s.x, s.y)), ap.surface_thickness, ap.lit != 0u);
+            if (s.depth > near.x + shell) {
+                solid_weight = 1.0 - ap.solid_strength * near.y;
+            }
         }
         // Occlusion-survival counters (subsampled, 4-bit fixed point) —
         // must accumulate BEFORE the fully-occluded early-out so culled

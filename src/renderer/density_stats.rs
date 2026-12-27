@@ -140,7 +140,7 @@ pub fn decode_bounds(words: &[u32; 8]) -> Option<([f32; 3], [f32; 3])> {
 }
 
 impl BoundsTracker {
-    const INTERVAL: u32 = 16;
+    pub const INTERVAL: u32 = 16;
 
     pub fn new(device: &Device) -> Self {
         let readback = device.create_buffer(&BufferDescriptor {
@@ -167,6 +167,7 @@ impl BoundsTracker {
         encoder: &mut CommandEncoder,
         histogram: &Buffer,
         tail_offset: u64,
+        interval: u32,
     ) -> Option<[u32; 8]> {
         if self.dead {
             return None;
@@ -204,7 +205,7 @@ impl BoundsTracker {
             });
         }
         self.frames_since_dispatch += 1;
-        if self.frames_since_dispatch >= Self::INTERVAL && !self.map_in_flight && !self.map_pending_submit {
+        if self.frames_since_dispatch >= interval && !self.map_in_flight && !self.map_pending_submit {
             self.frames_since_dispatch = 0;
             encoder.copy_buffer_to_buffer(histogram, tail_offset, &self.readback, 0, 32);
             self.map_pending_submit = true;

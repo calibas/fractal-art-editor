@@ -310,9 +310,10 @@ it every pass. Shorter renders bind a dummy and are unchanged; a render
 starting again retires it
 ([exact-accumulator.md](../archive/projects/exact-accumulator.md)).
 
-With the solid depth region present, a pixel whose nearest
-depth moves closer by more than 1.5 × `surface_thickness` discards its
-history (the depth-tightening reset, tracked in `accum_depth_buffer`).
+On a solid flame, a pixel whose surface has moved weighs its history down
+by how far, in shells (`accum_depth_buffer` holds how many samples of it
+still stand), and its density is scaled to match: what it gathered behind
+the old surface fades, and the pixel is never short of samples.
 Formulas and history: [COLOR.md](COLOR.md),
 [accumulator-unification.md](../archive/projects/accumulator-unification.md).
 
@@ -348,8 +349,9 @@ levels_density = max(sample_density / cylinder_iteration_scale(), 1e-6)
 | `cylinder_iteration_scale()` | Focused Rendering is drawing a plan | `Cylinders::iteration_scale` — see [FOCUSED-RENDERING.md](FOCUSED-RENDERING.md) |
 
 The interactive path reads the two measured fractions asynchronously
-every 16 frames (`update_density_stats`, `BoundsTracker`) and smooths
-them (`0.7 × old + 0.3 × new`); a one-shot render reads them once,
+(`update_density_stats`, `BoundsTracker`): the solid's every 4 frames,
+its first reading taken whole and the rest averaged with the last; the
+coverage every 16, smoothed (`0.7 × old + 0.3 × new`). A one-shot render reads them once,
 blocking, before its final tone map (`apply_exact_density_fraction`).
 Whole-struct writes of `TonemapParams` (`update_tonemap`,
 `set_transparent_mode`) compute a plainer `sample_density`; the
@@ -363,18 +365,45 @@ or lighting is active (`SolidShadingSettings::active`, i.e.
 [solid-rendering.md](../archive/projects/solid-rendering.md); backlog:
 [solid-rendering-todo.md](../archive/projects/solid-rendering-todo.md).
 
-- **Occlusion.** The histogram grows a fifth word a pixel, the
-  nearest-depth region (`FlameBuffers::set_solid_depth_region`), which
-  the shader's `SOLID` block maintains with `atomicMax` on an inverted
-  ordered-float encoding (0 = no sample). A sample deeper than the
-  nearest by more than `surface_thickness` has its weight scaled by
-  `1 − solid_strength`.
-- **Depth priming.** The first batch after a reset (`needs_depth_prime`)
-  records depth only and plots nothing, so early samples are not gated
-  against an empty depth buffer.
+- **Where the surface is.** A flame is a measure, thin nearly everywhere,
+  so the nearest sample is no surface: render longer and a stray claims
+  every pixel (which is what it was until 2026-12-24, and why more
+  iterations turned a solid black). The surface is the depth at which the
+  mass in front reaches a set amount, `surface_density`: the share of the
+  flame's samples on a unit square of the world, so it does not change
+  with the zoom, the size or the iterations. A cell with less than one and
+  a half times that is opaque in proportion (`opacity`), and dust below
+  half of it: the flame shows through.
+- **Finding it** (`SurfacePass`, `shaders/solid_surface.wgsl`;
+  `surface_sample`, `shaders/core/surface_sample.wgsl`). Each pixel, and
+  each texel of a casting light's shadow map, keeps a surface (the depth
+  region's word), a depth range and eight counts: in front of the range, in
+  six slices of it, and behind. Every sample adds to one. At the end of an
+  epoch -- each dispatch for the first eight, then half as many samples as
+  all before -- the pass finds the slice where the count passes the
+  amount, sets the surface, and closes the range about it as far as the
+  count's own error allows, or opens it where the surface lies outside. A
+  surface moves back only once a sample was due there. When an epoch holds
+  over 64 times the samples a cell needs, only one iteration in 2, 4 or
+  8 is counted (`SurfacePass::share`): counting is over half a solid's cost.
+- **Occlusion.** A sample deeper than the surface by more than
+  `surface_thickness` has its weight scaled by
+  `1 − solid_strength × opacity`. The surface is taken where the sample is
+  in the pixel, by the slope to its neighbours' (`surface_tilt`), or a
+  steep one would hide the far part of itself: a ball, a dark rim. A lit
+  solid's shell is as thick across the surface however it is turned, and
+  the shade pass evens out what a slope adds and blends the pixels at an
+  edge with what is behind it (`edge_of`, shade.wgsl).
+- **Priming.** The first dispatch after a reset (`needs_depth_prime`)
+  counts and plots nothing. A one-shot render primes with eight short
+  dispatches on top of its iterations (`render::SURFACE_PRIMES`).
+- **While dragging** the counts are cleared every frame, so a cell has only
+  its first samples and the nearest is its surface. The same rule stands
+  where a buffer with the counts would not fit the device (logged).
 - **The tail.** After the depth region: 8 words — a subsampled world
   bounding box (1 thread in 16) and the occlusion-survival counters —
-  then four light-space shadow maps of `1024²` words each.
+  then four light-space shadow maps of `1024²` words each, then the
+  ranges and counts.
 - **Shadow maps** are splatted by the main pass toward up to four
   enabled lights, at splat resolution. Their fit (centre, radius) is
   frozen per accumulation run from the measured bounds, clamped to 12
@@ -383,12 +412,41 @@ or lighting is active (`SolidShadingSettings::active`, i.e.
   makes the caller reset); `render_with` runs six warm-up dispatches,
   awaits one exact bounds read to re-fit (`refresh_shadow_placement`),
   and resets.
+- **Normals** (`shaders/solid_normal.wgsl`): a plane fitted to the depths
+  about the pixel, the ones off it counting for less each round, over a
+  window as wide as the depths' noise asks: 5 pixels across on a clean
+  surface, so small facets keep their sides, up to 61 on a noisy one. The
+  normal's length is how far the plane is believed; what fits none (dust)
+  is lit evenly, since a normal made of noise lights it in blotches. A
+  full-image pass, smoothed by up to three à-trous iterations
+  (`normal_smoothing`), or made inline by the tiled exporter.
+- **Closing gaps** (`GapPass`, `shaders/close_gaps.wgsl`;
+  `SolidShadingSettings::gap_size`, the panel's Close Gaps, in the world's
+  units): between the accumulation and the light, lit or not. A pixel is a
+  gap where, along at least two of four directions, the surface on both
+  sides is one surface, goes on for another pixel, is nearer than the
+  pixel's by more than two shells and more than the gap is wide, and is no
+  farther across than the setting. It takes that surface's depth, colour and
+  density. So does a texel of a shadow map, or light would fall through a
+  hole not seen. The closed depths, maps and picture are copies, which the
+  shade pass, depth of field and tone map read instead: the chaos game goes
+  by the render's own. The search reaches 16 pixels, so a wider hole on the
+  screen stays open however small it is in the world. A line one pixel wide
+  is no surface to close to. At 960x540: 1 to 4 ms, by the size. The older
+  `gap_fill` (whole pixels, and only those without a sample) still works in
+  files that have it, and shows in the panel only there.
 - **The shade pass** (`ShadePass`, `shaders/shade.wgsl`): Blinn-Phong
-  over normals reconstructed from the depth region — a full-image
-  normals pass smoothed by up to three à-trous iterations
-  (`normal_smoothing`), or an inline estimate — with SSAO, gap fill,
-  the shadow-map lookup, the material's coat and glow, and post-lighting
-  fog. It writes an `Rgba32Float` output with a temporal blend of 0.85
+  over those normals, with SSAO (24 taps, each by how high it stands over
+  the pixel's tangent plane, so a slope does not occlude itself), gap fill, the shadow maps (a filtered 3x3
+  lookup, moved off the surface by its slope), the material's coat and
+  glow, and post-lighting fog. The eye is where the splat's projection has
+  it, `1 / perspective_strength` in front. A pixel alone at its depth among
+  neighbours that agree is taken from them, and so is one with under 0.35 of
+  the samples of all its neighbours but one: haze about as thin as a surface
+  may be is a surface in one pixel and not in the next, and the one that is
+  hides the rest and stays black. `even_brightness` replaces the
+  density with a constant, by a power, where the surface is opaque: 1 is
+  the palette colour, lit. It writes an `Rgba32Float` output with a temporal blend of 0.85
   (0 in overwrite mode) and skips itself when nothing changed and the
   blend has settled.
 - **Fog ownership.** With lighting active, depth fog moves from the
@@ -770,6 +828,29 @@ recreates `fractal_texture`, and resets. The caller must then restore
 the palette, colour mode, path features, tone map and curve LUT, and
 re-register the texture with egui — the app does all of these.
 
+### 2x antialiasing at rest
+
+`app/rest_aa.rs`, the Rendering menu's **2x Antialiasing at Rest**
+(`SystemSettings::flame_antialiasing`, off by default), for flames: 0.7
+seconds after the last edit the picture renders again at twice the plain
+size a side, to four times `max_iterations`, and `Upscale::run_down` scales
+it down as the PNG export's 2x Antialiasing does, firefly clamp included.
+
+- **What is on screen.** The plain picture stays (the pass's output holds
+  it) until the doubled one has as many samples. An edit, a drag or playback
+  goes back to the plain size on the next frame, the last picture staying
+  the one frame a solid's first dispatch plots nothing.
+- **An edit is told, not guessed** (`RestAa::edited`): a refitted shadow map
+  and an arriving deep-zoom plan restart the picture too, and are none.
+- **Drawn 2.5 times a second.** Light, tone map, effects and the scaling
+  down cost a lit solid 50 ms at that size; run each frame, they left the
+  governor no room for samples. Each draw's light stands alone
+  (`forget_last_light`): blended with the last, as each frame's is, it came
+  up from black over seconds. A tone or light edit draws at once.
+- Not where the device's limits have no room for the buffers
+  (`FlameBuffers::has_room`), nor during an export (the viewport is frozen
+  at its size). Export Current Image saves the scaled-down picture.
+
 ### Freezing during exports
 
 A background export runs on its own device and competes for the same
@@ -832,7 +913,7 @@ Per pixel, for a `with_palette_size` renderer at the frame's size:
 | histogram + scratch histogram | 32 | always |
 | accumulator pair (`Rgba32Float`) | 32 | always |
 | `fractal_texture` (`Rgba8Unorm`) | 4 | always (also for `for_tail`) |
-| solid depth region + accumulator depth | 8, plus 16 MiB of shadow maps | solid or lit 3D |
+| solid depth region, its counts + accumulator depth | 48, plus 16 MiB of shadow maps and 40 MiB of counts a casting light | solid or lit 3D |
 | shade pass (four `Rgba32Float`) | 64 | lazily, once a lit solid runs |
 | DoF pass (four `Rgba32Float`) | 64 | lazily, once solid DoF runs |
 | path ids | 4 | PathMap colour mode |
