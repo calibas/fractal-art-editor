@@ -31,6 +31,17 @@ pixel now (`surface_tilt`), and a 960x540 render agrees with a 3840x2160
 one scaled down. It costs 4 to 11% of a solid's dispatch, on top of the
 table below.
 
+And an outline, in three parts, gone under light:
+- A surface turned away has more samples to a pixel, and so a light rim.
+  The shade pass evens that out; a surface at 45 degrees stays as bright as
+  it was, one facing the view is up to 1.4 times brighter, one edge-on dimmer.
+- A pixel the front only partly covers hid all that is behind and was left
+  dark. The shade pass mixes in what its neighbour shows behind the edge, by
+  the share of samples (`edge_of`), so edges are smooth without antialiasing
+  too, except against an empty background.
+- `a_ball_has_no_outline` holds both. The price: some more bright points in
+  the cup's dust (about 160 pixels at 300M).
+
 Found on the way: the live view took hundreds of frames to reach its
 brightness after a load or a drag (it read the share of samples a solid
 keeps too seldom, and eased in from 1). It keeps up now.
@@ -58,10 +69,9 @@ and says so in the log.
   gone by 300M. A 6400x3600 export at 13 samples a pixel dimples slightly.
 - For about a second after a drag the brightness can still be up to 1.5
   times low, where the surface is moving.
-- An edge pixel is wholly the nearer surface or not at all, so edges are
-  stepped, and look too light over black and too dark over white. The PNG
-  export's 2x Antialiasing blends them rightly; the live view has none for
-  flames.
+- An edge against an empty background is stepped, as is every edge of an
+  unlit solid. The PNG export's 2x Antialiasing smooths them; the live view
+  has none for flames.
 - Not looked at in the running app: the frames of a drag were replayed in
   a test (`a_solid_settles_after_a_drag`; `DRAG_CONFIG` and `DRAG_OUT`
   replay any file).

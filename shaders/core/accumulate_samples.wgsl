@@ -91,7 +91,8 @@ struct AccumulateParams {
     pan_x: f32,
     pan_y: f32,
     persp: f32,
-    _pad4: f32,
+    // Whether the solid is lit (its shade pass runs).
+    lit: u32,
     _pad5: f32,
     _pad6: f32,
     // Effective world→camera rotation rows (world = Σ cam_i · row_i +
@@ -235,8 +236,8 @@ fn accumulate_main(@builtin(global_invocation_id) gid: vec3<u32>) {
             // ...measured where the sample is in the pixel (the direct
             // path's test).
             let px_world = 4.0 * max(1.0 + ap.persp * near.x, 1.0e-3) / (f32(min(ap.full_width, ap.full_height)) * max(ap.zoom, 1.0e-6));
-            let tilt = surface_tilt(ap.bound_width * ap.bound_height * 4u, vec2<u32>(local_x, local_y), vec2<u32>(ap.bound_width, ap.bound_height), near.x, px_world, fract(vec2<f32>(s.x, s.y)));
-            if (s.depth > near.x + ap.surface_thickness + tilt) {
+            let shell = surface_tilt(ap.bound_width * ap.bound_height * 4u, vec2<u32>(local_x, local_y), vec2<u32>(ap.bound_width, ap.bound_height), near.x, px_world, fract(vec2<f32>(s.x, s.y)), ap.surface_thickness, ap.lit != 0u);
+            if (s.depth > near.x + shell) {
                 solid_weight = 1.0 - ap.solid_strength * near.y;
             }
         }

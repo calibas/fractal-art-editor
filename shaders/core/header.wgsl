@@ -121,7 +121,7 @@ struct Params {
     // Mirror in `src/gpu/buffers.rs`.
     solid_strength: f32,     // Occlusion strength: 0 = off (transparent), 1 = hard surface
     surface_thickness: f32,  // Depth shell accepted as "the surface" (world units)
-    depth_prime: u32,        // bit 0: depth-priming batch (record depth, plot nothing); 1-5: the slices a surface is found by; 8-9: one iteration in 2^this is counted
+    depth_prime: u32,        // bit 0: depth-priming batch (record depth, plot nothing); 1-5: the slices a surface is found by; 8-9: one iteration in 2^this is counted; 10: lit
     post_symmetry: PostSymmetry,  // Plot-time symmetry (gated by HAS_POST_SYMMETRY)
     // Light-space shadow maps (solid rendering Stage 2): ortho fit +
     // world-space light directions. shadow_count = 0 disables the

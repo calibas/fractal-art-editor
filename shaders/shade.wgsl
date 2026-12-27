@@ -354,16 +354,102 @@ fn depth_cell() -> i32 {
 
 //__SOLID_NORMAL__
 
+// At a surface's edge a pixel is part that surface, part what is behind
+// it, and holds the front's samples alone: too few, for the part it covers,
+// and dark for it. This says which neighbour shows what is behind (`xy`, a
+// step), and how much of the pixel the front covers (`z`: 1, not an edge):
+// its samples, over those of the pixels inside the edge.
+//
+// An edge is a jump away to a neighbour's depth, over twice the shell and
+// the step from the pixel on its other side, so that a slope is none.
+fn edge_of(lx: i32, ly: i32) -> vec3<f32> {
+    let none = vec3<f32>(0.0, 0.0, 1.0);
+    if (sp.projection == 1u) {
+        return none;
+    }
+    let y0 = i32(sp.tex_y0);
+    let d = depth_at(lx, ly + y0);
+    if (d > 1.0e37) {
+        return none;
+    }
+    let shell = max(sp.surface_thickness, 0.0005);
+    var best = 0.0;
+    var step = vec2<i32>(0, 0);
+    for (var k = 0; k < 9; k = k + 1) {
+        let o = vec2<i32>(k % 3 - 1, k / 3 - 1);
+        if (k == 4 || ly + o.y < 0 || ly + o.y >= i32(sp.tex_height)) {
+            continue;
+        }
+        let behind = depth_at(lx + o.x, ly + y0 + o.y);
+        let inside = depth_at(lx - o.x, ly + y0 - o.y);
+        if (behind > 1.0e37 || inside > 1.0e37) {
+            continue;
+        }
+        let jump = behind - d - 2.0 * max(shell, abs(d - inside));
+        if (jump <= best) {
+            continue;
+        }
+        // Surfaces both, and no dust: a step farther each is where it was
+        // going, against the jump.
+        let farther = depth_at(lx + 2 * o.x, ly + y0 + 2 * o.y);
+        let deeper = depth_at(lx - 2 * o.x, ly + y0 - 2 * o.y);
+        if (max(abs(farther - behind), abs(deeper - inside)) < 0.5 * (behind - d)) {
+            best = jump;
+            step = o;
+        }
+    }
+    if (best <= 0.0) {
+        return none;
+    }
+    // Two pixels in, where that is still the surface: the first may be an
+    // edge itself.
+    var full = 0.0;
+    for (var i = 1; i <= 2; i = i + 1) {
+        let q = vec2<i32>(lx, ly) - i * step;
+        if (q.x < 0 || q.y < 0 || q.x >= i32(sp.width) || q.y >= i32(sp.tex_height)) {
+            break;
+        }
+        if (abs(depth_at(q.x, q.y + y0) - d) > best) {
+            break;
+        }
+        full = max(full, textureLoad(accum_tex, q, 0).a);
+    }
+    let own = textureLoad(accum_tex, vec2<i32>(lx, ly), 0).a;
+    if (full <= own) {
+        return none;
+    }
+    return vec3<f32>(vec2<f32>(step), max(own / full, 0.02));
+}
+
 @compute @workgroup_size(8, 8, 1)
 fn shade_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (gid.x >= sp.width || gid.y + sp.band_y >= sp.tex_height) {
         return;
     }
+    let lx = i32(gid.x);
+    let ly = i32(gid.y + sp.band_y);
+    let edge = edge_of(lx, ly);
+    var out = vec4<f32>(0.0);
+    for (var i = 0; i < 2; i = i + 1) {
+        let c = shade_pixel(lx + i * i32(edge.x), ly + i * i32(edge.y));
+        if (i == 0) {
+            out = c;
+            if (edge.z >= 1.0) {
+                break;
+            }
+        } else {
+            // As bright as the surface inside the edge, for its part.
+            let whole = out.a * pow(1.0 / edge.z, 1.0 - sp.even_brightness);
+            out = vec4<f32>(mix(c.rgb, out.rgb, edge.z), mix(c.a, whole, edge.z));
+        }
+    }
+    shade_store(lx, ly, out);
+}
+
+fn shade_pixel(lx: i32, ly: i32) -> vec4<f32> {
     // Local (texture) vs global (image) coordinates: albedo reads and the
     // output write are texture-local; depth, reconstruction, and SSAO use
     // full-image coordinates so strips shade identically to a one-shot.
-    let lx = i32(gid.x);
-    let ly = i32(gid.y + sp.band_y);
     let px = lx;
     let py = ly + i32(sp.tex_y0);
     let accum = textureLoad(accum_tex, vec2<i32>(lx, ly), 0);
@@ -445,8 +531,7 @@ fn shade_main(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
         if (!filled) {
             // Genuinely empty — emissive pass-through.
-            shade_store(lx, ly, accum);
-            return;
+            return accum;
         }
     }
 
@@ -515,8 +600,7 @@ fn shade_main(@builtin(global_invocation_id) gid: vec3<u32>) {
             d = made.w;
         }
         if (length(n) < 1e-6) {
-            shade_store(lx, ly, accum);
-            return;
+            return accum;
         }
     } else {
         // The strip-tiled export path: the full-image normal textures do
@@ -658,5 +742,11 @@ fn shade_main(@builtin(global_invocation_id) gid: vec3<u32>) {
         let even = sp.even_brightness * opacity_at(px, py);
         alpha_out = pow(alpha_out, 1.0 - even) * pow(sp.even_density, even);
     }
-    shade_store(lx, ly, vec4<f32>(rgb, alpha_out));
+    if (sp.projection != 1u) {
+        // A surface turned away has more of itself in a pixel, and is no
+        // brighter for it, or a ball wears a light rim. One at 45 degrees
+        // stays as bright as its samples make it.
+        alpha_out = alpha_out * mix(1.0, 1.41421356 * nv, belief);
+    }
+    return vec4<f32>(rgb, alpha_out);
 }

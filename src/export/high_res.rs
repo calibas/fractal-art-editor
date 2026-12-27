@@ -2349,7 +2349,7 @@ impl HighResExporter {
             pan_x: self.shadow_view.2,
             pan_y: self.shadow_view.3,
             persp: self.shadow_view.4,
-            _pad4: 0.0,
+            lit: u32::from(self.shade_pass.is_some()),
             _pad5: 0.0,
             _pad6: 0.0,
             cam_row0: row(0),

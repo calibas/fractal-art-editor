@@ -390,7 +390,10 @@ or lighting is active (`SolidShadingSettings::active`, i.e.
   `surface_thickness` has its weight scaled by
   `1 − solid_strength × opacity`. The surface is taken where the sample is
   in the pixel, by the slope to its neighbours' (`surface_tilt`), or a
-  steep one would hide the far part of itself: a ball, a dark rim.
+  steep one would hide the far part of itself: a ball, a dark rim. A lit
+  solid's shell is as thick across the surface however it is turned, and
+  the shade pass evens out what a slope adds and blends the pixels at an
+  edge with what is behind it (`edge_of`, shade.wgsl).
 - **Priming.** The first dispatch after a reset (`needs_depth_prime`)
   counts and plots nothing. A one-shot render primes with eight short
   dispatches on top of its iterations (`render::SURFACE_PRIMES`).

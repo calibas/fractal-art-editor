@@ -1793,7 +1793,7 @@ impl FlameRenderer {
         }
         let priming = self.primes_left > 0;
         self.primes_left = self.primes_left.saturating_sub(1);
-        let mut depth_prime_flag = u32::from(priming);
+        let mut depth_prime_flag = u32::from(priming) | (u32::from(self.solid_shading.active()) << 10);
         if self.buffers.surface_lights.is_some() {
             // The surface by mass (solid_surface.wgsl): found from the
             // counts of the epoch before this dispatch, where one ends. A

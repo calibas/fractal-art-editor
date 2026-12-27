@@ -1217,8 +1217,8 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                     // classic transparency), as far as the surface is
                     // opaque.
                     let solid_px = 4.0 * max(1.0 + params.perspective_strength * solid_near.x, 1.0e-3) / (f32(min(params.width, params.height)) * max(params.zoom, 1.0e-6));
-                    let solid_tilt = surface_tilt(params.width * params.height * 4u, vec2<u32>(pixel_idx % params.width, pixel_idx / params.width), vec2<u32>(params.width, params.height), solid_near.x, solid_px, proj.within);
-                    if (solid_d > solid_near.x + params.surface_thickness + solid_tilt) {
+                    let solid_shell = surface_tilt(params.width * params.height * 4u, vec2<u32>(pixel_idx % params.width, pixel_idx / params.width), vec2<u32>(params.width, params.height), solid_near.x, solid_px, proj.within, params.surface_thickness, (params.depth_prime & 1024u) != 0u);
+                    if (solid_d > solid_near.x + solid_shell) {
                         solid_occ = 1.0 - params.solid_strength * solid_near.y;
                         density_weight *= solid_occ;
                     }

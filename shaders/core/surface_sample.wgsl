@@ -51,9 +51,9 @@ fn surface_sample(depth_slot: u32, aux: u32, d: f32, slices: u32, quiet: bool) -
     return surface_decode(max(atomicMax(&histogram[depth_slot], enc), enc));
 }
 
-// How far behind a pixel's surface (`here`, its nearest part) that surface
-// is at the sample's own place in the pixel, `within` it (0 to 1): the shell
-// is measured from there. Measured from the nearest part alone, a pixel near
+// How far behind a pixel's surface (`here`, its nearest part) a sample may
+// lie and be of it: the shell (`shell`, `lit` or not) past where the surface
+// is at the sample's own place in the pixel, `within` it (0 to 1). Measured from the nearest part alone, a pixel near
 // a ball's edge hides the rest of its own surface, and the ball wears a dark
 // rim some pixels wide; and with all the pixel's depth let through, a bright
 // one, an edge-on surface having more samples to a pixel.
@@ -64,7 +64,7 @@ fn surface_sample(depth_slot: u32, aux: u32, d: f32, slices: u32, quiet: bool) -
 // pixel (`pixel`, in the world, at the surface).
 //
 // `base` is the first word of a `size` grid of surfaces, `at` the pixel.
-fn surface_tilt(base: u32, at: vec2<u32>, size: vec2<u32>, here: f32, pixel: f32, within: vec2<f32>) -> f32 {
+fn surface_tilt(base: u32, at: vec2<u32>, size: vec2<u32>, here: f32, pixel: f32, within: vec2<f32>, shell: f32, lit: bool) -> f32 {
     let slot = base + at.y * size.x + at.x;
     var left = 0u;
     var right = 0u;
@@ -82,23 +82,33 @@ fn surface_tilt(base: u32, at: vec2<u32>, size: vec2<u32>, here: f32, pixel: f32
     if (at.y + 1u < size.y) {
         down = atomicLoad(&histogram[slot + size.x]);
     }
-    let slope = clamp(vec2<f32>(surface_slope(left, right, here), surface_slope(up, down, here)), vec2<f32>(-8.0 * pixel), vec2<f32>(8.0 * pixel));
+    let across = surface_slope(left, right, here);
+    let along = surface_slope(up, down, here);
+    let slope = clamp(vec2<f32>(across.x, along.x), vec2<f32>(-8.0 * pixel), vec2<f32>(8.0 * pixel));
     let from_nearest = select(vec2<f32>(1.0) - within, within, slope >= vec2<f32>(0.0));
-    return dot(abs(slope), from_nearest);
+    // A lit surface's shell is as thick across it however it is turned, and
+    // the shade pass takes back what that adds; an unlit one has no pass to.
+    let facing = select(1.0, length(vec3<f32>(slope * vec2<f32>(across.y, along.y) / pixel, 1.0)), lit);
+    return dot(abs(slope), from_nearest) + shell * facing;
 }
 
-// The slope between two neighbours' surfaces; one with no surface (0)
-// leaves the other's word for it.
-fn surface_slope(before: u32, after: u32, here: f32) -> f32 {
+// The slope between two neighbours' surfaces, and how far to believe it is
+// one (0 to 1): noise seldom has the same on both sides. One with no surface
+// (0) leaves the other's word for it, unbelieved.
+fn surface_slope(before: u32, after: u32, here: f32) -> vec2<f32> {
     let a = here - surface_decode(before).x;
     let b = surface_decode(after).x - here;
     if (before == 0u) {
-        return select(b, 0.0, after == 0u);
+        return vec2<f32>(select(b, 0.0, after == 0u), 0.0);
     }
     if (after == 0u) {
-        return a;
+        return vec2<f32>(a, 0.0);
     }
-    return select(select(b, a, abs(a) < abs(b)), 0.0, (a < 0.0) != (b < 0.0));
+    if ((a < 0.0) != (b < 0.0)) {
+        return vec2<f32>(0.0, 0.0);
+    }
+    let least = min(abs(a), abs(b));
+    return vec2<f32>(select(b, a, abs(a) < abs(b)), smoothstep(0.1, 0.5, least / max(max(abs(a), abs(b)), 1.0e-20)));
 }
 
 fn surface_decode(enc: u32) -> vec2<f32> {

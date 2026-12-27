@@ -69,7 +69,8 @@ pub struct AccumulateParams {
     pub pan_x: f32,
     pub pan_y: f32,
     pub persp: f32,
-    pub _pad4: f32,
+    /// Whether the solid is lit (its shade pass runs).
+    pub lit: u32,
     pub _pad5: f32,
     pub _pad6: f32,
     /// Effective world→camera rotation rows + camera position

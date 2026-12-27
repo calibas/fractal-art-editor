@@ -29,6 +29,11 @@ use crate::config::FractalConfig;
 use crate::renderer::compute_kernel::FlameRenderer;
 
 const N: u32 = 1024;
+
+/// The picture's size over the timings' own, a side (`FLAME_TIMING_SCALE`).
+fn scale() -> u32 {
+    std::env::var("FLAME_TIMING_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1)
+}
 const GROUPS: u32 = 256;
 const IPT: u32 = 256;
 
@@ -127,7 +132,7 @@ fn time_ordinary_flames() {
                     mapped_at_creation: false,
                 })
             });
-            let mut r = FlameRenderer::with_palette_size(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, N, N, &cfg.flame, cfg.palette_size);
+            let mut r = FlameRenderer::with_palette_size(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, N * scale(), N * scale(), &cfg.flame, cfg.palette_size);
             let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("load") });
             r.load_config(&device, &mut enc, &queue, &cfg, &cfg.palette, IPT, 0);
             queue.submit(Some(enc.finish()));
@@ -192,7 +197,7 @@ fn time_the_shade_pass() {
     };
     for (name, mut cfg) in flames().into_iter().filter(|(_, c)| c.solid_shading.active()) {
         cfg.deterministic_rng = false;
-        let mut r = FlameRenderer::with_palette_size(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, 960, 540, &cfg.flame, cfg.palette_size);
+        let mut r = FlameRenderer::with_palette_size(&device, &queue, wgpu::TextureFormat::Rgba8Unorm, 960 * scale(), 540 * scale(), &cfg.flame, cfg.palette_size);
         let mut enc = device.create_command_encoder(&Default::default());
         r.load_config(&device, &mut enc, &queue, &cfg, &cfg.palette, IPT, 0);
         queue.submit(Some(enc.finish()));

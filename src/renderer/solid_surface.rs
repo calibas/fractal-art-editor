@@ -364,6 +364,64 @@ mod tests {
         assert!(mean < 1.5);
     }
 
+    /// **A ball has no outline.** Under even light it is one brightness, to
+    /// its edge: a pixel whose surface slopes steeply hid part of itself (a
+    /// dark rim), then kept all of it (a light one). And a pixel at the edge,
+    /// part ball and part floor, is no darker than either.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_ball_has_no_outline() {
+        use crate::scene::transforms::Transform;
+        const W: u32 = 480;
+        const H: u32 = 270;
+        let (device, queue) = pollster::block_on(crate::probe::run::open_device("solid outline")).expect("a GPU");
+        let mut cfg = ball_in_dust();
+        cfg.zoom = 0.7;
+        cfg.camera_rotation_x = 0.9;
+        cfg.perspective_strength = 0.1;
+        cfg.solid_shading.ambient = 0.4;
+        cfg.solid_shading.lights.iter_mut().for_each(|l| l.enabled = false);
+        cfg.flame.transforms[1] = Transform::default();
+        for (t, vars) in cfg.flame.transforms.iter_mut().zip([&[("solid_sphere", 1.0f32)][..], &[("square", 6.0), ("flatten", 1.0)][..]]) {
+            t.variations.clear();
+            t.variation_order.clear();
+            t.color_speed = 0.0;
+            for &(name, amount) in vars {
+                t.set_variation(name, amount);
+            }
+        }
+        let ball = &mut cfg.flame.transforms[0];
+        ball.variation_params.insert("solid_sphere.thickness".into(), 0.02);
+        ball.variation_params.insert("solid_sphere.cz".into(), 1.0);
+        cfg.flame.transforms[1].weight = 2.0;
+        let job = crate::renderer::RenderJob::new(&cfg, W, H).with_iterations(150_000_000);
+        let rgba = pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).expect("a render").rgba_data;
+        if let Ok(path) = std::env::var("OUTLINE_OUT") {
+            image::RgbaImage::from_raw(W, H, rgba.clone()).unwrap().save(path).unwrap();
+        }
+        // The pixels so far inside the ball's edge, over the floor.
+        let (cx, cy, radius) = (239.5f64, 94.5f64, 51.0f64);
+        let ring = |from: f64, to: f64| -> Vec<f64> {
+            rgba.chunks_exact(4)
+                .enumerate()
+                .filter(|(i, _)| {
+                    let (x, y) = ((i % W as usize) as f64 - cx, (i / W as usize) as f64 - cy);
+                    let inside = radius - x.hypot(y);
+                    y > 0.0 && inside >= from && inside < to
+                })
+                .map(|(_, p)| p[..3].iter().map(|&v| v as f64).sum::<f64>() / 3.0)
+                .collect()
+        };
+        let mean = |v: Vec<f64>| v.iter().sum::<f64>() / v.len() as f64;
+        let (within, rim, floor) = (mean(ring(15.0, 25.0)), mean(ring(1.5, 4.0)), mean(ring(-6.0, -3.0)));
+        let edge = ring(-1.0, 1.0);
+        let dark = edge.iter().filter(|&&v| v < 0.85 * within.min(floor)).count();
+        println!("  the ball {within:.1}, its rim {rim:.1}, the floor {floor:.1}; {dark} dark of {} at the edge", edge.len());
+        assert!(within > 20.0 && within < 235.0, "nothing to judge by: {within}");
+        assert!((rim / within - 1.0).abs() < 0.08);
+        assert!(dark * 50 <= edge.len());
+    }
+
     /// **A solid settles.** The nearest sample was its surface, and in time
     /// a stray claimed every pixel: this ball lost its light to its dust as
     /// the iterations went up. It is found by mass now, and twenty times the
