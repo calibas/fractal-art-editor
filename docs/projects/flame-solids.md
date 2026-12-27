@@ -79,7 +79,9 @@ and says so in the log.
   bands need far more memory than A, and A settled.
 - That JWildfire's light altitude has our new sense is not verified.
 
-**For the review:** the look, D4 (Even Brightness's default), and the six
+Even Brightness stays at 0 by default (D4, decided 2026-12-27).
+
+**For the review:** the look, and the six
 `solid-*` visual baselines, which differ on purpose and are not re-made
 (`python tests/visual/run_tests.py --update-baseline`).
 

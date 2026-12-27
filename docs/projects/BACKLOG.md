@@ -367,7 +367,9 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
   solids reading the columns; `ctx.order` and a convergent smooth count
   (research 6.4's extras).
 - **Solid and lit 3D flames**: built on branch `flame-solids` 2026-12-24,
-  waiting for review: [flame-solids.md](flame-solids.md).
+  waiting for review: [flame-solids.md](flame-solids.md). Next, proposed:
+  2x previews, gap filling, path tracing (N1-N4 to decide):
+  [flame-3d-next.md](flame-3d-next.md).
 - **Flame solids**: reflection/environment maps (the coat reflects only
   an ambient sky); bump mapping; per-transform materials; positional
   point lights (skipped by choice); per-light shadow strength (import
