@@ -981,9 +981,11 @@ impl EscapeRenderer {
         let utag = if user3.functions.is_empty() { String::new() } else { format!("|user3:{}", user3.key()) };
         // The nearest pass to a trap, as the walk's (`escape::trap`).
         let trap = crate::escape::trap::active(escape, def);
-        let key = format!("ifs_path|{}|{}|b{beam}|{lens_id}|{sums}|{placed}|{trap}{utag}", def.name, coloring.name);
+        let listed = self.reads_lists(def, beam);
+        let key = format!("ifs_path|{}|{}|b{beam}|{lens_id}|{sums}|{placed}|{trap}{utag}|{listed}", def.name, coloring.name);
         if !self.pipelines.contains_key(&key) {
             let source = assembler::assemble_ifs_path_user(def, coloring, beam, lens_src.as_deref(), sums, placed, &user3, trap);
+            let source = if listed { crate::escape::ifs_candidates::listing(&source) } else { source };
             #[cfg(test)]
             let source = match self.path_source_patch {
                 Some(patch) => patch(source),
@@ -3307,6 +3309,43 @@ mod tests {
     }
 
     /// [`renderer_for`] for any solid: the flame's packed when it has one.
+    /// **The listed maps change no bit** of a solid of many (`escape::
+    /// ifs_candidates`), lit or path traced.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn the_listed_maps_change_nothing() {
+        let (device, queue) = device().expect("gpu");
+        let (w, h) = (160, 90);
+        let mut c = crate::resources::presets::presets_and_test_scenes().into_iter().find(|c| c.flame.name == "Menger Sponge").expect("the preset");
+        let (_pt, palette) = config_palette(&device, &queue, &c);
+        c.escape.solid_tier = RenderTier::PathTraced;
+        let picture = |all: bool| {
+            let mut r = solid_renderer_for(&device, &c, w, h);
+            r.ifs_tries_all = all;
+            let mut lit = c.escape.clone();
+            lit.solid_tier = RenderTier::Lit;
+            for _ in 0..10_000 {
+                let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: None });
+                let settled = r.render(&device, &queue, &mut enc, &lit, &palette, 1);
+                queue.submit(std::iter::once(enc.finish()));
+                wait(&device);
+                if settled {
+                    break;
+                }
+            }
+            let walked = read_texture(&device, &queue, r.output_texture_for_test(), w, h);
+            r.render_solid_still(&device, &queue, &c, &palette, 2, || { wait(&device); true });
+            let traced = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
+            assert_eq!(r.pipelines.keys().filter(|k| k.contains("listed") || k.ends_with("|true")).count(), if all { 0 } else { 2 });
+            r.destroy();
+            (walked, traced)
+        };
+        let (listed, all) = (picture(false), picture(true));
+        assert!(listed.0.iter().any(|p| p[3] > 0.0), "a picture");
+        assert!(listed.0 == all.0, "lit");
+        assert!(listed.1 == all.1, "path traced");
+    }
+
     fn solid_renderer_for(device: &Device, c: &FractalConfig, w: u32, h: u32) -> EscapeRenderer {
         let mut r = EscapeRenderer::new(device, w, h);
         r.resize(device, w, h, 1);

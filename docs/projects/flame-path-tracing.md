@@ -146,6 +146,30 @@ denoiser.
 - Measured at 960x540, 64 samples and one export: the ball 3.9 s against 2.0
   lit, the cup 2.8 against 0.8.
 
+**Step 6: a solid of many maps, 3.3 times faster, the same picture**
+(2026-12-27). Not the plan's search from a cell's pieces, but a list of the
+maps worth trying at each place (`escape::ifs_candidates`; ESCAPE.md, *The
+flame becomes maps*): 1.3 to 1.9 of the Menger's 20, at every level, and
+exact. Milliseconds a sample at 480x270:
+
+| Menger Sponge | Before | Now |
+|---|---|---|
+| First surface, no shadows | 14 | 9 |
+| ... with its lights' shadows | 28 | 14 |
+| One bounce | 103 | 29 |
+| Two (the default) | 178 | 50 |
+| Two, at 1920x1080 | 3,200 | 970 |
+| The lit tier, at 2560x1440 | 850 | 440 |
+
+- Solids of fewer than six maps keep their old shader: for the tetrahedron's
+  four, looking them up cost more than trying them.
+- **Fast Bounces: not built.** A bounce of the Menger's costs a fifth of
+  what it did, which was most of what the option was to win, and that at an
+  error; for the Mandelbulb the option was behind the exact tracer at equal
+  time.
+- **Adaptive sampling on by default** is the one left, for every mode: 1.4x
+  as shown, on average. The user's decision.
+
 ## 5. Risks
 
 - **Browsers** allow few storage buffers a stage, and often 128 MB a
