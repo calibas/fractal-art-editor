@@ -91,8 +91,9 @@ denoiser.
 - **The grid is filled by the flame's own compute pass**, behind a shader
   flag: each plotted sample also adds to its cell, before the camera, so
   samples outside the picture count too. No second run of the flame.
-- **The grid is in the world**, about the camera's target, and as wide as
-  1.5 times the view. What is outside casts nothing.
+- **The grid is in the world**: the part of a cube 1.1 times the view's
+  long side, about the camera's target, that the flame's measured bounds
+  reach. What is outside casts nothing.
 - **384 cells a side** (counts 226 MB, colour 113, the texture 227), or
   256 (201 MB in all) where the device cannot hold that. The counts and
   colours go once the texture is made and the picture is finished.

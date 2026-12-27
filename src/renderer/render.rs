@@ -681,7 +681,7 @@ pub async fn render_with(
     // read the measured AABB back, re-freeze the fit, and restart
     // accumulation — cheap relative to the full render, and without it a
     // zoom-guessed fit wastes map resolution (or clips the attractor).
-    if renderer.shadow_capture_wanted() {
+    if renderer.needs_bounds() {
         let warmup_batches = 6u32;
         for _ in 0..warmup_batches {
             let mut enc = device.create_command_encoder(&CommandEncoderDescriptor {

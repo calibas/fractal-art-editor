@@ -1920,6 +1920,8 @@ impl HighResExporter {
                 orbit_refresh_period: self.orbit_refresh_period,
                 shadow_dirs: [[0.0; 4]; 4],
                 leak_probe: [0.0; 4],
+                light_grid_at: [0.0; 4],
+                light_grid_size: [0; 4],
             };
             self.queue
                 .write_buffer(&self.params_buffer, 0, bytemuck::bytes_of(&params));

@@ -227,7 +227,7 @@ impl SurfacePass {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// All are counted until an epoch has evidence to spare, and an eighth
@@ -238,7 +238,7 @@ mod tests {
         assert_eq!([share(0.0), share(63.0), share(64.0), share(130.0), share(1e6)], [0, 0, 1, 2, 3]);
     }
     /// A lit ball in a thin cloud of strays, 1 sample in 100.
-    fn ball_in_dust() -> crate::config::FractalConfig {
+    pub(crate) fn ball_in_dust() -> crate::config::FractalConfig {
         use crate::scene::transforms::{RenderMode, Transform};
         let mut cfg = crate::config::FractalConfig::default();
         cfg.render_mode = RenderMode::ThreeD;

@@ -925,6 +925,11 @@ pub struct GpuParams {
     /// Appended after `shadow_dirs`, which is 16-byte aligned, so no
     /// existing field's offset moves.
     pub leak_probe: [f32; 4],
+    /// The light grid (`renderer::light_grid`): its corner in the world,
+    /// cells a world unit; its cells a side, 0 off. In the WGSL only under
+    /// LIGHT_GRID.
+    pub light_grid_at: [f32; 4],
+    pub light_grid_size: [u32; 4],
 }
 
 /// Plot-time symmetry params packed for the GPU uniform. Mirrors the
@@ -1296,6 +1301,8 @@ pub struct FlameBuffers {
     // declares it. Cleared with the histogram, so the count always
     // describes exactly the dispatches the histogram holds.
     pub coverage_buffer: Buffer,
+    /// The light grid's counts and colours (`renderer::light_grid`).
+    pub light_grid: Option<Buffer>,
 
     // Analytic-blur per-transform mean-splat buffers, allocated at LOW
     // resolution (`ceil(W/D)×ceil(H/D) × 4 × u32 × slots`). The chaos game
@@ -1434,6 +1441,7 @@ impl FlameBuffers {
         if let Some(b) = &self.bias_buffer { b.destroy(); }
         if let Some(b) = &self.cylinder_buffer { b.destroy(); }
         self.coverage_buffer.destroy();
+        if let Some(b) = &self.light_grid { b.destroy(); }
         if let Some(b) = &self.accum_depth_buffer { b.destroy(); }
         if let Some(b) = &self.accum_count_buffer { b.destroy(); }
         if let Some(b) = &self.blur_splat_buffer { b.destroy(); }
@@ -1486,6 +1494,27 @@ impl FlameBuffers {
         });
         let old = std::mem::replace(&mut self.coverage_buffer, new);
         self.retire_buffer(old);
+        true
+    }
+
+    /// Make the light grid of `side` cells, or retire it (0). True when it
+    /// changed: the compute bind group must be rebuilt.
+    pub fn set_light_grid(&mut self, device: &Device, side: u32) -> bool {
+        let size = crate::renderer::light_grid::counts_bytes(side);
+        if self.light_grid.as_ref().map_or(0, |b| b.size()) == size {
+            return false;
+        }
+        if let Some(old) = self.light_grid.take() {
+            self.retire_buffer(old);
+        }
+        if size > 0 {
+            self.light_grid = Some(device.create_buffer(&BufferDescriptor {
+                label: Some("Light Grid Counts"),
+                size,
+                usage: BufferUsages::STORAGE | BufferUsages::COPY_DST | BufferUsages::COPY_SRC,
+                mapped_at_creation: false,
+            }));
+        }
         true
     }
 
@@ -1635,6 +1664,8 @@ impl FlameBuffers {
             orbit_refresh_period: 0,
             shadow_dirs: [[0.0; 4]; 4],
             leak_probe: [0.0; 4],
+            light_grid_at: [0.0; 4],
+            light_grid_size: [0; 4],
         };
 
         let params_buffer = device.create_buffer_init(&util::BufferInitDescriptor {
@@ -1970,6 +2001,7 @@ impl FlameBuffers {
             orbit_buffer: None,
             dummy_orbit_buffer,
             coverage_buffer,
+            light_grid: None,
             dummy_xaos_buffer,
             blur_splat_buffer: None,  // Created on demand when analytic blur is active
             blur_convolved_buffer: None,

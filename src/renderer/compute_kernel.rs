@@ -922,6 +922,8 @@ pub struct FlameRenderer {
     /// against: `[cx, cy, r, unused]`, off when `r <= 0`. See
     /// [`crate::gpu::buffers::GpuParams::leak_probe`].
     leak_probe: [f32; 4],
+    /// The flame's samples counted in the world, for its path tracer.
+    light_grid: crate::renderer::light_grid::LightGrid,
     /// Share of plot attempts that fell outside it, from the last
     /// readback. `None` until one has been read.
     leak_fraction: Option<f32>,
@@ -1351,6 +1353,7 @@ impl FlameRenderer {
             solid_density_fraction: 1.0,
             frame_coverage_fraction: 1.0,
             leak_probe: [0.0; 4],
+            light_grid: Default::default(),
             leak_fraction: None,
             targeting_state: TargetingState::default(),
             cylinder_key_pending: None,
@@ -1491,6 +1494,7 @@ impl FlameRenderer {
             && matches!(self.current_render_mode, crate::scene::transforms::RenderMode::ThreeD);
         let lights = Self::casting_lights(solid_enabled, &self.solid_shading);
         self.buffers.set_solid_depth_region(device, solid_enabled, lights);
+        self.size_light_grid(device, solid_enabled);
         self.buffers.set_census_region(device, self.census);
         self.needs_depth_prime = solid_enabled;
         // The shade pass follows on its next run (`run_shade_pass`), so a
@@ -1648,6 +1652,7 @@ impl FlameRenderer {
                 && !preserve_z,
             solid_enabled: (self.solid_strength > 0.0 || self.solid_shading.active())
                 && matches!(render_mode, crate::scene::transforms::RenderMode::ThreeD),
+            light_grid: self.light_grid.wanted,
             probe: false,
             probe_paired: false,
             census: self.census,
@@ -1752,7 +1757,8 @@ impl FlameRenderer {
         if self.resets_orbits {
             self.orbit_key = None;
         }
-        self.accumulation_restarted = false;
+        let restarted = std::mem::take(&mut self.accumulation_restarted);
+        let (light_grid_at, light_grid_size) = self.place_light_grid(encoder, restarted, zoom, [pan_x, pan_y], [camera_rotation_x, camera_rotation_y, camera_bank], [camera_x, camera_y, camera_z]);
         if orbit_words > 0 {
             // Room for the app's widest dispatch (128 workgroups) from the
             // start, so the governor widening again never drops the orbits;
@@ -1885,6 +1891,8 @@ impl FlameRenderer {
             orbit_refresh_period: self.orbit_refresh_period,
             shadow_dirs: sh_dirs.1,
             leak_probe: self.leak_probe,
+            light_grid_at,
+            light_grid_size,
         };
         self.buffers.update_params(queue, &params);
 
@@ -1912,6 +1920,9 @@ impl FlameRenderer {
         };
         if let Some(surface) = &mut self.solid_surface {
             surface.counted(samples_this_frame);
+        }
+        if self.light_grid.fit.is_some() {
+            self.light_grid.samples += samples_this_frame;
         }
         if priming {
             self.unplotted += samples_this_frame;
@@ -2824,15 +2835,7 @@ impl FlameRenderer {
     /// shadow coverage — invisible, since they are far off-view too.
     #[allow(clippy::too_many_arguments)]
     fn shadow_placement(&self, zoom: f32, pan_x: f32, pan_y: f32, camera_rotation_x: f32, camera_rotation_y: f32, camera_bank: f32, camera_pos: [f32; 3]) -> ([f32; 3], f32) {
-        let rows = crate::renderer::shade_pass::effective_camera_rows(
-            camera_rotation_x, camera_rotation_y, camera_bank);
-        let mut view_center = camera_pos;
-        for i in 0..3 {
-            view_center[i] += pan_x * rows[0][i] + pan_y * rows[1][i];
-        }
-        let aspect = self.width.max(self.height).max(1) as f32
-            / self.width.min(self.height).max(1) as f32;
-        let view_extent = (4.0 * aspect / zoom.max(1e-6)).clamp(1e-3, 1e6);
+        let (view_center, view_extent) = self.view_in_world(zoom, [pan_x, pan_y], [camera_rotation_x, camera_rotation_y, camera_bank], camera_pos);
         if let Some((mn, mx)) = self.measured_bounds {
             let win = 12.0 * view_extent;
             let mut cmn = [0.0f32; 3];
@@ -2853,6 +2856,53 @@ impl FlameRenderer {
             return (c, r);
         }
         (view_center, view_extent)
+    }
+
+    /// The view's centre in the world, and the length there of the
+    /// picture's long side. `turn`: pitch, yaw and bank.
+    fn view_in_world(&self, zoom: f32, pan: [f32; 2], turn: [f32; 3], camera_pos: [f32; 3]) -> ([f32; 3], f32) {
+        let rows = crate::renderer::shade_pass::effective_camera_rows(turn[0], turn[1], turn[2]);
+        let centre = std::array::from_fn(|i| camera_pos[i] + pan[0] * rows[0][i] + pan[1] * rows[1][i]);
+        let aspect = self.width.max(self.height).max(1) as f32
+            / self.width.min(self.height).max(1) as f32;
+        (centre, (4.0 * aspect / zoom.max(1e-6)).clamp(1e-3, 1e6))
+    }
+
+    /// Count a lit 3D solid's samples in a grid of the world too, for its
+    /// path tracer, from the next `load_config` or `update_flame` on.
+    pub(crate) fn want_light_grid(&mut self, on: bool) {
+        self.light_grid.wanted = on;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn light_grid_for_test(&self) -> (&Buffer, &crate::renderer::light_grid::LightGrid) {
+        (self.buffers.light_grid.as_ref().expect("a grid"), &self.light_grid)
+    }
+
+    /// Make the grid's counts, or free them and its textures.
+    fn size_light_grid(&mut self, device: &Device, solid_enabled: bool) {
+        let side = if self.light_grid.wanted && solid_enabled { crate::renderer::light_grid::side_for(&device.limits()) } else { 0 };
+        if self.buffers.set_light_grid(device, side) {
+            self.compute_bind_group = self.pipelines.create_compute_bind_group(device, &self.buffers);
+            self.light_grid.release();
+        }
+    }
+
+    /// Where the grid lies for this dispatch, chosen at a restart and its
+    /// counts cleared then. A drag's frames count nothing: each is another
+    /// flame's or view's.
+    fn place_light_grid(&mut self, encoder: &mut CommandEncoder, restarted: bool, zoom: f32, pan: [f32; 2], turn: [f32; 3], camera_pos: [f32; 3]) -> ([f32; 4], [u32; 4]) {
+        use crate::renderer::light_grid::{side_of, GridFit};
+        if self.overwrite_mode || (restarted && !self.continuing_frame) {
+            self.light_grid.restart();
+        }
+        if let Some(counts) = self.buffers.light_grid.as_ref().filter(|_| !self.overwrite_mode) {
+            if self.light_grid.fit.is_none() {
+                self.light_grid.fit = Some(GridFit::new(side_of(counts.size()), self.view_in_world(zoom, pan, turn, camera_pos), self.measured_bounds));
+                encoder.clear_buffer(counts, 0, None);
+            }
+        }
+        GridFit::params(self.light_grid.fit.as_ref())
     }
 
     /// The renderer's CURRENT shading settings (pre-update state — used
@@ -2898,6 +2948,12 @@ impl FlameRenderer {
         shading.lights.iter().take(4).filter(|l| l.directional_on() && l.intensity > 0.0).count() as u32
     }
 
+    /// Whether a one-shot render measures the flame's bounds first: the
+    /// shadow maps and the light grid are laid over them.
+    pub fn needs_bounds(&self) -> bool {
+        self.shadow_capture_wanted() || self.buffers.light_grid.is_some()
+    }
+
     /// Whether shadow maps should capture for the current settings.
     pub fn shadow_capture_wanted(&self) -> bool {
         self.solid_shading.shadow_strength > 0.0
@@ -2938,7 +2994,7 @@ impl FlameRenderer {
     /// Async for the browser's sake (`BoundsTracker::read`).
     #[allow(clippy::too_many_arguments)]
     pub async fn refresh_shadow_placement(&mut self, device: &Device, queue: &Queue, zoom: f32, pan_x: f32, pan_y: f32, camera_rotation_x: f32, camera_rotation_y: f32, camera_bank: f32, camera_pos: [f32; 3]) -> bool {
-        if !(self.shadow_capture_wanted() && self.buffers.solid_depth_region) {
+        if !(self.needs_bounds() && self.buffers.solid_depth_region) {
             return false;
         }
         let off = self.bounds_tail_offset();
@@ -3498,6 +3554,7 @@ impl FlameRenderer {
             self.cylinder_rated,
             self.leak_probe[2] > 0.0,
             self.persistent_orbits,
+            self.light_grid.wanted,
         );
         // PathMap's per-pixel path ids (the right-click): a loaded
         // PathMap config needs them as surely as a switch to PathMap.
@@ -3619,6 +3676,7 @@ impl FlameRenderer {
             self.histogram_blur_h_bind_group = self.pipelines.create_histogram_blur_h_bind_group(device, &self.buffers);
             self.histogram_blur_v_bind_group = self.pipelines.create_histogram_blur_v_bind_group(device, &self.buffers);
         }
+        self.size_light_grid(device, solid_enabled);
         // load_config resets accumulation — prime depth on the next batch.
         self.needs_depth_prime = solid_enabled;
 
@@ -3722,6 +3780,8 @@ impl FlameRenderer {
             orbit_refresh_period: self.orbit_refresh_period,
             shadow_dirs: sh_dirs.1,
             leak_probe: self.leak_probe,
+            light_grid_at: [0.0; 4],
+            light_grid_size: [0; 4],
         };
         self.buffers.update_params(queue, &params);
 
@@ -3854,6 +3914,7 @@ impl FlameRenderer {
             self.histogram_blur_h_bind_group = self.pipelines.create_histogram_blur_h_bind_group(device, &self.buffers);
             self.histogram_blur_v_bind_group = self.pipelines.create_histogram_blur_v_bind_group(device, &self.buffers);
         }
+        self.size_light_grid(device, solid_enabled);
         if depth_changed {
             // Fresh (zeroed) depth region: prime before plotting again.
             self.needs_depth_prime = solid_enabled;
@@ -3997,6 +4058,8 @@ impl FlameRenderer {
             orbit_refresh_period: self.orbit_refresh_period,
             shadow_dirs: sh_dirs.1,
             leak_probe: self.leak_probe,
+            light_grid_at: [0.0; 4],
+            light_grid_size: [0; 4],
         };
 
         self.buffers.update_params(queue, &params);
@@ -4114,6 +4177,7 @@ impl FlameRenderer {
             surface.destroy();
         }
         self.dof_pass.destroy();
+        self.light_grid.destroy();
         self.fractal_texture.destroy();
         for t in &self.replaced_output {
             t.destroy();
@@ -4343,6 +4407,8 @@ impl FlameRenderer {
             orbit_refresh_period: self.orbit_refresh_period,
             shadow_dirs: sh_dirs.1,
             leak_probe: self.leak_probe,
+            light_grid_at: [0.0; 4],
+            light_grid_size: [0; 4],
         };
         self.buffers.update_params(queue, &params);
     }
@@ -4740,6 +4806,8 @@ impl FlameRenderer {
             orbit_refresh_period: self.orbit_refresh_period,
             shadow_dirs: sh_dirs.1,
             leak_probe: self.leak_probe,
+            light_grid_at: [0.0; 4],
+            light_grid_size: [0; 4],
         };
         self.buffers.update_params(queue, &params);
     }

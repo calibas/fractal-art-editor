@@ -1175,6 +1175,13 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 }
             }
 {{/if}}
+{{#if LIGHT_GRID}}
+            // Every plotted sample, in the picture or not, lights and
+            // shades what is in it.
+            if (should_plot && params.light_grid_size.x > 0u) {
+                light_grid_add(plot_pos, base_final_color, dep_state >> 7u);
+            }
+{{/if}}
             // Check bounds and opacity (only plot if both pass)
             if (pixel.x >= 0 && pixel.x < i32(params.width) &&
                 pixel.y >= 0 && pixel.y < i32(params.height) && should_plot) {

@@ -213,6 +213,7 @@ impl ShaderCache {
             cylinder_rates: false,
             flatten_z_per_iter: false,
             solid_enabled: false,
+            light_grid: false,
             probe: false,
             probe_paired: false,
             census: false,
@@ -504,6 +505,7 @@ impl ShaderCache {
                 flatten_z_per_iter: matches!(config.render_mode, crate::scene::transforms::RenderMode::ThreeD)
                     && !config.preserve_z,
                 solid_enabled: config.solid_depth_active(),
+                light_grid: false,
                 probe: false,
                 probe_paired: false,
             census: false,

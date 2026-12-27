@@ -152,6 +152,7 @@ struct Params {
     shadow_dirs: array<vec4<f32>, 4>,
     // [cx, cy, r, unused]; off when r <= 0. See GpuParams::leak_probe.
     leak_probe: vec4<f32>,
+
 }
 
 // Plot-time symmetry. Matches `GpuPostSymmetry` in src/gpu/buffers.rs.
@@ -224,6 +225,8 @@ struct AttachmentList {
 // Per-normal-transform attachment lists. Indexed by the normal's
 // xform_id (0..num_transforms). See AttachmentList struct above.
 @group(0) @binding(10) var<storage, read> attachments: array<AttachmentList>;
+
+
 
 
 
@@ -1514,6 +1517,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
             // Convert to pixel coordinates
 
             let pixel = world_to_pixel(plot_pos);
+
 
 
 

@@ -145,6 +145,12 @@ struct Params {
     shadow_dirs: array<vec4<f32>, 4>,
     // [cx, cy, r, unused]; off when r <= 0. See GpuParams::leak_probe.
     leak_probe: vec4<f32>,
+{{#if LIGHT_GRID}}
+    // The light grid (path tracing): its corner in the world and cells a
+    // world unit; then its cells a side, 0 to leave it alone.
+    light_grid_at: vec4<f32>,
+    light_grid_size: vec4<u32>,
+{{/if}}
 }
 
 // Plot-time symmetry. Matches `GpuPostSymmetry` in src/gpu/buffers.rs.
@@ -389,6 +395,31 @@ fn bias_ratio(prev: u32, i: u32) -> f32 {
 // definition, and sampling one thread in a thousand would read zero
 // exactly where the number is needed.
 @group(0) @binding(16) var<storage, read_write> coverage: array<atomic<u32>>;
+{{/if}}
+
+{{#if LIGHT_GRID}}
+// **The flame's samples counted in cells of the world**, for the path
+// tracer's light (`renderer::light_grid`): a count a cell, then -- at half
+// the cells a side -- a colour's sum and how many made it.
+@group(0) @binding(17) var<storage, read_write> light_grid: array<atomic<u32>>;
+
+fn light_grid_add(p: vec3<f32>, colour: vec3<f32>, draw: u32) {
+    let n = params.light_grid_size.x;
+    let at = (p - params.light_grid_at.xyz) * params.light_grid_at.w;
+    if (!(all(at >= vec3<f32>(0.0)) && all(at < vec3<f32>(f32(n))))) { return; }
+    let c = min(vec3<u32>(at), vec3<u32>(n - 1u));
+    atomicAdd(&light_grid[(c.z * n + c.y) * n + c.x], 1u);
+    // A colour needs fewer: one sample in four.
+    if ((draw & 3u) != 0u) { return; }
+    let m = n / 2u;
+    let q = c / 2u;
+    let slot = n * n * n + ((q.z * m + q.y) * m + q.x) * 4u;
+    let rgb = vec3<u32>(clamp(colour, vec3<f32>(0.0), vec3<f32>(1.0)) * 100.0 + 0.5);
+    atomicAdd(&light_grid[slot], rgb.x);
+    atomicAdd(&light_grid[slot + 1u], rgb.y);
+    atomicAdd(&light_grid[slot + 2u], rgb.z);
+    atomicAdd(&light_grid[slot + 3u], 1u);
+}
 {{/if}}
 
 {{#if PERSISTENT_ORBITS}}
