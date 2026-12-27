@@ -15,6 +15,7 @@ use rayon::prelude::*;
 use crate::config::FractalConfig;
 use crate::gpu::buffers::{GpuParams, TonemapParams};
 use crate::renderer::effect_chain::EffectChainRunner;
+use crate::renderer::gap_pass::{GapPass, GapView};
 use crate::scene::tonemap::ToneCurve;
 use crate::scene::transforms::RenderMode;
 use crate::shader_builder_v2::ShaderBuilder;
@@ -228,6 +229,8 @@ pub struct HighResExporter {
     shade_pass: Option<crate::renderer::shade_pass::ShadePass>,
     /// Full-image encoded depth gathered before the tile buffer is freed.
     shade_depth_buffer: Option<Buffer>,
+    /// Closes the gaps in a solid's surface, where its `gap_size` asks.
+    gap_pass: Option<GapPass>,
     // Light-space shadow maps (Stage 2, GPU-tiled path): written by the
     // scatter pass, copied into shade_depth_buffer's tail before the
     // shade. None on the CPU-histogram path (no maps, v1) or when
@@ -1422,6 +1425,8 @@ impl HighResExporter {
             None
         };
 
+        let gap_pass = (solid_enabled && config.solid_shading.gap_size > 0.0).then(|| GapPass::new(&device));
+
         // ── Light-space shadow maps (Stage 2) ──
         let shadow_cam_rows = crate::renderer::shade_pass::effective_camera_rows(
             config.camera_rotation_x,
@@ -1518,6 +1523,7 @@ impl HighResExporter {
             surface_thickness: config.surface_thickness,
             shade_pass,
             shade_depth_buffer: None,
+            gap_pass,
             shadow_maps_buffer,
             shadow_dummy_buffer,
             cpu_occ_stats: None,
@@ -2263,11 +2269,77 @@ impl HighResExporter {
         {
             self.last_density = Some((histogram.clone(), total_iters_dispatched));
         }
+        self.close_gaps(config);
         let pixels = self.tonemap_gpu(&histogram, config, transparent, premultiplied, total_iters_dispatched).await?;
 
         reporter.progress(1.0, "Encoding…");
 
         Ok(pixels)
+    }
+
+    /// The surface as its gaps are closed in.
+    fn gap_view<'a>(&'a self, config: &FractalConfig, source: &'a Buffer) -> GapView<'a> {
+        let mut used = [false; 4];
+        for (u, l) in used.iter_mut().zip(&config.solid_shading.lights) {
+            *u = l.directional_on() && l.intensity > 0.0;
+        }
+        GapView {
+            source,
+            depth_offset: 0,
+            width: self.width,
+            height: self.height,
+            maps: self.shadow_maps_buffer.as_ref().map(|_| (self.width * self.height, self.shadow_fit.1, used)),
+            zoom: config.zoom,
+            perspective: config.perspective_strength,
+            thickness: self.surface_thickness,
+            gap: config.solid_shading.gap_size,
+        }
+    }
+
+    /// Rows a dispatch looks for gaps in.
+    fn gap_band(&self) -> u32 {
+        const PIXELS: u32 = 2 * 1024 * 1024;
+        (PIXELS / self.width.max(1) / 8 * 8).max(8)
+    }
+
+    /// Close the gaps in the depths and the shadow maps, for all that
+    /// reads them (`surface_depths`); without depths, none are.
+    fn close_gaps(&mut self, config: &FractalConfig) {
+        let Some(mut gaps) = self.gap_pass.take() else { return };
+        let Some(depth) = self.shade_depth_buffer.as_ref() else { return gaps.destroy() };
+        let view = self.gap_view(config, depth);
+        let band = self.gap_band();
+        for from in (0..self.height).step_by(band as usize) {
+            let mut encoder = self.device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Export Close Gaps") });
+            gaps.close_depths(&self.device, &self.queue, &mut encoder, &view, from, band);
+            self.queue.submit(std::iter::once(encoder.finish()));
+            let _ = self.device.poll(PollType::Wait { submission_index: None, timeout: None });
+        }
+        self.gap_pass = Some(gaps);
+    }
+
+    /// The depths the light and depth of field read, their gaps closed
+    /// where they are.
+    fn surface_depths(&self) -> Option<&Buffer> {
+        self.gap_pass.as_ref().map(|g| g.depths()).or(self.shade_depth_buffer.as_ref())
+    }
+
+    /// The picture's `rows` rows from `y0` with their gaps closed, from
+    /// `colour`, which holds them from row `in_row` on; none where nothing
+    /// is to be closed.
+    async fn closed_rows(&self, config: &FractalConfig, colour: &TextureView, in_row: u32, y0: u32, rows: u32) -> Result<Option<TextureView>, String> {
+        let (Some(gaps), Some(depth)) = (&self.gap_pass, &self.shade_depth_buffer) else { return Ok(None) };
+        let texture = self.try_create_texture(&GapPass::picture_texture(self.width, rows)).await?;
+        let out = texture.create_view(&TextureViewDescriptor::default());
+        let view = self.gap_view(config, depth);
+        let band = self.gap_band();
+        for from in (0..rows).step_by(band as usize) {
+            let mut encoder = self.device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Export Close Gaps Colour") });
+            gaps.close_colour(&self.device, &self.queue, &mut encoder, &view, (y0 + from, band.min(rows - from)), (colour, in_row), (&out, y0));
+            self.queue.submit(std::iter::once(encoder.finish()));
+            let _ = self.device.poll(PollType::Wait { submission_index: None, timeout: None });
+        }
+        Ok(Some(out))
     }
 
     /// Light the image's rows from `y0`, `rows` of them, `albedo` theirs,
@@ -2449,7 +2521,7 @@ impl HighResExporter {
     /// when no depth source exists or the buffer exceeds one binding.
     fn prepare_shade_depth(&mut self, surface: &[u32]) {
         self.shade_depth_buffer = None;
-        if self.shade_pass.is_none() {
+        if self.shade_pass.is_none() && self.gap_pass.is_none() {
             return;
         }
         let map_bytes: u64 = if self.shadow_maps_buffer.is_some() {
@@ -3206,14 +3278,18 @@ impl HighResExporter {
             let y0 = s * strip_h;
             let sh = strip_h.min(self.height - y0);
 
-            // This strip's accumulation data (rows [y0, y0+sh)).
-            let row0 = (y0 as usize) * (self.width as usize);
-            let row1 = row0 + (sh as usize) * (self.width as usize);
+            // This strip's accumulation data (rows [y0, y0+sh)), and the
+            // rows about them a gap in it is closed from.
+            let apron = if self.gap_pass.is_some() { crate::renderer::gap_pass::APRON } else { 0 };
+            let first = y0.saturating_sub(apron);
+            let read = (y0 + sh + apron).min(self.height) - first;
+            let row0 = (first as usize) * (self.width as usize);
+            let row1 = row0 + (read as usize) * (self.width as usize);
             let strip_data = Self::build_texture_data(&histogram[row0..row1]);
 
             let strip_accum = self.try_create_texture(&TextureDescriptor {
                 label: Some("Export Strip Accumulation"),
-                size: Extent3d { width: self.width, height: sh, depth_or_array_layers: 1 },
+                size: Extent3d { width: self.width, height: read, depth_or_array_layers: 1 },
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: TextureDimension::D2,
@@ -3232,11 +3308,12 @@ impl HighResExporter {
                 TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(self.width * 16),
-                    rows_per_image: Some(sh),
+                    rows_per_image: Some(read),
                 },
-                Extent3d { width: self.width, height: sh, depth_or_array_layers: 1 },
+                Extent3d { width: self.width, height: read, depth_or_array_layers: 1 },
             );
             let strip_accum_view = strip_accum.create_view(&TextureViewDescriptor::default());
+            let strip_accum_view = self.closed_rows(config, &strip_accum_view, first, y0, sh).await?.unwrap_or(strip_accum_view);
 
             // Solid shading per strip: full-image depth buffer + this
             // strip's albedo rows (the shade pass reads the accumulator
@@ -3250,7 +3327,7 @@ impl HighResExporter {
                 log::warn!("Post-process DoF is not yet supported on the tiled export path — skipped");
             }
             let mut strip_shade: Option<(Texture, TextureView)> = None;
-            if let (Some(shade), Some(depth)) = (self.shade_pass.as_ref(), self.shade_depth_buffer.as_ref()) {
+            if let (Some(shade), Some(depth)) = (self.shade_pass.as_ref(), self.surface_depths()) {
                 let tex = self.try_create_texture(&TextureDescriptor {
                     label: Some("Export Strip Shaded"),
                     size: Extent3d { width: self.width, height: sh, depth_or_array_layers: 1 },
@@ -3447,12 +3524,13 @@ impl HighResExporter {
         );
 
         let accumulation_view = accumulation_texture.create_view(&TextureViewDescriptor::default());
+        let accumulation_view = self.closed_rows(config, &accumulation_view, 0, 0, self.height).await?.unwrap_or(accumulation_view);
 
         // Solid shading (Phase 1): shade the accumulation into a separate
         // texture and feed THAT to density effects / tonemap — the same
         // ordering the interactive frame uses.
         let mut shade_holder: Option<(Texture, TextureView)> = None;
-        if let (Some(shade), Some(depth)) = (self.shade_pass.as_ref(), self.shade_depth_buffer.as_ref()) {
+        if let (Some(shade), Some(depth)) = (self.shade_pass.as_ref(), self.surface_depths()) {
             let tex = self.try_create_texture(&TextureDescriptor {
                 label: Some("Export Shaded Accumulation"),
                 size: Extent3d { width: self.width, height: self.height, depth_or_array_layers: 1 },
@@ -3477,7 +3555,7 @@ impl HighResExporter {
         if config.dof_blur_strength > 0.0
             && matches!(config.render_mode, crate::scene::transforms::RenderMode::ThreeD)
         {
-            if let Some(depth) = self.shade_depth_buffer.as_ref() {
+            if let Some(depth) = self.surface_depths() {
                 let input_view: &TextureView =
                     shade_holder.as_ref().map(|(_, v)| v).unwrap_or(&accumulation_view);
                 let mut dp = crate::renderer::dof_pass::DofPass::new(&self.device);

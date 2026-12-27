@@ -276,6 +276,7 @@ pub enum ConfigPath {
     SsaoStrength,
     SsaoRadius,
     NormalSmoothing,
+    GapSize,
     GapFill,
     /// Enable/disable one of the 4 shade-pass lights.
     SolidLightEnabled { index: usize },
@@ -1468,6 +1469,7 @@ impl Display for ConfigPath {
             ConfigPath::SsaoStrength => write!(f, "SSAO Strength"),
             ConfigPath::SsaoRadius => write!(f, "SSAO Radius"),
             ConfigPath::NormalSmoothing => write!(f, "Normal Smoothing"),
+            ConfigPath::GapSize => write!(f, "Close Gaps"),
             ConfigPath::GapFill => write!(f, "Gap Fill"),
             ConfigPath::SolidLightEnabled { index } => write!(f, "Light {} Enabled", index + 1),
             ConfigPath::SolidLightsFollowCamera => write!(f, "Lights Follow Camera"),
@@ -2234,6 +2236,7 @@ impl ConfigPath {
             ConfigPath::SsaoStrength => I18nKey::simple("history.param.ssao_strength"),
             ConfigPath::SsaoRadius => I18nKey::simple("history.param.ssao_radius"),
             ConfigPath::NormalSmoothing => I18nKey::simple("history.param.normal_smoothing"),
+            ConfigPath::GapSize => I18nKey::simple("history.param.gap_size"),
             ConfigPath::GapFill => I18nKey::simple("history.param.gap_fill"),
             ConfigPath::SolidLightEnabled { .. } => I18nKey::simple("history.param.solid_light_enabled"),
             ConfigPath::SolidLightsFollowCamera => I18nKey::simple("history.param.solid_lights_follow_camera"),
@@ -3156,6 +3159,7 @@ impl ConfigPath {
             | ConfigPath::SsaoStrength
             | ConfigPath::SsaoRadius
             | ConfigPath::NormalSmoothing
+            | ConfigPath::GapSize
             | ConfigPath::GapFill
             | ConfigPath::SolidShadowStrength
             | ConfigPath::SolidLightEnabled { .. }
@@ -4044,6 +4048,7 @@ impl ConfigPath {
             ConfigPath::SsaoStrength => "SsaoStrength".to_string(),
             ConfigPath::SsaoRadius => "SsaoRadius".to_string(),
             ConfigPath::NormalSmoothing => "NormalSmoothing".to_string(),
+            ConfigPath::GapSize => "GapSize".to_string(),
             ConfigPath::GapFill => "GapFill".to_string(),
             ConfigPath::SolidLightEnabled { index } => format!("SolidLight.{}.enabled", index),
             ConfigPath::SolidLightsFollowCamera => "SolidLightsFollowCamera".to_string(),
@@ -4202,6 +4207,7 @@ impl ConfigPath {
             "SsaoStrength" => return Some(ConfigPath::SsaoStrength),
             "SsaoRadius" => return Some(ConfigPath::SsaoRadius),
             "NormalSmoothing" => return Some(ConfigPath::NormalSmoothing),
+            "GapSize" => return Some(ConfigPath::GapSize),
             "GapFill" => return Some(ConfigPath::GapFill),
             "FarDensityFadeStart" => return Some(ConfigPath::FarDensityFadeStart),
             "SoloTransform" => return Some(ConfigPath::SoloTransform),
@@ -4905,6 +4911,7 @@ pub fn json_to_config_value(json: &serde_json::Value, path: &ConfigPath) -> Opti
         | ConfigPath::SsaoStrength
         | ConfigPath::SsaoRadius
         | ConfigPath::NormalSmoothing
+        | ConfigPath::GapSize
         | ConfigPath::GapFill
         | ConfigPath::SolidShadowStrength
         | ConfigPath::SolidLightParam { .. }
@@ -6026,6 +6033,7 @@ mod tests {
             ConfigPath::SsaoStrength,
             ConfigPath::SsaoRadius,
             ConfigPath::NormalSmoothing,
+            ConfigPath::GapSize,
             ConfigPath::GapFill,
             ConfigPath::SolidLightEnabled { index: 2 },
             ConfigPath::SolidLightsFollowCamera,

@@ -894,6 +894,10 @@ pub struct FlameRenderer {
     /// batch's), which the accumulator must not count.
     surface_density: f32,
     solid_surface: Option<crate::renderer::solid_surface::SurfacePass>,
+    /// Closes the gaps in a solid's surface (`SolidShadingSettings::gap_size`),
+    /// there while it does; and whether what it reads changed since.
+    gap_pass: Option<crate::renderer::gap_pass::GapPass>,
+    gap_dirty: bool,
     unplotted: u64,
     /// Priming dispatches a one-shot render spends finding the surface
     /// before it plots (`set_surface_primes`; the app, 1, shows what it has
@@ -1328,6 +1332,8 @@ impl FlameRenderer {
             surface_thickness: crate::config::DEFAULT_SURFACE_THICKNESS,
             surface_density: crate::config::DEFAULT_SURFACE_DENSITY,
             solid_surface: None,
+            gap_pass: None,
+            gap_dirty: true,
             unplotted: 0,
             surface_primes: 1,
             primes_left: 0,
@@ -1677,6 +1683,7 @@ impl FlameRenderer {
         // blending against it would motion-ghost).
         self.shade_pass.reset_temporal();
         self.shade_dirty = true;
+        self.gap_dirty = true;
         self.dof_dirty = true;
 
         // Clear accumulation buffers
@@ -2029,6 +2036,7 @@ impl FlameRenderer {
     /// Run accumulation pass to blend new samples with previous accumulation
     pub fn accumulate_pass(&mut self, encoder: &mut CommandEncoder, queue: &Queue, device: &Device, samples_this_frame: u64) {
         self.shade_dirty = true;
+        self.gap_dirty = true;
         self.dof_dirty = true;
         // A priming batch plotted nothing; counted, it left a short render
         // of a solid darker than a long one.
@@ -2485,8 +2493,56 @@ impl FlameRenderer {
         self.palette_generation
     }
 
+    /// The flame as it was plotted, its gaps closed where they are.
     pub fn get_accumulation_view(&self) -> &TextureView {
-        self.buffers.current_accumulation_view()
+        match &self.gap_pass {
+            Some(closed) => closed.picture(),
+            None => self.buffers.current_accumulation_view(),
+        }
+    }
+
+    /// Whether a solid's gaps are closed: the tone map then reads
+    /// [`Self::get_accumulation_view`], not the accumulator.
+    pub fn closes_gaps(&self) -> bool {
+        self.gap_pass.is_some()
+    }
+
+    /// Close the gaps in a solid's surface, for what comes after; no pass,
+    /// and nothing held, where none are to be.
+    fn close_gaps(&mut self, device: &Device, queue: &Queue, encoder: &mut CommandEncoder, zoom: f32, shadow_radius: Option<f32>) {
+        let wanted = self.solid_shading.gap_size > 0.0
+            && matches!(self.current_render_mode, crate::scene::transforms::RenderMode::ThreeD)
+            && self.buffers.solid_depth_region;
+        if !wanted {
+            if let Some(gone) = self.gap_pass.take() {
+                // Not destroyed: this frame's encoder may still name it.
+                drop(gone);
+                self.dof_dirty = true;
+            }
+            return;
+        }
+        if self.gap_pass.is_some() && !self.gap_dirty {
+            return;
+        }
+        self.gap_dirty = false;
+        self.dof_dirty = true;
+        let mut used = [false; 4];
+        for (u, l) in used.iter_mut().zip(&self.solid_shading.lights) {
+            *u = l.directional_on() && l.intensity > 0.0;
+        }
+        let pass = self.gap_pass.get_or_insert_with(|| crate::renderer::gap_pass::GapPass::new(device));
+        let view = crate::renderer::gap_pass::GapView {
+            source: &self.buffers.histogram_buffer,
+            depth_offset: self.width * self.height * 4,
+            width: self.width,
+            height: self.height,
+            maps: shadow_radius.map(|r| (self.buffers.shadow_map_word_offset(), r, used)),
+            zoom,
+            perspective: self.perspective_strength,
+            thickness: self.surface_thickness,
+            gap: self.solid_shading.gap_size,
+        };
+        pass.run(device, queue, encoder, &view, self.buffers.current_accumulation_view());
     }
 
     /// The viewport's render scale (docs/archive/projects/quality-governor.md):
@@ -2530,6 +2586,9 @@ impl FlameRenderer {
         camera_y: f32,
         camera_z: f32,
     ) -> bool {
+        let shadows = (self.shadow_capture_wanted() && self.buffers.solid_depth_region)
+            .then(|| self.frozen_shadow_fit.unwrap_or_else(|| self.shadow_placement(zoom, pan_x, pan_y, camera_rotation_x, camera_rotation_y, camera_bank, [camera_x, camera_y, camera_z])));
+        self.close_gaps(device, queue, encoder, zoom, shadows.map(|(_, radius)| radius));
         let lit = self.solid_shading.active()
             && matches!(self.current_render_mode, crate::scene::transforms::RenderMode::ThreeD)
             && self.buffers.solid_depth_region;
@@ -2551,17 +2610,22 @@ impl FlameRenderer {
         // The shade output is about to change (settling counts too) —
         // any DoF built on it is stale.
         self.dof_dirty = true;
-        let sh_fit = self.frozen_shadow_fit.unwrap_or_else(|| self.shadow_placement(zoom, pan_x, pan_y, camera_rotation_x, camera_rotation_y, camera_bank, [camera_x, camera_y, camera_z]));
         // Its textures at the frame's size: made here, the first time a
         // solid is lit (a no-op once they are).
         self.shade_pass.resize(device, self.width, self.height);
         self.shade_pass.set_even_density(self.sample_density());
+        let pixels = self.width * self.height;
+        let (picture, depths, maps_offset) = match &self.gap_pass {
+            Some(closed) => (closed.picture(), (closed.depths(), 0), pixels),
+            // The depth region inside the histogram.
+            None => (self.buffers.current_accumulation_view(), (&self.buffers.histogram_buffer, pixels * 4), self.buffers.shadow_map_word_offset()),
+        };
         self.shade_pass.run(
             device,
             queue,
             encoder,
-            self.buffers.current_accumulation_view(),
-            &self.buffers.histogram_buffer,
+            picture,
+            depths,
             &self.solid_shading,
             zoom,
             rotation,
@@ -2570,11 +2634,7 @@ impl FlameRenderer {
             self.perspective_strength,
             self.surface_thickness,
             (camera_rotation_x, camera_rotation_y, camera_bank, [camera_x, camera_y, camera_z]),
-            if self.shadow_capture_wanted() && self.buffers.solid_depth_region {
-                Some((self.buffers.shadow_map_word_offset(), sh_fit.0, sh_fit.1))
-            } else {
-                None
-            },
+            shadows.map(|(centre, radius)| (maps_offset, centre, radius)),
             // Post-lighting fog (owned by the shade pass when active).
             if self.fog_in_shade() {
                 (self.fog_strength, self.fog_start,
@@ -2595,6 +2655,7 @@ impl FlameRenderer {
     #[cfg(test)]
     pub(crate) fn touch_shade(&mut self) {
         self.shade_dirty = true;
+        self.gap_dirty = true;
     }
 
     /// The next light is not blended with the last: for a picture lit only
@@ -2636,15 +2697,22 @@ impl FlameRenderer {
         let input: &TextureView = if shade_ran {
             self.shade_pass.output_view()
         } else {
-            self.buffers.current_accumulation_view()
+            match &self.gap_pass {
+                Some(closed) => closed.picture(),
+                None => self.buffers.current_accumulation_view(),
+            }
+        };
+        let (depths, depth_offset) = match &self.gap_pass {
+            Some(closed) => (closed.depths(), 0),
+            None => (&self.buffers.histogram_buffer, self.width * self.height * 4),
         };
         self.dof_pass.run(
             device,
             queue,
             encoder,
             input,
-            &self.buffers.histogram_buffer,
-            self.width * self.height * 4, // depth region inside the histogram
+            depths,
+            depth_offset,
             self.width,
             self.height,
             zoom,
@@ -2671,6 +2739,7 @@ impl FlameRenderer {
         // would lag/ghost the edit — restart the temporal history.
         self.shade_pass.reset_temporal();
         self.shade_dirty = true;
+        self.gap_dirty = true;
         self.dof_dirty = true;
     }
 
@@ -3538,6 +3607,7 @@ impl FlameRenderer {
         // runs in overwrite mode where the blend is disabled).
         self.shade_pass.reset_temporal();
         self.shade_dirty = true;
+        self.gap_dirty = true;
         self.dof_dirty = true;
         let solid_enabled = (config.solid_strength > 0.0 || self.solid_shading.active())
             && matches!(config.render_mode, crate::scene::transforms::RenderMode::ThreeD);
@@ -4037,6 +4107,9 @@ impl FlameRenderer {
     pub fn destroy(&self) {
         self.buffers.destroy();
         self.shade_pass.destroy();
+        if let Some(gaps) = &self.gap_pass {
+            gaps.destroy();
+        }
         if let Some(surface) = &self.solid_surface {
             surface.destroy();
         }

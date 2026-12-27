@@ -1767,6 +1767,10 @@ pub fn apply(config: &mut FractalConfig, target: EditingTarget, path: &ConfigPat
                 let v: f32 = value.try_into()?;
                 config.solid_shading.normal_smoothing = (v.round().max(0.0) as u32).min(3);
             }
+            ConfigPath::GapSize => {
+                let v: f32 = value.try_into()?;
+                config.solid_shading.gap_size = if v.is_finite() { v.clamp(0.0, 10.0) } else { 0.0 };
+            }
             ConfigPath::GapFill => {
                 let v: f32 = value.try_into()?;
                 config.solid_shading.gap_fill = (v.round().max(0.0) as u32).min(3);

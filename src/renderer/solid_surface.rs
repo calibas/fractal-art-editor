@@ -489,4 +489,85 @@ mod tests {
         println!("  the export's blocks are {:.1} off the render's at most", far(&exported, &long));
         assert!(far(&exported, &long) < 3.0);
     }
+
+    /// **A gap closes by its size, and its shadow with it.** A carpet with
+    /// holes a third, a ninth and so on of its side, hung over a floor: at
+    /// 0.1, those of 0.074 and less close, those of 0.22 stay, and no light
+    /// falls through the closed ones. The exporter's the same.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_gap_closes_by_its_size() {
+        use crate::scene::transforms::Transform;
+        const N: u32 = 540;
+        let (device, queue) = pollster::block_on(crate::probe::run::open_device("solid gaps")).expect("a GPU");
+        let mut cfg = ball_in_dust();
+        cfg.zoom = 1.0;
+        cfg.perspective_strength = 0.0;
+        cfg.solid_shading.ssao_strength = 0.0;
+        cfg.solid_shading.lights.iter_mut().enumerate().for_each(|(i, l)| l.enabled = i == 0);
+        (cfg.solid_shading.lights[0].azimuth, cfg.solid_shading.lights[0].elevation) = (50.0, 0.0);
+        let part = |weight: f32, vars: &[(&str, f32)]| {
+            let mut t = Transform::default();
+            t.variations.clear();
+            t.variation_order.clear();
+            t.color_speed = 0.0;
+            t.weight = weight;
+            for &(name, amount) in vars {
+                t.set_variation(name, amount);
+            }
+            t
+        };
+        cfg.flame.transforms = (0..9)
+            .filter(|i| *i != 4)
+            .map(|i| {
+                let mut t = part(0.25, &[("linear3D", 1.0 / 3.0)]);
+                (t.e, t.f, t.g) = (2.0 * (i % 3) as f32 - 2.0, 2.0 * (i / 3) as f32 - 2.0, 2.0);
+                t
+            })
+            .chain([part(2.0, &[("square", 6.0), ("flatten", 1.0)])])
+            .collect();
+        // The carpet and the floor each keep to themselves.
+        cfg.flame.xaos = Some((0..9).map(|src| (0..9).map(|dst| f32::from((src == 8) == (dst == 8))).collect()).collect());
+        let mut render = |gap: f32, exported: bool| -> Vec<f64> {
+            struct Quiet;
+            impl crate::export::ExportReporter for Quiet {
+                fn progress(&mut self, _: f32, _: &str) {}
+            }
+            cfg.solid_shading.gap_size = gap;
+            let rgba = if exported {
+                let mut exporter = pollster::block_on(crate::export::HighResExporter::new(&cfg, N, N, Some(1024))).expect("an exporter");
+                pollster::block_on(exporter.export(&cfg, 200_000_000, false, false, &mut Quiet)).expect("an export")
+            } else {
+                let job = crate::renderer::RenderJob::new(&cfg, N, N).with_iterations(200_000_000);
+                pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).expect("a render").rgba_data
+            };
+            if let Ok(dir) = std::env::var("GAPS_OUT") {
+                image::RgbaImage::from_raw(N, N, rgba.clone()).unwrap().save(format!("{dir}/gap-{gap}-{exported}.png")).unwrap();
+            }
+            rgba.chunks_exact(4).map(|p| p[..3].iter().map(|&v| v as f64).sum::<f64>() / 3.0).collect()
+        };
+        // Where a hole's middle is, for holes a `1 / 3^level` of the carpet.
+        let at = |level: u32, i: u32, j: u32| {
+            let place = |i: u32| ((2.0 * (i as f64 + 0.5) / 3f64.powi(level as i32) - 1.0) * 135.0 + 270.0) as usize;
+            place(j) * N as usize + place(i)
+        };
+        for exported in [false, true] {
+            let (open, closed) = (render(0.0, exported), render(0.1, exported));
+            // The carpet is half as bright again as the floor and more.
+            let beside = open[(270 * N + 530) as usize];
+            let shut = |level: u32| {
+                let n = 3u32.pow(level);
+                let whole = |i: u32, j: u32| (1..level).all(|l| i / 3u32.pow(l) % 3 != 1 || j / 3u32.pow(l) % 3 != 1);
+                let holes: Vec<usize> = (0..n * n).map(|k| (k % n, k / n)).filter(|&(i, j)| i % 3 == 1 && j % 3 == 1 && whole(i, j)).map(|(i, j)| at(level, i, j)).collect();
+                (holes.iter().filter(|&&p| open[p] < 1.4 * beside && closed[p] > 1.4 * beside).count(), holes.len())
+            };
+            // The floor beside the carpet: lit through a hole, and not.
+            let floor = |i: usize| (i % N as usize).abs_diff(270) > 140;
+            let lit = |v: &[f64], w: &[f64]| (0..v.len()).filter(|&i| floor(i) && v[i] > 1.4 * w[i]).count();
+            println!("  exported {exported}: closed {:?} of the large holes, {:?} of the small; the floor lost the light of {} pixels, gained {}", shut(2), shut(3), lit(&open, &closed), lit(&closed, &open));
+            assert_eq!(shut(2).0, 0, "a hole wider than the setting closed");
+            assert_eq!(shut(3).0, shut(3).1, "a hole narrower than the setting stayed open");
+            assert!(lit(&open, &closed) > 200 && lit(&closed, &open) < 5);
+        }
+    }
 }

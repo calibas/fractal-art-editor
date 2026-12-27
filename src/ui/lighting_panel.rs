@@ -213,7 +213,10 @@ fn shading(ui: &mut egui::Ui, config_manager: &mut ConfigManager, config: &Fract
         rig.slider(ui, config_manager, ConfigPath::SsaoStrength, "view.ssao_strength", "", shading.ssao_strength, 0.0..=1.0, 0.01);
         rig.slider(ui, config_manager, ConfigPath::SsaoRadius, "view.ssao_radius", "", shading.ssao_radius, 0.01..=1.0, 0.01);
         rig.slider(ui, config_manager, ConfigPath::NormalSmoothing, "view.normal_smoothing", "", shading.normal_smoothing as f32, 0.0..=3.0, 1.0);
-        rig.slider(ui, config_manager, ConfigPath::GapFill, "view.gap_fill", "", shading.gap_fill as f32, 0.0..=3.0, 1.0);
+        // The setting before Close Gaps, for a file that has it.
+        if shading.gap_fill > 0 {
+            rig.slider(ui, config_manager, ConfigPath::GapFill, "view.gap_fill", "view.tooltip_gap_fill", shading.gap_fill as f32, 0.0..=3.0, 1.0);
+        }
         rig.slider(ui, config_manager, ConfigPath::SolidEvenBrightness, "view.even_brightness", "view.tooltip_even_brightness", shading.even_brightness, 0.0..=1.0, 0.01);
         return;
     }
@@ -320,6 +323,7 @@ fn surface(ui: &mut egui::Ui, config_manager: &mut ConfigManager, config: &Fract
             {
                 let _ = config_manager.update_param(ConfigPath::SurfaceDensity, v.into());
             }
+            row(ui, config_manager, ConfigPath::GapSize, "view.gap_size", "view.tooltip_gap_size", config.solid_shading.gap_size, 0.0..=0.1, 0.001);
         }
         #[cfg(feature = "terrain")]
         ViewKind::EscapeTerrain => {

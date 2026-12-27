@@ -2690,6 +2690,7 @@ impl ConfigManager {
             ConfigPath::SsaoStrength => Ok(config.solid_shading.ssao_strength.into()),
             ConfigPath::SsaoRadius => Ok(config.solid_shading.ssao_radius.into()),
             ConfigPath::NormalSmoothing => Ok((config.solid_shading.normal_smoothing as f32).into()),
+            ConfigPath::GapSize => Ok(config.solid_shading.gap_size.into()),
             ConfigPath::GapFill => Ok((config.solid_shading.gap_fill as f32).into()),
             ConfigPath::SolidLightEnabled { index } => {
                 let l = config.solid_shading.lights.get(*index).ok_or(ConfigError::InvalidIndex)?;

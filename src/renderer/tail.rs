@@ -110,7 +110,7 @@ impl<'c> Tail<'c> {
         let density_output = chain.and_then(|chain| self.density(device, queue, encoder, chain, input));
         match (density_output, picture) {
             (Some(output), _) => renderer.tonemap_pass_with_input(device, queue, encoder, output),
-            (None, Picture::Accumulator) => renderer.tonemap_pass(queue, encoder),
+            (None, Picture::Accumulator) if !renderer.closes_gaps() => renderer.tonemap_pass(queue, encoder),
             (None, _) => renderer.tonemap_pass_with_input(device, queue, encoder, input),
         }
     }

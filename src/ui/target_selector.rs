@@ -970,6 +970,7 @@ fn get_view_items(config: &FractalConfig) -> Vec<TargetItem> {
             TargetItem::new(ConfigPath::SolidStrength, "Solid Strength"),
             TargetItem::new(ConfigPath::SurfaceThickness, "Surface Thickness"),
             TargetItem::new(ConfigPath::SurfaceDensity, "Surface Density"),
+            TargetItem::new(ConfigPath::GapSize, "Close Gaps"),
         ]);
     }
     // The fog: a 3D flame's, and mode D's, which reads the same fields.

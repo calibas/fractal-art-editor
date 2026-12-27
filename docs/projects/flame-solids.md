@@ -67,25 +67,21 @@ and says so in the log.
 - A drag's frames have too few samples to find a surface by mass, and use
   the nearest sample, as before; the surface takes over when it ends, in
   about 16 frames.
-- At low iterations a few dark dots remain on the cup (30M at 960x540);
-  gone by 300M. A 6400x3600 export at 13 samples a pixel dimples slightly.
+- At low iterations a few dark dots remain on the cup (30M at 960x540).
+  A 6400x3600 export at 13 samples a pixel dimples slightly.
 - For about a second after a drag the brightness can still be up to 1.5
   times low, where the surface is moving.
 - An edge against an empty background is stepped, as is every edge of an
-  unlit solid. The PNG export's 2x Antialiasing smooths them; the live view
-  has none for flames.
-- Not looked at in the running app: the frames of a drag were replayed in
-  a test (`a_solid_settles_after_a_drag`; `DRAG_CONFIG` and `DRAG_OUT`
-  replay any file).
+  unlit solid. The PNG export's 2x Antialiasing smooths them, and so does
+  the live view's, once it rests ([flame-3d-next.md](flame-3d-next.md)).
 - Options B (absorption) and E (short rounds) were not taken further: B's
   bands need far more memory than A, and A settled.
 - That JWildfire's light altitude has our new sense is not verified.
 
 Even Brightness stays at 0 by default (D4, decided 2026-12-27).
 
-**For the review:** the look, and the six
-`solid-*` visual baselines, which differ on purpose and are not re-made
-(`python tests/visual/run_tests.py --update-baseline`).
+**For the review:** the look. The six `solid-*` visual baselines were
+re-made on 2026-12-27.
 
 Before the next release: the API reads config version 9
 (`scripts/release.py sync-api`).

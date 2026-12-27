@@ -420,13 +420,31 @@ or lighting is active (`SolidShadingSettings::active`, i.e.
   is lit evenly, since a normal made of noise lights it in blotches. A
   full-image pass, smoothed by up to three à-trous iterations
   (`normal_smoothing`), or made inline by the tiled exporter.
+- **Closing gaps** (`GapPass`, `shaders/close_gaps.wgsl`;
+  `SolidShadingSettings::gap_size`, the panel's Close Gaps, in the world's
+  units): between the accumulation and the light, lit or not. A pixel is a
+  gap where, along at least two of four directions, the surface on both
+  sides is one surface, goes on for another pixel, is nearer than the
+  pixel's by more than two shells and more than the gap is wide, and is no
+  farther across than the setting. It takes that surface's depth, colour and
+  density. So does a texel of a shadow map, or light would fall through a
+  hole not seen. The closed depths, maps and picture are copies, which the
+  shade pass, depth of field and tone map read instead: the chaos game goes
+  by the render's own. The search reaches 16 pixels, so a wider hole on the
+  screen stays open however small it is in the world. A line one pixel wide
+  is no surface to close to. At 960x540: 1 to 4 ms, by the size. The older
+  `gap_fill` (whole pixels, and only those without a sample) still works in
+  files that have it, and shows in the panel only there.
 - **The shade pass** (`ShadePass`, `shaders/shade.wgsl`): Blinn-Phong
   over those normals, with SSAO (24 taps, each by how high it stands over
   the pixel's tangent plane, so a slope does not occlude itself), gap fill, the shadow maps (a filtered 3x3
   lookup, moved off the surface by its slope), the material's coat and
   glow, and post-lighting fog. The eye is where the splat's projection has
   it, `1 / perspective_strength` in front. A pixel alone at its depth among
-  neighbours that agree is taken from them. `even_brightness` replaces the
+  neighbours that agree is taken from them, and so is one with under 0.35 of
+  the samples of all its neighbours but one: haze about as thin as a surface
+  may be is a surface in one pixel and not in the next, and the one that is
+  hides the rest and stays black. `even_brightness` replaces the
   density with a constant, by a power, where the surface is opaque: 1 is
   the palette colour, lit. It writes an `Rgba32Float` output with a temporal blend of 0.85
   (0 in overwrite mode) and skips itself when nothing changed and the

@@ -67,7 +67,7 @@ field loads with its default.
 | 2D view | `zoom` (f32), `pan_x`, `pan_y` (f64), `rotation` (radians) |
 | 3D camera | `camera_rotation_x` (pitch), `camera_rotation_y` (yaw), `camera_bank`, `camera_x`, `camera_y`, `camera_z` |
 | depth effects | `dof_focus_distance`, `dof_blur_strength`, `fog_strength`, `fog_start` |
-| solid rendering | `solid_strength`, `surface_thickness`, `surface_density`, `solid_shading` (`SolidShadingSettings`: lights, ambient/diffuse/specular, the material's gloss, roughness and glow, SSAO, shadows) |
+| solid rendering | `solid_strength`, `surface_thickness`, `surface_density`, `solid_shading` (`SolidShadingSettings`: lights, ambient/diffuse/specular, the material's gloss, roughness and glow, SSAO, shadows, the gaps closed) |
 | accumulation | `density_scale`, `speed_factor`, `max_iterations`, `blend_factor`, `use_dynamic_blend`, `deterministic_rng`, `filter_radius`, `filter_blur_edges` |
 | colour | `color_mode` (`Palette`, `Speed`, `PathMap`), `path_map_style`, `path_map_level`, `palette` (the palette itself, always embedded), `palette_rotation`, `palette_size`, `palette_squeeze`, `palette_squeeze_mode`, `palette_squeeze_falloff`, `palette_log_strength`, `palette_reverse`, `background_color` |
 | tone mapping | `tonemap_mode`, `highlight_mode`, `tonemap_curve`, `use_curve`, `exposure`, `gamma`, `gamma_threshold`, `brightness`, `vibrancy`, `white_level`, `saturation`, `hue_shift`, `alpha_blend_low`, `alpha_blend_high`, `levels_enabled`, `levels_low`, `levels_high`, `levels_gamma` |
@@ -562,7 +562,7 @@ to `Main`.
 | focused rendering | `AutoExposure`, `CylinderTargeting`, `CylinderAlways`, `CylinderTrim`, `CylinderTrimLevels`, `WordRemovals` | `IterationReset` |
 | transforms | `TransformCount`, `TransformWeight`, `TransformColor`, `TransformAffine { index, param }`, `TransformVariation { index, variation }`, `TransformVariationParam { index, variation, param }`, the post-affine, plane-coefficient and origin/rotation/scale paths; the same set as `LinkedTransform*` and `FinalTransform*` | `IterationReset` |
 | flame and scene | `RenderMode`, `PerspectiveStrength`, `DepthDensityCompensation`, `FarDensityFade`(`Start`), `PreserveZ`, `Xaos { src, dst }`, `SoloTransform`, `PostSymmetry*`, `SolidStrength`, `SurfaceThickness` | `IterationReset` |
-| solid lighting | `ShadingStrength`, `SolidAmbient`, `SolidDiffuse`, `SolidSpecular`, `SolidShininess`, `SolidGloss`, `SolidRoughness`, `SolidGlow`, `Ssao*`, `NormalSmoothing`, `GapFill`, `SolidShadowStrength`, `SolidLight*` | `ShadingOnly` |
+| solid lighting | `ShadingStrength`, `SolidAmbient`, `SolidDiffuse`, `SolidSpecular`, `SolidShininess`, `SolidGloss`, `SolidRoughness`, `SolidGlow`, `Ssao*`, `NormalSmoothing`, `GapSize`, `GapFill`, `SolidShadowStrength`, `SolidLight*` | `ShadingOnly` |
 | effects | `DensityEffectEnabled`/`Param`, `ColorEffectEnabled`/`Param`, `Add`/`Remove*Effect` | `ToneMappingOnly` |
 | escape-time | 127 `Escape*` paths: formula, view, solid camera, colouring, relief shading, contrast, palette map, texture overlay, terrain, path tracer, lens | `EscapeRerender` |
 | simulation | 91 `Sim*` paths: model, grid, seed, init, steps, warp, view, matte, resolve, layers, couplings, colour layers, terrain, path tracer | `SimRerender` or `SimReseed` (see [SIMULATION.md](SIMULATION.md)) |

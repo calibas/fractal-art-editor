@@ -683,7 +683,8 @@ impl ShadePass {
         queue: &Queue,
         encoder: &mut CommandEncoder,
         accumulation_view: &TextureView,
-        histogram_buffer: &Buffer,
+        // The depths, and the pixels' word offset in them.
+        (depths, depth_word_offset): (&Buffer, u32),
         shading: &SolidShadingSettings,
         zoom: f32,
         rotation: f32,
@@ -708,7 +709,7 @@ impl ShadePass {
             queue,
             encoder,
             accumulation_view,
-            histogram_buffer,
+            depths,
             &output[back].1,
             shading,
             zoom,
@@ -719,7 +720,7 @@ impl ShadePass {
             surface_thickness,
             self.width,
             self.height,
-            self.width * self.height * 4, // depth region inside the histogram
+            depth_word_offset,
             0,
             self.height,
             camera,

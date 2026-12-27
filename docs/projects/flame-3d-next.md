@@ -2,8 +2,8 @@
 
 Proposed 2026-12-27, after [flame-solids.md](flame-solids.md) (the surface
 by mass, on the branch `flame-solids`). Decided the same day, all as
-recommended (*Decisions*). Built so far: 1, previews, the same day; 2 is
-next. The aim, in the user's words: "give the 3D flames first-class treatment".
+recommended (*Decisions*). Built so far: 1, previews, and 2, gaps, the same
+day; 3, the path tracing prototype, is next. The aim, in the user's words: "give the 3D flames first-class treatment".
 
 ## 1. High-quality previews in the live view
 
@@ -66,6 +66,25 @@ normal, colour and density, so that light and shadow see it closed.
   setting's meaning.
 
 The old setting is in whole pixels. Files that use it keep it.
+
+**Built** (Solid Rendering > **Close Gaps**, 0 by default; how it works:
+[RENDERER.md](../main/RENDERER.md), *Solid rendering*). Checked on a
+Sierpinski carpet over a floor: at 0.1, all 64 holes of 0.074 close, none
+of the 8 of 0.22 do, and the light through the small ones goes from its
+shadow; a test holds that, for the renderer and the exporter. It costs 1 to
+4 ms a frame at 960x540, and also works on an unlit solid.
+
+**What the specks were.** The black pixels in the cup's haze were not gaps.
+There the haze holds about as much as a surface needs, so chance makes one
+pixel a surface and not the next; the one hides all behind it and stays
+dark. The shade pass now takes a pixel far darker than its neighbours from
+them, always, with no setting: lone dark pixels on the cup fall from 8024 to
+3568 at 30M iterations and from 1340 to 1057 at 300M (those left are mostly
+dark detail). An unlit solid has no shade pass, and keeps its specks.
+
+Tried and dropped: a surface that fades while no sample is seen there. It
+halved the strays at 30M, but let what is behind shine through thin real
+surfaces.
 
 ## 3. Path tracing
 

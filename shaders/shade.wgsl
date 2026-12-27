@@ -562,30 +562,44 @@ fn shade_pixel(lx: i32, ly: i32) -> vec4<f32> {
         }
     }
 
-    // A pixel alone at its depth, among neighbours that agree on another:
-    // a stray sample's, dark for having gathered nothing behind it, or one
-    // that has not met its surface yet. It is taken from its neighbours. In
-    // front, only where it is dark: a bright point is a point.
+    // A pixel alone among its neighbours is taken from them. Either they
+    // agree on another depth -- a stray sample's pixel, dark for having
+    // gathered nothing behind it, or one that has not met its surface yet
+    // (in front, only where it is dark: a bright point is a point). Or it is
+    // far darker than all of them but one, whatever the depths: in a haze
+    // just thin enough to be a surface in one pixel and not in the next,
+    // none agree. (But one: so a dark line stays.)
     var lone = false;
     if (!filled && sp.projection != 1u) {
         let shell = max(sp.surface_thickness, 0.0005);
+        // Of the neighbours at another depth, and of all.
         var others = 0.0;
         var like = 0;
         var lo = 3.0e38;
         var hi = -3.0e38;
         var depth = 0.0;
-        var rgb = vec3<f32>(0.0);
-        var mass = 0.0;
+        var other = vec4<f32>(0.0);
         var taken = 0.0;
+        var every = vec4<f32>(0.0);
+        var count = 0.0;
+        var middle = 0.0;
+        var least = vec2<f32>(3.0e38, 3.0e38);
         for (var k = 0; k < 9; k = k + 1) {
             let ox = k % 3 - 1;
             let oy = k / 3 - 1;
-            if (k == 4) {
+            let nd = depth_at(px + ox, py + oy);
+            if (k == 4 || nd > 1.0e37) {
                 continue;
             }
-            let nd = depth_at(px + ox, py + oy);
-            if (nd > 1.0e37) {
-                continue;
+            // A strip's edge has neighbours in the next one, unread here.
+            let read = ly + oy >= 0 && ly + oy < i32(sp.tex_height);
+            var a = vec4<f32>(0.0);
+            if (read) {
+                a = textureLoad(accum_tex, vec2<i32>(lx + ox, ly + oy), 0);
+                every = every + vec4<f32>(a.rgb * a.a, a.a);
+                count = count + 1.0;
+                middle = middle + nd;
+                least = select(vec2<f32>(least.x, min(least.y, a.a)), vec2<f32>(a.a, least.x), a.a < least.x);
             }
             if (abs(nd - d) <= 2.0 * shell) {
                 like = like + 1;
@@ -595,22 +609,34 @@ fn shade_pixel(lx: i32, ly: i32) -> vec4<f32> {
             lo = min(lo, nd);
             hi = max(hi, nd);
             depth = depth + nd;
-            // A strip's edge has neighbours in the next one, unread here.
-            if (ly + oy >= 0 && ly + oy < i32(sp.tex_height)) {
-                let a = textureLoad(accum_tex, vec2<i32>(lx + ox, ly + oy), 0);
-                rgb = rgb + a.rgb * a.a;
-                mass = mass + a.a;
+            if (read) {
+                other = other + vec4<f32>(a.rgb * a.a, a.a);
                 taken = taken + 1.0;
             }
         }
-        if (others >= 5.0 && like <= 1 && mass > 0.0) {
+        if (others >= 5.0 && like <= 1 && other.a > 0.0) {
             depth = depth / others;
             let away = depth - d;
-            if (hi - lo < 0.5 * abs(away) && (away < 0.0 || accum.a < 0.5 * mass / taken)) {
+            if (hi - lo < 0.5 * abs(away) && (away < 0.0 || accum.a < 0.5 * other.a / taken)) {
                 lone = true;
                 d = depth;
-                albedo = rgb / mass;
-                alpha_out = mass / taken;
+                albedo = other.rgb / other.a;
+                alpha_out = other.a / taken;
+            }
+        }
+        if (!lone && count >= 7.0 && accum.a < 0.35 * least.y) {
+            lone = true;
+            albedo = every.rgb / every.a;
+            alpha_out = every.a / count;
+            // The depth of the one nearest their mean: a mean of depths that
+            // disagree is nowhere.
+            var best = 3.0e38;
+            for (var k = 0; k < 9; k = k + 1) {
+                let nd = depth_at(px + k % 3 - 1, py + k / 3 - 1);
+                if (k != 4 && nd < 1.0e37 && abs(nd - middle / count) < best) {
+                    best = abs(nd - middle / count);
+                    d = nd;
+                }
             }
         }
     }

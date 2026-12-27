@@ -1239,7 +1239,14 @@ pub struct SolidShadingSettings {
     /// carries Monte-Carlo noise; each iteration smooths normals edge-
     /// aware at doubling strides. 0 = raw slope-fit normals.
     pub normal_smoothing: u32,
-    /// Surface closing radius in pixels (0-3, 0 = off): fills sample-free
+    /// The widest gap closed in a solid flame's surface, in the world's
+    /// units, 0 (the default) none: where the surface goes on to either
+    /// side and what is behind shows through (shaders/close_gaps.wgsl), in
+    /// the view and the shadow maps. Not past 16 pixels of either.
+    #[serde(skip_serializing_if = "is_zero_f32")]
+    pub gap_size: f32,
+    /// What came before `gap_size`, and files made with it keep: a surface
+    /// closing radius in pixels (0-3, 0 = off): fills sample-free
     /// pixels whose neighbor ring agrees it's one surface — closes the
     /// see-through pinholes sparse chaos-game coverage leaves in solids.
     pub gap_fill: u32,
@@ -1326,6 +1333,7 @@ impl Default for SolidShadingSettings {
             ssao_strength: 0.6,
             ssao_radius: 0.15,
             normal_smoothing: 1,
+            gap_size: 0.0,
             gap_fill: 0,
             shadow_strength: 0.0,
             lights: [
