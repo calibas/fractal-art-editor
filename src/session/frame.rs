@@ -386,7 +386,15 @@ impl Frames {
         let _kick = crate::gpu::kick::hold(queue);
         let flame = !config.render_mode.is_non_flame();
         let resized = !matches!(&self.renderer, Some((_, w, h, f)) if *w == width && *h == height && *f == flame);
-        let restart = resized || change == Change::Restart || self.last.is_none();
+        // Lighting that takes a new picture: shadow maps for a light turned,
+        // the path tracer's grid.
+        let relit = flame
+            && change == Change::Retone
+            && self.renderer.as_mut().is_some_and(|(r, ..)| {
+                r.want_light_grid(config.flame_traced());
+                r.shading_needs_restart(device, config)
+            });
+        let restart = resized || relit || change == Change::Restart || self.last.is_none();
         // While edits come in, frames are previews; the frame after the
         // last of them starts the full picture.
         // (The first picture and a new size are not edits.)
@@ -426,6 +434,7 @@ impl Frames {
             self.started = web_time::Instant::now();
             let (renderer, ..) = self.renderer.as_mut().expect("built above");
             let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Config") });
+            renderer.want_light_grid(config.flame_traced());
             renderer.load_config(device, &mut encoder, queue, config, &config.palette, flame_ipt(config), BURN_IN);
             queue.submit(std::iter::once(encoder.finish()));
         } else if matches!(change, Change::Retone | Change::View) {
@@ -435,6 +444,10 @@ impl Frames {
             // brightness until the next reload changed it at once.
             let (renderer, ..) = self.renderer.as_mut().expect("built");
             renderer.apply_tone(queue, config, flame_ipt(config));
+            // A flame's lights are its shade pass's.
+            if flame && *renderer.solid_shading() != config.solid_shading {
+                renderer.set_solid_shading(config.solid_shading.clone());
+            }
         }
         let (out, work) = match config.render_mode {
             #[cfg(feature = "terrain")]
@@ -446,7 +459,7 @@ impl Frames {
                 // the edits just stopped (the previews' samples were each
                 // frame's alone).
                 let fresh = restart || change == Change::View || settle;
-                self.flame_frame(device, queue, config, restart, fresh, preview, width, height).await?
+                self.flame_frame(device, queue, config, restart, fresh, preview, change != Change::None, width, height, budget_ms).await?
             }
         };
         let elapsed = t0.elapsed().as_secs_f64() * 1000.0;
@@ -500,14 +513,18 @@ impl Frames {
 
     /// One flame frame. `restart`: the config was loaded this frame;
     /// `fresh`: the samples start over; `preview`: the editor's overwrite
-    /// mode, each frame's samples replacing the last's at the least work.
+    /// mode, each frame's samples replacing the last's at the least work;
+    /// `edited`: something in it changed, if only how it is shown.
     #[allow(clippy::too_many_arguments)]
-    async fn flame_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, fresh: bool, preview: bool, width: u32, height: u32) -> Result<(FrameOut, Option<f64>), String> {
+    async fn flame_frame(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, restart: bool, fresh: bool, preview: bool, edited: bool, width: u32, height: u32, budget_ms: f64) -> Result<(FrameOut, Option<f64>), String> {
         let target = self.target.samples(width, height, config.max_iterations);
         let clock = self.clock();
-        let Frames { renderer, effects, work, samples, empty, moments, moment_dispatch, ipt, .. } = self;
+        let Frames { renderer, effects, work, samples, empty, moments, moment_dispatch, ipt, last, .. } = self;
         let (renderer, ..) = renderer.as_mut().expect("built");
         renderer.set_overwrite_mode(preview);
+        // A solid's surface is found before its picture is gathered, as
+        // `render()` does; a drag shows what it has.
+        renderer.set_surface_primes(if preview { 1 } else { crate::renderer::render::SURFACE_PRIMES });
         // Motion blur at rest, as `render()` draws it: the dispatches go
         // round the moments, each uploaded over the last, into one
         // accumulation. Previews draw the frame's own flame.
@@ -523,14 +540,14 @@ impl Frames {
             *empty = 0;
         }
         if fresh && !preview {
-            // The shadow map's fit needs the flame's real bounds, which only
-            // the chaos game shows: a few dispatches, the bounds read back,
+            // The shadow maps' fit and the light grid's place need the
+            // flame's real bounds, which only the chaos game shows: a few dispatches, the bounds read back,
             // the fit frozen, the accumulation started again. Not for a
             // preview: a drag would wait on a readback every frame.
-            if renderer.shadow_capture_wanted() {
+            if renderer.needs_bounds() {
                 for _ in 0..6 {
                     let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Shadow Warmup") });
-                    dispatch(renderer, &mut enc, queue, device, config, flame_ipt(config), true, false);
+                    dispatch(renderer, &mut enc, queue, device, config, FLAME_WORKGROUPS, flame_ipt(config), true, false);
                     queue.submit(std::iter::once(enc.finish()));
                 }
                 renderer
@@ -591,8 +608,13 @@ impl Frames {
             // A whole number of rounds of the moments.
             let n = if moments.is_empty() { n } else { n.div_ceil(moments.len() as u32) * moments.len() as u32 };
             let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Flame Frame") });
-            let (mut batch, mut batch_samples) = (0u32, 0u64);
-            for _ in 0..n {
+            let (mut batch, mut batch_samples, mut primed) = (0u32, 0u64, 0u64);
+            let mut plots = 0;
+            while plots < n {
+                // A solid's first dispatches look for its surface and plot
+                // nothing: they are none of the picture's.
+                let priming = renderer.primes_next();
+                plots += u32::from(!priming);
                 let clear_histogram = batch == 0;
                 let clear_paths = *samples == 0 && batch_samples == 0 && clear_histogram;
                 let view = if moments.is_empty() {
@@ -604,28 +626,45 @@ impl Frames {
                     *moment_dispatch += 1;
                     moment
                 };
-                let plotted = dispatch(renderer, &mut enc, queue, device, view, long, clear_histogram, clear_paths);
+                let groups = if priming && !preview { FLAME_WORKGROUPS / 8 } else { FLAME_WORKGROUPS };
+                let plotted = dispatch(renderer, &mut enc, queue, device, view, groups, long, clear_histogram, clear_paths);
                 ran += 1;
                 batch += 1;
                 batch_samples += plotted;
+                primed += if priming { plotted } else { 0 };
                 *empty = if plotted == 0 { *empty + 1 } else { 0 };
                 if batch >= BATCH {
                     renderer.accumulate_pass(&mut enc, queue, device, batch_samples);
-                    *samples += batch_samples;
-                    batch = 0;
-                    batch_samples = 0;
+                    *samples += batch_samples - primed;
+                    (batch, batch_samples, primed) = (0, 0, 0);
                 }
                 let round_done = moments.is_empty() || *moment_dispatch % moments.len() == 0;
-                if *samples + batch_samples >= target && round_done {
+                if *samples + batch_samples - primed >= target && round_done {
                     break;
                 }
             }
             // No dispatch is left out of the picture.
             if batch > 0 {
                 renderer.accumulate_pass(&mut enc, queue, device, batch_samples);
-                *samples += batch_samples;
+                *samples += batch_samples - primed;
             }
             queue.submit(std::iter::once(enc.finish()));
+        }
+        // Its samples in, a 3D flame's path tracer: a dispatch a frame, the
+        // last picture standing until there is a better one.
+        let done = *samples >= target || *empty >= 8;
+        let traced = if done && !preview && ran == 0 && config.flame_traced() {
+            let traced = renderer.trace_live(device, queue, config, 1, budget_ms * 0.7);
+            crate::gpu::settled(device, queue).await;
+            traced
+        } else {
+            Default::default()
+        };
+        let to_trace = done && config.flame_traced() && (traced.working || ran > 0);
+        let path = renderer.path_progress().filter(|_| done);
+        if let Some(last) = last.as_ref().filter(|_| path.is_some() && !traced.drew && !fresh && !edited) {
+            let out = FrameOut { converged: !to_trace, progress: path.map(|(_, _, share)| f64::from(share)), restarted: false, samples: path.map(|p| p.0), ..last.clone() };
+            return Ok((out, None));
         }
         let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Session Flame Tail") });
         renderer.update_density_stats(device, queue, &mut enc);
@@ -647,22 +686,22 @@ impl Frames {
         let dof_ran = renderer.run_dof_pass(device, queue, &mut enc, shade_ran, config.zoom);
         let density_mean = renderer.mean_density();
         let pixels = Self::finish(renderer, effects, device, queue, config, (width, height), Some(enc), Picture::flame(shade_ran, dof_ran), density_mean, clock).await?;
-        let converged = !preview && (*samples >= target || *empty >= 8);
+        let converged = !preview && done && !to_trace;
         let out = FrameOut {
             pixels,
             width,
             height,
             converged,
-            progress: (!preview).then(|| (*samples as f64 / target as f64).min(1.0)),
+            progress: (!preview).then(|| path.map_or((*samples as f64 / target as f64).min(1.0), |(_, _, share)| f64::from(share))),
             restarted: fresh,
             iterations: Some(*samples),
             step: None,
             steps_run: None,
             paused: false,
             preview,
-            samples: None,
+            samples: path.map(|p| p.0),
         };
-        Ok((out, Some(f64::from(ran) * scale)))
+        Ok((out, (ran > 0).then(|| f64::from(ran) * scale)))
     }
 
     /// One escape frame: the walk's chunks until the picture settles; then
@@ -1055,12 +1094,12 @@ fn reset(renderer: &mut FlameRenderer, enc: &mut wgpu::CommandEncoder, queue: &Q
 /// One flame dispatch at the config's view, `ipt` iterations a thread:
 /// the samples it plotted.
 #[allow(clippy::too_many_arguments)]
-fn dispatch(renderer: &mut FlameRenderer, enc: &mut wgpu::CommandEncoder, queue: &Queue, device: &Device, c: &FractalConfig, ipt: u32, clear_histogram: bool, clear_paths: bool) -> u64 {
+fn dispatch(renderer: &mut FlameRenderer, enc: &mut wgpu::CommandEncoder, queue: &Queue, device: &Device, c: &FractalConfig, groups: u32, ipt: u32, clear_histogram: bool, clear_paths: bool) -> u64 {
     renderer.compute_pass(
         enc,
         queue,
         device,
-        FLAME_WORKGROUPS,
+        groups,
         ipt,
         BURN_IN,
         c.zoom,

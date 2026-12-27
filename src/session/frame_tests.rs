@@ -564,6 +564,58 @@ fn an_escape_terrain_converges_to_the_still() {
     }
 }
 
+/// A 3D flame path traced in a session: the lit picture first, then the
+/// traced one, to the still but for the samples' own noise; and a light
+/// turned down starts the tracing again, not the flame.
+#[cfg(feature = "terrain")]
+#[test]
+fn a_path_traced_flame_converges_to_the_still() {
+    let Some((device, queue)) = device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let mut c = crate::renderer::solid_surface::tests::ball_in_dust();
+    c.max_iterations = 60_000_000;
+    c.flame_path.samples = 16;
+    // A sky, which the tracer alone draws.
+    (c.flame_path.sky_gradient, c.flame_path.zenith, c.background_color) = (true, [0.2, 0.4, 0.8], [0.0, 0.3, 0.0]);
+    let lit = serde_json::to_string(&c).unwrap();
+    c.flame_tier = crate::config::escape::RenderTier::Auto;
+    let mut doc = Doc::from_json(&serde_json::to_string(&c).unwrap()).unwrap();
+    let mut frames = Frames::new();
+    frames.set_target(Target::Iterations(60_000_000));
+    let first = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    assert!(!first.converged && first.samples.is_none(), "lit first");
+    let last = settle(&mut frames, &device, &queue, &mut doc);
+    assert_eq!(last.samples, Some(16));
+    // By blocks of 12 pixels: the flame's dust is each run's own.
+    let blocks = |pixels: &[u8]| -> Vec<f64> {
+        let mut sums = vec![0.0; ((W / 12) * (H / 12) * 3) as usize];
+        for (i, p) in pixels.chunks(4).enumerate() {
+            let (x, y) = (i as u32 % W / 12, i as u32 / W / 12);
+            (0..3).for_each(|k| sums[((y * (W / 12) + x) * 3) as usize + k] += f64::from(p[k]) / 144.0);
+        }
+        sums
+    };
+    let off = |other: &[u8]| blocks(&last.pixels).iter().zip(blocks(other)).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+    let (mean, from_lit) = (off(&still(&device, &queue, &doc)), off(&still(&device, &queue, &Doc::from_json(&lit).unwrap())));
+    println!("  the worst block: from the still {mean:.2}, from the lit tier {from_lit:.2}");
+    assert!(mean < 10.0 && from_lit > 25.0, "the still: {mean}; lit: {from_lit}");
+    doc.set("SolidLight.0.intensity", &json!(0.4)).unwrap();
+    let relit = frame(&mut frames, &device, &queue, &mut doc, 1.0e6);
+    assert!(!relit.converged && !relit.restarted && relit.iterations == last.iterations, "lit again, the flame kept");
+    let dimmer = settle(&mut frames, &device, &queue, &mut doc);
+    // The ball, in the middle: the sky keeps its light.
+    let ball = |pixels: &[u8]| {
+        let mid: Vec<u8> = pixels.chunks(4).enumerate().filter(|(i, _)| (W * 2 / 5..W * 3 / 5).contains(&(*i as u32 % W)) && (H * 2 / 5..H * 3 / 5).contains(&(*i as u32 / W))).flat_map(|(_, p)| p.to_vec()).collect();
+        brightness(&mid)
+    };
+    let (was, is) = (ball(&last.pixels), ball(&dimmer.pixels));
+    println!("  the ball: {was:.1}, dimmed {is:.1}");
+    assert!(is < 0.9 * was, "and traced: {was}, {is}");
+    frames.destroy();
+}
+
 /// The browser's `render()` of an escape terrain runs the viewport's
 /// passes to the end (its still loops cannot wait there): the same
 /// picture as the desktop still.

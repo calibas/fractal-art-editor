@@ -2122,6 +2122,8 @@ impl ConfigManager {
             ConfigPath::EscapeTerrainHaze => Ok(config.escape.terrain.haze.into()),
             ConfigPath::EscapeTerrainTargetLift => Ok(config.escape.terrain.target_lift.into()),
             ConfigPath::EscapeTerrainTier => Ok(ConfigValue::String(config.escape.terrain.tier.as_str().to_string())),
+            ConfigPath::FlameTier => Ok(ConfigValue::String(config.flame_tier.as_str().to_string())),
+            ConfigPath::FlamePath(setting) => Ok(setting.get(&config.flame_path)),
             ConfigPath::EscapeSolidTier => Ok(ConfigValue::String(config.escape.solid_tier.as_str().to_string())),
             ConfigPath::EscapePathSamples => Ok(ConfigValue::UInt(config.escape.path.samples)),
             ConfigPath::EscapePathNoiseThreshold => Ok(ConfigValue::Float(config.escape.path.noise_threshold)),

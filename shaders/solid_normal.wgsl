@@ -1,7 +1,7 @@
 // A solid flame's surface normal at a pixel, from the depths about it.
-// Spliced into normals.wgsl (the full-image pass) and shade.wgsl (the
-// strip-tiled exports, which have no normals pass), after their `sp`,
-// `depth_at` and `reconstruct`.
+// Spliced into normals.wgsl and shade.wgsl (which fits a pixel that took
+// its depth from its neighbours), after their `sp`, `depth_at` and
+// `reconstruct`.
 //
 // A plane fitted to the depths about the pixel, by weighted least
 // squares: each round, a depth counts for less the farther it lies off the

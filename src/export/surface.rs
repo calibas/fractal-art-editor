@@ -78,7 +78,8 @@ fn plan(dispatches: u64, due: f64) -> (u64, f64) {
 }
 
 /// Give each cell alone at its depth, among neighbours that agree on
-/// another, theirs: a stray sample's, or one that never met its surface. (A
+/// another (five at least; the rest may be strays of their own), theirs: a
+/// stray sample's, or one that never met its surface. (A
 /// point of the flame in front of them is plotted still: what is nearer
 /// than the surface always is.)
 fn mend(words: &[u32], width: usize, shell: f32) -> Vec<u32> {
@@ -91,7 +92,7 @@ fn mend(words: &[u32], width: usize, shell: f32) -> Vec<u32> {
                 continue;
             }
             let own = decode(*word).0;
-            let (mut like, mut others, mut sum, mut lo, mut hi, mut opaque) = (0, 0, 0.0f32, f32::MAX, f32::MIN, 0);
+            let (mut like, mut others, mut around) = (0, 0, [(0.0f32, 0u32); 8]);
             for ny in y.saturating_sub(1)..(y + 2).min(height) {
                 for nx in x.saturating_sub(1)..(x + 2).min(width) {
                     let other = words[ny * width + nx];
@@ -103,15 +104,20 @@ fn mend(words: &[u32], width: usize, shell: f32) -> Vec<u32> {
                         like += 1;
                         continue;
                     }
+                    around[others] = (d, (decode(other).1 * 15.0).round() as u32);
                     others += 1;
-                    sum += d;
-                    (lo, hi) = (lo.min(d), hi.max(d));
-                    opaque = opaque.max((decode(other).1 * 15.0).round() as u32);
                 }
             }
-            let mean = sum / others.max(1) as f32;
-            if others >= 5 && like <= 1 && hi - lo < 0.5 * (mean - own).abs() {
-                *word = encode(mean, opaque);
+            if others < 5 || like > 1 {
+                continue;
+            }
+            let around = &mut around[..others];
+            around.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let middle = around[others / 2].0;
+            let agreed = around.iter().filter(|(d, _)| (d - middle).abs() < 0.25 * (middle - own).abs());
+            let (n, sum, opaque) = agreed.fold((0, 0.0f32, 0), |(n, sum, most), &(d, o)| (n + 1, sum + d, o.max(most)));
+            if n >= 5 {
+                *word = encode(sum / n as f32, opaque);
             }
         }
     });
@@ -347,6 +353,11 @@ mod tests {
         let mut sheet = vec![near; 25];
         sheet[12] = far;
         assert!((decode(mend(&sheet, 5, 0.01)[12]).0 + 1.0).abs() < 1e-5);
+        // Beside another stray, at a depth of its own.
+        sheet[13] = encode(3.0, 15);
+        let mended = mend(&sheet, 5, 0.01);
+        assert!((decode(mended[12]).0 + 1.0).abs() < 1e-5, "{:?}", decode(mended[12]));
+        sheet[13] = near;
         for i in [2, 7, 17, 22] {
             sheet[i] = far;
         }

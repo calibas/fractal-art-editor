@@ -440,6 +440,10 @@ fn sim_view<'a>(
     sim.as_ref().map(|s| s.presented_view().unwrap_or_else(|| s.output_view()))
 }
 
+/// The GPU's time a frame for a 3D flame's path tracer, in ms, as the
+/// other tracers' (`terrain_tiers`).
+const FLAME_PATH_FRAME_MS: f64 = 12.0;
+
 const ESCAPE_INTERACTION_WINDOW: std::time::Duration = std::time::Duration::from_millis(250);
 
 pub struct App {
@@ -480,6 +484,8 @@ pub struct App {
     pub(super) viewport_frozen: bool,
     /// 2x antialiasing of a flame at rest (rest_aa.rs).
     pub(super) rest_aa: rest_aa::RestAa,
+    /// The last frame left more of a 3D flame to path trace.
+    pub(super) flame_tracing: bool,
     /// Keeps `escape_renderer` holding the texture the config names.
     pub(super) escape_texture: texture_sync::TextureSync,
     /// The frame governor's antialiasing axis for escape playback
@@ -957,6 +963,7 @@ impl App {
             escape_dirty: true,
             viewport_frozen: false,
             rest_aa: Default::default(),
+            flame_tracing: false,
             escape_texture: Default::default(),
             escape_aa: Default::default(),
             escape_aa_settled_at: None,
@@ -1551,6 +1558,7 @@ impl App {
                         && app.flame_renderer.as_ref().map_or(false, |r| {
                             max_iterations.map_or(true, |max| r.total_iterations() < app.rest_aa.target(max))
                                 || app.rest_aa_due()
+                                || app.flame_tracing
                         });
 
                     // Check if animation is playing (needs continuous redraws)
@@ -2586,6 +2594,7 @@ impl App {
         // (render_scale.rs): read before the renderer is borrowed too.
         let display_size = self.display_size();
         let rendered_size = Some(self.render_size_for(self.fractal_viewport_size));
+        let rest_aa_wanted = self.rest_aa_wanted();
         let upscaler = self.config_manager.system_settings().upscaler;
         // Read before the renderer is borrowed: the simulation driver
         // below needs it and the method takes `&self`.
@@ -3320,6 +3329,7 @@ impl App {
             // rebuilds it consistently with the sticky superset and the
             // variation-params packing is a full load.
             if !is_non_flame && !is_exporting {
+                renderer.want_light_grid(final_config.flame_traced());
                 if renderer.sync_cylinders(&self.gpu.device, &self.gpu.queue, &final_config) {
                     renderer.load_config(
                         &self.gpu.device,
@@ -3833,7 +3843,21 @@ impl App {
             let resized = self.rest_aa.doubled() && rendered_size == Some(size);
             let total = renderer.total_iterations();
             let last = total >= self.rest_aa.target(final_config.max_iterations);
-            if self.rest_aa.draws(total, resized, last, Instant::now()) {
+            // A 3D flame's path tracer, once its picture is finished, and
+            // doubled if it is to be.
+            let traced = if last
+                && final_config.flame_traced()
+                && !(should_iterate || use_overwrite || is_exporting || self.paused)
+                && self.rest_aa.doubled() == rest_aa_wanted
+                && rendered_size == Some(size)
+            {
+                let share = if resized { 4 } else { 1 };
+                renderer.trace_live(&self.gpu.device, &self.gpu.queue, final_config, share, FLAME_PATH_FRAME_MS)
+            } else {
+                Default::default()
+            };
+            self.flame_tracing = traced.working;
+            if self.rest_aa.draws(total, resized, last, Instant::now()) || traced.drew || traced.relight {
                 if resized {
                     renderer.forget_last_light();
                 }

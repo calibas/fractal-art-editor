@@ -326,6 +326,11 @@ as raw words) and cleared. The end divides once, as an unfolded export
 does: folding changes no bit. A 1080p export at 2B iterations took the
 same time with the check on and off.
 
+**A path traced 3D flame** (`flame_tier`) is traced once its histogram is
+in (`export/trace.rs`): the light grid from a small render of the same
+flame, then the picture in bands of two million pixels, each to its last
+sample, a denoised one with the denoiser's reach of rows about it.
+
 Then the tone map, on the same `tonemap.wgsl`. Above a 1 GB
 accumulation (about 8000²) it runs in strips of at most 256 MB, so the
 `Rgba32Float` accumulation is never whole on the GPU. Density effects

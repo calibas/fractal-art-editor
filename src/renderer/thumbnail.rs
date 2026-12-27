@@ -101,6 +101,7 @@ fn preview_config(config: &FractalConfig) -> FractalConfig {
     c.escape.solid_tier = RenderTier::Lit;
     c.escape.terrain.tier = RenderTier::Lit;
     c.sim.terrain.tier = RenderTier::Lit;
+    c.flame_tier = RenderTier::Lit;
     c
 }
 
@@ -128,8 +129,9 @@ mod tests {
         c.escape.solid_tier = RenderTier::Auto;
         c.escape.terrain.tier = RenderTier::PathTraced;
         c.sim.terrain.tier = RenderTier::Auto;
+        c.flame_tier = RenderTier::PathTraced;
         let p = preview_config(&c);
-        assert_eq!((p.escape.solid_tier, p.escape.terrain.tier, p.sim.terrain.tier), (RenderTier::Lit, RenderTier::Lit, RenderTier::Lit));
+        assert_eq!([p.escape.solid_tier, p.escape.terrain.tier, p.sim.terrain.tier, p.flame_tier], [RenderTier::Lit; 4]);
     }
 
     /// A solid's preview renders, at the preview's size, through the lit

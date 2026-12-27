@@ -67,7 +67,7 @@ field loads with its default.
 | 2D view | `zoom` (f32), `pan_x`, `pan_y` (f64), `rotation` (radians) |
 | 3D camera | `camera_rotation_x` (pitch), `camera_rotation_y` (yaw), `camera_bank`, `camera_x`, `camera_y`, `camera_z` |
 | depth effects | `dof_focus_distance`, `dof_blur_strength`, `fog_strength`, `fog_start` |
-| solid rendering | `solid_strength`, `surface_thickness`, `surface_density`, `solid_shading` (`SolidShadingSettings`: lights, ambient/diffuse/specular, the material's gloss, roughness and glow, SSAO, shadows, the gaps closed) |
+| solid rendering | `solid_strength`, `surface_thickness`, `surface_density`, `solid_shading` (`SolidShadingSettings`: lights, ambient/diffuse/specular, the material's gloss, roughness and glow, SSAO, shadows, the gaps closed), `flame_tier` (`lit` by default, `path_traced`, `auto`) and `flame_path`, the path tracer's settings (`PathTraceConfig`, as `escape.path`; paths `FlamePath.Samples` ..., one `PathSetting` each, without the lens) |
 | accumulation | `density_scale`, `speed_factor`, `max_iterations`, `blend_factor`, `use_dynamic_blend`, `deterministic_rng`, `filter_radius`, `filter_blur_edges` |
 | colour | `color_mode` (`Palette`, `Speed`, `PathMap`), `path_map_style`, `path_map_level`, `palette` (the palette itself, always embedded), `palette_rotation`, `palette_size`, `palette_squeeze`, `palette_squeeze_mode`, `palette_squeeze_falloff`, `palette_log_strength`, `palette_reverse`, `background_color` |
 | tone mapping | `tonemap_mode`, `highlight_mode`, `tonemap_curve`, `use_curve`, `exposure`, `gamma`, `gamma_threshold`, `brightness`, `vibrancy`, `white_level`, `saturation`, `hue_shift`, `alpha_blend_low`, `alpha_blend_high`, `levels_enabled`, `levels_low`, `levels_high`, `levels_gamma` |

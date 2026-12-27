@@ -396,7 +396,8 @@ or lighting is active (`SolidShadingSettings::active`, i.e.
   edge with what is behind it (`edge_of`, shade.wgsl).
 - **Priming.** The first dispatch after a reset (`needs_depth_prime`)
   counts and plots nothing. A one-shot render primes with eight short
-  dispatches on top of its iterations (`render::SURFACE_PRIMES`).
+  dispatches on top of its iterations (`render::SURFACE_PRIMES`), and so
+  does a session's frame at rest.
 - **While dragging** the counts are cleared every frame, so a cell has only
   its first samples and the nearest is its surface. The same rule stands
   where a buffer with the counts would not fit the device (logged).
@@ -457,6 +458,25 @@ or lighting is active (`SolidShadingSettings::active`, i.e.
   compiled out under `SOLID`, so a post pass does it: a circle-of-confusion
   prepass, a separable max-dilate, then a disk gather over the shade
   output or the accumulator. It runs only when its input changed.
+- **The path tracer** (`flame_path.rs`, `light_grid.rs`; feature
+  `terrain`): with `flame_tier` Path Traced or Auto, the lit surface is lit
+  again by [TERRAIN.md](TERRAIN.md)'s path tracer, and its picture takes the
+  shade pass's place (`shade_output_view`) before depth of field.
+  - The compute pass also counts each plotted sample in its cell of a cube
+    of the world (`LIGHT_GRID`, `light_grid_add`; 384 cells a side, fewer
+    where the device holds less, 226 MB of counts), to two billion samples.
+    `LightGrid::pack` makes three 3D textures of the counts (240 MB more).
+  - The camera's ray meets the shade pass's own surface (`surface_main`);
+    every ray after it goes through the grid (`shaders/flame_path.wgsl`,
+    `grid_walk`): each cell stops it by chance, by how much is in it. Rays
+    start 1.5 cells off, so contact shadows finer than that are lost.
+  - Sky and background are as the picture's own tone map shows them, Log
+    included (`FlameView::of`). The lights are the shade pass's, and follow
+    the camera.
+  - **In the live view it begins once the picture has all its iterations**
+    (`trace_live`: a dispatch a frame of about 12 ms, timed), and again when
+    anything it shows changes. A drag, playback and the frames before it show
+    the lit picture. Turning it on renders the flame again, for the grid.
 - **Not bit-reproducible:** the in-batch depth race means two solid
   renders differ slightly; the `solid-*` visual tests compare with a
   tolerance.
@@ -780,7 +800,7 @@ All edits flow through `ConfigManager`; `process_gpu_updates`
 | action | renderer calls |
 | --- | --- |
 | `update_flame` | `update_flame` — flame, scene state, solid settings; may recompile and recreate depth or feature buffers; does not reset |
-| `update_shading` | `set_solid_shading`, or `update_flame` plus a reset when the change flips depth capture, shadow capture, a shadowed light's direction, or fog ownership |
+| `update_shading` | `set_solid_shading`, or `update_flame` plus a reset when the change flips depth capture, shadow capture, a shadowed light's direction, fog ownership, or the path tracer's light grid (`shading_needs_restart`) |
 | `update_view` | `set_deterministic_rng`, `update_iterations` (rewrites `GpuParams`) |
 | `update_palette` | `set_palette_size` if it changed, `update_palette`, `set_color_mode`, `update_path_features` |
 | `update_tone_curve` | `update_curve_lut` |
@@ -915,6 +935,7 @@ Per pixel, for a `with_palette_size` renderer at the frame's size:
 | `fractal_texture` (`Rgba8Unorm`) | 4 | always (also for `for_tail`) |
 | solid depth region, its counts + accumulator depth | 48, plus 16 MiB of shadow maps and 40 MiB of counts a casting light | solid or lit 3D |
 | shade pass (four `Rgba32Float`) | 64 | lazily, once a lit solid runs |
+| path tracer (four `Rgba32Float` and its sum), plus 470 MB of light grid | 80 | a path traced 3D flame |
 | DoF pass (four `Rgba32Float`) | 64 | lazily, once solid DoF runs |
 | path ids | 4 | PathMap colour mode |
 | density effect ping-pong (`Rgba32Float` × 2) | 32 | an enabled density effect |

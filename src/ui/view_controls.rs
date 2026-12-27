@@ -838,6 +838,35 @@ pub(super) fn path_of(config: &crate::config::FractalConfig) -> Option<PathOf> {
             config.sim.terrain.tier,
             "sim_terrain_tier",
         )),
+        // The lens is the view's own Depth of Field, in every tier.
+        #[cfg(feature = "terrain")]
+        ViewKind::Flame3d => {
+            use crate::config::path_setting::PathSetting as P;
+            let path = ConfigPath::FlamePath;
+            Some((
+                config.flame_path.clone(),
+                super::escape_panel::PathPaths {
+                    samples: path(P::Samples),
+                    noise_threshold: path(P::NoiseThreshold),
+                    bounces: path(P::Bounces),
+                    environment: path(P::Environment),
+                    aperture: ConfigPath::DofBlurStrength,
+                    focus: ConfigPath::DofFocusDistance,
+                    denoise: path(P::Denoise),
+                    sky: path(P::Sky),
+                    zenith: path(P::Zenith),
+                    studio: path(P::Studio),
+                    environment_map: path(P::EnvironmentMap),
+                    environment_rotation: path(P::EnvironmentRotation),
+                    environment_horizon: path(P::EnvironmentHorizon),
+                    environment_stars: path(P::EnvironmentStars),
+                    environment_backdrop: path(P::EnvironmentBackdrop),
+                },
+                ConfigPath::FlameTier,
+                config.flame_tier,
+                "flame_tier",
+            ))
+        }
         _ => None,
     }
 }

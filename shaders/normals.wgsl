@@ -47,7 +47,11 @@ struct ShadeParams {
     _pad_fog: vec4<f32>,
     _pad_sm0: vec4<f32>,
     _pad_sm1: vec4<f32>,
+    _pad_coat: vec4<f32>,
     lights: array<ShadeLight, 4>,
+    _pad_even: vec2<f32>,
+    depth_cell: u32,
+    band_y: u32,
 }
 
 @group(0) @binding(0) var<storage, read> histogram: array<u32>;
@@ -81,25 +85,28 @@ fn reconstruct(px: f32, py: f32, d: f32) -> vec3<f32> {
     return vec3<f32>(t * zr, -d);
 }
 
-// Every pixel has a depth of its own here.
 fn depth_cell() -> i32 {
-    return 1;
+    return max(i32(sp.depth_cell), 1);
 }
 
 //__SOLID_NORMAL__
 
 @compute @workgroup_size(8, 8, 1)
 fn normals_main(@builtin(global_invocation_id) gid: vec3<u32>) {
-    if (gid.x >= sp.width || gid.y >= sp.height) {
+    // A band of a large picture's, and the 32 rows about it (`NORMALS_MARGIN`):
+    // its smoothing reads 14.
+    let first = max(i32(sp.tex_y0 + sp.band_y) - 32, 0);
+    let at = vec2<i32>(gid.xy);
+    let px = at.x;
+    let py = at.y + first;
+    if (px >= i32(sp.width) || py >= i32(sp.height)) {
         return;
     }
-    let px = i32(gid.x);
-    let py = i32(gid.y);
     let d = depth_at(px, py);
     if (d > 1.0e37) {
-        textureStore(normals_out, vec2<i32>(px, py), vec4<f32>(0.0, 0.0, 0.0, 3.0e38));
+        textureStore(normals_out, at, vec4<f32>(0.0, 0.0, 0.0, 3.0e38));
         return;
     }
 
-    textureStore(normals_out, vec2<i32>(px, py), solid_normal(px, py, d));
+    textureStore(normals_out, at, solid_normal(px, py, d));
 }

@@ -16,6 +16,32 @@ use crate::config::FractalConfig;
 use crate::gpu::buffers::{GpuParams, TonemapParams};
 use crate::renderer::effect_chain::EffectChainRunner;
 use crate::renderer::gap_pass::{GapPass, GapView};
+#[cfg(feature = "terrain")]
+use super::trace::ExportTrace as Trace;
+/// No path tracer in this build.
+#[cfg(not(feature = "terrain"))]
+enum Trace {}
+
+/// Free a finished trace's textures now.
+fn release(trace: Option<Trace>) {
+    #[cfg(feature = "terrain")]
+    if let Some(trace) = trace {
+        trace.destroy();
+    }
+    #[cfg(not(feature = "terrain"))]
+    let _ = trace;
+}
+
+/// Rows a path traced picture reads about its own.
+fn trace_apron(config: &FractalConfig) -> u32 {
+    #[cfg(feature = "terrain")]
+    return Trace::apron(config);
+    #[cfg(not(feature = "terrain"))]
+    {
+        let _ = config;
+        0
+    }
+}
 use crate::scene::tonemap::ToneCurve;
 use crate::scene::transforms::RenderMode;
 use crate::shader_builder_v2::ShaderBuilder;
@@ -2272,7 +2298,21 @@ impl HighResExporter {
             self.last_density = Some((histogram.clone(), total_iters_dispatched));
         }
         self.close_gaps(config);
-        let pixels = self.tonemap_gpu(&histogram, config, transparent, premultiplied, total_iters_dispatched).await?;
+        // A path traced flame, once its picture is gathered.
+        #[cfg(feature = "terrain")]
+        let trace = if let Some(shade) = self.shade_pass.as_ref().filter(|_| config.flame_traced() && self.surface_depths().is_some()) {
+            reporter.progress(0.92, "Path tracing…");
+            let made = Trace::new(&self.device, &self.queue, config, (self.width, self.height), shade.even_density(), density).await;
+            if made.is_none() {
+                log::warn!("High-res export: no light grid to path trace this flame through; it stays lit");
+            }
+            made
+        } else {
+            None
+        };
+        #[cfg(not(feature = "terrain"))]
+        let trace = None;
+        let pixels = self.tonemap_gpu(&histogram, config, transparent, premultiplied, total_iters_dispatched, trace).await?;
 
         reporter.progress(1.0, "Encoding…");
 
@@ -2381,6 +2421,32 @@ impl HighResExporter {
             self.queue.submit(std::iter::once(encoder.finish()));
             let _ = self.device.poll(PollType::Wait { submission_index: None, timeout: None });
         }
+    }
+
+    /// The picture's rows `own` path traced, from their `colour` and the
+    /// `lit` tier's picture of them, which hold the rows `held`; none
+    /// without a tracer.
+    #[cfg(feature = "terrain")]
+    async fn traced_rows(&self, trace: &mut Option<Trace>, config: &FractalConfig, colour: &TextureView, lit: &Texture, held: (u32, u32), own: (u32, u32)) -> Result<Option<(Texture, TextureView)>, String> {
+        let (Some(trace), Some(shade), Some(depth)) = (trace, self.shade_pass.as_ref(), self.surface_depths()) else { return Ok(None) };
+        let out = self.try_create_texture(&TextureDescriptor {
+            label: Some("Export Traced"),
+            size: Extent3d { width: self.width, height: own.1 - own.0, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba32Float,
+            usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+            view_formats: &[],
+        }).await?;
+        trace.rows(&self.device, &self.queue, config, shade, depth, self.surface_thickness, colour, lit, held, own, &out).await;
+        let view = out.create_view(&TextureViewDescriptor::default());
+        Ok(Some((out, view)))
+    }
+
+    #[cfg(not(feature = "terrain"))]
+    async fn traced_rows(&self, _: &mut Option<Trace>, _: &FractalConfig, _: &TextureView, _: &Texture, _: (u32, u32), _: (u32, u32)) -> Result<Option<(Texture, TextureView)>, String> {
+        Ok(None)
     }
 
     /// The tone map's `sample_density`. A targeted export is counted as
@@ -3245,6 +3311,7 @@ impl HighResExporter {
         histogram: &[HistogramPixel],
         config: &FractalConfig,
         mut tonemap_params: TonemapParams,
+        mut trace: Option<Trace>,
     ) -> Result<Vec<u8>, String> {
         self.upload_curve_lut(config);
 
@@ -3282,9 +3349,12 @@ impl HighResExporter {
 
             // This strip's accumulation data (rows [y0, y0+sh)), and the
             // rows about them a gap in it is closed from.
+            // And those a path tracer's denoiser reads about its own.
+            let reach = if trace.is_some() { trace_apron(config) } else { 0 };
+            let (lit0, lit1) = (y0.saturating_sub(reach), (y0 + sh + reach).min(self.height));
             let apron = if self.gap_pass.is_some() { crate::renderer::gap_pass::APRON } else { 0 };
-            let first = y0.saturating_sub(apron);
-            let read = (y0 + sh + apron).min(self.height) - first;
+            let first = lit0.saturating_sub(apron);
+            let read = (lit1 + apron).min(self.height) - first;
             let row0 = (first as usize) * (self.width as usize);
             let row1 = row0 + (read as usize) * (self.width as usize);
             let strip_data = Self::build_texture_data(&histogram[row0..row1]);
@@ -3315,7 +3385,7 @@ impl HighResExporter {
                 Extent3d { width: self.width, height: read, depth_or_array_layers: 1 },
             );
             let strip_accum_view = strip_accum.create_view(&TextureViewDescriptor::default());
-            let strip_accum_view = self.closed_rows(config, &strip_accum_view, first, y0, sh).await?.unwrap_or(strip_accum_view);
+            let strip_accum_view = self.closed_rows(config, &strip_accum_view, first, lit0, lit1 - lit0).await?.unwrap_or(strip_accum_view);
 
             // Solid shading per strip: full-image depth buffer + this
             // strip's albedo rows (the shade pass reads the accumulator
@@ -3332,17 +3402,20 @@ impl HighResExporter {
             if let (Some(shade), Some(depth)) = (self.shade_pass.as_ref(), self.surface_depths()) {
                 let tex = self.try_create_texture(&TextureDescriptor {
                     label: Some("Export Strip Shaded"),
-                    size: Extent3d { width: self.width, height: sh, depth_or_array_layers: 1 },
+                    size: Extent3d { width: self.width, height: lit1 - lit0, depth_or_array_layers: 1 },
                     mip_level_count: 1,
                     sample_count: 1,
                     dimension: TextureDimension::D2,
                     format: TextureFormat::Rgba32Float,
-                    usage: TextureUsages::STORAGE_BINDING | TextureUsages::TEXTURE_BINDING,
+                    usage: TextureUsages::STORAGE_BINDING | TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_SRC,
                     view_formats: &[],
                 }).await?;
                 let view = tex.create_view(&TextureViewDescriptor::default());
-                self.shade_rows(shade, config, depth, &strip_accum_view, &view, y0, sh);
-                strip_shade = Some((tex, view));
+                self.shade_rows(shade, config, depth, &strip_accum_view, &view, lit0, lit1 - lit0);
+                strip_shade = Some(match self.traced_rows(&mut trace, config, &strip_accum_view, &tex, (lit0, lit1), (y0, y0 + sh)).await? {
+                    Some(traced) => traced,
+                    None => (tex, view),
+                });
             }
             let strip_input_view: &TextureView =
                 strip_shade.as_ref().map(|(_, v)| v).unwrap_or(&strip_accum_view);
@@ -3423,6 +3496,7 @@ impl HighResExporter {
             let _ = self.device.poll(PollType::Wait { submission_index: None, timeout: None });
         }
 
+        release(trace);
         self.finish_output(&output_texture, &output_view, config).await
     }
 
@@ -3437,6 +3511,7 @@ impl HighResExporter {
         transparent: bool,
         premultiplied: bool,
         total_iterations: u64,
+        mut trace: Option<Trace>,
     ) -> Result<Vec<u8>, String> {
         use crate::config::defaults::{PREFILTER_WHITE, BRIGHT_ADJUST};
 
@@ -3451,7 +3526,7 @@ impl HighResExporter {
                 && Self::density_effects_fit(self.width, self.height))
         {
             let params = self.build_tonemap_params(config, transparent, premultiplied, total_iterations);
-            return self.tonemap_gpu_tiled(histogram, config, params).await;
+            return self.tonemap_gpu_tiled(histogram, config, params, trace).await;
         }
 
         // ===== Step 1: Convert histogram to Rgba32Float format (parallelized) =====
@@ -3540,14 +3615,19 @@ impl HighResExporter {
                 sample_count: 1,
                 dimension: TextureDimension::D2,
                 format: TextureFormat::Rgba32Float,
-                usage: TextureUsages::STORAGE_BINDING | TextureUsages::TEXTURE_BINDING,
+                usage: TextureUsages::STORAGE_BINDING | TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_SRC,
                 view_formats: &[],
             }).await?;
             let view = tex.create_view(&TextureViewDescriptor::default());
             self.shade_rows(shade, config, depth, &accumulation_view, &view, 0, self.height);
             log::info!("High-res export: applied solid lighting (shade pass)");
-            shade_holder = Some((tex, view));
+            let all = (0, self.height);
+            shade_holder = Some(match self.traced_rows(&mut trace, config, &accumulation_view, &tex, all, all).await? {
+                Some(traced) => traced,
+                None => (tex, view),
+            });
         }
+        release(trace);
 
         // Post-process DoF (solid mode): between shade and density
         // effects/tonemap, same ordering as the interactive frame. Needs
@@ -3958,6 +4038,39 @@ mod targeting_tests {
             image::save_buffer(to, &rgba, w, h, image::ColorType::Rgba8).expect("saved");
             println!("  {to}: {:.1} s", start.elapsed().as_secs_f64());
         }
+    }
+
+    /// **A path traced flame's large export is the render's**, cut into bands
+    /// or not, sky and all.
+    #[cfg(feature = "terrain")]
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_path_traced_export_is_the_render() {
+        let (w, h) = (480u32, 360u32);
+        let mut c = crate::renderer::solid_surface::tests::ball_in_dust();
+        c.max_iterations = 800_000_000;
+        c.flame_tier = crate::config::escape::RenderTier::PathTraced;
+        c.flame_path.samples = 32;
+        (c.flame_path.sky_gradient, c.flame_path.zenith) = (true, [0.2, 0.4, 0.8]);
+        let (device, queue) = device();
+        let job = crate::renderer::RenderJob::new(&c, w, h).with_iterations(c.max_iterations);
+        let rendered = pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).expect("render").rgba_data;
+        let mut exporter = pollster::block_on(HighResExporter::new(&c, w, h, Some(1024))).expect("exporter");
+        let exported = pollster::block_on(exporter.export(&c, c.max_iterations, false, false, &mut Quiet)).expect("export");
+        std::fs::create_dir_all("output/pt-flame/t").expect("a folder");
+        for (name, rgba) in [("render", &rendered), ("export", &exported)] {
+            image::save_buffer(format!("output/pt-flame/t/large-{name}.png"), rgba, w, h, image::ColorType::Rgba8).expect("saved");
+        }
+        // Block means: the samples' noise is each path's own.
+        let mut worst = 0.0f32;
+        for (by, bx) in (0..h / 24).flat_map(|y| (0..w / 24).map(move |x| (y, x))) {
+            for k in 0..3 {
+                let mean = |rgba: &[u8]| (0..576).map(|i| f32::from(rgba[(((by * 24 + i / 24) * w + bx * 24 + i % 24) * 4 + k) as usize])).sum::<f32>() / 576.0;
+                worst = worst.max((mean(&rendered) - mean(&exported)).abs());
+            }
+        }
+        println!("  the worst block is {worst:.2} of 255 off");
+        assert!(worst < 6.0, "{worst}");
     }
 
     /// **An auto-exposed export is exposed as the render is.** The tiled

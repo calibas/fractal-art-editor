@@ -691,6 +691,16 @@ fn exact_count_after_default() -> u64 {
     crate::env_vars::var("EXACT_COUNT_AFTER").and_then(|v| v.trim().parse().ok()).unwrap_or(EXACT_COUNT_AFTER_PASSES)
 }
 
+/// A solid's picture, its gaps closed where they are, and its depths with
+/// the pixels' word offset in them.
+fn solid_source<'a>(gaps: &'a Option<crate::renderer::gap_pass::GapPass>, buffers: &'a FlameBuffers, pixels: u32) -> (&'a TextureView, (&'a Buffer, u32)) {
+    match gaps {
+        Some(closed) => (closed.picture(), (closed.depths(), 0)),
+        // The depth region inside the histogram.
+        None => (buffers.current_accumulation_view(), (&buffers.histogram_buffer, pixels * 4)),
+    }
+}
+
 pub struct FlameRenderer {
     /// Reachability-census mode (see `src/census/`). Set only by
     /// `enable_census`, read into `ShaderConstants::census`. Never a
@@ -846,6 +856,8 @@ pub struct FlameRenderer {
     shade_dirty: bool,
     /// Temporal-blend settle countdown after the last dirty shade.
     shade_settle: u32,
+    /// The next light is the finished picture's: whole, not blended toward.
+    light_whole: bool,
     color_mode: ColorMode,
     path_map_style: PathMapStyle,
     density_scale: f32,
@@ -924,6 +936,12 @@ pub struct FlameRenderer {
     leak_probe: [f32; 4],
     /// The flame's samples counted in the world, for its path tracer.
     light_grid: crate::renderer::light_grid::LightGrid,
+    /// Its path tracer, made at the first trace, and whether the picture
+    /// is the traced one rather than the lit.
+    #[cfg(feature = "terrain")]
+    flame_path: Option<crate::renderer::flame_path::FlamePath>,
+    #[cfg(feature = "terrain")]
+    shows_path: bool,
     /// Share of plot attempts that fell outside it, from the last
     /// readback. `None` until one has been read.
     leak_fraction: Option<f32>,
@@ -1304,6 +1322,7 @@ impl FlameRenderer {
             fit_refit_done: false,
             shade_dirty: true,
             shade_settle: 0,
+            light_whole: false,
             color_mode: ColorMode::Palette,
             path_map_style: PathMapStyle::default(),
             density_scale: 1.0,
@@ -1354,6 +1373,10 @@ impl FlameRenderer {
             frame_coverage_fraction: 1.0,
             leak_probe: [0.0; 4],
             light_grid: Default::default(),
+            #[cfg(feature = "terrain")]
+            flame_path: None,
+            #[cfg(feature = "terrain")]
+            shows_path: false,
             leak_fraction: None,
             targeting_state: TargetingState::default(),
             cylinder_key_pending: None,
@@ -1921,7 +1944,7 @@ impl FlameRenderer {
         if let Some(surface) = &mut self.solid_surface {
             surface.counted(samples_this_frame);
         }
-        if self.light_grid.fit.is_some() {
+        if self.light_grid.counting() {
             self.light_grid.samples += samples_this_frame;
         }
         if priming {
@@ -2614,23 +2637,20 @@ impl FlameRenderer {
         if self.shade_dirty {
             self.shade_dirty = false;
             // ~2 blend time-constants at ema 0.85.
-            self.shade_settle = 16;
+            self.shade_settle = if std::mem::take(&mut self.light_whole) { 0 } else { 16 };
         } else {
             self.shade_settle -= 1;
         }
         // The shade output is about to change (settling counts too) —
         // any DoF built on it is stale.
         self.dof_dirty = true;
+        self.forget_path();
         // Its textures at the frame's size: made here, the first time a
         // solid is lit (a no-op once they are).
         self.shade_pass.resize(device, self.width, self.height);
         self.shade_pass.set_even_density(self.sample_density());
-        let pixels = self.width * self.height;
-        let (picture, depths, maps_offset) = match &self.gap_pass {
-            Some(closed) => (closed.picture(), (closed.depths(), 0), pixels),
-            // The depth region inside the histogram.
-            None => (self.buffers.current_accumulation_view(), (&self.buffers.histogram_buffer, pixels * 4), self.buffers.shadow_map_word_offset()),
-        };
+        let maps_offset = if self.gap_pass.is_some() { self.width * self.height } else { self.buffers.shadow_map_word_offset() };
+        let (picture, depths) = solid_source(&self.gap_pass, &self.buffers, self.width * self.height);
         self.shade_pass.run(
             device,
             queue,
@@ -2673,11 +2693,147 @@ impl FlameRenderer {
     /// now and then, whose light would lag it by seconds.
     pub fn forget_last_light(&mut self) {
         self.shade_pass.reset_temporal();
+        self.light_whole = true;
     }
 
-    /// Shaded output view (valid after `run_shade_pass` returned true).
+    /// The lit picture, or the path traced one in its place (valid after
+    /// `run_shade_pass` returned true).
     pub fn shade_output_view(&self) -> &TextureView {
+        #[cfg(feature = "terrain")]
+        if let Some(path) = self.flame_path.as_ref().filter(|_| self.shows_path) {
+            return path.picture();
+        }
         self.shade_pass.output_view()
+    }
+
+    /// The lit picture is the one to show: what was traced is out of date.
+    fn forget_path(&mut self) {
+        #[cfg(feature = "terrain")]
+        {
+            self.shows_path = false;
+            if let Some(path) = &mut self.flame_path {
+                path.forget();
+            }
+        }
+    }
+
+    /// The view the solid `run_shade_pass` lit is traced in; `share`:
+    /// traced pixels to one of the picture's. None where there is no lit
+    /// solid, or no light grid with anything in it.
+    #[cfg(feature = "terrain")]
+    fn path_view(&self, config: &FractalConfig, share: u32) -> Option<crate::renderer::flame_path::FlameView> {
+        self.buffers.light_grid.as_ref()?;
+        if !self.solid_shading.active() || !self.buffers.solid_depth_region || self.light_grid.samples == 0 {
+            return None;
+        }
+        let even_density = self.shade_pass.even_density();
+        let view = crate::renderer::flame_path::FlameView::of(config, (self.width, self.height), even_density, self.sample_density(), self.light_grid.fit?);
+        Some(crate::renderer::flame_path::FlameView { share, ..view })
+    }
+
+    /// Start tracing the solid `run_shade_pass` lit, from its first sample;
+    /// false where there is none to trace.
+    #[cfg(feature = "terrain")]
+    pub(crate) fn begin_path(&mut self, device: &Device, queue: &Queue, config: &FractalConfig) -> bool {
+        self.shows_path = false;
+        let Some(view) = self.path_view(config, 1) else { return false };
+        self.begin_path_at(device, queue, config, &view);
+        true
+    }
+
+    #[cfg(feature = "terrain")]
+    fn begin_path_at(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, view: &crate::renderer::flame_path::FlameView) {
+        use crate::renderer::flame_path::FlamePath;
+        let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Flame Path Begin") });
+        let counts = self.buffers.light_grid.as_ref().expect("path_view found it");
+        self.light_grid.pack(device, queue, &mut encoder, counts, self.surface_density);
+        let path = self.flame_path.get_or_insert_with(|| FlamePath::new(device));
+        let (picture, (depths, _)) = solid_source(&self.gap_pass, &self.buffers, self.width * self.height);
+        self.shade_pass.run_surfaces(device, &mut encoder, picture, depths, self.solid_shading.normal_smoothing, path.surfaces(device, (self.width, self.height)));
+        queue.submit(Some(encoder.finish()));
+        path.begin(device, queue, config, view);
+    }
+
+    /// One frame of a live view of a finished picture, `ms` of the GPU's
+    /// time: `config` traced, from its first sample again when anything
+    /// about it changed, and shown in the lit picture's place from the
+    /// tier's first good one. Between the frames' own submissions: it reads
+    /// what earlier ones lit. `share`: as `path_view`'s.
+    #[cfg(feature = "terrain")]
+    pub(crate) fn trace_live(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, share: u32, ms: f64) -> crate::renderer::light_grid::Traced {
+        use crate::renderer::light_grid::Traced;
+        if self.shade_dirty || self.shade_settle > 0 {
+            // Lit by this frame, traced from the next on: at once as it
+            // will be, not still on its way there from the last light.
+            self.forget_path();
+            self.forget_last_light();
+            self.shade_dirty = true;
+            let working = self.path_view(config, share).is_some();
+            return Traced { working, drew: false, relight: working };
+        }
+        let Some(view) = self.path_view(config, share) else { return Traced::default() };
+        if !self.flame_path.as_mut().is_some_and(|p| p.is_of(config, &view)) {
+            self.begin_path_at(device, queue, config, &view);
+            if let Some(p) = &mut self.flame_path {
+                p.is_of(config, &view);
+            }
+        }
+        let show_from = match config.flame_tier {
+            crate::config::escape::RenderTier::PathTraced => 1,
+            _ => crate::escape::path_core::PATH_SHOW_SAMPLES,
+        };
+        let (Some(path), Some(grid)) = (&mut self.flame_path, self.light_grid.textures()) else { return Traced::default() };
+        let traced = path.live(device, queue, grid, self.shade_pass.output_view(), ms, show_from);
+        if traced.drew {
+            let last = path.shown_last();
+            self.show_path(device, queue, last);
+        }
+        traced
+    }
+
+    /// [`Self::trace_live`] without the tracer: nothing.
+    #[cfg(not(feature = "terrain"))]
+    pub(crate) fn trace_live(&mut self, _: &Device, _: &Queue, _: &FractalConfig, _: u32, _: f64) -> crate::renderer::light_grid::Traced {
+        Default::default()
+    }
+
+    /// The live trace's samples a pixel, how many it is to have, and the
+    /// share of them done; None while the picture shown is not one's.
+    pub fn path_progress(&self) -> Option<(u32, u32, f32)> {
+        #[cfg(feature = "terrain")]
+        if let Some(path) = self.flame_path.as_ref().filter(|p| p.tracing()) {
+            let (target, share) = path.progress();
+            return Some((path.samples().min(target), target, share));
+        }
+        None
+    }
+
+    /// Trace the rest of the samples (`FlamePath::finish`).
+    #[cfg(feature = "terrain")]
+    pub(crate) async fn finish_path(&mut self, device: &Device, queue: &Queue, aim: f64, go_on: impl FnMut(f32) -> bool) -> bool {
+        let (Some(path), Some(grid)) = (&mut self.flame_path, self.light_grid.textures()) else { return true };
+        path.finish(device, queue, grid, self.shade_pass.output_view(), aim, go_on).await
+    }
+
+    /// The light grid's textures and where it lies, once a render has
+    /// packed them: taken, for another renderer's picture.
+    pub(crate) fn take_light_grid(&mut self) -> Option<(crate::renderer::light_grid::GridTextures, crate::renderer::light_grid::GridFit)> {
+        self.light_grid.take()
+    }
+
+    /// Show the samples so far in the lit picture's place.
+    #[cfg(feature = "terrain")]
+    pub(crate) fn show_path(&mut self, device: &Device, queue: &Queue, now: bool) {
+        if let Some(path) = &mut self.flame_path {
+            path.show(device, queue, self.shade_pass.output_view(), now);
+            self.shows_path = true;
+            self.dof_dirty = true;
+        }
+    }
+
+    #[cfg(feature = "terrain")]
+    pub(crate) fn path(&self) -> Option<&crate::renderer::flame_path::FlamePath> {
+        self.flame_path.as_ref()
     }
 
     /// Post-process depth of field (solid mode). At-splat DoF is
@@ -2705,18 +2861,12 @@ impl FlameRenderer {
             return true;
         }
         self.dof_dirty = false;
-        let input: &TextureView = if shade_ran {
-            self.shade_pass.output_view()
-        } else {
-            match &self.gap_pass {
-                Some(closed) => closed.picture(),
-                None => self.buffers.current_accumulation_view(),
-            }
-        };
-        let (depths, depth_offset) = match &self.gap_pass {
-            Some(closed) => (closed.depths(), 0),
-            None => (&self.buffers.histogram_buffer, self.width * self.height * 4),
-        };
+        let (picture, (depths, depth_offset)) = solid_source(&self.gap_pass, &self.buffers, self.width * self.height);
+        #[cfg(feature = "terrain")]
+        let traced = self.flame_path.as_ref().filter(|_| self.shows_path).map(|p| p.picture());
+        #[cfg(not(feature = "terrain"))]
+        let traced = None;
+        let input = if shade_ran { traced.unwrap_or(self.shade_pass.output_view()) } else { picture };
         self.dof_pass.run(
             device,
             queue,
@@ -2739,11 +2889,40 @@ impl FlameRenderer {
         self.dof_pass.output_view()
     }
 
+    /// Whether `config`'s lighting takes a new picture (`update_flame` and a
+    /// reset), not the shade pass alone: what the samples are gathered
+    /// into has to change.
+    pub(crate) fn shading_needs_restart(&self, device: &Device, config: &FractalConfig) -> bool {
+        let (old, new) = (&self.solid_shading, &config.solid_shading);
+        // The depth region, on or off (lighting toggled while
+        // solid_strength is 0), and the shadow maps.
+        let capture = (config.solid_strength > 0.0 || new.active()) && matches!(config.render_mode, crate::scene::transforms::RenderMode::ThreeD);
+        let shadows = capture && new.shadow_strength > 0.0 && new.lights.iter().any(|l| l.enabled && l.intensity > 0.0);
+        // A shadow map is made of the geometry and its light's direction: a
+        // light turned or toggled keeps a stale one until the samples are
+        // gathered again. Its intensity does not touch it.
+        let lights_moved = capture
+            && (old.shadow_strength > 0.0 || new.shadow_strength > 0.0)
+            && old.lights.iter().zip(new.lights.iter()).any(|(a, b)| {
+                a.directional_on() != b.directional_on()
+                    || a.azimuth != b.azimuth
+                    || a.elevation != b.elevation
+                    || (a.intensity > 0.0) != (b.intensity > 0.0)
+            });
+        // Fog is in the samples with lighting off, and in the shade pass
+        // with it on.
+        let fog_moved = config.fog_strength > 0.0 && old.active() != new.active();
+        capture != self.buffers.solid_depth_region
+            || shadows != self.shadow_capture_wanted()
+            || lights_moved
+            || fog_moved
+            // The path tracer's light grid is filled with the picture.
+            || self.light_grid_stale(device)
+    }
+
     /// Lightweight lighting update: refresh the shade-pass settings
-    /// WITHOUT touching iteration state. Only valid when the change
-    /// doesn't flip the depth-capture requirement — the caller checks
-    /// `has_solid_depth_region()` against the desired state and
-    /// escalates to `update_flame` when they differ.
+    /// WITHOUT touching iteration state. Only valid where
+    /// [`Self::shading_needs_restart`] is false.
     pub fn set_solid_shading(&mut self, shading: crate::config::SolidShadingSettings) {
         self.solid_shading = shading;
         // Lighting changed: blending the new look against the old one
@@ -2874,6 +3053,16 @@ impl FlameRenderer {
         self.light_grid.wanted = on;
     }
 
+    /// Whether what is wanted is not what there is: for the next
+    /// `update_flame`, which starts the picture again.
+    pub(crate) fn light_grid_stale(&self, device: &Device) -> bool {
+        self.buffers.solid_depth_region && self.light_grid_side(device, true) != self.buffers.light_grid.as_ref().map_or(0, |b| crate::renderer::light_grid::side_of(b.size()))
+    }
+
+    fn light_grid_side(&self, device: &Device, solid_enabled: bool) -> u32 {
+        if self.light_grid.wanted && solid_enabled { crate::renderer::light_grid::side_for(&device.limits()) } else { 0 }
+    }
+
     #[cfg(test)]
     pub(crate) fn light_grid_for_test(&self) -> (&Buffer, &crate::renderer::light_grid::LightGrid) {
         (self.buffers.light_grid.as_ref().expect("a grid"), &self.light_grid)
@@ -2881,10 +3070,15 @@ impl FlameRenderer {
 
     /// Make the grid's counts, or free them and its textures.
     fn size_light_grid(&mut self, device: &Device, solid_enabled: bool) {
-        let side = if self.light_grid.wanted && solid_enabled { crate::renderer::light_grid::side_for(&device.limits()) } else { 0 };
+        let side = self.light_grid_side(device, solid_enabled);
         if self.buffers.set_light_grid(device, side) {
             self.compute_bind_group = self.pipelines.create_compute_bind_group(device, &self.buffers);
             self.light_grid.release();
+            #[cfg(feature = "terrain")]
+            if let Some(path) = self.flame_path.take() {
+                self.shows_path = false;
+                path.destroy();
+            }
         }
     }
 
@@ -2902,7 +3096,7 @@ impl FlameRenderer {
                 encoder.clear_buffer(counts, 0, None);
             }
         }
-        GridFit::params(self.light_grid.fit.as_ref())
+        GridFit::params(self.light_grid.fit.as_ref().filter(|_| self.light_grid.counting()))
     }
 
     /// The renderer's CURRENT shading settings (pre-update state — used
@@ -4178,6 +4372,10 @@ impl FlameRenderer {
         }
         self.dof_pass.destroy();
         self.light_grid.destroy();
+        #[cfg(feature = "terrain")]
+        if let Some(path) = &self.flame_path {
+            path.destroy();
+        }
         self.fractal_texture.destroy();
         for t in &self.replaced_output {
             t.destroy();

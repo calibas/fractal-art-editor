@@ -10,6 +10,7 @@
 
 use super::delta::{AffineParam, ConfigPath, ConfigValue};
 use super::fractal_config::FractalConfig;
+use super::path_setting::PathSetting;
 use super::manager::{custom_source_from_json, ConfigError, EditingTarget};
 use crate::scene::transforms::{Flame, Transform};
 
@@ -522,42 +523,15 @@ pub fn apply(config: &mut FractalConfig, target: EditingTarget, path: &ConfigPat
                 let v: f32 = value.try_into()?;
                 config.sim.terrain.target_lift = if v.is_finite() { v.clamp(-1.0e3, 1.0e3) } else { 0.0 };
             }
-            ConfigPath::SimPathSamples => {
-                let v: u32 = value.try_into()?;
-                config.sim.terrain.path.samples = v.clamp(1, 65_536);
-            }
-            ConfigPath::SimPathNoiseThreshold => {
-                let v: f32 = value.try_into()?;
-                config.sim.terrain.path.noise_threshold = if v.is_finite() { v.clamp(0.0, 64.0) } else { 0.0 };
-            }
-            ConfigPath::SimPathEnvironmentMap => {
-                let v: String = value.try_into()?;
-                config.sim.terrain.path.environment_map = v;
-            }
-            ConfigPath::SimPathEnvironmentRotation => {
-                let v: f32 = value.try_into()?;
-                config.sim.terrain.path.environment_rotation = if v.is_finite() { v.rem_euclid(360.0) } else { 0.0 };
-            }
-            ConfigPath::SimPathEnvironmentHorizon => {
-                let v: f32 = value.try_into()?;
-                config.sim.terrain.path.environment_horizon = if v.is_finite() { v.clamp(-80.0, 80.0) } else { 0.0 };
-            }
-            ConfigPath::SimPathEnvironmentStars => {
-                let v: f32 = value.try_into()?;
-                config.sim.terrain.path.environment_stars = if v.is_finite() { v.clamp(0.0, 16.0) } else { 0.0 };
-            }
-            ConfigPath::SimPathEnvironmentBackdrop => {
-                let v: bool = value.try_into()?;
-                config.sim.terrain.path.environment_backdrop = v;
-            }
-            ConfigPath::SimPathBounces => {
-                let v: u32 = value.try_into()?;
-                config.sim.terrain.path.bounces = v.min(16);
-            }
-            ConfigPath::SimPathEnvironment => {
-                let v = finite_or_zero(value.try_into()?);
-                config.sim.terrain.path.environment = v.clamp(0.0, 16.0);
-            }
+            ConfigPath::SimPathSamples => PathSetting::Samples.set(&mut config.sim.terrain.path, value)?,
+            ConfigPath::SimPathNoiseThreshold => PathSetting::NoiseThreshold.set(&mut config.sim.terrain.path, value)?,
+            ConfigPath::SimPathEnvironmentMap => PathSetting::EnvironmentMap.set(&mut config.sim.terrain.path, value)?,
+            ConfigPath::SimPathEnvironmentRotation => PathSetting::EnvironmentRotation.set(&mut config.sim.terrain.path, value)?,
+            ConfigPath::SimPathEnvironmentHorizon => PathSetting::EnvironmentHorizon.set(&mut config.sim.terrain.path, value)?,
+            ConfigPath::SimPathEnvironmentStars => PathSetting::EnvironmentStars.set(&mut config.sim.terrain.path, value)?,
+            ConfigPath::SimPathEnvironmentBackdrop => PathSetting::EnvironmentBackdrop.set(&mut config.sim.terrain.path, value)?,
+            ConfigPath::SimPathBounces => PathSetting::Bounces.set(&mut config.sim.terrain.path, value)?,
+            ConfigPath::SimPathEnvironment => PathSetting::Environment.set(&mut config.sim.terrain.path, value)?,
             ConfigPath::SimPathGloss => {
                 let v = finite_or_zero(value.try_into()?);
                 config.solid_shading.gloss = v.clamp(0.0, 1.0);
@@ -578,22 +552,10 @@ pub fn apply(config: &mut FractalConfig, target: EditingTarget, path: &ConfigPat
                 let v = finite_or_zero(value.try_into()?);
                 config.sim.terrain.path.focus = v.clamp(0.0, 64.0);
             }
-            ConfigPath::SimPathDenoise => {
-                let v: bool = value.try_into()?;
-                config.sim.terrain.path.denoise = v;
-            }
-            ConfigPath::SimPathSky => {
-                let v: bool = value.try_into()?;
-                config.sim.terrain.path.sky_gradient = v;
-            }
-            ConfigPath::SimPathStudio => {
-                let v: bool = value.try_into()?;
-                config.sim.terrain.path.studio = v;
-            }
-            ConfigPath::SimPathZenith => {
-                let v: [f32; 3] = value.try_into()?;
-                config.sim.terrain.path.zenith = v.map(|c| c.clamp(0.0, 1.0));
-            }
+            ConfigPath::SimPathDenoise => PathSetting::Denoise.set(&mut config.sim.terrain.path, value)?,
+            ConfigPath::SimPathSky => PathSetting::Sky.set(&mut config.sim.terrain.path, value)?,
+            ConfigPath::SimPathStudio => PathSetting::Studio.set(&mut config.sim.terrain.path, value)?,
+            ConfigPath::SimPathZenith => PathSetting::Zenith.set(&mut config.sim.terrain.path, value)?,
             ConfigPath::SimDt => {
                 let d: f32 = f32::try_from(value)?;
                 // Stored as REQUESTED, bounded only by the model's own
@@ -964,26 +926,19 @@ pub fn apply(config: &mut FractalConfig, target: EditingTarget, path: &ConfigPat
                 let v: String = value.try_into()?;
                 config.escape.terrain.tier = crate::config::escape::RenderTier::from_str_or_default(&v);
             }
+            ConfigPath::FlameTier => {
+                let v: String = value.try_into()?;
+                config.flame_tier = crate::config::escape::RenderTier::from_str_or_default(&v);
+            }
+            ConfigPath::FlamePath(setting) => setting.set(&mut config.flame_path, value)?,
             ConfigPath::EscapeSolidTier => {
                 let v: String = value.try_into()?;
                 config.escape.solid_tier = crate::config::escape::RenderTier::from_str_or_default(&v);
             }
-            ConfigPath::EscapePathSamples => {
-                let v: u32 = value.try_into()?;
-                config.escape.path.samples = v.clamp(1, 65_536);
-            }
-            ConfigPath::EscapePathNoiseThreshold => {
-                let v: f32 = value.try_into()?;
-                config.escape.path.noise_threshold = if v.is_finite() { v.clamp(0.0, 64.0) } else { 0.0 };
-            }
-            ConfigPath::EscapePathBounces => {
-                let v: u32 = value.try_into()?;
-                config.escape.path.bounces = v.min(16);
-            }
-            ConfigPath::EscapePathEnvironment => {
-                let v: f32 = value.try_into()?;
-                config.escape.path.environment = v.clamp(0.0, 16.0);
-            }
+            ConfigPath::EscapePathSamples => PathSetting::Samples.set(&mut config.escape.path, value)?,
+            ConfigPath::EscapePathNoiseThreshold => PathSetting::NoiseThreshold.set(&mut config.escape.path, value)?,
+            ConfigPath::EscapePathBounces => PathSetting::Bounces.set(&mut config.escape.path, value)?,
+            ConfigPath::EscapePathEnvironment => PathSetting::Environment.set(&mut config.escape.path, value)?,
             ConfigPath::EscapePathGloss => {
                 let v: f32 = value.try_into()?;
                 config.solid_shading.gloss = v.clamp(0.0, 1.0);
@@ -1004,42 +959,15 @@ pub fn apply(config: &mut FractalConfig, target: EditingTarget, path: &ConfigPat
                 let v: f32 = value.try_into()?;
                 config.escape.path.focus = v.clamp(0.0, 64.0);
             }
-            ConfigPath::EscapePathDenoise => {
-                let v: bool = value.try_into()?;
-                config.escape.path.denoise = v;
-            }
-            ConfigPath::EscapePathSky => {
-                let v: bool = value.try_into()?;
-                config.escape.path.sky_gradient = v;
-            }
-            ConfigPath::EscapePathStudio => {
-                let v: bool = value.try_into()?;
-                config.escape.path.studio = v;
-            }
-            ConfigPath::EscapePathEnvironmentMap => {
-                let v: String = value.try_into()?;
-                config.escape.path.environment_map = v;
-            }
-            ConfigPath::EscapePathEnvironmentRotation => {
-                let v: f32 = value.try_into()?;
-                config.escape.path.environment_rotation = if v.is_finite() { v.rem_euclid(360.0) } else { 0.0 };
-            }
-            ConfigPath::EscapePathEnvironmentHorizon => {
-                let v: f32 = value.try_into()?;
-                config.escape.path.environment_horizon = if v.is_finite() { v.clamp(-80.0, 80.0) } else { 0.0 };
-            }
-            ConfigPath::EscapePathEnvironmentStars => {
-                let v: f32 = value.try_into()?;
-                config.escape.path.environment_stars = if v.is_finite() { v.clamp(0.0, 16.0) } else { 0.0 };
-            }
-            ConfigPath::EscapePathEnvironmentBackdrop => {
-                let v: bool = value.try_into()?;
-                config.escape.path.environment_backdrop = v;
-            }
-            ConfigPath::EscapePathZenith => {
-                let v: [f32; 3] = value.try_into()?;
-                config.escape.path.zenith = v.map(|c| c.clamp(0.0, 1.0));
-            }
+            ConfigPath::EscapePathDenoise => PathSetting::Denoise.set(&mut config.escape.path, value)?,
+            ConfigPath::EscapePathSky => PathSetting::Sky.set(&mut config.escape.path, value)?,
+            ConfigPath::EscapePathStudio => PathSetting::Studio.set(&mut config.escape.path, value)?,
+            ConfigPath::EscapePathEnvironmentMap => PathSetting::EnvironmentMap.set(&mut config.escape.path, value)?,
+            ConfigPath::EscapePathEnvironmentRotation => PathSetting::EnvironmentRotation.set(&mut config.escape.path, value)?,
+            ConfigPath::EscapePathEnvironmentHorizon => PathSetting::EnvironmentHorizon.set(&mut config.escape.path, value)?,
+            ConfigPath::EscapePathEnvironmentStars => PathSetting::EnvironmentStars.set(&mut config.escape.path, value)?,
+            ConfigPath::EscapePathEnvironmentBackdrop => PathSetting::EnvironmentBackdrop.set(&mut config.escape.path, value)?,
+            ConfigPath::EscapePathZenith => PathSetting::Zenith.set(&mut config.escape.path, value)?,
             ConfigPath::EscapeTerrainInterior => {
                 let v: String = value.try_into()?;
                 config.escape.terrain.interior = crate::config::escape::TerrainInterior::from_str_or_default(&v);

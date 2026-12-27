@@ -121,6 +121,26 @@ denoiser.
 5. Large exports that go through `HighResExporter`.
 6. Then for all modes: Fast Bounces, and the map solids' search measured.
 
+**Built so far** (2026-12-27): 1 to 5. Where they differ from the plan:
+
+- **2x Antialiasing** (the export's, and the live view's at rest) traces a
+  quarter of the samples in each of its pixels, so it costs no more.
+- **The grid stops counting at two billion samples**, so no colour's sum
+  outgrows its 32 bits in a long render.
+- **A large export** (5) makes its grid from a small render of the flame
+  first, then traces the picture in bands (`export/trace.rs`).
+- **The gallery's sessions** trace too. They also never drew a flame's
+  lighting edits until something else redrew the picture: fixed.
+- **Exports smooth a solid's normals as the app does**, band by band, and
+  mend a stray depth beside another stray: both left specks in the tracer,
+  and the lit picture is better for them too.
+- **A finished picture is lit once without the blend over the last frames**
+  before it is traced: its opacity was still on its way there.
+- Small previews of solids in the sessions counted the dispatches that look
+  for the surface as samples, and could end with nothing drawn: fixed.
+- Measured at 960x540, 64 samples and one export: the ball 3.9 s against 2.0
+  lit, the cup 2.8 against 0.8.
+
 ## 5. Risks
 
 - **Browsers** allow few storage buffers a stage, and often 128 MB a

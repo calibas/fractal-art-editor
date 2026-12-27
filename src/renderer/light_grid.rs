@@ -9,6 +9,10 @@ use wgpu::*;
 /// Cells a side, best first: what the device can hold decides.
 const SIDES: [u32; 4] = [384, 256, 192, 128];
 
+/// The samples a grid takes, some thousand a surface's cell: past them the
+/// flame goes on without it, and no cell's colour outgrows its 32 bits.
+const ENOUGH: u64 = 2_000_000_000;
+
 /// Bytes of `side`'s counts: a count a cell, and a colour's sum with how
 /// many made it at half the cells a side.
 pub(crate) fn counts_bytes(side: u32) -> u64 {
@@ -25,6 +29,17 @@ pub(crate) fn side_for(limits: &Limits) -> u32 {
 /// The cells a side whose counts are `bytes`.
 pub(crate) fn side_of(bytes: u64) -> u32 {
     SIDES.into_iter().find(|n| counts_bytes(*n) == bytes).unwrap_or(0)
+}
+
+/// What a live view's frame did of the path tracing.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub(crate) struct Traced {
+    /// There is more to trace.
+    pub working: bool,
+    /// There is a new picture to show.
+    pub drew: bool,
+    /// The lit picture is to be drawn first, this frame.
+    pub relight: bool,
 }
 
 /// Where the grid lies in the world: a cube.
@@ -99,7 +114,7 @@ impl GridTextures {
         GridTextures { cells, blocks, colours, textures, side }
     }
 
-    fn destroy(&self) {
+    pub fn destroy(&self) {
         for t in &self.textures {
             t.destroy();
         }
@@ -121,6 +136,11 @@ pub(crate) struct LightGrid {
 }
 
 impl LightGrid {
+    /// Whether the next dispatch counts into it.
+    pub fn counting(&self) -> bool {
+        self.fit.is_some() && self.samples < ENOUGH
+    }
+
     /// Start again: the next dispatch chooses its place, and clears it.
     pub fn restart(&mut self) {
         (self.fit, self.samples, self.packed) = (None, 0, 0);
@@ -138,6 +158,19 @@ impl LightGrid {
         self.destroy();
         self.textures = None;
         self.restart();
+    }
+
+    /// The textures and their place, out of here.
+    pub fn take(&mut self) -> Option<(GridTextures, GridFit)> {
+        let taken = Some((self.textures.take()?, self.fit?));
+        self.packed = 0;
+        taken
+    }
+
+    /// The textures, once packed.
+    #[cfg_attr(not(feature = "terrain"), allow(dead_code))]
+    pub fn textures(&self) -> Option<&GridTextures> {
+        self.textures.as_ref()
     }
 
     /// Make the textures of the counts so far, unless they are already.

@@ -309,7 +309,7 @@ pub fn path_ambient(shading: &crate::config::SolidShadingSettings) -> f32 {
 /// as the background raised to 1/2.2, brighter -- the sky lit a scene
 /// `bg^(1.2 gamma)` times too strongly, about twice at gamma 1 and two to
 /// five times at the escape engine's 2.2.
-fn shown(config: &FractalConfig, c: [f32; 3]) -> [f32; 3] {
+pub(crate) fn shown(config: &FractalConfig, c: [f32; 3]) -> [f32; 3] {
     let gamma = if config.gamma > 0.0 { config.gamma } else { 1.0 };
     let exposure = config.exposure.max(1.0e-6);
     c.map(|v| v.max(0.0).powf(2.2).powf(gamma) / exposure)

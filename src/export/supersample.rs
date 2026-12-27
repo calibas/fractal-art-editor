@@ -55,6 +55,9 @@ pub fn scale_config_for_supersample(config: &FractalConfig) -> FractalConfig {
     let mut c = config.clone();
     c.filter_radius *= 2.0;
     c.max_iterations = c.max_iterations.saturating_mul(4);
+    // As many path traced samples in the picture: a quarter of them in each
+    // of its pixels' four.
+    c.flame_path.samples = c.flame_path.samples.div_ceil(4);
     c
 }
 
@@ -240,7 +243,9 @@ mod tests {
         let mut c = FractalConfig::default();
         c.filter_radius = 1.5;
         c.max_iterations = 1_000_000;
+        c.flame_path.samples = 64;
         let s = scale_config_for_supersample(&c);
+        assert_eq!(s.flame_path.samples, 16);
         assert_eq!(s.filter_radius, 3.0);
         assert_eq!(s.max_iterations, 4_000_000);
     }

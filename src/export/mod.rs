@@ -10,6 +10,8 @@
 //! CPU accumulate path.
 
 mod high_res;
+#[cfg(feature = "terrain")]
+mod trace;
 pub mod accumulate;
 mod fold;
 mod surface;

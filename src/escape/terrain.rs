@@ -60,7 +60,7 @@ pub(crate) const HF_MAX_STEPS: u32 = 4096;
 /// places they do there.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct TerrainParamsGpu {
+pub(crate) struct TerrainParamsGpu {
     width: u32,
     height: u32,
     grid_n: u32,
@@ -712,9 +712,29 @@ impl TerrainIngest {
     }
 }
 
-/// Shared by the walk and the relight: the uniform, the rig's
-/// accessors over it, and the rig itself.
-const WALK_COMMON: &str = r#"
+impl TerrainParamsGpu {
+    /// A flame's (`renderer::flame_path`), which has the rig's slots and
+    /// the frame in common with a terrain.
+    pub(crate) fn for_flame((width, height): (u32, u32), tile: [u32; 4], shadow: f32, fdata: [[f32; 4]; 48]) -> Self {
+        TerrainParamsGpu {
+            width,
+            height,
+            grid_n: 0,
+            grid_m: 0,
+            levels: 0,
+            flags: 0,
+            jitter: [0.0; 2],
+            eye: [0.0; 4],
+            misc: [shadow, 0.0, 0.0, 0.0],
+            tile,
+            fdata,
+        }
+    }
+}
+
+/// Shared by the walk, the relight and a flame's path tracer: the
+/// uniform, the rig's accessors over it, and the rig itself.
+pub(crate) const WALK_COMMON: &str = r#"
 struct TerrainParams {
     width: u32,
     height: u32,
