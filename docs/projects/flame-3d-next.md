@@ -1,8 +1,9 @@
 # 3D flames: previews, gaps and path tracing
 
 Proposed 2026-12-27, after [flame-solids.md](flame-solids.md) (the surface
-by mass, on the branch `flame-solids`). Nothing here is built. The aim, in
-the user's words: "give the 3D flames first-class treatment".
+by mass, on the branch `flame-solids`). Decided the same day, all as
+recommended (*Decisions*); nothing here is built yet. The aim, in the
+user's words: "give the 3D flames first-class treatment".
 
 ## 1. High-quality previews in the live view
 
@@ -99,7 +100,7 @@ sample takes. No interface. If the leaks or cells show there, it stops there.
 
 ## Decisions
 
-| # | Question | Recommended |
+| # | Question | Decided |
 |---|---|---|
 | N1 | 2x previews: for solids only, or every flame? | Every flame: nothing in it is about solids |
 | N2 | 2x at once, or once the picture rests? | Once it rests |

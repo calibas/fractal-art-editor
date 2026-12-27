@@ -38,7 +38,9 @@ And an outline, in three parts, gone under light:
 - A pixel the front only partly covers hid all that is behind and was left
   dark. The shade pass mixes in what its neighbour shows behind the edge, by
   the share of samples (`edge_of`), so edges are smooth without antialiasing
-  too, except against an empty background.
+  too, except against an empty background. For the shares to compare, the
+  edge pixel's shell follows the slope its own side of the edge has
+  (`surface_slope`): without, a ball's edge was nearly all floor, a hard step.
 - `a_ball_has_no_outline` holds both. The price: some more bright points in
   the cup's dust (about 160 pixels at 300M).
 

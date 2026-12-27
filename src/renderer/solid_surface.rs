@@ -367,7 +367,9 @@ mod tests {
     /// **A ball has no outline.** Under even light it is one brightness, to
     /// its edge: a pixel whose surface slopes steeply hid part of itself (a
     /// dark rim), then kept all of it (a light one). And a pixel at the edge,
-    /// part ball and part floor, is no darker than either.
+    /// part ball and part floor, is no darker than either, and is
+    /// ball for the share the ball covers, as four times the size shows it:
+    /// it was nearly all floor however much was ball, a hard step.
     #[test]
     #[ignore = "needs a GPU"]
     fn a_ball_has_no_outline() {
@@ -391,17 +393,22 @@ mod tests {
             }
         }
         let ball = &mut cfg.flame.transforms[0];
-        ball.variation_params.insert("solid_sphere.thickness".into(), 0.02);
         ball.variation_params.insert("solid_sphere.cz".into(), 1.0);
-        cfg.flame.transforms[1].weight = 2.0;
-        let job = crate::renderer::RenderJob::new(&cfg, W, H).with_iterations(150_000_000);
-        let rgba = pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).expect("a render").rgba_data;
+        // A thin ball on a floor as bright, then a full one, which is dimmer.
+        let mut render = |thickness: f32, floor: f32, scale: u32| {
+            cfg.flame.transforms[0].variation_params.insert("solid_sphere.thickness".into(), thickness);
+            cfg.flame.transforms[1].weight = floor;
+            let job = crate::renderer::RenderJob::new(&cfg, W * scale, H * scale).with_iterations(150_000_000 * scale as u64);
+            pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).expect("a render").rgba_data
+        };
+        let (rgba, dim) = (render(0.02, 2.0, 1), render(1.0, 2.0, 1));
+        let large = render(1.0, 2.0, 4);
         if let Ok(path) = std::env::var("OUTLINE_OUT") {
             image::RgbaImage::from_raw(W, H, rgba.clone()).unwrap().save(path).unwrap();
         }
         // The pixels so far inside the ball's edge, over the floor.
         let (cx, cy, radius) = (239.5f64, 94.5f64, 51.0f64);
-        let ring = |from: f64, to: f64| -> Vec<f64> {
+        let ring = |rgba: &[u8], from: f64, to: f64| -> Vec<f64> {
             rgba.chunks_exact(4)
                 .enumerate()
                 .filter(|(i, _)| {
@@ -413,13 +420,26 @@ mod tests {
                 .collect()
         };
         let mean = |v: Vec<f64>| v.iter().sum::<f64>() / v.len() as f64;
-        let (within, rim, floor) = (mean(ring(15.0, 25.0)), mean(ring(1.5, 4.0)), mean(ring(-6.0, -3.0)));
-        let edge = ring(-1.0, 1.0);
+        let (within, rim, floor) = (mean(ring(&rgba, 15.0, 25.0)), mean(ring(&rgba, 1.5, 4.0)), mean(ring(&rgba, -6.0, -3.0)));
+        let edge = ring(&rgba, -1.0, 1.0);
         let dark = edge.iter().filter(|&&v| v < 0.85 * within.min(floor)).count();
         println!("  the ball {within:.1}, its rim {rim:.1}, the floor {floor:.1}; {dark} dark of {} at the edge", edge.len());
+        // The light of sixteen pixels to one, as a screen adds it.
+        let small: Vec<u8> = (0..4 * W * H)
+            .map(|i| {
+                let (x, y, c) = (i / 4 % W, i / 4 / W, i % 4);
+                let light = |k: u32| (large[(4 * ((y * 4 + k / 4) * W * 4 + x * 4 + k % 4) + c) as usize] as f64 / 255.0).powf(2.2);
+                (((0..16).map(light).sum::<f64>() / 16.0).powf(1.0 / 2.2) * 255.0).round() as u8
+            })
+            .collect();
+        let (ball, floor) = (mean(ring(&small, 1.5, 4.0)), mean(ring(&small, -6.0, -3.0)));
+        let (here, there) = (ring(&dim, -1.5, 1.5), ring(&small, -1.5, 1.5));
+        let off = here.iter().zip(&there).map(|(a, b)| ((a - b) / (ball - floor)).powi(2)).sum::<f64>() / here.len() as f64;
+        println!("  against a floor of {floor:.1}, the ball {ball:.1}: its share of an edge pixel is {:.3} off", off.sqrt());
         assert!(within > 20.0 && within < 235.0, "nothing to judge by: {within}");
         assert!((rim / within - 1.0).abs() < 0.08);
         assert!(dark * 50 <= edge.len());
+        assert!(off.sqrt() < 0.15);
     }
 
     /// **A solid settles.** The nearest sample was its surface, and in time

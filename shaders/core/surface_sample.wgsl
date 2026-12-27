@@ -66,24 +66,8 @@ fn surface_sample(depth_slot: u32, aux: u32, d: f32, slices: u32, quiet: bool) -
 // `base` is the first word of a `size` grid of surfaces, `at` the pixel.
 fn surface_tilt(base: u32, at: vec2<u32>, size: vec2<u32>, here: f32, pixel: f32, within: vec2<f32>, shell: f32, lit: bool) -> f32 {
     let slot = base + at.y * size.x + at.x;
-    var left = 0u;
-    var right = 0u;
-    var up = 0u;
-    var down = 0u;
-    if (at.x > 0u) {
-        left = atomicLoad(&histogram[slot - 1u]);
-    }
-    if (at.x + 1u < size.x) {
-        right = atomicLoad(&histogram[slot + 1u]);
-    }
-    if (at.y > 0u) {
-        up = atomicLoad(&histogram[slot - size.x]);
-    }
-    if (at.y + 1u < size.y) {
-        down = atomicLoad(&histogram[slot + size.x]);
-    }
-    let across = surface_slope(left, right, here);
-    let along = surface_slope(up, down, here);
+    let across = surface_slope(slot, at.x, size.x, 1u, here, 8.0 * pixel);
+    let along = surface_slope(slot, at.y, size.y, size.x, here, 8.0 * pixel);
     let slope = clamp(vec2<f32>(across.x, along.x), vec2<f32>(-8.0 * pixel), vec2<f32>(8.0 * pixel));
     let from_nearest = select(vec2<f32>(1.0) - within, within, slope >= vec2<f32>(0.0));
     // A lit surface's shell is as thick across it however it is turned, and
@@ -92,23 +76,63 @@ fn surface_tilt(base: u32, at: vec2<u32>, size: vec2<u32>, here: f32, pixel: f32
     return dot(abs(slope), from_nearest) + shell * facing;
 }
 
-// The slope between two neighbours' surfaces, and how far to believe it is
-// one (0 to 1): noise seldom has the same on both sides. One with no surface
-// (0) leaves the other's word for it, unbelieved.
-fn surface_slope(before: u32, after: u32, here: f32) -> vec2<f32> {
-    let a = here - surface_decode(before).x;
-    let b = surface_decode(after).x - here;
-    if (before == 0u) {
-        return vec2<f32>(select(b, 0.0, after == 0u), 0.0);
+// The slope along an axis (`slot` the pixel's, `at` of `size` along it,
+// `stride` words a step), and how far to believe it is one (0 to 1): noise
+// seldom has the same on both sides.
+//
+// At a surface's edge one side is nothing, or another surface: a jump past
+// `steep`. The slope is then the other side's, believed if the step beyond
+// it has the same. (Unbelieved, the pixel would gather a facing surface's
+// samples where the next one in gathers a steep one's, and look the less
+// covered for it.)
+fn surface_slope(slot: u32, at: u32, size: u32, stride: u32, here: f32, steep: f32) -> vec2<f32> {
+    var before = 0u;
+    var after = 0u;
+    if (at > 0u) {
+        before = atomicLoad(&histogram[slot - stride]);
     }
-    if (after == 0u) {
-        return vec2<f32>(a, 0.0);
+    if (at + 1u < size) {
+        after = atomicLoad(&histogram[slot + stride]);
     }
-    if ((a < 0.0) != (b < 0.0)) {
+    if (before == 0u && after == 0u) {
         return vec2<f32>(0.0, 0.0);
     }
+    var a = 0.0;
+    var b = 0.0;
+    if (before != 0u) {
+        a = here - surface_decode(before).x;
+    }
+    if (after != 0u) {
+        b = surface_decode(after).x - here;
+    }
+    var beyond = 0u;
+    var slope = 0.0;
+    if (before != 0u && (after == 0u || abs(b) > max(steep, 4.0 * abs(a)))) {
+        slope = a;
+        if (at > 1u) {
+            beyond = atomicLoad(&histogram[slot - 2u * stride]);
+        }
+        if (beyond == 0u) {
+            return vec2<f32>(a, 0.0);
+        }
+        b = here - a - surface_decode(beyond).x;
+    } else if (after != 0u && (before == 0u || abs(a) > max(steep, 4.0 * abs(b)))) {
+        slope = b;
+        if (at + 2u < size) {
+            beyond = atomicLoad(&histogram[slot + 2u * stride]);
+        }
+        if (beyond == 0u) {
+            return vec2<f32>(b, 0.0);
+        }
+        a = surface_decode(beyond).x - here - b;
+    }
+    let same = (a < 0.0) == (b < 0.0);
     let least = min(abs(a), abs(b));
-    return vec2<f32>(select(b, a, abs(a) < abs(b)), smoothstep(0.1, 0.5, least / max(max(abs(a), abs(b)), 1.0e-20)));
+    let belief = select(0.0, smoothstep(0.1, 0.5, least / max(max(abs(a), abs(b)), 1.0e-20)), same);
+    if (beyond != 0u) {
+        return vec2<f32>(slope, belief);
+    }
+    return vec2<f32>(select(0.0, select(b, a, abs(a) < abs(b)), same), belief);
 }
 
 fn surface_decode(enc: u32) -> vec2<f32> {

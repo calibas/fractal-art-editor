@@ -361,7 +361,13 @@ fn depth_cell() -> i32 {
 // its samples, over those of the pixels inside the edge.
 //
 // An edge is a jump away to a neighbour's depth, over twice the shell and
-// the step from the pixel on its other side, so that a slope is none.
+// the step from the pixel on its other side, so that a slope is none; or
+// half of them, where the pixel has under half the samples of either side,
+// as where a ball comes down near a floor.
+//
+// A pixel behind the edge may be part front too, and have found what is
+// behind for its surface: it holds under 0.6 of the samples of the pixels
+// away from the edge, and the step is then to the front.
 fn edge_of(lx: i32, ly: i32) -> vec3<f32> {
     let none = vec3<f32>(0.0, 0.0, 1.0);
     if (sp.projection == 1u) {
@@ -373,8 +379,12 @@ fn edge_of(lx: i32, ly: i32) -> vec3<f32> {
         return none;
     }
     let shell = max(sp.surface_thickness, 0.0005);
+    let own = textureLoad(accum_tex, vec2<i32>(lx, ly), 0).a;
     var best = 0.0;
+    var reach = 0.0;
     var step = vec2<i32>(0, 0);
+    var front = 0.0;
+    var front_step = vec2<i32>(0, 0);
     for (var k = 0; k < 9; k = k + 1) {
         let o = vec2<i32>(k % 3 - 1, k / 3 - 1);
         if (k == 4 || ly + o.y < 0 || ly + o.y >= i32(sp.tex_height)) {
@@ -385,21 +395,39 @@ fn edge_of(lx: i32, ly: i32) -> vec3<f32> {
         if (behind > 1.0e37 || inside > 1.0e37) {
             continue;
         }
-        let jump = behind - d - 2.0 * max(shell, abs(d - inside));
-        if (jump <= best) {
+        var least = 2.0;
+        if (ly - o.y >= 0 && ly - o.y < i32(sp.tex_height)) {
+            let sides = min(textureLoad(accum_tex, vec2<i32>(lx, ly) + o, 0).a, textureLoad(accum_tex, vec2<i32>(lx, ly) - o, 0).a);
+            least = select(2.0, 0.5, own < 0.5 * sides);
+        }
+        let slope = max(shell, abs(d - inside));
+        let jump = behind - d - least * slope;
+        let nearer = d - behind - 2.0 * slope;
+        if (jump <= best && nearer <= front) {
             continue;
         }
         // Surfaces both, and no dust: a step farther each is where it was
         // going, against the jump.
         let farther = depth_at(lx + 2 * o.x, ly + y0 + 2 * o.y);
         let deeper = depth_at(lx - 2 * o.x, ly + y0 - 2 * o.y);
-        if (max(abs(farther - behind), abs(deeper - inside)) < 0.5 * (behind - d)) {
+        if (max(abs(farther - behind), abs(deeper - inside)) < 0.5 * abs(behind - d)) {
+            if (nearer > front) {
+                front = nearer;
+                front_step = o;
+                continue;
+            }
             best = jump;
+            reach = max(jump, 2.0 * abs(d - inside));
             step = o;
         }
     }
-    if (best <= 0.0) {
-        return none;
+    let covered = best <= 0.0;
+    if (covered) {
+        if (front <= 0.0) {
+            return none;
+        }
+        reach = front;
+        step = front_step;
     }
     // Two pixels in, where that is still the surface: the first may be an
     // edge itself.
@@ -409,13 +437,12 @@ fn edge_of(lx: i32, ly: i32) -> vec3<f32> {
         if (q.x < 0 || q.y < 0 || q.x >= i32(sp.width) || q.y >= i32(sp.tex_height)) {
             break;
         }
-        if (abs(depth_at(q.x, q.y + y0) - d) > best) {
+        if (abs(depth_at(q.x, q.y + y0) - d) > reach) {
             break;
         }
         full = max(full, textureLoad(accum_tex, q, 0).a);
     }
-    let own = textureLoad(accum_tex, vec2<i32>(lx, ly), 0).a;
-    if (full <= own) {
+    if (full <= own || (covered && own > 0.6 * full)) {
         return none;
     }
     return vec3<f32>(vec2<f32>(step), max(own / full, 0.02));
