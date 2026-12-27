@@ -484,6 +484,8 @@ pub struct App {
     pub(super) viewport_frozen: bool,
     /// 2x antialiasing of a flame at rest (rest_aa.rs).
     pub(super) rest_aa: rest_aa::RestAa,
+    /// The size the flame renderer's picture was last drawn at.
+    picture_size: Option<(u32, u32)>,
     /// The last frame left more of a 3D flame to path trace.
     pub(super) flame_tracing: bool,
     /// Keeps `escape_renderer` holding the texture the config names.
@@ -963,6 +965,7 @@ impl App {
             escape_dirty: true,
             viewport_frozen: false,
             rest_aa: Default::default(),
+            picture_size: None,
             flame_tracing: false,
             escape_texture: Default::default(),
             escape_aa: Default::default(),
@@ -3857,7 +3860,13 @@ impl App {
                 Default::default()
             };
             self.flame_tracing = traced.working;
-            if self.rest_aa.draws(total, resized, last, Instant::now()) || traced.drew || traced.relight {
+            // A flame started again has nothing in its picture until its first
+            // batch is folded in: the last one stays up, rather than a black
+            // one, which a solid's light would blend up from.
+            let shows = self.picture_size == Some(size) || self.rest_aa.kept();
+            let empty = !is_non_flame && should_iterate && shows && renderer.samples_in_buffer() == 0;
+            if !empty && (self.rest_aa.draws(total, resized, last, Instant::now()) || traced.drew || traced.relight) {
+                self.picture_size = Some(size);
                 if resized {
                     renderer.forget_last_light();
                 }
