@@ -14,6 +14,7 @@ mod motion_blur;
 mod frame_log;
 mod governor;
 mod render_scale;
+mod rest_aa;
 mod render_progress;
 pub mod script_cloud;
 mod trust;
@@ -477,6 +478,8 @@ pub struct App {
     /// their GPU memory back, since the export competes for the same
     /// card (`freeze_viewport`).
     pub(super) viewport_frozen: bool,
+    /// 2x antialiasing of a flame at rest (rest_aa.rs).
+    pub(super) rest_aa: rest_aa::RestAa,
     /// Keeps `escape_renderer` holding the texture the config names.
     pub(super) escape_texture: texture_sync::TextureSync,
     /// The frame governor's antialiasing axis for escape playback
@@ -953,6 +956,7 @@ impl App {
             escape_terrain: None,
             escape_dirty: true,
             viewport_frozen: false,
+            rest_aa: Default::default(),
             escape_texture: Default::default(),
             escape_aa: Default::default(),
             escape_aa_settled_at: None,
@@ -1545,7 +1549,8 @@ impl App {
                         && config.render_mode != crate::scene::transforms::RenderMode::Escape
                         && config.render_mode != crate::scene::transforms::RenderMode::Simulation
                         && app.flame_renderer.as_ref().map_or(false, |r| {
-                            max_iterations.map_or(true, |max| r.total_iterations() < max)
+                            max_iterations.map_or(true, |max| r.total_iterations() < app.rest_aa.target(max))
+                                || app.rest_aa_due()
                         });
 
                     // Check if animation is playing (needs continuous redraws)
@@ -1929,7 +1934,7 @@ impl App {
             let upscaled = self
                 .upscale
                 .output()
-                .filter(|_| render_scale::upscales((renderer.width, renderer.height), display_size));
+                .filter(|_| render_scale::upscales((renderer.width, renderer.height), display_size) || self.rest_aa.kept());
             if let Some((view, (w, h))) = upscaled {
                 self.egui_layer.register_fractal_texture(&self.gpu.device, view, w, h);
             } else {
@@ -2138,6 +2143,7 @@ impl App {
             }
             sane
         });
+        self.step_rest_aa();
         if let Some(viewport_size) = viewport_request {
 
             // Track resize-pending state so AboutToWait knows to keep
@@ -2248,13 +2254,18 @@ impl App {
                         resize_config.levels_low, resize_config.levels_high, resize_config.levels_gamma);
                     renderer.update_curve_lut(&self.gpu.queue, &resize_config.tonemap_curve);
 
-                    // Re-register texture with egui after resize (new texture view created)
-                    self.egui_layer.register_fractal_texture(
-                        &self.gpu.device,
-                        renderer.get_fractal_texture_view(),
-                        viewport_size.0,
-                        viewport_size.1,
-                    );
+                    // Re-register texture with egui after resize (new texture view created):
+                    // not where the plain picture is kept on screen (rest_aa.rs).
+                    if !self.rest_aa.kept() {
+                        self.egui_layer.register_fractal_texture(
+                            &self.gpu.device,
+                            renderer.get_fractal_texture_view(),
+                            viewport_size.0,
+                            viewport_size.1,
+                        );
+                    }
+                    // The governor's next frame time is the resize's.
+                    self.last_iter_frame = None;
                 }
             }
         }
@@ -2574,6 +2585,7 @@ impl App {
         // What the picture is shown at, and how it is drawn up to it
         // (render_scale.rs): read before the renderer is borrowed too.
         let display_size = self.display_size();
+        let rendered_size = Some(self.render_size_for(self.fractal_viewport_size));
         let upscaler = self.config_manager.system_settings().upscaler;
         // Read before the renderer is borrowed: the simulation driver
         // below needs it and the method takes `&self`.
@@ -3355,7 +3367,7 @@ impl App {
                 }
             }
 
-            let max_iterations = Some(final_config.max_iterations);
+            let max_iterations = Some(self.rest_aa.target(final_config.max_iterations));
             let should_iterate = !is_non_flame && !self.paused && !is_exporting && (
                 is_controller_playing ||
                 // Overwrite mode bypasses the max_iterations gate. With
@@ -3813,112 +3825,128 @@ impl App {
                 renderer.update_density_stats(&self.gpu.device, &self.gpu.queue, &mut render_encoder);
             }
 
-            // Solid-rendering shade pass (lighting/SSAO on the depth buffer)
-            // — runs before density effects; both consume HDR pre-tonemap data.
-            let shade_ran = !is_non_flame && renderer.run_shade_pass(
-                &self.gpu.device,
-                &self.gpu.queue,
-                &mut render_encoder,
-                final_config.zoom,
-                final_config.rotation,
-                final_config.pan_x as f32,
-                final_config.pan_y as f32,
-                final_config.camera_rotation_x,
-                final_config.camera_rotation_y,
-                final_config.camera_bank,
-                final_config.camera_x,
-                final_config.camera_y,
-                final_config.camera_z,
-            );
-            // Post-process DoF (solid mode) sits between shade and
-            // density effects/tonemap.
-            let dof_ran = !is_non_flame && renderer.run_dof_pass(
-                &self.gpu.device,
-                &self.gpu.queue,
-                &mut render_encoder,
-                shade_ran,
-                final_config.zoom,
-            );
-            let sim_view = if is_sim {
-                Some(
-                    sim_view(
-                        &self.sim_renderer,
-                        #[cfg(feature = "terrain")]
-                        &self.sim_terrain,
-                        final_config,
-                    )
-                    .expect("sim branch above created it"),
-                )
-            } else {
-                None
-            };
-            let picture = if is_escape {
-                crate::renderer::tail::Picture::Image(
-                    escape_view(
-                        &self.escape_renderer,
-                        #[cfg(feature = "terrain")]
-                        &self.escape_terrain,
-                        terrain_on,
-                    )
-                    .expect("escape branch above created it"),
-                )
-            } else if let Some(v) = sim_view {
-                crate::renderer::tail::Picture::Image(v)
-            } else {
-                crate::renderer::tail::Picture::flame(shade_ran, dof_ran)
-            };
-
-            // The tail (renderer::tail), into this frame's encoder with the
-            // app's persistent effect chain: density effects, the tone map
-            // into the renderer's picture, colour effects. A flame's alpha
-            // is a hit count, measured against its mean; an escape or
-            // simulation image's is not, and is read as it is.
-            crate::effects::ensure_custom(&final_config);
-            let density_mean = if is_non_flame { 1.0 } else { renderer.mean_density() };
-            let tail = crate::renderer::tail::Tail::new(final_config, density_mean);
-            tail.tone_map(renderer, &self.gpu.device, &self.gpu.queue, &mut render_encoder, Some(&mut self.effect_chain), picture);
-
-            self.metrics.record_tonemap_time(t_tonemap.elapsed().as_secs_f64() * 1000.0);
-
-            let color_effect_count = final_config.color_effects.iter().filter(|e| e.enabled).count();
-            let effects_ran = tail.color(renderer, &self.gpu.device, &self.gpu.queue, &mut render_encoder, Some(&mut self.effect_chain));
-
-            // If effects ran, re-register the effect output texture with egui
-            if effects_ran {
-                if let Some(output_view) = self.effect_chain.get_color_output() {
-                    self.egui_layer.register_fractal_texture(
-                        &self.gpu.device,
-                        output_view,
-                        renderer.width,
-                        renderer.height,
-                    );
-                } else {
-                    log::warn!("Effects ran but no output texture available!");
+            // The picture drawn from what there is so far: each frame, but at
+            // rest's twice the size only now and then (rest_aa.rs), the pass's
+            // output staying on screen between -- and before the first of
+            // them, the plain picture, which it holds.
+            let size = (renderer.width, renderer.height);
+            let resized = self.rest_aa.doubled() && rendered_size == Some(size);
+            let total = renderer.total_iterations();
+            let last = total >= self.rest_aa.target(final_config.max_iterations);
+            if self.rest_aa.draws(total, resized, last, Instant::now()) {
+                if resized {
+                    renderer.forget_last_light();
                 }
-            } else if color_effect_count > 0 {
-                // Effects are enabled in config but didn't run - log why
-                log::warn!("Config has {} enabled color effects but run_color_effects returned false", color_effect_count);
-            }
-
-            // Rendered below the display's size (render_scale.rs): drawn up
-            // to it, for egui to show 1:1.
-            if render_scale::upscales((renderer.width, renderer.height), display_size) {
-                let shown = if effects_ran { self.effect_chain.get_color_output() } else { None }
-                    .unwrap_or_else(|| renderer.get_fractal_texture_view());
-                self.upscale.run(
+                // Solid-rendering shade pass (lighting/SSAO on the depth buffer)
+                // — runs before density effects; both consume HDR pre-tonemap data.
+                let shade_ran = !is_non_flame && renderer.run_shade_pass(
                     &self.gpu.device,
                     &self.gpu.queue,
                     &mut render_encoder,
-                    shown,
-                    (renderer.width, renderer.height),
-                    display_size,
-                    upscaler,
+                    final_config.zoom,
+                    final_config.rotation,
+                    final_config.pan_x as f32,
+                    final_config.pan_y as f32,
+                    final_config.camera_rotation_x,
+                    final_config.camera_rotation_y,
+                    final_config.camera_bank,
+                    final_config.camera_x,
+                    final_config.camera_y,
+                    final_config.camera_z,
                 );
-                if let Some((view, (w, h))) = self.upscale.output() {
-                    self.egui_layer.register_fractal_texture(&self.gpu.device, view, w, h);
+                // Post-process DoF (solid mode) sits between shade and
+                // density effects/tonemap.
+                let dof_ran = !is_non_flame && renderer.run_dof_pass(
+                    &self.gpu.device,
+                    &self.gpu.queue,
+                    &mut render_encoder,
+                    shade_ran,
+                    final_config.zoom,
+                );
+                let sim_view = if is_sim {
+                    Some(
+                        sim_view(
+                            &self.sim_renderer,
+                            #[cfg(feature = "terrain")]
+                            &self.sim_terrain,
+                            final_config,
+                        )
+                        .expect("sim branch above created it"),
+                    )
+                } else {
+                    None
+                };
+                let picture = if is_escape {
+                    crate::renderer::tail::Picture::Image(
+                        escape_view(
+                            &self.escape_renderer,
+                            #[cfg(feature = "terrain")]
+                            &self.escape_terrain,
+                            terrain_on,
+                        )
+                        .expect("escape branch above created it"),
+                    )
+                } else if let Some(v) = sim_view {
+                    crate::renderer::tail::Picture::Image(v)
+                } else {
+                    crate::renderer::tail::Picture::flame(shade_ran, dof_ran)
+                };
+
+                // The tail (renderer::tail), into this frame's encoder with the
+                // app's persistent effect chain: density effects, the tone map
+                // into the renderer's picture, colour effects. A flame's alpha
+                // is a hit count, measured against its mean; an escape or
+                // simulation image's is not, and is read as it is.
+                crate::effects::ensure_custom(&final_config);
+                let density_mean = if is_non_flame { 1.0 } else { renderer.mean_density() };
+                let tail = crate::renderer::tail::Tail::new(final_config, density_mean);
+                tail.tone_map(renderer, &self.gpu.device, &self.gpu.queue, &mut render_encoder, Some(&mut self.effect_chain), picture);
+
+                self.metrics.record_tonemap_time(t_tonemap.elapsed().as_secs_f64() * 1000.0);
+
+                let color_effect_count = final_config.color_effects.iter().filter(|e| e.enabled).count();
+                let effects_ran = tail.color(renderer, &self.gpu.device, &self.gpu.queue, &mut render_encoder, Some(&mut self.effect_chain));
+
+                // If effects ran, re-register the effect output texture with egui
+                if effects_ran {
+                    if let Some(output_view) = self.effect_chain.get_color_output() {
+                        self.egui_layer.register_fractal_texture(
+                            &self.gpu.device,
+                            output_view,
+                            renderer.width,
+                            renderer.height,
+                        );
+                    } else {
+                        log::warn!("Effects ran but no output texture available!");
+                    }
+                } else if color_effect_count > 0 {
+                    // Effects are enabled in config but didn't run - log why
+                    log::warn!("Config has {} enabled color effects but run_color_effects returned false", color_effect_count);
                 }
-            } else {
-                self.upscale.release();
+
+                // Rendered below the display's size (render_scale.rs): drawn up
+                // to it, for egui to show 1:1.
+                // A flame at rest, rendered at twice the size (rest_aa.rs), is
+                // scaled down to it.
+                if resized || render_scale::upscales(size, display_size) {
+                    let shown = if effects_ran { self.effect_chain.get_color_output() } else { None }
+                        .unwrap_or_else(|| renderer.get_fractal_texture_view());
+                    if render_scale::upscales(size, display_size) {
+                        self.upscale.run(&self.gpu.device, &self.gpu.queue, &mut render_encoder, shown, size, display_size, upscaler);
+                    } else {
+                        self.upscale.run_down(&self.gpu.device, &self.gpu.queue, &mut render_encoder, shown, size, display_size);
+                    }
+                    if let Some((view, (w, h))) = self.upscale.output() {
+                        self.egui_layer.register_fractal_texture(&self.gpu.device, view, w, h);
+                    }
+                } else {
+                    self.upscale.release();
+                }
+                if resized {
+                    // The governor would read this frame's light and tone
+                    // map as what the samples cost.
+                    self.last_iter_frame = None;
+                }
             }
         }
 

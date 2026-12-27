@@ -76,8 +76,13 @@ impl super::App {
         )
     }
 
-    /// The size the picture renders at for a viewport of `viewport` points.
+    /// The size the picture renders at for a viewport of `viewport` points:
+    /// twice the plain size a side for a flame at rest (rest_aa.rs).
     pub(super) fn render_size_for(&self, viewport: (u32, u32)) -> (u32, u32) {
+        if self.rest_aa.doubled() {
+            let (w, h) = self.full_render_size(viewport);
+            return (w * 2, h * 2);
+        }
         let settings = self.config_manager.system_settings();
         render_size(
             viewport,
@@ -87,6 +92,17 @@ impl super::App {
             // alone: the governor holds its frame rate by the dispatch.
             self.user_render_scale().min(self.governor.scale),
             settings.render_physical_pixels,
+            self.gpu.device.limits().max_texture_dimension_2d,
+        )
+    }
+
+    /// The size the picture renders at with no render scale.
+    pub(super) fn full_render_size(&self, viewport: (u32, u32)) -> (u32, u32) {
+        render_size(
+            viewport,
+            shown_ratio(self.egui_layer.ctx.pixels_per_point()),
+            1.0,
+            self.config_manager.system_settings().render_physical_pixels,
             self.gpu.device.limits().max_texture_dimension_2d,
         )
     }

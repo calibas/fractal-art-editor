@@ -131,6 +131,8 @@ menu:
   upscaler_catmull_rom: "Catmull-Rom"
   upscaler_fsr: "FSR 1"
   render_physical_pixels: "Render at Physical Pixels"
+  flame_antialiasing: "2x Antialiasing at Rest"
+  tooltip_flame_antialiasing: "Once you leave a flame alone, render it again at twice the size and scale it down, as the export's 2x Antialiasing does: smooth edges, finer detail. Any edit or drag goes back to the plain picture at once.\nIt renders four times the iterations, and takes four times the memory: over 1 GB for a lit 3D flame in a large window."
   target_rate: "Target Frame Rate"
   target_rate_display: "Display"
   target_rate_animation: "Animation (%{fps})"

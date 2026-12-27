@@ -746,6 +746,7 @@ impl App {
         let config = self.current_image_config();
         let render_time_ms = self.metrics.render_time_ms;
         let iterations_per_thread = self.config_manager.system_settings().iterations_per_thread;
+        let doubled = self.rest_aa.doubled();
         let Some(renderer) = self.flame_renderer.as_mut() else {
             return;
         };
@@ -757,6 +758,7 @@ impl App {
             pollster::block_on(renderer.read_fractal_pixels(&self.gpu.device, &self.gpu.queue, false, config.background_color))
                 .map_err(|e| e.to_string())
         };
+        let pixels = pixels.map(|p| if doubled { scaled_down(p) } else { p });
         let outcome = match pixels {
             Err(e) => Some((format!("Export failed: {e}"), true)),
             Ok((width, height, rgba)) => {
@@ -807,6 +809,7 @@ impl App {
         };
         let total_iterations = renderer.total_iterations();
         let (width, height) = (renderer.width, renderer.height);
+        let doubled = self.rest_aa.doubled();
         let effects = config.color_effects.iter().any(|e| e.enabled) && self.effect_chain.has_color_output();
         let (staging, padded_bytes_per_row) = if effects {
             self.effect_chain.create_color_staging_buffer(&self.gpu.device)
@@ -841,6 +844,7 @@ impl App {
                     }
                     drop(data);
                     staging.unmap();
+                    let (width, height, rgba) = if doubled { scaled_down((width, height, rgba)) } else { (width, height, rgba) };
                     let metadata = crate::png_metadata::PngMetadata::from_app_state(
                         width,
                         height,
@@ -866,4 +870,10 @@ impl App {
             staging.destroy();
         });
     }
+}
+
+/// A flame rendered at twice the size at rest (rest_aa.rs), as it shows.
+fn scaled_down((width, height, rgba): (u32, u32, Vec<u8>)) -> (u32, u32, Vec<u8>) {
+    let (w, h) = (width / 2, height / 2);
+    (w, h, crate::export::supersample::downsample_2x_firefly(&rgba, w, h))
 }

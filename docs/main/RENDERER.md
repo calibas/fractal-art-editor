@@ -810,6 +810,29 @@ recreates `fractal_texture`, and resets. The caller must then restore
 the palette, colour mode, path features, tone map and curve LUT, and
 re-register the texture with egui — the app does all of these.
 
+### 2x antialiasing at rest
+
+`app/rest_aa.rs`, the Rendering menu's **2x Antialiasing at Rest**
+(`SystemSettings::flame_antialiasing`, off by default), for flames: 0.7
+seconds after the last edit the picture renders again at twice the plain
+size a side, to four times `max_iterations`, and `Upscale::run_down` scales
+it down as the PNG export's 2x Antialiasing does, firefly clamp included.
+
+- **What is on screen.** The plain picture stays (the pass's output holds
+  it) until the doubled one has as many samples. An edit, a drag or playback
+  goes back to the plain size on the next frame, the last picture staying
+  the one frame a solid's first dispatch plots nothing.
+- **An edit is told, not guessed** (`RestAa::edited`): a refitted shadow map
+  and an arriving deep-zoom plan restart the picture too, and are none.
+- **Drawn 2.5 times a second.** Light, tone map, effects and the scaling
+  down cost a lit solid 50 ms at that size; run each frame, they left the
+  governor no room for samples. Each draw's light stands alone
+  (`forget_last_light`): blended with the last, as each frame's is, it came
+  up from black over seconds. A tone or light edit draws at once.
+- Not where the device's limits have no room for the buffers
+  (`FlameBuffers::has_room`), nor during an export (the viewport is frozen
+  at its size). Export Current Image saves the scaled-down picture.
+
 ### Freezing during exports
 
 A background export runs on its own device and competes for the same

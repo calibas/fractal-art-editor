@@ -52,6 +52,8 @@ pub struct RenderingMenuActions {
     pub set_render_scale: Option<f32>,
     pub set_upscaler: Option<crate::renderer::upscale::UpscaleFilter>,
     pub set_render_physical_pixels: Option<bool>,
+    /// 2x antialiasing of a flame at rest.
+    pub set_flame_antialiasing: Option<bool>,
     /// The frame rate the quality governor holds.
     pub set_target_rate: Option<crate::storage::settings::TargetRate>,
     pub reset_to_defaults: bool,
@@ -116,6 +118,7 @@ pub struct MenuState {
     pub render_scale: f32,
     pub upscaler: crate::renderer::upscale::UpscaleFilter,
     pub render_physical_pixels: bool,
+    pub flame_antialiasing: bool,
     /// The governor's target, and what it is in frames a second now.
     pub target_rate: crate::storage::settings::TargetRate,
     pub target_fps_now: f32,

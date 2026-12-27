@@ -238,6 +238,12 @@ pub struct SystemSettings {
     #[serde(default)]
     pub render_physical_pixels: bool,
 
+    /// 2x antialiasing of a flame at rest (app/rest_aa.rs): rendered again
+    /// at twice the size once it is left alone, and scaled down. Four times
+    /// the iterations and the memory.
+    #[serde(default)]
+    pub flame_antialiasing: bool,
+
     /// The frame rate the quality governor holds while the user interacts
     /// or an animation plays (docs/archive/projects/quality-governor.md, D2).
     #[serde(default)]
@@ -520,6 +526,7 @@ impl Default for SystemSettings {
             render_scale: default_render_scale(),
             upscaler: Default::default(),
             render_physical_pixels: false,
+            flame_antialiasing: false,
             target_rate: TargetRate::default(),
             png_export_strip_metadata: false,
             #[cfg(not(target_arch = "wasm32"))]
@@ -647,6 +654,9 @@ impl SystemSettings {
         }
         if current.render_physical_pixels == defaults.render_physical_pixels {
             obj.remove("render_physical_pixels");
+        }
+        if current.flame_antialiasing == defaults.flame_antialiasing {
+            obj.remove("flame_antialiasing");
         }
         if current.target_rate == defaults.target_rate {
             obj.remove("target_rate");
@@ -980,6 +990,7 @@ mod tests {
         original.render_scale = 0.5;
         original.upscaler = crate::renderer::upscale::UpscaleFilter::Bilinear;
         original.render_physical_pixels = true;
+        original.flame_antialiasing = true;
         original.target_rate = TargetRate::Fixed(30.0);
 
         // Serialize and deserialize
@@ -996,6 +1007,7 @@ mod tests {
         assert_eq!(restored.render_scale, original.render_scale);
         assert_eq!(restored.upscaler, original.upscaler);
         assert_eq!(restored.render_physical_pixels, original.render_physical_pixels);
+        assert_eq!(restored.flame_antialiasing, original.flame_antialiasing);
         assert_eq!(restored.target_rate, original.target_rate);
     }
 

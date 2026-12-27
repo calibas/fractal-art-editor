@@ -2,8 +2,8 @@
 
 Proposed 2026-12-27, after [flame-solids.md](flame-solids.md) (the surface
 by mass, on the branch `flame-solids`). Decided the same day, all as
-recommended (*Decisions*); nothing here is built yet. The aim, in the
-user's words: "give the 3D flames first-class treatment".
+recommended (*Decisions*). Built so far: 1, previews, the same day; 2 is
+next. The aim, in the user's words: "give the 3D flames first-class treatment".
 
 ## 1. High-quality previews in the live view
 
@@ -28,6 +28,15 @@ map is a logarithm, and dims thin parts where samples are few. The export
 renders 4 times the iterations for that reason. Memory is 4 times as much
 too, about 150 bytes a rendered pixel for a lit solid by my count: some
 1.2 GB for a 1920x1080 view.
+
+**Built** (Rendering > **2x Antialiasing at Rest**, off by default; how it
+works: [RENDERER.md](../main/RENDERER.md), *2x antialiasing at rest*). Two
+things differ from the list below, which is the plan as it was:
+- A setting of its own, not a 200% render scale: it acts on flames alone,
+  and the Render Scale stays free to be 50% while editing.
+- The finishing passes run 2.5 times a second at that size, not each frame:
+  they took 50 ms a frame, and the governor left 6 million samples a second
+  of 160. The cup at 300M (1.2G at 2x) finishes in 5 seconds in the app.
 
 The work:
 - 200% as a render scale, for flames (the escape engine has its own

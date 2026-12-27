@@ -2597,6 +2597,12 @@ impl FlameRenderer {
         self.shade_dirty = true;
     }
 
+    /// The next light is not blended with the last: for a picture lit only
+    /// now and then, whose light would lag it by seconds.
+    pub fn forget_last_light(&mut self) {
+        self.shade_pass.reset_temporal();
+    }
+
     /// Shaded output view (valid after `run_shade_pass` returned true).
     pub fn shade_output_view(&self) -> &TextureView {
         self.shade_pass.output_view()

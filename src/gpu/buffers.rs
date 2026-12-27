@@ -2122,6 +2122,18 @@ impl FlameBuffers {
         cells * (Self::SURFACE_SLICES as u64 + 2) * 4
     }
 
+    /// Whether `limits` have room for a flame at this size with all it may
+    /// hold: for a 3D one, a solid's surface counts and four shadow maps'.
+    pub fn has_room(limits: &wgpu::Limits, width: u32, height: u32, solid: bool) -> bool {
+        let pixels = width as u64 * height as u64;
+        let bytes = if solid { pixels * 20 + Self::SOLID_TAIL_BYTES + Self::surface_aux_bytes(width, height, 4) } else { pixels * 16 };
+        bytes <= Self::buffer_room(limits)
+    }
+
+    fn buffer_room(limits: &wgpu::Limits) -> u64 {
+        (limits.max_storage_buffer_binding_size as u64).min(limits.max_buffer_size).min(u32::MAX as u64 * 4)
+    }
+
     /// The cells the surface is found in, `slots` the maps' that cast, in
     /// order; `None` where there are no counts.
     pub fn surface_cells(&self, zoom: f32, slots: impl Iterator<Item = u32>) -> Option<crate::renderer::solid_surface::SurfaceCells<'_>> {
@@ -2205,8 +2217,7 @@ impl FlameBuffers {
     /// is made without: `surface_lights` is then `None`, and the surface is
     /// the nearest sample.
     pub fn set_solid_depth_region(&mut self, device: &Device, enabled: bool, lights: u32) -> bool {
-        let limits = device.limits();
-        let room = (limits.max_storage_buffer_binding_size as u64).min(limits.max_buffer_size).min(u32::MAX as u64 * 4);
+        let room = Self::buffer_room(&device.limits());
         let plain = self.width as u64 * self.height as u64 * 20 + Self::SOLID_TAIL_BYTES;
         let surface_lights = (enabled && plain + Self::surface_aux_bytes(self.width, self.height, lights) <= room).then_some(lights);
         if self.solid_depth_region == enabled && self.surface_lights == surface_lights {
