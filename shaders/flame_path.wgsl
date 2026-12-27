@@ -223,29 +223,36 @@ fn flame_sky(px: vec2<f32>) -> vec4<f32> {
 }
 
 // One sample of a pixel: (radiance times coverage, coverage). Where the
-// sky shows, every pixel is covered: by the flame as far as its density
-// goes, and the sky behind it.
+// sky shows, every pixel is covered: by the flame as far as its surface is
+// opaque, or its density goes where that is more, and the sky behind it.
 fn pt_sample(px: u32, py: u32) -> vec4<f32> {
     // The textures are the tile's.
     let origin = vec2<i32>(params.tile.xy);
     var at = vec2<i32>(i32(px), i32(py)) - origin;
     let jitter = pt_rand2() - 0.5;
     let pick = pt_rand2();
-    let sky = params.fdata[24].w > 0.5;
+    let sky = params.fdata[24].w > 0.0;
     // An edge's pixel is part what is behind it (`edge_of`).
     let code = textureLoad(surface_colour, at, 0).w;
-    let k = i32(floor(code));
+    let k = i32(floor(code)) % 16;
     if (k != 4 && pick.x >= fract(code)) {
         at = clamp(at + vec2<i32>(k % 3 - 1, k / 3 - 1), vec2<i32>(0), vec2<i32>(params.tile.zw) - 1);
     }
     let made = textureLoad(surface_normal, at, 0);
-    if (made.w > 1.0e37 || (sky && pick.y * params.fdata[1].z >= textureLoad(lit_picture, at, 0).a)) {
+    let front = textureLoad(surface_colour, at, 0);
+    // The opacity was found from a share of the samples; the picture has all
+    // of them, and says whether there is the mass for a surface.
+    let density = textureLoad(lit_picture, at, 0).a;
+    let far = max(1.0 + params.fdata[6].z * made.w, 1.0e-3);
+    let mass = density / max(params.fdata[24].w * far * far, 1.0e-6);
+    let covers = max(min(floor(front.w / 16.0) / 15.0, smoothstep(0.5, 1.0, mass)), density / params.fdata[1].z);
+    if (made.w > 1.0e37 || (sky && pick.y >= covers)) {
         if (sky) {
             return flame_sky(vec2<f32>(f32(px), f32(py)) + jitter);
         }
         return vec4<f32>(0.0);
     }
-    let colour = textureLoad(surface_colour, at, 0).rgb;
+    let colour = front.rgb;
     let persp = params.fdata[6].z;
     let plane = flame_plane(vec2<f32>(at + origin));
     let place = vec3<f32>(plane * (1.0 + persp * made.w), -made.w);

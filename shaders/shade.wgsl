@@ -690,8 +690,9 @@ fn surface_at(lx: i32, ly: i32) -> Surface {
 
 // The surfaces for the path tracer (`renderer::flame_path`): the colour,
 // with the edge (`edge_of`) in its w -- the step to what is behind as
-// 0 to 8 (4, no edge), and how much of the pixel the front covers -- and
-// the normal, its length how far to believe it, with the depth.
+// 0 to 8 (4, no edge), plus 16 for each fifteenth the surface is opaque,
+// and how much of the pixel the front covers -- and the normal, its length
+// how far to believe it, with the depth.
 @group(0) @binding(8) var surface_colour: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(9) var surface_normal: texture_storage_2d<rgba32float, write>;
 
@@ -714,6 +715,19 @@ fn surface_main(@builtin(global_invocation_id) gid: vec3<u32>) {
         textureStore(surface_normal, at, vec4<f32>(0.0, 0.0, 0.0, 3.0e38));
         return;
     }
+    var opacity = opacity_at(px.x, px.y);
+    if (depth_at(px.x, px.y) > 1.0e37) {
+        // Filled in from its neighbours, and as opaque as they are.
+        var sum = vec2<f32>(0.0);
+        for (var k = 0; k < 9; k = k + 1) {
+            let q = px + vec2<i32>(k % 3 - 1, k / 3 - 1);
+            if (depth_at(q.x, q.y) < 1.0e37) {
+                sum = sum + vec2<f32>(opacity_at(q.x, q.y), 1.0);
+            }
+        }
+        opacity = sum.x / max(sum.y, 1.0);
+    }
+    code = code + 16.0 * round(opacity * 15.0);
     textureStore(surface_colour, at, vec4<f32>(s.albedo, code));
     textureStore(surface_normal, at, vec4<f32>(s.n * max(s.belief, 1.0e-3), s.d));
 }

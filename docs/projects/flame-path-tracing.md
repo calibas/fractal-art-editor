@@ -136,6 +136,11 @@ denoiser.
   and the lit picture is better for them too.
 - **A finished picture is lit once without the blend over the last frames**
   before it is traced: its opacity was still on its way there.
+- **Under a sky a solid is as opaque as its surface**, whatever its share
+  of the samples: by density alone, the sky showed through any but the
+  densest. Only dust lets it through.
+- The live view starts with one pause, up to about a second, while its
+  shader compiles; then 64 samples at the viewport's size take about 2 s.
 - Small previews of solids in the sessions counted the dispatches that look
   for the surface as samples, and could end with nothing drawn: fixed.
 - Measured at 960x540, 64 samples and one export: the ball 3.9 s against 2.0

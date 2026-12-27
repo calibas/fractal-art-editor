@@ -14,6 +14,7 @@ use crate::config::FractalConfig;
 use crate::escape::environment::EnvSlot;
 use crate::escape::path_core::{self, PathParamsGpu, PathSettings, PathSplit, PathSum};
 use crate::escape::terrain::{TerrainParamsGpu, WALK_COMMON};
+use crate::gpu::timer::PassTimer;
 use crate::renderer::light_grid::{GridFit, GridTextures, Traced};
 
 /// How far off a surface its rays start, in cells: its own shell is about
@@ -61,6 +62,9 @@ pub(crate) struct FlameView {
     pub fog: (f32, f32, [f32; 3]),
     /// The density that shows a surface's colour at its full strength.
     pub even_density: f32,
+    /// The density at which a pixel's mass makes a surface, before
+    /// perspective (`solid_surface.wgsl`'s amount, in the picture's).
+    pub surface_mass: f32,
     /// Its tone map as a Linear one's exposure and gamma, for a colour at
     /// that density.
     pub shown: (f32, f32),
@@ -94,6 +98,11 @@ impl FlameView {
                 (0.0, 0.0, [0.0; 3])
             },
             even_density: even,
+            surface_mass: {
+                let (w, h) = (picture.0 as f32, picture.1 as f32);
+                let scale = w.min(h) * 0.25 * config.zoom.max(1.0e-6);
+                (config.surface_density as f32 * sample_density * w * h / (scale * scale)).max(1.0e-6)
+            },
             shown: match config.tonemap_mode {
                 crate::scene::tonemap::ToneMapMode::Logarithmic => {
                     let (bright, cover) = shown_at(config, picture, even, sample_density);
@@ -169,7 +178,9 @@ fn sky_shown(config: &FractalConfig, picture: (u32, u32), even: f32, sample_dens
     (d, if linear { to.powf(config.gamma) } else { to })
 }
 
-/// How fast a live view's dispatches go, timed to each one's completion.
+/// How fast a live view's dispatches go: by the GPU's own clock, or timed to
+/// each one's completion where it has none (which is noticed once a frame:
+/// a short one looks slow).
 #[derive(Debug, Default)]
 struct Pace {
     last_done: Option<Instant>,
@@ -179,14 +190,19 @@ struct Pace {
 }
 
 impl Pace {
+    /// `work` took `ms`.
+    fn took(&mut self, ms: f64, work: u64) {
+        let speed = work as f64 / ms.max(0.2);
+        self.speed = Some(self.speed.map_or(speed, |s| speed.clamp(s * 0.25, s * 2.0)));
+    }
+
     /// A dispatch of `work` handed over at `began` is done.
     fn done(&mut self, began: Instant, now: Instant, work: u64) {
         self.in_flight = self.in_flight.saturating_sub(1);
         // One waited for the one before it.
         let from = self.last_done.map_or(began, |l| l.max(began));
         self.last_done = Some(now);
-        let speed = work as f64 / (now.duration_since(from).as_secs_f64() * 1000.0).max(0.2);
-        self.speed = Some(self.speed.map_or(speed, |s| speed.clamp(s * 0.25, s * 2.0)));
+        self.took(now.duration_since(from).as_secs_f64() * 1000.0, work);
     }
 
     /// What fits in `ms`.
@@ -270,6 +286,8 @@ pub(crate) struct FlamePath {
     key: String,
     levels: [f32; 4],
     pace: Arc<Mutex<Pace>>,
+    /// The live view's dispatches timed; `Some(None)`, the device cannot.
+    timer: Option<Option<PassTimer>>,
     /// The samples in the live picture, and when it was made.
     showed: (u32, Option<Instant>),
 }
@@ -329,6 +347,7 @@ impl FlamePath {
             key: String::new(),
             levels: [0.0; 4],
             pace: Default::default(),
+            timer: None,
             showed: (0, None),
         }
     }
@@ -421,7 +440,7 @@ impl FlamePath {
         for k in 0..3 {
             f[21 + k] = row(view.rows[k], view.camera[k]);
         }
-        f[24] = row(path_core::shown(&shown, config.background_color), if seen { 1.0 } else { 0.0 });
+        f[24] = row(path_core::shown(&shown, config.background_color), if seen { view.surface_mass } else { 0.0 });
         // The studio turns with the camera, as the lights do.
         f[32] = [path_core::studio_level(trace, &shown), 2.0, 1.0 - reflectance, 0.0];
         for k in 0..3 {
@@ -489,8 +508,13 @@ impl FlamePath {
     /// more to do, and whether [`Self::show`] is due -- its first picture
     /// at `show_from` samples.
     pub fn live(&mut self, device: &Device, queue: &Queue, grid: &GridTextures, lit: &TextureView, ms: f64, show_from: u32) -> Traced {
+        let timer = self.timer.get_or_insert_with(|| PassTimer::new(device, queue));
+        let (clocked, timed) = (timer.is_some(), timer.as_mut().and_then(PassTimer::collect));
         let work = {
             let mut pace = self.pace.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(t) = timed {
+                pace.took(t.ms, t.iterations);
+            }
             // The queue stays short whatever a dispatch turned out to cost.
             if pace.in_flight >= 2 {
                 return Traced { working: true, ..Default::default() };
@@ -505,7 +529,12 @@ impl FlamePath {
         } else {
             let pace = Arc::clone(&self.pace);
             queue.on_submitted_work_done(move || {
-                pace.lock().unwrap_or_else(|e| e.into_inner()).done(began, Instant::now(), done);
+                let mut pace = pace.lock().unwrap_or_else(|e| e.into_inner());
+                if clocked {
+                    pace.in_flight = pace.in_flight.saturating_sub(1);
+                } else {
+                    pace.done(began, Instant::now(), done);
+                }
             });
         }
         let have = self.sum.count();
@@ -580,11 +609,17 @@ impl FlamePath {
             entries: &entries.map(|(binding, resource)| BindGroupEntry { binding, resource }),
         });
         let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Flame Path") });
+        let timer = self.timer.as_mut().and_then(Option::as_mut);
+        let writes = timer.as_ref().and_then(|t| t.writes());
+        let timing = writes.is_some();
         {
-            let mut p = encoder.begin_compute_pass(&ComputePassDescriptor { label: Some("Flame Path"), timestamp_writes: None });
+            let mut p = encoder.begin_compute_pass(&ComputePassDescriptor { label: Some("Flame Path"), timestamp_writes: writes });
             p.set_pipeline(&self.pipeline);
             p.set_bind_group(0, &group, &[]);
             p.dispatch_workgroups(groups.0, groups.1, 1);
+        }
+        if let Some(t) = timer.filter(|_| timing) {
+            t.after_pass(&mut encoder, u64::from(pixels) * u64::from(count), 0);
         }
         queue.submit(Some(encoder.finish()));
         pass.done += pixels;
@@ -768,6 +803,34 @@ mod tests {
             let first = *first.get_or_insert(mean);
             assert!(mean[2] > 0.2 && mean.iter().zip(first).all(|(a, b)| (a - b).abs() < 0.03), "{mode:?}: {mean:?}, {first:?}");
         }
+    }
+
+    /// **A solid hides the sky, however few of the samples are its own**: a
+    /// white ball beside a small one with ten times the samples, under red.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_thin_solid_hides_the_sky() {
+        let gpu = pollster::block_on(crate::probe::run::open_device("flame path")).expect("a GPU");
+        let mut c = white_ball();
+        let mut small = c.flame.transforms[0].clone();
+        small.weight = 10.0 * c.flame.transforms[0].weight;
+        small.set_variation("solid_sphere", 0.1);
+        c.flame.transforms.push(small);
+        (c.flame_path.sky_gradient, c.flame_path.zenith, c.background_color) = (true, [0.8, 0.0, 0.0], [0.8, 0.0, 0.0]);
+        // Its own colour, in next to no light.
+        c.solid_shading.shading_strength = 0.02;
+        (c.flame_tier, c.flame_path.samples) = (RenderTier::PathTraced, 8);
+        let job = crate::renderer::RenderJob::new(&c, SIZE.0, SIZE.1).with_iterations(60_000_000);
+        let out = pollster::block_on(crate::renderer::render(&gpu.0, &gpu.1, job, &mut crate::renderer::NoProgress)).expect("a render");
+        // Half way out on the big ball, left of the small one.
+        let across = (0.5 * SIZE.0.min(SIZE.1) as f32 * 0.25 * c.zoom) as u32;
+        let mut mean = [0.0f32; 3];
+        for (y, x) in (0..9).flat_map(|y| (0..9).map(move |x| (y, x))) {
+            let at = (((SIZE.1 / 2 + y - 4) * SIZE.0 + SIZE.0 / 2 - across + x - 4) * 4) as usize;
+            (0..3).for_each(|k| mean[k] += f32::from(out.rgba_data[at + k]) / 255.0 / 81.0);
+        }
+        println!("  {mean:.3?}");
+        assert!(mean[0] > 0.2 && mean[1] > 0.9 * mean[0], "the sky shows through: {mean:?}");
     }
 
     /// **The tracer and the lit tier agree on a sunlit ball**, lit from its
