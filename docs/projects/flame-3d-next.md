@@ -3,7 +3,8 @@
 Proposed 2026-12-27, after [flame-solids.md](flame-solids.md) (the surface
 by mass, on the branch `flame-solids`). Decided the same day, all as
 recommended (*Decisions*). Built so far: 1, previews, and 2, gaps, the same
-day; 3, the path tracing prototype, is next. The aim, in the user's words: "give the 3D flames first-class treatment".
+day. The prototype of 3, path tracing, is made and measured, and waits for a
+decision (*What the prototype showed*). The aim, in the user's words: "give the 3D flames first-class treatment".
 
 ## 1. High-quality previews in the live view
 
@@ -120,6 +121,50 @@ Known risks:
 bounce, against the lit render, at grids of 192, 256 and 384, with the time a
 sample takes. No interface. If the leaks or cells show there, it stops there.
 
+### What the prototype showed
+
+Made 2026-12-27, on the branch `flame-path-proto` (not for merging; an
+ignored test, `a_flame_path_traced`). 300M iterations, 960x540, 64 samples a
+pixel, one bounce, no denoiser, GTX 1660 SUPER.
+
+**The light looks right.** The ball gets a soft shadow where it nears the
+floor, and the floor's light on its underside. The cup's bowls light each
+other. No cells show on either in a full-size look at 384.
+
+**Cells do show at 192, and a little at 256**, in one place: the narrow space
+between the cup's red bowl and its column goes black, being only a few cells
+wide. With sky light alone, its brightness (of 255) is 40 at 192, 46 at 256 and 50 at
+384, where the bowl's open pink wall is 45 at all three. So 384 is the
+smallest grid that passed, and a flame with narrower spaces will show the
+same at 384.
+
+**A ray must start 1.5 cells off the surface.** From 0.8, cells shadow the
+surface they hold, in dark spots, at all three grids.
+
+**The time a sample takes, in milliseconds:**
+
+| Grid | Memory | Ball, sun and sky | Cup, sky alone | Cup, sun and sky |
+|---|---|---|---|---|
+| 192 | 40 MB | 12 | 22 | 26 |
+| 256 | 96 MB | 20 | 33 | 38 |
+| 384 | 324 MB | 80 | 54 | 300 |
+
+So 64 samples of the cup at 384 take 19 seconds, and by the pixel count some
+77 at 1920x1080. The jump at 384 with the sun repeats; its cause is not
+known. Nothing skips empty cells yet: each ray walks them one by one.
+
+**Not tried:** metals and mirrors, skies with a picture, a close zoom, a soft
+sun, the denoiser, any other flame. The grid's box was set by hand (6 and 8
+units a side); a quarter of the cup's samples fell outside it and cast
+nothing. The sky also adds light the lit render does not have, so a picture
+switched to path tracing gets brighter unless the two are matched.
+
+**Recommended: go on, at 384, speed first.** Skipping empty cells comes
+first, with the cup, sun and sky, as the measure. If it stays near 300 ms,
+path tracing is for exports, not the live view. After that: the box fitted to
+the view, the existing denoiser and materials, then the interface (the render
+tiers terrains have: Lit, Path Traced, Auto).
+
 ## Order
 
 1. Previews at 2x: the smallest, and it shows everything after it better.
@@ -134,3 +179,4 @@ sample takes. No interface. If the leaks or cells show there, it stops there.
 | N2 | 2x at once, or once the picture rests? | Once it rests |
 | N3 | Gap size in the world's units? | Yes, replacing the pixel setting in the panel |
 | N4 | Path tracing: the prototype before any interface? | Yes |
+| N5 | Path tracing: go on from the prototype? | Open; recommended: yes, speed first |
