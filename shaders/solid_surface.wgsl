@@ -61,12 +61,16 @@ struct SurfaceParams {
 // The depth of a sample the pixel has of its surface, and of the nearest it
 // had this epoch, as surfaces are stored; 0, none. In place of the first,
 // where it took its surface from its neighbours: how many samples of it it
-// was due and has not had, in 64ths (under `NONE`, which no depth is).
+// was due and has not had, in 64ths (1 to `NONE`, which no depth is). 0: it
+// has had neither, and judges alone.
 const TOLD: u32 = 2u;
 const NONE: u32 = 256u;
 
-// A pixel due this many of the amount judges alone.
+// A pixel due this many of the amount judges alone, but for a sheet its
+// samples lie on to a twentieth of a pixel (`FLAT`): what depth it reads out
+// of its slices pits one.
 const ALONE: f32 = 1.0;
+const FLAT: f32 = 0.05;
 
 @group(0) @binding(0) var<storage, read_write> histogram: array<u32>;
 @group(0) @binding(1) var<uniform> su: SurfaceParams;
@@ -195,6 +199,8 @@ struct Sheet {
     due: f32,
     // Whether they lie on it to a pixel's width: a sheet, not a body's skin.
     thin: bool,
+    // How far from it they lie.
+    off: f32,
 }
 
 // What the pixels of a workgroup, and those within `REACH` of it, tell: each
@@ -221,7 +227,7 @@ fn sheet_about(p: vec2<i32>, local: vec2<i32>, r: i32, amount: f32, missed: f32,
     let to_q = min(p + r, vec2<i32>(i32(su.width), i32(su.height)) - 1);
     let cells = f32((to_q.x - from_q.x + 1) * (to_q.y - from_q.y + 1));
     let base = (local.y + REACH - p.y) * 16 + local.x + REACH - p.x;
-    var sheet = Sheet(false, 0.0, vec2<f32>(0.0), 3.0e38, 0.0, false);
+    var sheet = Sheet(false, 0.0, vec2<f32>(0.0), 3.0e38, 0.0, false, 0.0);
     var past = -3.0e38;
     var gone: array<vec4<f32>, 4>;
     var refused = 0;
@@ -313,15 +319,21 @@ fn sheet_about(p: vec2<i32>, local: vec2<i32>, r: i32, amount: f32, missed: f32,
                 }
             }
         }
+        // Samples of a sheet lie on it, to its own thickness; dust fills all
+        // the room it is given. And where a sheet turns edge-on no plane is
+        // it: there the pixel's own counts are many, and know better.
+        let steep = abs(lean.x) + abs(lean.y);
+        let lies = on > 3.0 && sqrt(off / (on - 3.0)) < 0.25 * su.thickness + 0.12 * (pixel + 0.5 * steep);
         // What it gives a pixel in an epoch, which is what the amount is of.
         let due = -log(1.0 - min(lately / cells, 0.98));
         let has = own < 1.0e37;
         // One with none of its own is of it if they are all about it: past
         // the edge they are to one side. The less so, the more it was due
         // and missed; and what has as many in front of it is dust.
-        let within = on >= 5.0 && on > 2.0 * before && missed + due < 1.5 * (1.0 - 2.0 * length(middle) / (f32(r) * on));
-        if (due >= select(0.7, 0.35, abs(here - old_d) < near) * min(amount, 3.0) && ((has && on >= 3.0) || within)) {
-            return Sheet(true, here, lean, own, due, sqrt(off / on) < 0.5 * pixel + 0.3 * (abs(lean.x) + abs(lean.y)));
+        let within = steep < 2.0 * pixel && on >= 5.0 && on > 2.0 * before && missed + due < 1.5 * (1.0 - 2.0 * length(middle) / (f32(r) * on));
+        let rough = sqrt(off / on);
+        if (due >= select(0.7, 0.35, abs(here - old_d) < near) * min(amount, 3.0) && lies && (has || within)) {
+            return Sheet(true, here, lean, own, due, steep < 2.0 * pixel && rough < 0.5 * pixel + 0.3 * steep, rough);
         }
         if (on < 3.0 || refused == 4) {
             past = first;
@@ -363,7 +375,7 @@ fn surface_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (gid.x >= su.row || cell >= su.cells) {
         return;
     }
-    settle(cell, Sheet(false, 0.0, vec2<f32>(0.0), 3.0e38, 0.0, false));
+    settle(cell, Sheet(false, 0.0, vec2<f32>(0.0), 3.0e38, 0.0, false, 0.0));
 }
 
 // The pixels, by theirs and, where those are too few, by what the pixels
@@ -381,17 +393,16 @@ fn pixel_main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invo
         return;
     }
     let cell = gid.y * su.width + gid.x;
-    var sheet = Sheet(false, 0.0, vec2<f32>(0.0), 3.0e38, 0.0, false);
+    var sheet = Sheet(false, 0.0, vec2<f32>(0.0), 3.0e38, 0.0, false, 0.0);
     if (su.listens != 0u) {
         let word = histogram[su.depth_offset + cell];
         let old_d = select(decode(word), 0.0, word == 0u);
         let zr = magnified(old_d);
         let amount = su.amount * zr * zr;
-        if (amount < ALONE) {
-            let kept = histogram[su.told_offset + TOLD * cell];
-            let missed = select(f32(kept) / 64.0, 0.0, kept >= NONE);
-            sheet = sheet_about(vec2<i32>(gid.xy), vec2<i32>(lid.xy), select(4, 3, amount >= 0.2), amount, missed, select(old_d, 3.0e38, word == 0u));
-        }
+        let kept = histogram[su.told_offset + TOLD * cell];
+        let missed = select(f32(kept) / 64.0, 0.0, kept >= NONE);
+        sheet = sheet_about(vec2<i32>(gid.xy), vec2<i32>(lid.xy), select(4, 3, amount >= 0.2), amount, missed, select(old_d, 3.0e38, word == 0u));
+        sheet.ok = sheet.ok && (amount < ALONE || (sheet.own < 1.0e37 && sheet.off < FLAT * su.pixel * zr));
     }
     settle(cell, sheet);
 }
@@ -440,7 +451,7 @@ fn settle(cell: u32, sheet: Sheet) {
     if (su.told_offset != 0u) {
         var keeps = histogram[tells];
         let now = histogram[tells + 1u];
-        if (amount < ALONE && su.listens != 0u) {
+        if (su.listens != 0u && (amount < ALONE || sheet.ok)) {
             let missed = select(f32(keeps) / 64.0, 0.0, keeps >= NONE);
             let pixel = su.pixel * zr;
             if (sheet.ok) {
@@ -456,8 +467,8 @@ fn settle(cell: u32, sheet: Sheet) {
                         opacity = 1.0;
                     }
                 }
-                keeps = select(u32(min((missed + sheet.due) * 64.0, 255.0)), ~order(bitcast<u32>(sheet.own)), has);
-            } else if (had && looked && keeps < NONE) {
+                keeps = select(u32(clamp((missed + sheet.due) * 64.0, 1.0, 255.0)), ~order(bitcast<u32>(sheet.own)), has);
+            } else if (had && looked && keeps > 0u && keeps < NONE) {
                 // It took its surface from its neighbours, who no longer
                 // have it: the nearest it has seen itself.
                 if (now != 0u) {
@@ -468,6 +479,7 @@ fn settle(cell: u32, sheet: Sheet) {
                 } else {
                     known = false;
                 }
+                keeps = 0u;
             }
         } else {
             keeps = now;

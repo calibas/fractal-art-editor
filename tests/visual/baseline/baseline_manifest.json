@@ -4,7 +4,7 @@
     120
   ],
   "generated_by": "tests/visual/run_tests.py --update-baseline",
-  "git_hash": "b6977e85",
+  "git_hash": "7c169868",
   "images": {
     "2d-plastic-sierpinski.png": {
       "bytes": 35102,
@@ -1031,16 +1031,16 @@
       "sha256": "6c7fe11fb0ca11c8d8e1afb49eca00d91ee9644488840dd83918f43c4a5fe8bc"
     },
     "solid-solid-lit-transparent.png": {
-      "bytes": 23623,
-      "sha256": "5838c0d2a97fbd99ef8185a399b3d157059cd7956a70a89e1a34c5e34de0bbe0"
+      "bytes": 23412,
+      "sha256": "7b33a42e254e1b1d954602f689e46189cf4640af338c0896e690456207fe26ac"
     },
     "solid-solid-lit.png": {
-      "bytes": 23941,
-      "sha256": "53fe602d2b8f125f07c14e33a15470785c1677c4945e53770f374ba47ade726a"
+      "bytes": 23571,
+      "sha256": "aeb1890dbca350e8cedac5c8c8ecbd67bdc17451fb335515e5bfa38334efd6b5"
     },
     "solid-solid-shadows.png": {
-      "bytes": 23743,
-      "sha256": "bd7ab1016db53cdf963d87a7261b982c859c77b58eb13c2263e8817cfeccd86e"
+      "bytes": 23406,
+      "sha256": "41ad5e605e6ea17a364a47f187a10d09d9585ca9dc9977f3095db76c4f358f87"
     },
     "solid-solid-translucent.png": {
       "bytes": 21426,

@@ -561,7 +561,8 @@ pub(crate) mod tests {
         let holes = short.iter().zip(&long).filter(|(&s, &l)| l > 40 && s < 15).count();
         println!("  {holes} holes in {solid} pixels of it");
         assert!(solid > 100_000);
-        assert!(holes * 200 < solid);
+        // 0.1%, as by the pixels alone; 0.2% where dust passed for sheets.
+        assert!(holes * 650 < solid);
     }
 
     /// **A thin sheet is smooth, and smoother the longer it renders.** Its

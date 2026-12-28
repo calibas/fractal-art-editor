@@ -82,7 +82,9 @@ and never by smoothness; the measures below are the ones to use.
 **What it does now** ([RENDERER.md](../main/RENDERER.md), *A sheet too thin
 for a pixel to see*): each pixel keeps the exact depth of its nearest sample,
 and one due under one of the amount asks the pixels within 4 of it whether
-theirs lie on a plane. Everything else is the pixel's own counts, as before.
+theirs lie on a plane. Everything else is the pixel's own counts, as before;
+from one of the amount on, all but a sheet that is flat to a twentieth of a
+pixel, which its own counts would pit.
 
 Dimples are the light's changes over 2 to 6 pixels, in percent; see-through is
 how far the colour is from the settled picture's, of 255. The file above,
@@ -90,11 +92,11 @@ how far the colour is from the settled picture's, of 255. The file above,
 
 | | before | tiles | now |
 |---|---|---|---|
-| see-through, 400M | 11 / 19 | 1 / 1 | 6.5 / 2.9 |
+| see-through, 400M | 11 / 18 | 1 / 1 | 5.5 / 3.9 |
 | dimples, 1.6B | 7.5 / 8.4 | 6.7 / 2.5 | 2.9 / 1.2 |
 | dimples, 20B | 1.8 / 1.1 | 5.6 / 7.9 | 1.2 / 0.7 |
 | dimples at density 0.0001 and thickness 0.001, 1.6B | 8.7 / 7.4 | 4.1 / 1.3 | 2.8 / 1.2 |
-| holes in a dense flame (`solid-hard`, 800x600) at 12M / 25M | 0.3 / 0.1% | 4.0 / 0.8% | 0.5 / 0.2% |
+| holes in a dense flame (`solid-hard`, 800x600) at 12M / 25M | 0.3 / 0.1% | 4.0 / 0.8% | 0.3 / 0.1% |
 | time, 1.6B | 5.3 s | 3.6 s | 3.5 s |
 | time, the cup, 400M | 1.3 s | 2.1 s | 1.8 s |
 
@@ -105,12 +107,29 @@ Memory: 12 bytes more a pixel. What was learnt:
   samples are all to one side.
 - **Dimples come from depth read out of slices.** A sheet's samples lie on it
   exactly; the plane through them has no noise.
+- **A low Surface Density never leaves the neighbours.** At 0.0001 a pixel is
+  still due under one of the amount at 40 billion (2x antialiasing), so what
+  the rule gets wrong stays wrong at any length. The user's comparison at
+  those settings found three things that shorter renders had not: a broken
+  line where a sheet turns edge-on (no plane is it there: none steeper than
+  2 pixels a pixel is guessed or drawn now); clumps of dust taken for sheets
+  (a sheet's samples lie on it to a quarter of Surface Thickness and an
+  eighth of a pixel, dust's do not); and pixels that had never asked read as
+  if they had, moving to their nearest sample every epoch. A fourth, at the
+  default settings: small round pits on a smooth sheet, from pixels that had
+  gone back to judging alone.
+- **Judge against a converged picture**, not the build before: 960x540 at 2.5
+  billion has the samples a pixel of 1080p at 10 billion, and 40 billion of
+  the old build is the reference. The error, of 255, before / now: the file
+  above 3.5 / 2.2, the cup lit 15.5 / 15.8, path traced 19.7 / 19.9.
 
 Left:
 - At 100M the sheet is opaque and grainy: 4 pixels in 5 have no sample of it.
-- A dense flame has slightly more dark pixels along its steps at 12M.
 - A very bright line behind a sheet leaves a faint trace of its colour on it:
   5 of 255 at 1.6B in the file above, 1 at 6.4B.
+- At the lowest Surface Density the cup's inner wall has slightly more dark
+  specks near the spire: 0.52% of it at 1080p, 2x antialiasing and 40 billion,
+  0.41% before.
 - At a very low Surface Density a flame's own dust is a surface, as it was;
   it now shows at fewer iterations (the cup at 0.0001).
 - The shadow maps' texels are found as before, by their own samples alone.
