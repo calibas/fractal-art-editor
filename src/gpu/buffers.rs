@@ -2146,34 +2146,18 @@ impl FlameBuffers {
     /// (shaders/solid_surface.wgsl): in front of its range, the range's
     /// slices, behind it.
     pub const SURFACE_SLICES: u32 = 8;
+    /// Words of a cell's counts: its range, those, and its nearest sample.
+    pub const SURFACE_STRIDE: u32 = Self::SURFACE_SLICES + 3;
+    /// Words each pixel tells its neighbours (`hit_main`).
+    pub const SURFACE_TOLD: u32 = 2;
 
     /// Bytes of the cells' ranges and counts, past the shadow maps: the
-    /// pixels' and, for each of `lights` casting lights, a map's texels.
+    /// pixels' and, for each of `lights` casting lights, a map's texels;
+    /// and past them what each pixel tells its neighbours.
     pub fn surface_aux_bytes(width: u32, height: u32, lights: u32) -> u64 {
-        let cells = width as u64 * height as u64 + lights as u64 * (Self::SHADOW_MAP_RES as u64).pow(2);
-        cells * (Self::SURFACE_SLICES as u64 + 2) * 4 + Self::tile_words(width, height) as u64 * 4
-    }
-
-    /// Words a tile keeps (`solid_surface.wgsl`): its surface's depth, its
-    /// slope both ways, how much mass it has and the least of the tiles about
-    /// it, a cell's range and counts, and how far its surface is off the
-    /// plane of those about it.
-    pub const TILE_WORDS: u32 = 32 + 8;
-
-    /// Tiles of `2^shift` pixels a side across a picture.
-    pub fn tile_grid(width: u32, height: u32, shift: u32) -> (u32, u32) {
-        (width.div_ceil(1 << shift), height.div_ceil(1 << shift))
-    }
-
-    /// Words of the tiles, before the ranges and counts: of 4 pixels a side
-    /// (and 16, which come first and need fewer), then of 8; then two for
-    /// each pixel, of what it has seen of the surface its tiles tell it of.
-    pub fn tile_words(width: u32, height: u32) -> u32 {
-        let tiles = |shift| {
-            let (w, h) = Self::tile_grid(width, height, shift);
-            w * h * Self::TILE_WORDS
-        };
-        tiles(2) + tiles(3) + 2 * width * height
+        let pixels = width as u64 * height as u64;
+        let cells = pixels + lights as u64 * (Self::SHADOW_MAP_RES as u64).pow(2);
+        (cells * Self::SURFACE_STRIDE as u64 + pixels * Self::SURFACE_TOLD as u64) * 4
     }
 
     /// Whether `limits` have room for a flame at this size with all it may
@@ -2186,11 +2170,6 @@ impl FlameBuffers {
 
     fn buffer_room(limits: &wgpu::Limits) -> u64 {
         (limits.max_storage_buffer_binding_size as u64).min(limits.max_buffer_size).min(u32::MAX as u64 * 4)
-    }
-
-    /// Pixels to a unit of the world.
-    pub fn world_to_pixels(&self, zoom: f32) -> f64 {
-        self.width.min(self.height) as f64 * 0.25 * zoom.max(1e-6) as f64
     }
 
     /// The cells the surface is found in, `slots` the maps' that cast, in
@@ -2206,21 +2185,16 @@ impl FlameBuffers {
             standing: self.accum_depth_buffer.as_ref()?,
             grid: (self.width, self.height),
             // `project_3d_full`'s.
-            scale: self.world_to_pixels(zoom),
+            scale: self.width.min(self.height) as f64 * 0.25 * zoom.max(1e-6) as f64,
             depth_offset: self.width * self.height * 4,
             aux_offset: self.surface_aux_word_offset(),
-            tile_offset: Some(self.tile_word_offset()),
             maps,
+            lights: lights as u32,
         })
     }
 
     /// Word offset of those ranges and counts.
     pub fn surface_aux_word_offset(&self) -> u32 {
-        self.tile_word_offset() + Self::tile_words(self.width, self.height)
-    }
-
-    /// Word offset of the tiles.
-    fn tile_word_offset(&self) -> u32 {
         self.shadow_map_word_offset() + 4 * Self::SHADOW_MAP_RES * Self::SHADOW_MAP_RES
     }
 

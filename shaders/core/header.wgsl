@@ -243,38 +243,7 @@ fn surface_slices() -> u32 {
 // Where the ranges and counts begin: past the shadow maps' surfaces. The
 // pixels' come first, then each casting light's.
 fn surface_aux_base() -> u32 {
-    return surface_tile_base() + (tile_grid(2u).x * tile_grid(2u).y + tile_grid(3u).x * tile_grid(3u).y) * 40u + 2u * params.width * params.height;
-}
-
-// The tiles (solid_surface.wgsl): blocks of 4, 8 or 16 pixels a side that
-// find a surface too thin for a pixel's own samples to tell. Before the
-// ranges and counts: a tile of 4 or 16 pixels' words, then of 8.
-fn surface_tile_base() -> u32 {
     return params.width * params.height * 5u + 8u + 4u * 1024u * 1024u;
-}
-
-fn tile_grid(shift: u32) -> vec2<u32> {
-    return (vec2<u32>(params.width, params.height) + (1u << shift) - 1u) >> vec2<u32>(shift);
-}
-
-// Count a sample at `at` (pixels) and depth `d` in its tile, at the depth
-// its tile's slope puts it at in the tile's middle: a slope is then as thin
-// as a sheet facing the eye. One iteration in 2^share is.
-fn tile_sample(at: vec2<f32>, d: f32, i: u32) {
-    let shift = (params.depth_prime >> 11u) & 7u;
-    if (shift == 0u || (i & ((1u << ((params.depth_prime >> 14u) & 7u)) - 1u)) != 0u) {
-        return;
-    }
-    let side = f32(1u << shift);
-    let tile = vec2<u32>(at) >> vec2<u32>(shift);
-    var base = surface_tile_base();
-    if (shift == 3u) {
-        base = base + tile_grid(2u).x * tile_grid(2u).y * 40u;
-    }
-    let slot = base + (tile.y * tile_grid(shift).x + tile.x) * 40u;
-    let slope = vec2<f32>(bitcast<f32>(atomicLoad(&histogram[slot + 1u])), bitcast<f32>(atomicLoad(&histogram[slot + 2u])));
-    let level = d - dot(slope, at - (vec2<f32>(tile) + 0.5) * side);
-    let ignored = surface_sample(slot, slot + 5u, level, 32u, false);
 }
 
 // Light-space shadow-map splat (solid rendering Stage 2). Each of up
@@ -315,7 +284,7 @@ fn shadow_map_splat(p: vec3<f32>) {
         let slot = params.width * params.height * 5u + 8u + li * (res * res) + texel;
         var aux = 0u;
         if (ld.w > 1.5) {
-            aux = surface_aux_base() + (params.width * params.height + (u32(ld.w) - 2u) * res * res + texel) * (surface_slices() + 2u);
+            aux = surface_aux_base() + (params.width * params.height + (u32(ld.w) - 2u) * res * res + texel) * (surface_slices() + 3u);
         }
         let ignored = surface_sample(slot, aux, -dot(rel, l_dir), surface_slices(), false);
     }

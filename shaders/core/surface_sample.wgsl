@@ -7,8 +7,9 @@
 //
 // `depth_slot` is the word of the surface; `aux` the cell's range and
 // counts (shaders/solid_surface.wgsl): lo, hi, then `slices` counts --
-// in front of lo, the range's equal slices, from hi on. The surface is
-// then what that pass last found, and this only counts.
+// in front of lo, the range's equal slices, from hi on -- and the nearest
+// sample's depth. The surface is then what that pass last found, and this
+// only counts.
 //
 // A cell with no range yet (lo's bits 0: the first samples after a reset,
 // and always while a drag clears it each frame), or none to have (`aux` 0,
@@ -42,6 +43,10 @@ fn surface_sample(depth_slot: u32, aux: u32, d: f32, slices: u32, quiet: bool) -
                 slice = slices - 1u;
             }
             atomicAdd(&histogram[aux + 2u + slice], 1u);
+            let near = ~surface_order(d);
+            if (near > atomicLoad(&histogram[aux + 2u + slices])) {
+                atomicMax(&histogram[aux + 2u + slices], near);
+            }
             return surface_decode(atomicLoad(&histogram[depth_slot]));
         }
         atomicAdd(&histogram[aux + 2u], 1u);

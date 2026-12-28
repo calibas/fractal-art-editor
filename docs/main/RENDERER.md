@@ -386,24 +386,21 @@ or lighting is active (`SolidShadingSettings::active`, i.e.
   surface moves back only once a sample was due there. When an epoch holds
   over 64 times the samples a cell needs, only one iteration in 2, 4 or
   8 is counted (`SurfacePass::share`): counting is over half a solid's cost.
-- **Tiles: a sheet too thin for a pixel to see.** A thin sheet gives a pixel
-  a fraction of a sample an epoch, and what is behind it showed through for
-  billions of iterations. While a pixel is due fewer than 20
-  (`PIXEL_ENOUGH`), blocks of 16, then 8, then 4 pixels a side
-  (`tile_sample`, core/header.wgsl) are counted besides, in 32 slices of a
-  plane that leans as the surface does, and find surfaces of their own
-  (`tile_main`, `slope_main`; one with no surface where it looked takes its
-  neighbour's, `mend_main`). A pixel takes its tiles' surface unless the
-  samples it and the pixels about it have speak against it (`seen_main`,
-  `is_of`): where a tile lies across an edge, half of what is due is the
-  edge. Two cases are the pixel's own to say: samples bunched in a few
-  pixels are a dense shape's, not a thin sheet's; and a dense surface close
-  behind the tiles' is the relief of one body, of which a tile only knows the
-  highest part. The tiles' word is worth 8 samples (`TILE_SAY`), so it fades
-  as a pixel's own gather.
-- **Healing.** A pixel whose surface lies past where it looked takes that of
-  the nearest pixel that knows its own, if its samples leave room for it
-  (`heal_main`). Alone it finds it too, but in epochs, and those grow.
+- **A sheet too thin for a pixel to see** (`sheet_about`,
+  `pixel_main`). A thin sheet gives a pixel a fraction of a sample an epoch,
+  and what is behind it would show through for billions of iterations. So
+  each pixel also keeps the depth of the nearest sample it had, this epoch
+  and before (`hit_main`, `keep_main`), and while it is due under one of the
+  amount (`ALONE`) it looks at those of the pixels within 3 or 4 of it. A
+  thin sheet's samples lie on a plane, however few; strays seldom do. The
+  nearest plane that enough of them lie on, dense enough for the amount, is
+  the pixel's surface if it has a sample of it, or if the pixels that do are
+  all about it (past an edge they are to one side), and it has not missed
+  too many it was due. Where they lie on the plane to a fraction of a
+  pixel, the plane is the depth: there is no noise in it for the light to
+  show. In every other case, and from one amount on, the pixel's own counts
+  decide, as above. No search before the seventh epoch (`LISTENS`): a render
+  has drawn nothing until then.
 - **Occlusion.** A sample deeper than the surface by more than
   `surface_thickness` has its weight scaled by
   `1 − solid_strength × opacity`. The surface is taken where the sample is
@@ -951,7 +948,7 @@ Per pixel, for a `with_palette_size` renderer at the frame's size:
 | histogram + scratch histogram | 32 | always |
 | accumulator pair (`Rgba32Float`) | 32 | always |
 | `fractal_texture` (`Rgba8Unorm`) | 4 | always (also for `for_tail`) |
-| solid depth region, its counts, tiles + accumulator depth | 68.5, plus 16 MiB of shadow maps and 40 MiB of counts a casting light | solid or lit 3D |
+| solid depth region, its counts + accumulator depth | 60, plus 16 MiB of shadow maps and 44 MiB of counts a casting light | solid or lit 3D |
 | shade pass (four `Rgba32Float`) | 64 | lazily, once a lit solid runs |
 | path tracer (four `Rgba32Float` and its sum), plus 470 MB of light grid | 80 | a path traced 3D flame |
 | DoF pass (four `Rgba32Float`) | 64 | lazily, once solid DoF runs |

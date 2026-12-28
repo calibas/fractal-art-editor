@@ -93,11 +93,8 @@ struct AccumulateParams {
     persp: f32,
     // Whether the solid is lit (its shade pass runs).
     lit: u32,
-    // `find_main`: the cells' tiles, log2 of their side (0: none) and, from
-    // the fourth bit, one sample in 2^this is counted in them; and the word
-    // they begin at.
-    tiles: u32,
-    tile_offset: u32,
+    _pad5: f32,
+    _pad6: f32,
     // Effective world→camera rotation rows (world = Σ cam_i · row_i +
     // cam_pos; see shade_pass.rs::effective_camera_rows).
     cam_row0: vec4<f32>,
@@ -169,25 +166,9 @@ fn sm_splat(wpos: vec3<f32>) {
         let tx = min(u32(mu * f32(res)), res - 1u);
         let ty = min(u32(mv * f32(res)), res - 1u);
         let texel = (u32(ld.w) - 2u) * (res * res) + ty * res + tx;
-        let aux = ap.aux_offset + (ap.bound_width * ap.bound_height + texel) * (ap.slices + 2u);
+        let aux = ap.aux_offset + (ap.bound_width * ap.bound_height + texel) * (ap.slices + 3u);
         let ignored = surface_sample(ap.maps_offset + texel, aux, -dot(rel, l_dir), ap.slices, false);
     }
-}
-
-// `tile_sample` (core/header.wgsl), of the search's cells.
-fn find_tile(at: vec2<f32>, d: f32, i: u32) {
-    let shift = ap.tiles & 7u;
-    if (shift == 0u || (i & ((1u << (ap.tiles >> 3u)) - 1u)) != 0u) {
-        return;
-    }
-    let size = vec2<u32>(ap.bound_width, ap.bound_height);
-    let across = (size + (1u << shift) - 1u) >> vec2<u32>(shift);
-    let of_four = (size + 3u) >> vec2<u32>(2u);
-    let tile = vec2<u32>(at) >> vec2<u32>(shift);
-    let slot = ap.tile_offset + (select(0u, of_four.x * of_four.y, shift == 3u) + tile.y * across.x + tile.x) * 40u;
-    let slope = vec2<f32>(bitcast<f32>(atomicLoad(&histogram[slot + 1u])), bitcast<f32>(atomicLoad(&histogram[slot + 2u])));
-    let level = d - dot(slope, at - (vec2<f32>(tile) + 0.5) * f32(1u << shift));
-    let ignored = surface_sample(slot, slot + 5u, level, 32u, false);
 }
 
 // Solid rendering, before anything is plotted: where each pixel's surface
@@ -203,8 +184,7 @@ fn find_main(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
     let cell = (u32(s.y) / ap.cell) * ap.bound_width + u32(s.x) / ap.cell;
-    let ignored = surface_sample(cell, ap.aux_offset + cell * (ap.slices + 2u), s.depth, ap.slices, false);
-    find_tile(vec2<f32>(s.x, s.y) / f32(ap.cell), s.depth, gid.x);
+    let ignored = surface_sample(cell, ap.aux_offset + cell * (ap.slices + 3u), s.depth, ap.slices, false);
     if (ap.shadow_count > 0u) {
         let cpos = sm_reconstruct(floor(s.x), floor(s.y), s.depth);
         sm_splat(ap.cam_pos.xyz

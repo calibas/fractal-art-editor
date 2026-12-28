@@ -350,7 +350,8 @@ word 0                          RGBD: 4 words a pixel, W×H×4 words
 W×H×4                           depth: 1 word a pixel (inverted ordered-float, 0 = none)
 W×H×5                           8-word tail: bounding box (words 0–5), occlusion survival (6–7)
 W×H×5 + 8                       4 shadow maps, 1024 × 1024 words each
-W×H×5 + 8 + 4·1024²             ranges and counts: 10 words a pixel, then 10 a texel of each casting light's map
+W×H×5 + 8 + 4·1024²             ranges and counts: 11 words a pixel, then 11 a texel of each casting light's map
+  then                          2 words a pixel, what it tells its neighbours
   ─ or, with the census ─
 W×H×4                           census::TOTAL_WORDS counters (about 126 KB)
 ```
@@ -368,14 +369,12 @@ W×H×4                           census::TOTAL_WORDS counters (about 126 KB)
   hold the surface's opacity, 15 = whole. The word is the cell's surface,
   found from the counts ([RENDERER.md](RENDERER.md), *Solid rendering*).
 - **Ranges and counts** (`surface_aux_bytes`): `lo`, `hi`, and
-  `SURFACE_SLICES` (8) counts a cell, cleared at each epoch's end. Absent
+  `SURFACE_SLICES` (8) counts a cell, and its nearest sample, cleared at
+  each epoch's end (`SURFACE_STRIDE`). Past them, for each pixel
+  (`SURFACE_TOLD`): the depth of a sample it has of its surface, or how
+  many it was due and has not had of one taken from its neighbours; and
+  the depth of its nearest this epoch. Absent
   (`surface_lights` is `None`) where the binding has no room for them.
-- **Tiles** (`tile_words`, 20.5 bytes a pixel), before the ranges and
-  counts: 40 words a tile (`TILE_WORDS`: the surface's depth, its slope both
-  ways, its mass and the least about it, `lo`, `hi`, 32 counts, and how far
-  it is off the plane of its neighbours), those of 4 pixels a side or 16,
-  then those of 8; then two words a pixel, what it has seen of its tiles'
-  surface.
 - **The 8-word tail**: the world bounding box as ordered-float
   `atomicMax` pairs (max and negated min per axis, from 1 thread in 16)
   and the occlusion-survival sums (1 thread in 1024). Read back 32
@@ -505,7 +504,7 @@ Per pixel, at the size the buffers were built for:
 
 | resource | bytes a pixel |
 | --- | --- |
-| histogram (RGBD) | 16 (60 with the depth region and its counts, plus 16 MiB of shadow maps, 40 MiB of counts a casting light and 32 bytes) |
+| histogram (RGBD) | 16 (72 with the depth region and its counts, plus 16 MiB of shadow maps, 44 MiB of counts a casting light and 32 bytes) |
 | scratch histogram | 16 |
 | accumulator pair | 32 |
 | accumulator depth | 4, with the depth region |

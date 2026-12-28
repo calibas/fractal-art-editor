@@ -68,36 +68,51 @@ and says so in the log.
 Reported on `output/jwf-rando-solid1.fae`: a curved sheet in front stayed
 transparent up to about 5 billion iterations. The amount that makes a surface
 is there 0.19 of a sample a pixel at 100M (1920x1080), so whether a pixel had
-one was luck. Blocks of 16, 8 and 4 pixels now find surfaces besides, and tell
-their pixels ([RENDERER.md](../main/RENDERER.md), *Tiles*). The sheet is opaque
-at 100M, grainy; at 400M it is cleaner than the old picture at 6.4B.
+one was luck; and one whose first samples were of what is behind crept
+towards the front, four ranges an epoch.
 
-What was learnt on the way:
-- **A pixel's old depth may be a tile's.** `find` held a pixel at its old depth
-  while it was due under 3 samples, "the nearest sample stands"; with tiles
-  that depth was often their guess. It caused most of the holes in dense
-  flames. The rule holds only where there are no tiles.
-- **A tile knows the highest part of a dense, stepped shape, no more.** Its
-  depth profile does not tell that from a thin sheet (tried); how its samples
-  are spread over the pixels does, and so does a dense surface of the pixel's
-  own close behind.
-- **Pixels must listen from the first epoch.** To wait for the ninth gives
-  dense flames their old quality at 12M, and the reported sheet its old glass
-  at 100M (tried, measured, not kept).
+**First answer, withdrawn: tiles.** Blocks of 16, 8 and 4 pixels found
+surfaces and told their pixels. The sheet was opaque, and everything was
+worse: dimpled at any length, black rectangles at the edges at a low Surface
+Density, artifacts where a surface curves. Two causes: a block's depth is one
+value for many pixels, and it gave way to the pixels' own by the amount due,
+which at a density of 0.0001 never comes. It was judged by opacity and holes,
+and never by smoothness; the measures below are the ones to use.
 
-| | before | now |
-|---|---|---|
-| the reported file, 1.6B, 1920x1080 | 3.05 s | 3.7 s |
-| the cup, 400M | 1.3 s | 2.1 s |
-| the cup, 6B | 16.6 s | 20.7 s |
-| holes in a dense flame (`solid-hard`, 800x600) at 12M / 25M / 100M | 0.3 / 0.1 / 0.0% | 4.0 / 0.8 / 0.1% |
+**What it does now** ([RENDERER.md](../main/RENDERER.md), *A sheet too thin
+for a pixel to see*): each pixel keeps the exact depth of its nearest sample,
+and one due under one of the amount asks the pixels within 4 of it whether
+theirs lie on a plane. Everything else is the pixel's own counts, as before.
 
-Memory: 20.5 bytes more a pixel. Left:
-- A dense flame is grainier than it was below about 25 samples a pixel, so in
-  thumbnails and for the first moments of the live view.
-- Ragged specks at some edges of thin sheets at 400M, and shallow bumps.
-- Why the cup costs 60% more is not known (contention on the tiles' counts
-  is the first guess).
+Dimples are the light's changes over 2 to 6 pixels, in percent; see-through is
+how far the colour is from the settled picture's, of 255. The file above,
+1920x1080, its front sheet / the one behind:
+
+| | before | tiles | now |
+|---|---|---|---|
+| see-through, 400M | 11 / 19 | 1 / 1 | 6.5 / 2.9 |
+| dimples, 1.6B | 7.5 / 8.4 | 6.7 / 2.5 | 2.9 / 1.2 |
+| dimples, 20B | 1.8 / 1.1 | 5.6 / 7.9 | 1.2 / 0.7 |
+| dimples at density 0.0001 and thickness 0.001, 1.6B | 8.7 / 7.4 | 4.1 / 1.3 | 2.8 / 1.2 |
+| holes in a dense flame (`solid-hard`, 800x600) at 12M / 25M | 0.3 / 0.1% | 4.0 / 0.8% | 0.5 / 0.2% |
+| time, 1.6B | 5.3 s | 3.6 s | 3.5 s |
+| time, the cup, 400M | 1.3 s | 2.1 s | 1.8 s |
+
+Memory: 12 bytes more a pixel. What was learnt:
+- **The nearest sample is a sheet's only while samples are few.** From about
+  one of the amount on it is dust's; the pixel must then judge alone.
+- **A guess is for a pixel that is surrounded.** Past a sheet's edge the
+  samples are all to one side.
+- **Dimples come from depth read out of slices.** A sheet's samples lie on it
+  exactly; the plane through them has no noise.
+
+Left:
+- At 100M the sheet is opaque and grainy: 4 pixels in 5 have no sample of it.
+- A dense flame has slightly more dark pixels along its steps at 12M.
+- A very bright line behind a sheet leaves a faint trace of its colour on it:
+  5 of 255 at 1.6B in the file above, 1 at 6.4B.
+- At a very low Surface Density a flame's own dust is a surface, as it was;
+  it now shows at fewer iterations (the cup at 0.0001).
 - The shadow maps' texels are found as before, by their own samples alone.
 
 **Limits**

@@ -875,7 +875,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                     if (sproj.pixel.x >= 0 && sproj.pixel.x < i32(params.width) &&
                         sproj.pixel.y >= 0 && sproj.pixel.y < i32(params.height)) {
                         let s_idx = u32(sproj.pixel.y) * params.width + u32(sproj.pixel.x);
-                        let s_ignored = surface_sample(params.width * params.height * 4u + s_idx, surface_aux_base() + s_idx * (surface_slices() + 2u), -sproj.camera_space.z, surface_slices(), surface_quiet);
+                        let s_ignored = surface_sample(params.width * params.height * 4u + s_idx, surface_aux_base() + s_idx * (surface_slices() + 3u), -sproj.camera_space.z, surface_slices(), surface_quiet);
                     }
                 }
                 // ...and the emitted geometry casts shadows too.
@@ -1210,8 +1210,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 // with the extra region only when this shader is built),
                 // the pixel's surface; its range and counts are past the
                 // shadow maps (`surface_sample`).
-                let solid_near = surface_sample(params.width * params.height * 4u + pixel_idx, surface_aux_base() + pixel_idx * (surface_slices() + 2u), solid_d, surface_slices(), surface_quiet);
-                tile_sample(vec2<f32>(f32(pixel_idx % params.width), f32(pixel_idx / params.width)) + min(proj.within, vec2<f32>(0.99)), solid_d, i);
+                let solid_near = surface_sample(params.width * params.height * 4u + pixel_idx, surface_aux_base() + pixel_idx * (surface_slices() + 3u), solid_d, surface_slices(), surface_quiet);
                 var solid_occ = 1.0;
                 if ((params.depth_prime & 1u) != 0u) {
                     // Priming batch right after a reset: record depth only,
