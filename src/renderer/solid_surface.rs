@@ -542,6 +542,46 @@ pub(crate) mod tests {
         assert!(outside > 0.9);
     }
 
+    /// **Less than Surface Density is no surface, however long the render.**
+    /// A flat sheet before the floor, with two thirds of the amount: a pixel's
+    /// samples lie on it exactly, and it still hides nothing. With the
+    /// sheet's plane deciding where the surface is, and not only how deep, it
+    /// hid the floor.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_sheet_under_the_density_is_none() {
+        const N: u32 = 480;
+        let (device, queue) = pollster::block_on(crate::probe::run::open_device("faint solid")).expect("a GPU");
+        let mut cfg = thin_ball();
+        let sheet = &mut cfg.flame.transforms[0];
+        sheet.variations.clear();
+        sheet.variation_order.clear();
+        sheet.variation_params.clear();
+        sheet.set_variation("square", 3.0);
+        sheet.set_variation("ztranslate", 2.0);
+        // The floor's share of the light within the sheet.
+        let mut floor = |density: f32| -> f64 {
+            cfg.surface_density = density;
+            let job = crate::renderer::RenderJob::new(&cfg, N, N).with_iterations(200_000_000);
+            let rgba = pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).expect("a render").rgba_data;
+            let (mut blue, mut all) = (0.0, 0.0);
+            for (i, p) in rgba.chunks_exact(4).enumerate() {
+                let (x, y) = (i as u32 % N, i as u32 / N);
+                if x.abs_diff(N / 2).max(y.abs_diff(N / 2)) < 60 {
+                    all += 1.0;
+                    blue += p[2] as f64 / f64::max(p[0] as f64 + p[2] as f64, 1.0);
+                }
+            }
+            blue / all
+        };
+        // The sheet's is 0.015.
+        let (solid, none) = (floor(0.006), floor(0.022));
+        println!("  the floor is {solid:.3} of the light behind a sheet, {none:.3} behind one under the density");
+        assert!(solid < 0.05);
+        // 0.50; 0.17 where the plane decided.
+        assert!(none > 0.4);
+    }
+
     /// **A dense surface has no holes at a preview's length.** This one is
     /// blocks at many heights, each pixel with samples to spare. A pixel that
     /// takes the block beside it for its own surface keeps none of its own

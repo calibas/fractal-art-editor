@@ -400,8 +400,9 @@ or lighting is active (`SolidShadingSettings::active`, i.e.
   pixel, the plane is the depth: there is no noise in it for the light to
   show. Dust is no sheet (its samples do not lie on a plane that closely),
   and one turned edge-on is left to its own counts. In every other case the
-  pixel's own counts decide, as above; and from one amount on they decide
-  all but a sheet its samples lie on to a twentieth of a pixel (`FLAT`). No
+  pixel's own counts decide, as above; and from one amount on they always
+  decide where the surface is, and a sheet the samples lie on to a twentieth
+  of a pixel (`FLAT`) only its exact depth. No
   search before the seventh epoch (`LISTENS`): a render has drawn nothing
   until then.
 - **Occlusion.** A sample deeper than the surface by more than

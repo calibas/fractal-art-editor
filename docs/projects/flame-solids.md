@@ -83,8 +83,9 @@ and never by smoothness; the measures below are the ones to use.
 for a pixel to see*): each pixel keeps the exact depth of its nearest sample,
 and one due under one of the amount asks the pixels within 4 of it whether
 theirs lie on a plane. Everything else is the pixel's own counts, as before;
-from one of the amount on, all but a sheet that is flat to a twentieth of a
-pixel, which its own counts would pit.
+from one of the amount on they always say where the surface is, and a sheet
+flat to a twentieth of a pixel gives only its exact depth, which the counts
+would pit.
 
 Dimples are the light's changes over 2 to 6 pixels, in percent; see-through is
 how far the colour is from the settled picture's, of 255. The file above,
@@ -117,7 +118,9 @@ Memory: 12 bytes more a pixel. What was learnt:
   eighth of a pixel, dust's do not); and pixels that had never asked read as
   if they had, moving to their nearest sample every epoch. A fourth, at the
   default settings: small round pits on a smooth sheet, from pixels that had
-  gone back to judging alone.
+  gone back to judging alone. The first cure let the plane decide there too,
+  and long renders then ignored Surface Density: a wall thinner than it was
+  solid at 40 billion.
 - **Judge against a converged picture**, not the build before: 960x540 at 2.5
   billion has the samples a pixel of 1080p at 10 billion, and 40 billion of
   the old build is the reference. The error, of 255, before / now: the file

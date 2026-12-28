@@ -66,9 +66,9 @@ struct SurfaceParams {
 const TOLD: u32 = 2u;
 const NONE: u32 = 256u;
 
-// A pixel due this many of the amount judges alone, but for a sheet its
-// samples lie on to a twentieth of a pixel (`FLAT`): what depth it reads out
-// of its slices pits one.
+// A pixel due this many of the amount judges alone where its surface is. The
+// depth it reads out of its slices still pits a sheet, so where its samples
+// lie on one to a twentieth of a pixel (`FLAT`), it takes the sheet's.
 const ALONE: f32 = 1.0;
 const FLAT: f32 = 0.05;
 
@@ -451,7 +451,7 @@ fn settle(cell: u32, sheet: Sheet) {
     if (su.told_offset != 0u) {
         var keeps = histogram[tells];
         let now = histogram[tells + 1u];
-        if (su.listens != 0u && (amount < ALONE || sheet.ok)) {
+        if (su.listens != 0u && amount < ALONE) {
             let missed = select(f32(keeps) / 64.0, 0.0, keeps >= NONE);
             let pixel = su.pixel * zr;
             if (sheet.ok) {
@@ -483,6 +483,21 @@ fn settle(cell: u32, sheet: Sheet) {
             }
         } else {
             keeps = now;
+            // Its sheet's, if it is as deep as its counts say to look, or if
+            // they had the amount by there. Not one in front of that: such a
+            // sheet has less than the amount.
+            let near = max(su.thickness, su.pixel * zr) + abs(sheet.lean.x) + abs(sheet.lean.y);
+            var upto = 0.0;
+            let from_d = bitcast<f32>(histogram[aux]);
+            let step = (bitcast<f32>(histogram[aux + 1u]) - from_d) / f32(k - 2u);
+            for (var i = 0u; i < k; i = i + 1u) {
+                if (from_d + (f32(i) - 1.0) * step <= sheet.d) {
+                    upto = upto + f32(histogram[aux + 2u + i]);
+                }
+            }
+            if (sheet.ok && ((sheet.d > found.d - near && sheet.d < found.hi + near) || (looked && upto >= amount))) {
+                found.d = sheet.d;
+            }
             // All it counted lies past where it looked: from its nearest.
             if (looked && now != 0u && total > 0.0 && f32(histogram[aux + 1u + k]) == total) {
                 let d = decode(now);
