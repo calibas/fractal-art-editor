@@ -3,8 +3,8 @@
 Proposed 2026-12-27, after [flame-solids.md](flame-solids.md) (the surface
 by mass, on the branch `flame-solids`). Decided the same day, all as
 recommended (*Decisions*). Built so far: 1, previews, and 2, gaps, the same
-day. The prototype of 3, path tracing, is made and measured, and waits for a
-decision (*What the prototype showed*). The aim, in the user's words: "give the 3D flames first-class treatment".
+day, and merged (PR #204). 3, path tracing, goes on in
+[flame-path-tracing.md](flame-path-tracing.md). The aim, in the user's words: "give the 3D flames first-class treatment".
 
 ## 1. High-quality previews in the live view
 
@@ -179,4 +179,4 @@ tiers terrains have: Lit, Path Traced, Auto).
 | N2 | 2x at once, or once the picture rests? | Once it rests |
 | N3 | Gap size in the world's units? | Yes, replacing the pixel setting in the panel |
 | N4 | Path tracing: the prototype before any interface? | Yes |
-| N5 | Path tracing: go on from the prototype? | Open; recommended: yes, speed first |
+| N5 | Path tracing: go on from the prototype? | Yes, speed first (2026-12-27) |

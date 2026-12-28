@@ -9,6 +9,9 @@ pub mod raw;
 pub mod render;
 pub mod shade_pass;
 pub mod gap_pass;
+pub(crate) mod light_grid;
+#[cfg(feature = "terrain")]
+pub(crate) mod flame_path;
 pub mod solid_surface;
 pub mod sticky;
 pub mod tail;

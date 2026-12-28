@@ -458,7 +458,7 @@ const BATCH_SIZE: u32 = 4;
 /// Dispatches, an eighth the size, that look for a solid's surface before
 /// a render plots anything (`FlameRenderer::set_surface_primes`): the first
 /// finds each pixel's range of depths, the rest close it.
-const SURFACE_PRIMES: u32 = 8;
+pub(crate) const SURFACE_PRIMES: u32 = 8;
 
 /// The most dispatches a render keeps queued on the GPU (see the render
 /// loop): two, so the next is always waiting when one finishes.
@@ -660,6 +660,7 @@ pub async fn render_with(
 
     #[cfg(test)]
     renderer.set_persistent_orbits(!job.restarted_orbits);
+    renderer.want_light_grid(job.config.flame_traced());
     renderer.load_config(
         device,
         &mut encoder,
@@ -681,7 +682,7 @@ pub async fn render_with(
     // read the measured AABB back, re-freeze the fit, and restart
     // accumulation — cheap relative to the full render, and without it a
     // zoom-guessed fit wastes map resolution (or clips the attractor).
-    if renderer.shadow_capture_wanted() {
+    if renderer.needs_bounds() {
         let warmup_batches = 6u32;
         for _ in 0..warmup_batches {
             let mut enc = device.create_command_encoder(&CommandEncoderDescriptor {
@@ -906,6 +907,13 @@ pub async fn render_with(
         job.config.camera_y,
         job.config.camera_z,
     );
+    #[cfg(feature = "terrain")]
+    if shade_ran && job.config.flame_traced() {
+        // The tracer lights the surfaces the shade pass just did.
+        let lit = std::mem::replace(&mut tonemap_encoder, device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Final Tonemap") }));
+        queue.submit(Some(lit.finish()));
+        trace_flame(renderer, device, queue, job.config, job.shares_gpu, progress).await?;
+    }
     // Post-process DoF (solid mode) between shade and density
     // effects/tonemap — same ordering as the interactive frame.
     let dof_ran = renderer.run_dof_pass(
@@ -953,6 +961,28 @@ pub async fn render_with(
         raw,
         records: None,
     })
+}
+
+/// Path trace the solid a flame's shade pass lit to its last sample, and
+/// put it in the lit picture's place. A dispatch at a time, each as long as
+/// the GPU can be kept from others: a window's beside it, or its driver's
+/// patience.
+#[cfg(feature = "terrain")]
+async fn trace_flame(renderer: &mut FlameRenderer, device: &Device, queue: &Queue, config: &FractalConfig, shares_gpu: bool, progress: &dyn RenderProgress) -> Result<(), RenderError> {
+    if !renderer.begin_path(device, queue, config) {
+        log::warn!("Render: no light grid to path trace this flame through; it stays lit");
+        return Ok(());
+    }
+    crate::gpu::settled(device, queue).await;
+    let start = web_time::Instant::now();
+    let aim = if shares_gpu { 0.02 } else { 0.1 };
+    if !renderer.finish_path(device, queue, aim, |_| !progress.is_cancelled()).await {
+        return Err(RenderError::Cancelled);
+    }
+    renderer.show_path(device, queue, true);
+    let samples = renderer.path().map_or(0, |p| p.samples());
+    log::info!("Render: path traced {samples} samples a pixel in {:.2} s", start.elapsed().as_secs_f64());
+    Ok(())
 }
 
 /// Render one simulation still: seed, run exactly `sim.steps`, colour.

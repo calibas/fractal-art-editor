@@ -95,6 +95,11 @@ impl App {
                 }
             }
             RenderMode::TwoD | RenderMode::ThreeD => match self.flame_renderer.as_ref() {
+                // A finished 3D flame's path tracer.
+                Some(renderer) if config.flame_traced() && renderer.path_progress().is_some() => {
+                    let (samples, target, fraction) = renderer.path_progress().unwrap_or_default();
+                    RenderProgress::PathTrace { samples, target, fraction }
+                }
                 Some(renderer) => RenderProgress::Flame {
                     done: renderer.total_iterations(),
                     target: self.rest_aa.target(config.max_iterations),

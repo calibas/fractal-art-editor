@@ -30,11 +30,13 @@ pub fn render_lighting_panel_content(ui: &mut egui::Ui, config_manager: &mut Con
         section(ui, "lighting.rendering", &mut |ui| {
             super::escape_panel::show_render_tier(ui, config_manager, &pt, &paths, tier_path.clone(), tier, id)
         });
-        section(ui, "lighting.sky", &mut |ui| {
-            // An HDRI sky: a solid's or a terrain's.
-            let mapped = environment(ui, config_manager, &pt, &paths);
-            super::escape_panel::show_sky(ui, config_manager, config.background_color, &pt, &paths, tier, mapped)
-        });
+        // A flame's lit tier has no sky but the background.
+        if !(rig.flame && tier == crate::config::escape::RenderTier::Lit) {
+            section(ui, "lighting.sky", &mut |ui| {
+                let mapped = environment(ui, config_manager, &pt, &paths);
+                super::escape_panel::show_sky(ui, config_manager, config.background_color, &pt, &paths, tier, mapped)
+            });
+        }
     }
     // A 3D flame's Shading first: its strength is what turns the shade
     // pass on, and every row after it reads as its.
@@ -46,7 +48,7 @@ pub fn render_lighting_panel_content(ui: &mut egui::Ui, config_manager: &mut Con
         section(ui, "lighting.shading", &mut |ui| shading(ui, config_manager, &config, view, &rig));
     }
     section(ui, "lighting.shadows", &mut |ui| shadows(ui, config_manager, &config, view, &rig));
-    section(ui, "lighting.material", &mut |ui| material(ui, config_manager, &rig));
+    section(ui, "lighting.material", &mut |ui| material(ui, config_manager, &rig, !rig.flame || config.flame_traced()));
     if matches!(view, ViewKind::Flame3d | ViewKind::EscapeTerrain) {
         section(ui, "lighting.surface", &mut |ui| surface(ui, config_manager, &config, view));
     }
@@ -276,7 +278,8 @@ fn shadows(ui: &mut egui::Ui, config_manager: &mut ConfigManager, config: &Fract
 /// and every tier reads all of it. The diffuse and the highlight are the
 /// rig's (taking an untouched one over); the coat and the glow are not,
 /// and leave it untouched.
-fn material(ui: &mut egui::Ui, config_manager: &mut ConfigManager, rig: &Rig) {
+/// `bounces`: light bounces in it, in some tier.
+fn material(ui: &mut egui::Ui, config_manager: &mut ConfigManager, rig: &Rig, bounces: bool) {
     let shading = &rig.shown;
     rig.slider(ui, config_manager, ConfigPath::SolidDiffuse, "view.solid_diffuse", "view.material_diffuse_tip", shading.diffuse, 0.0..=2.0, 0.01);
     rig.slider(ui, config_manager, ConfigPath::SolidSpecular, "view.material_highlight", "view.material_highlight_tip", shading.specular, 0.0..=2.0, 0.01);
@@ -289,9 +292,9 @@ fn material(ui: &mut egui::Ui, config_manager: &mut ConfigManager, rig: &Rig) {
     };
     coat(ui, config_manager, ConfigPath::SolidGloss, "view.material_gloss", "view.material_gloss_tip", shading.gloss, 0.0..=1.0);
     coat(ui, config_manager, ConfigPath::SolidMetallic, "view.material_metallic", "view.material_metallic_tip", shading.metallic, 0.0..=1.0);
-    // The albedo's scale: what the path tracer's bounces keep. Not a 3D
-    // flame's, which has no bounces (its Diffuse darkens it alike).
-    if !rig.flame {
+    // The albedo's scale: what the path tracer's bounces keep. Not a lit
+    // 3D flame's, which has none (its Diffuse darkens it alike).
+    if bounces {
         coat(ui, config_manager, ConfigPath::SolidReflectance, "view.material_reflectance", "view.material_reflectance_tip", shading.reflectance, 0.0..=1.0);
     }
     if shading.gloss > 0.0 || shading.metallic > 0.0 {
@@ -730,6 +733,21 @@ mod tests {
         let lighting = lighting_text(&c);
         assert!(!has(&lighting, "Occlusion Reach") && !has(&lighting, &t!("view.occlusion_strength")));
         assert!(has(&lighting, "Shadow Sharpness"));
+    }
+
+    /// A 3D flame's sky and its bounces are drawn where they are traced.
+    #[cfg(feature = "terrain")]
+    #[test]
+    fn a_traced_flames_sky_is_drawn() {
+        let mut c = FractalConfig::default();
+        c.render_mode = RenderMode::ThreeD;
+        c.solid_shading.shading_strength = 1.0;
+        let traced = ["lighting.sky", "view.material_reflectance", "escape_panel.terrain_samples"];
+        let lit = lighting_text(&c);
+        assert!(has(&lit, &t!("lighting.rendering")) && !traced.iter().any(|k| has(&lit, &t!(*k))), "{lit:?}");
+        c.flame_tier = crate::config::escape::RenderTier::Auto;
+        let text = lighting_text(&c);
+        assert!(traced.iter().all(|k| has(&text, &t!(*k))), "{text:?}");
     }
 
     /// A terrain's surface texture and its lake are the panel's Surface,

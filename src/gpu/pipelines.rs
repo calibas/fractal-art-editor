@@ -529,6 +529,7 @@ impl FlamePipelines {
         cylinder_rates: bool,
         leak_probe: bool,
         persistent_orbits: bool,
+        light_grid: bool,
     ) -> bool {
         // Census is renderer state, not config state — a .fflame cannot
         // ask to be instrumented. Threaded from FlameRenderer::census.
@@ -568,6 +569,7 @@ impl FlamePipelines {
         // Renderer state too, until it is on for every render
         // (docs/archive/projects/persistent-orbits.md step 5).
         constants.persistent_orbits = persistent_orbits;
+        constants.light_grid = light_grid && constants.solid_enabled;
         self.shader_cache.ensure_current_full(
             device,
             &config.flame,
@@ -985,6 +987,17 @@ fn compute_layout_entries() -> Vec<BindGroupLayoutEntry> {
                 },
                 count: None,
             },
+            // The light grid (`renderer::light_grid`), under LIGHT_GRID.
+            BindGroupLayoutEntry {
+                binding: 17,
+                visibility: ShaderStages::COMPUTE,
+                ty: BindingType::Buffer {
+                    ty: BufferBindingType::Storage { read_only: false },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
             // Enumerated cylinders (docs/archive/deep-zoom/flame-deep-zoom.md
             // stage 2). Declared by the shader only under
             // CYLINDER_TARGETING; the layout always carries it.
@@ -1113,6 +1126,11 @@ fn compute_entries(buffers: &super::buffers::FlameBuffers) -> Vec<BindGroupEntry
             BindGroupEntry {
                 binding: 16,
                 resource: buffers.coverage_buffer.as_entire_binding(),
+            },
+            // The light grid (real, or any buffer: no shader reads it then).
+            BindGroupEntry {
+                binding: 17,
+                resource: buffers.light_grid.as_ref().unwrap_or(&buffers.coverage_buffer).as_entire_binding(),
             },
             // Cylinder table (real or dummy).
             BindGroupEntry {

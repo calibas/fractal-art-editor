@@ -210,6 +210,8 @@ fn gap_in_pixels(points: u32, pixel_scale: f32) -> u32 {
 
 pub struct ShadePass {
     pipeline: ComputePipeline,
+    /// `surface_main`, made on its first run.
+    surface_pipeline: std::cell::OnceCell<ComputePipeline>,
     bind_group_layout: BindGroupLayout,
     params_buffer: Buffer,
     // Normal-estimation + à-trous smoothing pipelines (full-image paths).
@@ -221,7 +223,7 @@ pub struct ShadePass {
     /// distinct buffers because queue writes flatten before dispatches.
     atrous_params: [Buffer; 3],
     /// Full-image (normal.xyz, depth) ping-pong; sized (w, h) when present.
-    normal_texs: Option<(u32, u32, [(Texture, TextureView); 2])>,
+    normal_texs: Option<NormalTextures>,
     /// The last `ShadeParams` written, for the D7 gate. A solid render
     /// is not bit-reproducible (the in-batch depth race), so "the
     /// extension changes nothing when nothing is supplied" cannot be
@@ -251,7 +253,16 @@ pub struct ShadePass {
     /// The rows of the output the next `run_region` shades, from and how
     /// many ([`Self::set_band`]).
     band: std::cell::Cell<(u32, u32)>,
+    /// As `normal_texs`, for a band and [`NORMALS_MARGIN`] about it, by the
+    /// width and rows there is room for.
+    band_normals: std::cell::RefCell<Option<NormalTextures>>,
 }
+
+type NormalTextures = (u32, u32, [(Texture, TextureView); 2]);
+
+/// Rows about a band whose normals are made with its own (normals.wgsl and
+/// shade.wgsl know it): the smoothing reaches 14.
+const NORMALS_MARGIN: u32 = 32;
 
 /// The density, in samples a pixel of the whole picture, that shows as a
 /// surface's full colour under `SolidShadingSettings::even_brightness`:
@@ -266,7 +277,7 @@ impl ShadePass {
         for b in &self.atrous_params {
             b.destroy();
         }
-        if let Some((_, _, texs)) = &self.normal_texs {
+        for (_, _, texs) in [&self.normal_texs, &*self.band_normals.borrow()].into_iter().flatten() {
             for (t, _) in texs {
                 t.destroy();
             }
@@ -531,6 +542,7 @@ impl ShadePass {
 
         Self {
             pipeline,
+            surface_pipeline: Default::default(),
             bind_group_layout,
             params_buffer,
             normals_pipeline,
@@ -551,6 +563,7 @@ impl ShadePass {
             even_density: 0.0,
             depth_cell: 1,
             band: std::cell::Cell::new((0, u32::MAX)),
+            band_normals: Default::default(),
         }
     }
 
@@ -574,6 +587,11 @@ impl ShadePass {
     /// is a set number of times.
     pub fn set_even_density(&mut self, sample_density: f32) {
         self.even_density = sample_density * EVEN_DENSITY;
+    }
+
+    /// The density a surface of even brightness shows at.
+    pub fn even_density(&self) -> f32 {
+        self.even_density
     }
 
     /// The viewport's render scale (docs/archive/projects/quality-governor.md):
@@ -607,8 +625,7 @@ impl ShadePass {
         (tex, view)
     }
 
-    /// Allocate (or resize) the full-image normal ping-pong — exporters
-    /// call this before `run_region` to enable à-trous on one-shot shades.
+    /// Allocate (or resize) the full-image normal ping-pong.
     pub fn ensure_normal_textures(&mut self, device: &Device, width: u32, height: u32) {
         let needs = match &self.normal_texs {
             Some((w, h, _)) => *w != width || *h != height,
@@ -735,6 +752,141 @@ impl ShadePass {
         self.output_has_history = true;
     }
 
+    /// The surfaces the last [`Self::run`] lit, for a path tracer to light
+    /// again: their colour and their normal and depth (`surface_main`), of
+    /// the same picture and depths.
+    pub fn run_surfaces(&self, device: &Device, encoder: &mut CommandEncoder, picture: &TextureView, depths: &Buffer, normal_smoothing: u32, out: &[TextureView; 2]) {
+        self.surfaces(device, encoder, picture, depths, normal_smoothing, out, (self.width, self.height));
+    }
+
+    /// [`Self::run_surfaces`] for the `size.1` rows from `from` of the
+    /// region the last [`Self::run_region`] lit, which began at `region_y0`
+    /// of a picture `height` high. Submits.
+    #[allow(clippy::too_many_arguments)]
+    pub fn run_surfaces_band(&self, device: &Device, queue: &Queue, picture: &TextureView, depths: &Buffer, normal_smoothing: u32, surface_thickness: f32, out: &[TextureView; 2], size: (u32, u32), (region_y0, from, height): (u32, u32, u32)) {
+        queue.write_buffer(&self.params_buffer, std::mem::offset_of!(ShadeParams, band_y) as u64, bytemuck::bytes_of(&from));
+        let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Solid Surfaces Band") });
+        let rows = Self::band_normal_rows(region_y0 + from, size.1, height);
+        self.room_for_band_normals(device, size.0, rows);
+        if let Some((_, _, texs)) = &*self.band_normals.borrow() {
+            self.build_normals(device, queue, &mut encoder, depths, texs, (size.0, rows), normal_smoothing.min(3) as usize, surface_thickness);
+        }
+        self.surfaces(device, &mut encoder, picture, depths, normal_smoothing, out, size);
+        queue.submit(Some(encoder.finish()));
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn surfaces(&self, device: &Device, encoder: &mut CommandEncoder, picture: &TextureView, depths: &Buffer, normal_smoothing: u32, out: &[TextureView; 2], size: (u32, u32)) {
+        let pipeline = self.surface_pipeline.get_or_init(|| {
+            let module = device.create_shader_module(ShaderModuleDescriptor { label: Some("Solid Surfaces Shader"), source: ShaderSource::Wgsl(shade_wgsl().into()) });
+            device.create_compute_pipeline(&ComputePipelineDescriptor {
+                label: Some("Solid Surfaces Pipeline"),
+                layout: None,
+                module: &module,
+                entry_point: Some("surface_main"),
+                compilation_options: Default::default(),
+                cache: None,
+            })
+        });
+        let band = self.band_normals.borrow();
+        let normals = match (&*band, &self.normal_texs) {
+            (Some((_, _, normals)), _) | (None, Some((_, _, normals))) => &normals[normal_smoothing.min(3) as usize % 2].1,
+            (None, None) => &self.dummy_normal.1,
+        };
+        let view = |t| BindingResource::TextureView(t);
+        let entries = [
+            (0, view(picture)),
+            (1, depths.as_entire_binding()),
+            (2, self.params_buffer.as_entire_binding()),
+            (4, view(normals)),
+            (8, view(&out[0])),
+            (9, view(&out[1])),
+        ];
+        let group = device.create_bind_group(&BindGroupDescriptor {
+            label: Some("Solid Surfaces"),
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &entries.map(|(binding, resource)| BindGroupEntry { binding, resource }),
+        });
+        let mut pass = encoder.begin_compute_pass(&ComputePassDescriptor { label: Some("Solid Surfaces Pass"), timestamp_writes: None });
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &group, &[]);
+        pass.dispatch_workgroups(size.0.div_ceil(8), size.1.div_ceil(8), 1);
+    }
+
+    /// The rows a band's normals take: `rows` from the picture's `y`, with
+    /// the margin about them, of the picture's `height`.
+    fn band_normal_rows(y: u32, rows: u32, height: u32) -> u32 {
+        (y + rows + NORMALS_MARGIN).min(height) - y.saturating_sub(NORMALS_MARGIN)
+    }
+
+    fn room_for_band_normals(&self, device: &Device, width: u32, rows: u32) {
+        let mut held = self.band_normals.borrow_mut();
+        if held.as_ref().is_some_and(|(w, h, _)| *w == width && *h >= rows) {
+            return;
+        }
+        if let Some((_, _, texs)) = held.take() {
+            texs.iter().for_each(|(t, _)| t.destroy());
+        }
+        *held = Some((width, rows, ["Band Normals A", "Band Normals B"].map(|label| Self::create_normal_tex(device, width, rows, label))));
+    }
+
+    /// The normals fitted to the depths (normals.wgsl), of the band
+    /// `params_buffer` names, then smoothed: `smoothing` rounds.
+    #[allow(clippy::too_many_arguments)]
+    fn build_normals(&self, device: &Device, queue: &Queue, encoder: &mut CommandEncoder, depth_buffer: &Buffer, texs: &[(Texture, TextureView); 2], size: (u32, u32), smoothing: usize, surface_thickness: f32) {
+        let normals_bg = device.create_bind_group(&BindGroupDescriptor {
+            label: Some("Normals Bind Group"),
+            layout: &self.normals_bgl,
+            entries: &[
+                BindGroupEntry { binding: 0, resource: depth_buffer.as_entire_binding() },
+                BindGroupEntry { binding: 1, resource: self.params_buffer.as_entire_binding() },
+                BindGroupEntry { binding: 2, resource: BindingResource::TextureView(&texs[0].1) },
+            ],
+        });
+        {
+            let mut pass = encoder.begin_compute_pass(&ComputePassDescriptor {
+                label: Some("Solid Normals Pass"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.normals_pipeline);
+            pass.set_bind_group(0, &normals_bg, &[]);
+            pass.dispatch_workgroups(size.0.div_ceil(8), size.1.div_ceil(8), 1);
+        }
+        // σ_z tracks the depth-noise scale (the surface shell).
+        let sigma_z = surface_thickness.max(0.005) * 2.0;
+        for i in 0..smoothing {
+            let ap = AtrousParams {
+                width: size.0,
+                height: size.1,
+                stride: 1u32 << i,
+                _pad0: 0,
+                sigma_z,
+                _pad1: 0.0,
+                _pad2: 0.0,
+                _pad3: 0.0,
+            };
+            queue.write_buffer(&self.atrous_params[i], 0, bytemuck::bytes_of(&ap));
+            let src = i % 2;
+            let dst = 1 - src;
+            let bg = device.create_bind_group(&BindGroupDescriptor {
+                label: Some("Atrous Bind Group"),
+                layout: &self.atrous_bgl,
+                entries: &[
+                    BindGroupEntry { binding: 0, resource: BindingResource::TextureView(&texs[src].1) },
+                    BindGroupEntry { binding: 1, resource: self.atrous_params[i].as_entire_binding() },
+                    BindGroupEntry { binding: 2, resource: BindingResource::TextureView(&texs[dst].1) },
+                ],
+            });
+            let mut pass = encoder.begin_compute_pass(&ComputePassDescriptor {
+                label: Some("Solid Atrous Pass"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.atrous_pipeline);
+            pass.set_bind_group(0, &bg, &[]);
+            pass.dispatch_workgroups(size.0.div_ceil(8), size.1.div_ceil(8), 1);
+        }
+    }
+
     /// Region dispatch (exporters): shade full-width rows
     /// [tex_y0, tex_y0 + tex_height) of a full_width×full_height image.
     /// `depth_buffer` holds encoded depths at `depth_word_offset` (0 for
@@ -794,10 +946,9 @@ impl ShadePass {
             };
         }
 
-        // Full-image normal path (normals pass + à-trous) is available when
-        // the dispatch covers the whole image and the ping-pong textures
-        // match it; the strip-tiled export path falls back to the inline
-        // estimator in shade.wgsl.
+        // The normals pass and its à-trous smoothing: of the whole image
+        // into the ping-pong textures kept for it, or of a band and a margin
+        // about it into its own (an exporter's).
         let smoothing = shading.normal_smoothing.min(3) as usize;
         let full_cover = tex_y0 == 0 && tex_height == full_height;
         // A supplied normal texture replaces BOTH the estimate and the
@@ -805,12 +956,16 @@ impl ShadePass {
         // depth field to recover what the generator already knows
         // exactly, so running it would be work done to arrive at a
         // worse answer.
-        let own_normals = match &self.normal_texs {
-            Some((w, h, texs)) if full_cover && *w == full_width && *h == full_height => {
-                Some(&texs[smoothing % 2].1) // final resting texture after ping-pong
-            }
-            _ => None,
-        };
+        let (from, rows) = self.band.get();
+        let normal_rows = Self::band_normal_rows(tex_y0 + from, rows.min(tex_height.saturating_sub(from)), full_height);
+        let whole = self.normal_texs.as_ref().is_some_and(|(w, h, _)| full_cover && (*w, *h) == (full_width, full_height));
+        if !whole && supplied.is_none() {
+            self.room_for_band_normals(device, full_width, normal_rows);
+        }
+        let band_normals = self.band_normals.borrow();
+        // The last of the ping-pong is where they rest.
+        let own_texs = if whole { self.normal_texs.as_ref() } else { band_normals.as_ref() }.map(|(_, _, texs)| texs);
+        let own_normals = own_texs.map(|texs| &texs[smoothing % 2].1);
         let normal_view: Option<&TextureView> = match &supplied {
             Some(g) => Some(g.normals),
             None => own_normals,
@@ -888,59 +1043,8 @@ impl ShadePass {
 
         // Encode the normal-estimation + smoothing chain ahead of the shade
         // dispatch (same encoder, ordered).
-        if build_normals {
-            let (_, _, texs) = self.normal_texs.as_ref().unwrap();
-            let normals_bg = device.create_bind_group(&BindGroupDescriptor {
-                label: Some("Normals Bind Group"),
-                layout: &self.normals_bgl,
-                entries: &[
-                    BindGroupEntry { binding: 0, resource: depth_buffer.as_entire_binding() },
-                    BindGroupEntry { binding: 1, resource: self.params_buffer.as_entire_binding() },
-                    BindGroupEntry { binding: 2, resource: BindingResource::TextureView(&texs[0].1) },
-                ],
-            });
-            {
-                let mut pass = encoder.begin_compute_pass(&ComputePassDescriptor {
-                    label: Some("Solid Normals Pass"),
-                    timestamp_writes: None,
-                });
-                pass.set_pipeline(&self.normals_pipeline);
-                pass.set_bind_group(0, &normals_bg, &[]);
-                pass.dispatch_workgroups(full_width.div_ceil(8), full_height.div_ceil(8), 1);
-            }
-            // σ_z tracks the depth-noise scale (the surface shell).
-            let sigma_z = surface_thickness.max(0.005) * 2.0;
-            for i in 0..smoothing {
-                let ap = AtrousParams {
-                    width: full_width,
-                    height: full_height,
-                    stride: 1u32 << i,
-                    _pad0: 0,
-                    sigma_z,
-                    _pad1: 0.0,
-                    _pad2: 0.0,
-                    _pad3: 0.0,
-                };
-                queue.write_buffer(&self.atrous_params[i], 0, bytemuck::bytes_of(&ap));
-                let src = i % 2;
-                let dst = 1 - src;
-                let bg = device.create_bind_group(&BindGroupDescriptor {
-                    label: Some("Atrous Bind Group"),
-                    layout: &self.atrous_bgl,
-                    entries: &[
-                        BindGroupEntry { binding: 0, resource: BindingResource::TextureView(&texs[src].1) },
-                        BindGroupEntry { binding: 1, resource: self.atrous_params[i].as_entire_binding() },
-                        BindGroupEntry { binding: 2, resource: BindingResource::TextureView(&texs[dst].1) },
-                    ],
-                });
-                let mut pass = encoder.begin_compute_pass(&ComputePassDescriptor {
-                    label: Some("Solid Atrous Pass"),
-                    timestamp_writes: None,
-                });
-                pass.set_pipeline(&self.atrous_pipeline);
-                pass.set_bind_group(0, &bg, &[]);
-                pass.dispatch_workgroups(full_width.div_ceil(8), full_height.div_ceil(8), 1);
-            }
+        if let (true, Some(texs)) = (build_normals, own_texs) {
+            self.build_normals(device, queue, encoder, depth_buffer, texs, (full_width, if whole { full_height } else { normal_rows }), smoothing, surface_thickness);
         }
 
         // The accumulator ping-pongs every frame, so the bind group is
@@ -992,7 +1096,6 @@ impl ShadePass {
         });
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &bind_group, &[]);
-        let (from, rows) = self.band.get();
         pass.dispatch_workgroups(full_width.div_ceil(8), tex_height.saturating_sub(from).min(rows).div_ceil(8), 1);
     }
 }

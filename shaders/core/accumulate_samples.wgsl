@@ -166,7 +166,7 @@ fn sm_splat(wpos: vec3<f32>) {
         let tx = min(u32(mu * f32(res)), res - 1u);
         let ty = min(u32(mv * f32(res)), res - 1u);
         let texel = (u32(ld.w) - 2u) * (res * res) + ty * res + tx;
-        let aux = ap.aux_offset + (ap.bound_width * ap.bound_height + texel) * (ap.slices + 2u);
+        let aux = ap.aux_offset + (ap.bound_width * ap.bound_height + texel) * (ap.slices + 3u);
         let ignored = surface_sample(ap.maps_offset + texel, aux, -dot(rel, l_dir), ap.slices, false);
     }
 }
@@ -184,7 +184,7 @@ fn find_main(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
     let cell = (u32(s.y) / ap.cell) * ap.bound_width + u32(s.x) / ap.cell;
-    let ignored = surface_sample(cell, ap.aux_offset + cell * (ap.slices + 2u), s.depth, ap.slices, false);
+    let ignored = surface_sample(cell, ap.aux_offset + cell * (ap.slices + 3u), s.depth, ap.slices, false);
     if (ap.shadow_count > 0u) {
         let cpos = sm_reconstruct(floor(s.x), floor(s.y), s.depth);
         sm_splat(ap.cam_pos.xyz

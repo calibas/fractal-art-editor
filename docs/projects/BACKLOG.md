@@ -366,10 +366,9 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
   constant estimated from the last three steps). Left: colourings of
   solids reading the columns; `ctx.order` and a convergent smooth count
   (research 6.4's extras).
-- **Solid and lit 3D flames**: built on branch `flame-solids` 2026-12-24,
-  waiting for review: [flame-solids.md](flame-solids.md). Next, proposed:
-  2x previews, gap filling, path tracing (N1-N4 to decide):
-  [flame-3d-next.md](flame-3d-next.md).
+- **Solid and lit 3D flames**: merged 2026-12-27 (PR #204), with 2x
+  previews at rest and gap closing: [flame-solids.md](flame-solids.md),
+  [flame-3d-next.md](flame-3d-next.md). Path tracing goes on, above.
 - **Flame solids**: reflection/environment maps (the coat reflects only
   an ambient sky); bump mapping; per-transform materials; positional
   point lights (skipped by choice); per-light shadow strength (import
@@ -387,6 +386,9 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
   lights; placing a light by click or fly-mode key; emissive geometry; a
   Paper preset; presets showing the skies; Halayka's principled surface.
   [escape-sim-followups.md](../archive/projects/escape-sim-followups.md) §"3D views: not built".
+- **Path tracing for 3D flames**, and speed in every mode, in progress:
+  [flame-path-tracing.md](flame-path-tracing.md) (S5 below is measured
+  there: no for exact rays, about 2x for bounces alone).
 - **Path tracer levers**: S2 fused rewrite or S3 wavefront; D6 learned
   denoiser; V3 blue noise; V4 Russian roulette from the first bounce; S4
   compile in/out; S5 distance cache; Zirr outlier re-weighting (decision 10).
@@ -424,6 +426,11 @@ measured on 2026-12-09, a linear carry is hundreds of pixels off on
 every flame, so the per-kernel forward difference forms stay (the
 tracker's P9 has the table).
 
+- **`a_targeted_export_is_the_targeted_render` fails** (an ignored GPU test,
+  seen 2026-12-28; on `flame-path-tracing` alike, older not checked). *grand
+  julian final-7*: the lit pixels agree to 0.89 (0.9 asked) and a block is
+  29% off; *julian-disc 1e8*: the export is 7% darker (5% allowed). A real
+  difference of the export, or limits a later change outgrew: not looked into.
 - **C14**: one refinement mechanism for RNG-bearing maps (fixes C7's holes).
 - **C13**: every final through the render's own code (blocks
   hypertile1/julia3D finals; low urgency).

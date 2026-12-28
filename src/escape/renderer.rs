@@ -719,6 +719,9 @@ pub struct EscapeRenderer {
     /// `probe_what_the_f32_term_ranks_on_the_gpu` is the caller.
     #[cfg(test)]
     pub(crate) ifs_force_level: Option<u32>,
+    /// The walk without its lists (`ifs_candidates`), to compare with.
+    #[cfg(test)]
+    pub(crate) ifs_tries_all: bool,
     /// The beam's handover state for the current view, packed for
     /// `fdata` (see `escape::ifs::pack_seeds`). Recomputed when the
     /// VIEW changes, not just the flame — it is a function of the
@@ -1879,6 +1882,8 @@ impl EscapeRenderer {
             ifs_token: 0,
             #[cfg(test)]
             ifs_force_level: None,
+            #[cfg(test)]
+            ifs_tries_all: false,
             ifs_seeds: None,
             ifs_seed_key: String::new(),
             solid_lighting: (crate::config::SolidShadingSettings::default(), 0.0, 0.0, [0.0; 3]),
@@ -4080,6 +4085,15 @@ impl EscapeRenderer {
         self.ifs.is_some()
     }
 
+    /// Whether a solid's walk tries only the maps listed for a place.
+    fn reads_lists(&self, def: &super::ifs::IfsDef, beam: u32) -> bool {
+        #[cfg(test)]
+        if self.ifs_tries_all {
+            return false;
+        }
+        def.name == "ifs_flame_3d" && beam == 1 && self.ifs.as_ref().is_some_and(|p| super::ifs_candidates::listable(p).is_some())
+    }
+
     /// Grow the map buffer if needed and write the rows, skipping both
     /// when the packed data is unchanged from the last upload.
     fn upload_ifs(&mut self, device: &Device, queue: &Queue, solid: bool) {
@@ -4105,7 +4119,18 @@ impl EscapeRenderer {
         // The transition graph rides with the maps: it is indexed by
         // MAP, so a map table that changed invalidates it, and the
         // condition above is exactly "the maps changed".
-        self.set_xaos(device, queue, &packed.xaos);
+        // Behind the graph, where a solid's walk reads which maps to try
+        // (`ifs_candidates`); the first map's row says from which word.
+        let graph = packed.xaos.len().max(4);
+        let lists = super::ifs_candidates::listable(&packed).filter(|_| solid).map(super::ifs_candidates::lists);
+        // Where a binding cannot hold them, the walk tries every map.
+        let lists = lists.filter(|l| (graph + l.len()) as u64 * 4 <= device.limits().max_storage_buffer_binding_size as u64);
+        let mut words = packed.xaos.clone();
+        if let Some(lists) = &lists {
+            words.resize(graph, 0.0);
+            words.extend_from_slice(lists);
+        }
+        self.set_xaos(device, queue, &words);
         if bytes > self.ifs_capacity {
             self.ifs_buffer = device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("Escape IFS Maps"),
@@ -4117,7 +4142,11 @@ impl EscapeRenderer {
         }
         match (solid, packed.solid.as_ref()) {
             (true, Some((_, rows3))) if !rows3.is_empty() => {
-                queue.write_buffer(&self.ifs_buffer, 0, bytemuck::cast_slice(rows3));
+                let mut rows3 = rows3.clone();
+                if lists.is_some() {
+                    rows3[0].extra2[1] = graph as f32;
+                }
+                queue.write_buffer(&self.ifs_buffer, 0, bytemuck::cast_slice(&rows3));
             }
             (false, _) if !packed.rows.is_empty() => {
                 queue.write_buffer(&self.ifs_buffer, 0, bytemuck::cast_slice(&packed.rows));
@@ -8338,8 +8367,10 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
             // another pipeline, its kernel's markers filled.
             let trap = super::trap::active(escape, def);
             let ttag = if trap { "|trap" } else { "" };
+            let listed = self.reads_lists(def, beam);
+            let ltag = if listed { "|listed" } else { "" };
             let key =
-                format!("ifs|{}|{}|b{beam}|{lens_id}{dtag}{stag}{ptag}{utag}{ttag}", def.name, coloring.name);
+                format!("ifs|{}|{}|b{beam}|{lens_id}{dtag}{stag}{ptag}{utag}{ttag}{ltag}", def.name, coloring.name);
             if !self.pipelines.contains_key(&key) {
                 let source = assembler::assemble_ifs_user(
                     def,
@@ -8353,6 +8384,7 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
                     &user3,
                     trap,
                 );
+                let source = if listed { super::ifs_candidates::listing(&source) } else { source };
                 let module = device.create_shader_module(ShaderModuleDescriptor {
                     label: Some(&format!("Escape Shader {key}")),
                     source: ShaderSource::Wgsl(source.into()),

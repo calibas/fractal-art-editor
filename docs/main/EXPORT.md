@@ -223,7 +223,7 @@ once and mapped after, before the next frame draws over them).
 A flame histogram is 16 bytes a pixel; with solid rendering (occluding
 or only lit, `FractalConfig::solid_depth_active`) 20, plus a 16 MiB
 tail of shadow maps (`histogram_size_bytes`), and on the direct path the
-counts its surface is found by: 40 bytes a pixel and 40 MiB a light
+counts its surface is found by: 52 bytes a pixel and 44 MiB a light
 (`direct_histogram_bytes`). The direct path needs it all in one storage
 binding, so routing compares it with the adapter's own
 `max_storage_buffer_binding_size` — probed from the adapter by the CLI
@@ -325,6 +325,11 @@ export's own `HistogramPixel` vector, idle on this path until the end,
 as raw words) and cleared. The end divides once, as an unfolded export
 does: folding changes no bit. A 1080p export at 2B iterations took the
 same time with the check on and off.
+
+**A path traced 3D flame** (`flame_tier`) is traced once its histogram is
+in (`export/trace.rs`): the light grid from a small render of the same
+flame, then the picture in bands of two million pixels, each to its last
+sample, a denoised one with the denoiser's reach of rows about it.
 
 Then the tone map, on the same `tonemap.wgsl`. Above a 1 GB
 accumulation (about 8000²) it runs in strips of at most 256 MB, so the

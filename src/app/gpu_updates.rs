@@ -35,6 +35,7 @@ impl App {
             if let Some(ref mut renderer) = self.flame_renderer {
                 // Get current config for updates
                 let update_config = self.config_manager.active_config();
+                renderer.want_light_grid(update_config.flame_traced());
 
                 let mut update_encoder =
                     self.gpu
@@ -129,65 +130,12 @@ impl App {
                 // post-accumulation, so lighting edits keep every
                 // accumulated iteration — just refresh the renderer's
                 // copy; the per-frame shade+tonemap re-render does the
-                // rest. EXCEPTION: when the edit flips the depth-capture
-                // requirement (lighting toggled on/off while
-                // solid_strength is 0), the histogram layout and shader
-                // must change — escalate to the full flame update.
+                // rest. EXCEPTION: where what the samples are gathered into
+                // has to change (`shading_needs_restart`), the full flame
+                // update.
                 let mut shading_forced_reset = false;
                 if actions.update_shading && !actions.update_flame {
-                    let want_capture = (update_config.solid_strength > 0.0
-                        || update_config.solid_shading.active())
-                        && matches!(
-                            update_config.render_mode,
-                            crate::scene::transforms::RenderMode::ThreeD
-                        );
-                    // Shadow-map capture rides the main pass: flipping it
-                    // (Shadow Strength 0 ↔ >0, lights toggled) needs the
-                    // full update path so the splat starts/stops writing
-                    // the maps — same escalation as the depth-capture flip.
-                    let want_shadows = want_capture
-                        && update_config.solid_shading.shadow_strength > 0.0
-                        && update_config
-                            .solid_shading
-                            .lights
-                            .iter()
-                            .any(|l| l.enabled && l.intensity > 0.0);
-                    // Shadow maps are BAKED from geometry + light
-                    // direction: rotating a light (azimuth/elevation) or
-                    // toggling one invalidates its map, which only
-                    // re-accumulation can rebuild (field report: moved
-                    // lights kept stale shadows until a manual
-                    // re-render). Pure intensity scaling doesn't touch
-                    // the maps and stays a no-reset edit.
-                    let lights_moved_under_shadows = {
-                        let old_sh = renderer.solid_shading();
-                        let shadows_involved = want_capture
-                            && (old_sh.shadow_strength > 0.0
-                                || update_config.solid_shading.shadow_strength > 0.0);
-                        shadows_involved
-                            && old_sh
-                                .lights
-                                .iter()
-                                .zip(update_config.solid_shading.lights.iter())
-                                .any(|(a, b)| {
-                                    a.directional_on() != b.directional_on()
-                                        || a.azimuth != b.azimuth
-                                        || a.elevation != b.elevation
-                                        || (a.intensity > 0.0) != (b.intensity > 0.0)
-                                })
-                    };
-                    // Fog ownership (at-splat vs post-lighting in the
-                    // shade pass) flips with lighting: at-splat fog is
-                    // baked into accumulated samples, so the flip needs
-                    // a reset or fog doubles/vanishes until one.
-                    let fog_ownership_flip = update_config.fog_strength > 0.0
-                        && renderer.solid_shading().active()
-                            != update_config.solid_shading.active();
-                    if want_capture != renderer.has_solid_depth_region()
-                        || want_shadows != renderer.shadow_capture_wanted()
-                        || lights_moved_under_shadows
-                        || fog_ownership_flip
-                    {
+                    if renderer.shading_needs_restart(&self.gpu.device, &update_config) {
                         // Baked GPU state (shadow maps, depth region)
                         // must rebuild from scratch — force the full
                         // accumulation reset below.

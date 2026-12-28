@@ -493,6 +493,12 @@ pub struct ShaderConstants {
     /// docs/archive/projects/solid-rendering.md, Phase 0 export notes).
     pub solid_enabled: bool,
 
+    /// Count each plotted sample in a grid of the world too, for the path
+    /// tracer (`renderer::light_grid`). The renderer's to say; only with
+    /// `solid_enabled` on the direct-histogram path. False ⇒ byte-identical
+    /// WGSL (the canonical shader dumps).
+    pub light_grid: bool,
+
     /// Emit the numerical probe's `probe_main` entry point alongside the
     /// normal one. Drives the `PROBE` template flag.
     ///
@@ -577,6 +583,7 @@ impl Default for ShaderConstants {
             cylinder_rates: false,
             flatten_z_per_iter: false,
             solid_enabled: false,
+            light_grid: false,
             probe: false,
             probe_paired: false,
             census: false,
@@ -914,6 +921,7 @@ impl ShaderConstants {
             // config-level. constants_from_config overrides after
             // construction.
             solid_enabled: false,
+            light_grid: false,
             probe: false,
             probe_paired: false,
             census: false,
@@ -1991,6 +1999,7 @@ impl ShaderBuilder {
         // WGSL to a pre-solid build (hard requirement, enforced by
         // `solid_off_is_byte_identical`).
         processor.set("SOLID", constants.solid_enabled && render_3d);
+        processor.set("LIGHT_GRID", constants.light_grid && constants.solid_enabled && render_3d && output_histogram_direct);
 
         let mut shader = String::new();
 
@@ -2219,6 +2228,7 @@ impl ShaderBuilder {
             cylinder_rates: false,
             flatten_z_per_iter: false,
             solid_enabled: false,
+            light_grid: false,
             probe: false,
             probe_paired: false,
             census: false,
@@ -2265,6 +2275,7 @@ impl ShaderBuilder {
             cylinder_rates: false,
             flatten_z_per_iter: false,
             solid_enabled: false,
+            light_grid: false,
             probe: false,
             probe_paired: false,
             census: false,
@@ -2339,6 +2350,7 @@ fn flame_map(xform_id: u32, u: vec2<f32>, seed: u32) -> vec2<f32> {{\n\
             // z kept: no variation's z is flattened (`gate_2d_z`).
             flatten_z_per_iter: false,
             solid_enabled: false,
+            light_grid: false,
             probe: false,
             probe_paired: false,
             census: false,

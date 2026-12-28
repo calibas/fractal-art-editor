@@ -1565,6 +1565,7 @@ pub(crate) fn show_render_tier(
     id: &str,
 ) {
     use crate::config::escape::RenderTier;
+    let flame = tier_path == ConfigPath::FlameTier;
     ui.horizontal(|ui| {
         ui.label(t!("escape_panel.terrain_tier"));
         let label = |s: RenderTier| match s {
@@ -1577,12 +1578,19 @@ pub(crate) fn show_render_tier(
             .show_ui(ui, |ui| {
                 for s in RenderTier::ALL {
                     if ui.selectable_label(tier == s, label(s)).clicked() && s != tier {
-                        let _ = config_manager.update_param(tier_path.clone(), ConfigValue::String(s.as_str().to_string()));
+                        let value = ConfigValue::String(s.as_str().to_string());
+                        // A flame that is not lit has nothing to trace.
+                        if flame && s != RenderTier::Lit && !config_manager.active_config().solid_shading.active() {
+                            let changes = vec![(tier_path.clone(), value), (ConfigPath::ShadingStrength, 1.0f32.into())];
+                            let _ = config_manager.update_batch(changes, "history.param.flame_tier".to_string());
+                        } else {
+                            let _ = config_manager.update_param(tier_path.clone(), value);
+                        }
                     }
                 }
             })
             .response
-            .on_hover_text(t!("escape_panel.terrain_tier_tip"));
+            .on_hover_text(if flame { t!("lighting.flame_tier_tip") } else { t!("escape_panel.terrain_tier_tip") });
     });
     if tier == RenderTier::Lit {
         return;

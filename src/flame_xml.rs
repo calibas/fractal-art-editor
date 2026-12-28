@@ -473,6 +473,8 @@ fn parse_flame_element(
         solid_strength: solid_import.as_ref().map_or(crate::config::DEFAULT_SOLID_STRENGTH, |(ss, _)| *ss),
         surface_thickness: crate::config::DEFAULT_SURFACE_THICKNESS,
         surface_density: crate::config::DEFAULT_SURFACE_DENSITY,
+        flame_tier: crate::config::escape::RenderTier::Lit,
+        flame_path: Default::default(),
         solid_shading: solid_import.map_or_else(crate::config::SolidShadingSettings::default, |(_, sh)| sh),
         // Our own extensions; no .flame XML attribute (see FractalConfig docs).
         depth_density_compensation: 0.0,

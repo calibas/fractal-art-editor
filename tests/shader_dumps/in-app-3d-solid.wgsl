@@ -152,6 +152,7 @@ struct Params {
     shadow_dirs: array<vec4<f32>, 4>,
     // [cx, cy, r, unused]; off when r <= 0. See GpuParams::leak_probe.
     leak_probe: vec4<f32>,
+
 }
 
 // Plot-time symmetry. Matches `GpuPostSymmetry` in src/gpu/buffers.rs.
@@ -214,8 +215,9 @@ fn bounds_enc(v: f32) -> u32 {
 //
 // `depth_slot` is the word of the surface; `aux` the cell's range and
 // counts (shaders/solid_surface.wgsl): lo, hi, then `slices` counts --
-// in front of lo, the range's equal slices, from hi on. The surface is
-// then what that pass last found, and this only counts.
+// in front of lo, the range's equal slices, from hi on -- and the nearest
+// sample's depth. The surface is then what that pass last found, and this
+// only counts.
 //
 // A cell with no range yet (lo's bits 0: the first samples after a reset,
 // and always while a drag clears it each frame), or none to have (`aux` 0,
@@ -249,6 +251,10 @@ fn surface_sample(depth_slot: u32, aux: u32, d: f32, slices: u32, quiet: bool) -
                 slice = slices - 1u;
             }
             atomicAdd(&histogram[aux + 2u + slice], 1u);
+            let near = ~surface_order(d);
+            if (near > atomicLoad(&histogram[aux + 2u + slices])) {
+                atomicMax(&histogram[aux + 2u + slices], near);
+            }
             return surface_decode(atomicLoad(&histogram[depth_slot]));
         }
         atomicAdd(&histogram[aux + 2u], 1u);
@@ -404,7 +410,7 @@ fn shadow_map_splat(p: vec3<f32>) {
         let slot = params.width * params.height * 5u + 8u + li * (res * res) + texel;
         var aux = 0u;
         if (ld.w > 1.5) {
-            aux = surface_aux_base() + (params.width * params.height + (u32(ld.w) - 2u) * res * res + texel) * (surface_slices() + 2u);
+            aux = surface_aux_base() + (params.width * params.height + (u32(ld.w) - 2u) * res * res + texel) * (surface_slices() + 3u);
         }
         let ignored = surface_sample(slot, aux, -dot(rel, l_dir), surface_slices(), false);
     }
@@ -439,6 +445,8 @@ fn shadow_map_splat(p: vec3<f32>) {
 // Per-normal-transform attachment lists. Indexed by the normal's
 // xform_id (0..num_transforms). See AttachmentList struct above.
 @group(0) @binding(10) var<storage, read> attachments: array<AttachmentList>;
+
+
 
 
 
@@ -1794,6 +1802,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
 
 
 
+
             // Check bounds and opacity (only plot if both pass)
             if (pixel.x >= 0 && pixel.x < i32(params.width) &&
                 pixel.y >= 0 && pixel.y < i32(params.height) && should_plot) {
@@ -1817,7 +1826,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 // with the extra region only when this shader is built),
                 // the pixel's surface; its range and counts are past the
                 // shadow maps (`surface_sample`).
-                let solid_near = surface_sample(params.width * params.height * 4u + pixel_idx, surface_aux_base() + pixel_idx * (surface_slices() + 2u), solid_d, surface_slices(), surface_quiet);
+                let solid_near = surface_sample(params.width * params.height * 4u + pixel_idx, surface_aux_base() + pixel_idx * (surface_slices() + 3u), solid_d, surface_slices(), surface_quiet);
                 var solid_occ = 1.0;
                 if ((params.depth_prime & 1u) != 0u) {
                     // Priming batch right after a reset: record depth only,

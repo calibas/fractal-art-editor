@@ -22,7 +22,11 @@ struct SurfaceParams {
     strength: f32,
     thickness: f32,
     row: u32,
-    _pad: u32,
+    told_offset: u32,
+    width: u32,
+    height: u32,
+    pixel: f32,
+    listens: u32,
 }
 
 /// Cells a dispatch row holds: 256 to a workgroup, and a texture's worth
@@ -45,6 +49,8 @@ pub struct SurfaceCells<'a> {
     pub depth_offset: u32,
     pub aux_offset: u32,
     pub maps: [Option<u32>; 4],
+    /// The maps there is room for the counts of.
+    pub lights: u32,
 }
 
 /// What the surface is found from, of the view and the look.
@@ -62,6 +68,9 @@ pub struct SurfaceView {
 
 pub struct SurfacePass {
     pipeline: ComputePipeline,
+    /// What each pixel tells its neighbours, its surface by its own counts
+    /// and what they tell, and what it keeps to tell.
+    pixels: [ComputePipeline; 3],
     layout: BindGroupLayout,
     /// The pixels', then each casting light's.
     params: [Buffer; 5],
@@ -86,6 +95,10 @@ const ENOUGH: f64 = 32.0;
 /// close is to a third or so, and a scene's depth to a shell is a factor of
 /// a few hundred.
 const EVERY_DISPATCH: u32 = 8;
+
+/// The first find in which a pixel asks its neighbours: a render plots
+/// nothing before then, and those before it only close the ranges.
+const LISTENS: u32 = 7;
 
 impl SurfacePass {
     pub fn new(device: &Device) -> Self {
@@ -112,18 +125,23 @@ impl SurfacePass {
                 storage(2),
             ],
         });
-        let pipeline = device.create_compute_pipeline(&ComputePipelineDescriptor {
-            label: Some("Solid Surface Pipeline"),
-            layout: Some(&device.create_pipeline_layout(&PipelineLayoutDescriptor {
-                label: Some("Solid Surface Pipeline Layout"),
-                bind_group_layouts: &[Some(&layout)],
-                immediate_size: 0,
-            })),
-            module: &shader,
-            entry_point: Some("surface_main"),
-            compilation_options: Default::default(),
-            cache: None,
+        let pipeline_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
+            label: Some("Solid Surface Pipeline Layout"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
         });
+        let pipeline = |entry| {
+            device.create_compute_pipeline(&ComputePipelineDescriptor {
+                label: Some("Solid Surface Pipeline"),
+                layout: Some(&pipeline_layout),
+                module: &shader,
+                entry_point: Some(entry),
+                compilation_options: Default::default(),
+                cache: None,
+            })
+        };
+        let pixels = ["hit_main", "pixel_main", "keep_main"].map(pipeline);
+        let pipeline = pipeline("surface_main");
         let params = std::array::from_fn(|_| {
             device.create_buffer_init(&util::BufferInitDescriptor {
                 label: Some("Solid Surface Params"),
@@ -131,7 +149,7 @@ impl SurfacePass {
                 usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
             })
         });
-        Self { pipeline, layout, params, epoch: 0, before: 0, found: 0, share: 0, counted: 0 }
+        Self { pipeline, pixels, layout, params, epoch: 0, before: 0, found: 0, share: 0, counted: 0 }
     }
 
     /// Free the GPU resources now (dropping frees nothing on WebGPU).
@@ -183,13 +201,14 @@ impl SurfacePass {
         self.found += 1;
         let pixels = at.grid.0 * at.grid.1;
         let texels = FlameBuffers::SHADOW_MAP_RES * FlameBuffers::SHADOW_MAP_RES;
-        let stride = FlameBuffers::SURFACE_SLICES + 2;
+        let stride = FlameBuffers::SURFACE_STRIDE;
         // A map's texels to a unit of the world: its side is two radii.
         let texel_scale = FlameBuffers::SHADOW_MAP_RES as f64 / (2.0 * view.shadow_radius.max(1e-6) as f64);
         let amount = |scale: f64| (view.density as f64 * samples as f64 / (scale * scale)) as f32;
         // The next epoch is half as long as all before it (`due`).
         let finest = if at.maps.iter().any(|m| m.is_some()) { at.scale.max(texel_scale) } else { at.scale };
         self.share = Self::share_for(view.density as f64 * (self.before / 2) as f64 / (finest * finest));
+        let told_offset = at.aux_offset + (pixels + at.lights * texels) * stride;
         let maps = at.maps.iter().flatten().map(|&o| Some(o));
         for (i, map) in std::iter::once(None).chain(maps).enumerate() {
             let pixel = map.is_none();
@@ -206,7 +225,11 @@ impl SurfacePass {
                 strength: view.strength,
                 thickness: view.thickness,
                 row: ROW,
-                _pad: 0,
+                told_offset: if pixel { told_offset } else { 0 },
+                listens: u32::from(self.found >= LISTENS),
+                width: at.grid.0,
+                height: at.grid.1,
+                pixel: (1.0 / at.scale) as f32,
             };
             queue.write_buffer(&self.params[i], 0, bytemuck::bytes_of(&params));
             let group = device.create_bind_group(&BindGroupDescriptor {
@@ -219,15 +242,26 @@ impl SurfacePass {
                 ],
             });
             let mut pass = encoder.begin_compute_pass(&ComputePassDescriptor { label: Some("Solid Surface Pass"), timestamp_writes: None });
-            pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &group, &[]);
-            pass.dispatch_workgroups((cells.min(ROW)).div_ceil(256), cells.div_ceil(ROW), 1);
+            let over = |pass: &mut ComputePass, pipeline: &ComputePipeline| {
+                pass.set_pipeline(pipeline);
+                pass.dispatch_workgroups((cells.min(ROW)).div_ceil(256), cells.div_ceil(ROW), 1);
+            };
+            if !pixel {
+                over(&mut pass, &self.pipeline);
+                continue;
+            }
+            // Apart: a pixel reads what those about it have told.
+            over(&mut pass, &self.pixels[0]);
+            pass.set_pipeline(&self.pixels[1]);
+            pass.dispatch_workgroups(at.grid.0.div_ceil(8), at.grid.1.div_ceil(8), 1);
+            over(&mut pass, &self.pixels[2]);
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// All are counted until an epoch has evidence to spare, and an eighth
@@ -238,7 +272,7 @@ mod tests {
         assert_eq!([share(0.0), share(63.0), share(64.0), share(130.0), share(1e6)], [0, 0, 1, 2, 3]);
     }
     /// A lit ball in a thin cloud of strays, 1 sample in 100.
-    fn ball_in_dust() -> crate::config::FractalConfig {
+    pub(crate) fn ball_in_dust() -> crate::config::FractalConfig {
         use crate::scene::transforms::{RenderMode, Transform};
         let mut cfg = crate::config::FractalConfig::default();
         cfg.render_mode = RenderMode::ThreeD;
@@ -442,6 +476,227 @@ mod tests {
         assert!(off.sqrt() < 0.15);
     }
 
+    /// A ball of a thin skin, red, before a brighter floor, blue: its front is
+    /// due about a fifth of a sample a pixel at 10M iterations.
+    fn thin_ball() -> crate::config::FractalConfig {
+        use crate::scene::transforms::Transform;
+        let mut cfg = ball_in_dust();
+        cfg.zoom = 1.5;
+        cfg.camera_rotation_x = 0.0;
+        cfg.camera_rotation_y = 0.0;
+        cfg.perspective_strength = 0.0;
+        cfg.solid_shading.ambient = 1.0;
+        cfg.solid_shading.lights.iter_mut().for_each(|l| l.enabled = false);
+        cfg.flame.transforms[1] = Transform::default();
+        for (t, (vars, colour, weight)) in cfg.flame.transforms.iter_mut().zip([(&[("solid_sphere", 1.0f32)][..], 0.0, 0.15), (&[("square", 6.0), ("flatten", 1.0)][..], 1.0, 0.85)]) {
+            t.variations.clear();
+            t.variation_order.clear();
+            t.weight = weight;
+            t.color = colour;
+            t.color_speed = -1.0;
+            for &(name, amount) in vars {
+                t.set_variation(name, amount);
+            }
+        }
+        for (name, v) in [("cz", 2.0), ("thickness", 0.01)] {
+            cfg.flame.transforms[0].variation_params.insert(format!("solid_sphere.{name}"), v);
+        }
+        let red = crate::scene::palette::ColorStop { position: 0.0, color: [1.0, 0.0, 0.0] };
+        cfg.palette.stops = vec![red, crate::scene::palette::ColorStop { position: 1.0, color: [0.0, 0.0, 1.0] }];
+        cfg
+    }
+
+    /// **A thin sheet hides what is behind it.** This ball is due a fifth of
+    /// a sample a pixel of the amount that makes a surface, over a brighter
+    /// floor. Each pixel by its own samples, it was glass: the floor showed
+    /// through wherever a sample of the floor's came before one of the
+    /// ball's. And what is about the ball is
+    /// not hidden by it.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_thin_sheet_hides_what_is_behind() {
+        const W: u32 = 960;
+        const H: u32 = 960;
+        let (device, queue) = pollster::block_on(crate::probe::run::open_device("thin solid")).expect("a GPU");
+        let cfg = thin_ball();
+        let job = crate::renderer::RenderJob::new(&cfg, W, H).with_iterations(10_000_000);
+        let rgba = pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).expect("a render").rgba_data;
+        // The ball is red, the floor blue; a pixel with neither says nothing.
+        let radius = 0.25 * H as f64 * 1.5;
+        let blue = |from: f64, to: f64| -> f64 {
+            let (mut floor, mut all) = (0.0, 0.0);
+            for (i, p) in rgba.chunks_exact(4).enumerate() {
+                let (x, y) = ((i % W as usize) as f64 + 0.5 - W as f64 / 2.0, (i / W as usize) as f64 + 0.5 - H as f64 / 2.0);
+                let r = x.hypot(y);
+                if r >= from && r < to && p[0].max(p[2]) > 0 {
+                    all += 1.0;
+                    floor += (p[2] > p[0]) as u32 as f64;
+                }
+            }
+            floor / f64::max(all, 1.0)
+        };
+        let (within, inside, outside) = (blue(0.0, radius - 24.0), blue(radius - 24.0, radius - 4.0), blue(radius + 4.0, radius + 24.0));
+        println!("  the floor shows in {:.2}% of the ball, {:.2}% of its rim and {:.2}% of what is about it", within * 100.0, inside * 100.0, outside * 100.0);
+        // 2%; by each pixel's own samples 20%.
+        assert!(within < 0.04);
+        assert!(outside > 0.9);
+    }
+
+    /// **Less than Surface Density is no surface, however long the render.**
+    /// A flat sheet before the floor, with two thirds of the amount: a pixel's
+    /// samples lie on it exactly, and it still hides nothing. With the
+    /// sheet's plane deciding where the surface is, and not only how deep, it
+    /// hid the floor.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_sheet_under_the_density_is_none() {
+        const N: u32 = 480;
+        let (device, queue) = pollster::block_on(crate::probe::run::open_device("faint solid")).expect("a GPU");
+        let mut cfg = thin_ball();
+        let sheet = &mut cfg.flame.transforms[0];
+        sheet.variations.clear();
+        sheet.variation_order.clear();
+        sheet.variation_params.clear();
+        sheet.set_variation("square", 3.0);
+        sheet.set_variation("ztranslate", 2.0);
+        // The floor's share of the light within the sheet.
+        let mut floor = |density: f32| -> f64 {
+            cfg.surface_density = density;
+            let job = crate::renderer::RenderJob::new(&cfg, N, N).with_iterations(200_000_000);
+            let rgba = pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).expect("a render").rgba_data;
+            let (mut blue, mut all) = (0.0, 0.0);
+            for (i, p) in rgba.chunks_exact(4).enumerate() {
+                let (x, y) = (i as u32 % N, i as u32 / N);
+                if x.abs_diff(N / 2).max(y.abs_diff(N / 2)) < 60 {
+                    all += 1.0;
+                    blue += p[2] as f64 / f64::max(p[0] as f64 + p[2] as f64, 1.0);
+                }
+            }
+            blue / all
+        };
+        // The sheet's is 0.015.
+        let (solid, none) = (floor(0.006), floor(0.022));
+        println!("  the floor is {solid:.3} of the light behind a sheet, {none:.3} behind one under the density");
+        assert!(solid < 0.05);
+        // 0.50; 0.17 where the plane decided.
+        assert!(none > 0.4);
+    }
+
+    /// **A dense surface has no holes at a preview's length.** This one is
+    /// blocks at many heights, each pixel with samples to spare. A pixel that
+    /// takes the block beside it for its own surface keeps none of its own
+    /// samples, and is black.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_dense_surface_has_no_holes() {
+        let (device, queue) = pollster::block_on(crate::probe::run::open_device("dense solid")).expect("a GPU");
+        let cfg = crate::config::FractalConfig::from_json(include_str!("../../tests/visual/configs/solid/solid-hard.fae")).expect("a config");
+        let render = |millions: u64| -> Vec<u32> {
+            let job = crate::renderer::RenderJob::new(&cfg, 800, 600).with_iterations(millions * 1_000_000);
+            let rgba = pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).expect("a render").rgba_data;
+            rgba.chunks_exact(4).map(|p| p[..3].iter().map(|&v| v as u32).sum::<u32>() / 3).collect()
+        };
+        let (short, long) = (render(25), render(800));
+        let solid = long.iter().filter(|&&v| v > 40).count();
+        let holes = short.iter().zip(&long).filter(|(&s, &l)| l > 40 && s < 15).count();
+        println!("  {holes} holes in {solid} pixels of it");
+        assert!(solid > 100_000);
+        // 0.1%, as by the pixels alone; 0.2% where dust passed for sheets.
+        assert!(holes * 650 < solid);
+    }
+
+    /// **A thin sheet is smooth, and smoother the longer it renders.** Its
+    /// samples lie on it exactly, but its depth was read from slices of a
+    /// range far wider than it, and later from blocks of pixels: it was
+    /// dimpled, at any length and at the finest settings. By the light's
+    /// changes over 2 to 6 pixels, of the ball's front.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_thin_sheet_is_smooth() {
+        const N: u32 = 720;
+        let (device, queue) = pollster::block_on(crate::probe::run::open_device("smooth solid")).expect("a GPU");
+        let mut cfg = thin_ball();
+        cfg.solid_shading.ambient = 0.3;
+        cfg.solid_shading.lights[0].enabled = true;
+        cfg.solid_shading.shadow_strength = 0.0;
+        cfg.solid_shading.ssao_strength = 0.0;
+        let rough = |cfg: &crate::config::FractalConfig, millions: u64| -> f64 {
+            let job = crate::renderer::RenderJob::new(cfg, N, N).with_iterations(millions * 1_000_000);
+            let rgba = pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).expect("a render").rgba_data;
+            let red = |x: usize, y: usize| rgba[4 * (y * N as usize + x)] as f64;
+            let mean = |x: usize, y: usize, r: usize| -> f64 {
+                let mut sum = 0.0;
+                for v in y - r..=y + r {
+                    for u in x - r..=x + r {
+                        sum += red(u, v);
+                    }
+                }
+                sum / ((2 * r + 1) * (2 * r + 1)) as f64
+            };
+            let middle = N as usize / 2;
+            let (mut sum, mut n) = (0.0, 0.0);
+            for y in (middle - 120..middle + 120).step_by(3) {
+                for x in (middle - 120..middle + 120).step_by(3) {
+                    let wide = mean(x, y, 6);
+                    sum += ((mean(x, y, 1) - wide) / wide.max(4.0)).powi(2);
+                    n += 1.0;
+                }
+            }
+            f64::sqrt(sum / n) * 100.0
+        };
+        let short = (rough(&cfg, 100), rough(&cfg, 1600));
+        (cfg.surface_density, cfg.surface_thickness) = (1.0e-4, 0.001);
+        let fine = (rough(&cfg, 100), rough(&cfg, 1600));
+        println!("  rough by {:.1}% at 100M, {:.1}% at 1.6B; at the finest settings {:.1}% and {:.1}%", short.0, short.1, fine.0, fine.1);
+        // By the pixels' own counts alone 4.3%, 0.5%, 5.1% and 5.1%.
+        assert!(short.0 < 3.0 && short.1 < 1.0);
+        assert!(fine.1 < 3.0);
+    }
+
+    /// **A side the eye sees is lit.** Under strong perspective a ball off
+    /// the middle shows some of the side that leans away from the picture's
+    /// plane. Its normals were turned to face the plane, away from the eye,
+    /// and it was drawn black.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_side_the_eye_sees_is_lit() {
+        const W: u32 = 480;
+        const H: u32 = 270;
+        let (device, queue) = pollster::block_on(crate::probe::run::open_device("solid off the middle")).expect("a GPU");
+        let mut cfg = ball_in_dust();
+        cfg.zoom = 1.0;
+        cfg.camera_rotation_x = 0.0;
+        cfg.camera_rotation_y = 0.0;
+        cfg.perspective_strength = 0.5;
+        cfg.solid_shading.ambient = 0.6;
+        cfg.solid_shading.lights.iter_mut().for_each(|l| l.enabled = false);
+        cfg.flame.transforms.truncate(1);
+        let ball = &mut cfg.flame.transforms[0];
+        ball.variations.clear();
+        ball.variation_order.clear();
+        ball.color_speed = 0.0;
+        ball.set_variation("solid_sphere", 1.0);
+        for (name, v) in [("cx", 2.0), ("cz", 0.0), ("thickness", 0.02)] {
+            ball.variation_params.insert(format!("solid_sphere.{name}"), v);
+        }
+        let mut render = |lit: f32| -> Vec<u8> {
+            cfg.solid_shading.shading_strength = lit;
+            let job = crate::renderer::RenderJob::new(&cfg, W, H).with_iterations(100_000_000);
+            let rgba = pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).expect("a render").rgba_data;
+            rgba.chunks_exact(4).map(|p| p[..3].iter().copied().max().unwrap()).collect()
+        };
+        let (plain, lit) = (render(0.0), render(1.0));
+        let on: Vec<u8> = plain.iter().zip(&lit).filter(|(p, _)| **p > 40).map(|(_, l)| *l).collect();
+        let mut sorted = on.clone();
+        sorted.sort_unstable();
+        let middle = sorted[on.len() / 2];
+        let dark = on.iter().filter(|&&l| (l as f64) < 0.3 * middle as f64).count();
+        println!("  {} pixels of ball, {middle} bright, {dark} dark", on.len());
+        assert!(on.len() > 3000 && middle > 40, "nothing to judge by");
+        // 34 of 23,769, and 444 with the normals turned to the plane.
+        assert!(dark * 200 < on.len());
+    }
+
     /// **A solid settles.** The nearest sample was its surface, and in time
     /// a stray claimed every pixel: this ball lost its light to its dust as
     /// the iterations went up. It is found by mass now, and twenty times the
@@ -478,7 +733,10 @@ mod tests {
         let brightest = long.iter().fold(0.0f64, |m, v| m.max(*v));
         println!("  brightest block {brightest:.1}; 20M to 400M moves a block {:.1} at most", far(&short, &long));
         assert!(brightest > 60.0, "the ball is dark: {brightest}");
-        assert!(far(&short, &long) < 5.0);
+        // (The worst of 48 blocks is chance, 2.5 to 6.2 a run.)
+        let apart = short.iter().zip(&long).map(|(a, b)| (a - b).abs()).sum::<f64>() / long.len() as f64;
+        println!("  and {apart:.2} on average");
+        assert!(apart < 2.0 && far(&short, &long) < 10.0);
 
         struct Quiet;
         impl crate::export::ExportReporter for Quiet {

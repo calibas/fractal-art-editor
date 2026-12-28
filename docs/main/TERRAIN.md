@@ -123,6 +123,11 @@ The defaults differ:
   path tracer renders as it did.
 - **A terrain's `tier` defaults to Auto.**
 
+**A 3D flame has the same tiers** (`flame_tier`, default Lit) and the same
+path tracer, over a grid of its own samples: [RENDERER.md](RENDERER.md),
+*Solid rendering*. Its live view differs: Path Traced and Auto both show the
+lit picture until the flame has all its iterations.
+
 **Motion blur** ([ANIMATION.md](ANIMATION.md), *Motion blur*): the tiers'
 view is a function of the jitter and a moment (`TierInputs::moments`).
 The lit grid's passes go round the moments as a Latin square over the
@@ -881,9 +886,10 @@ frame's rows in bands the GPU's watchdog never notices:
   ([ESCAPE.md](ESCAPE.md#chunking-and-the-gpu-watchdog), *Circuit
   breakers*).
 
-It is slow. The shipped Menger sponge at 1080p takes seconds a sample
-(256 samples is tens of minutes on a GTX 1660 SUPER). The measurements
-and the candidate speed-ups are the TODO in
+The slowest are the solids of many maps: the Menger sponge takes 1 second
+a sample at 1080p on a GTX 1660 SUPER, 3.2 before its walk read which maps
+to try ([ESCAPE.md](ESCAPE.md), *The flame becomes maps*). The earlier
+measurements and the candidates left are the TODO in
 [escape-sim-followups.md](../archive/projects/escape-sim-followups.md).
 
 ---

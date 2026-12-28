@@ -18,6 +18,7 @@ pub mod escape;
 pub mod sim;
 pub mod unread;
 pub mod word;
+pub mod path_setting;
 #[cfg(test)]
 pub mod save_dump;
 pub mod fractal_config;

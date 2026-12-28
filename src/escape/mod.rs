@@ -36,6 +36,7 @@ pub mod orbit_store;
 pub mod reference;
 pub mod fields;
 pub mod ifs;
+mod ifs_candidates;
 pub mod custom;
 pub mod solid_samples;
 /// Choosing a formula or colouring as the panel picks one.

@@ -2122,7 +2122,8 @@ pub fn angle_unit_of_path(path: &ConfigPath) -> Option<AngleUnit> {
         | P::EscapeShadingTextureAngleSoft
         | P::EscapeShadingElevation
         | P::EscapePathEnvironmentRotation
-        | P::SimPathEnvironmentRotation => return Some(AngleUnit::Degrees),
+        | P::SimPathEnvironmentRotation
+        | P::FlamePath(crate::config::path_setting::PathSetting::EnvironmentRotation) => return Some(AngleUnit::Degrees),
         P::TransformVariationParam { variation, param, .. }
         | P::LinkedTransformVariationParam { variation, param, .. }
         | P::FinalTransformVariationParam { variation, param, .. } => {

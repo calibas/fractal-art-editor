@@ -348,6 +348,11 @@ fn coat_fresnel3(f0: vec3<f32>, c: f32) -> vec3<f32> {
 //__COAT_ENERGY__
 
 // Pixels between depths found apart (the exporter's cells).
+// The picture's row the normals' texture begins at, as normals.wgsl's.
+fn normals_from() -> i32 {
+    return max(i32(sp.tex_y0 + sp.band_y) - 32, 0);
+}
+
 fn depth_cell() -> i32 {
     return max(i32(sp.depth_cell), 1);
 }
@@ -473,7 +478,21 @@ fn shade_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     shade_store(lx, ly, out);
 }
 
-fn shade_pixel(lx: i32, ly: i32) -> vec4<f32> {
+// A pixel's surface, as it is lit: its depth, colour, the density that
+// shows it, its normal and how far to believe that. Not found: nothing
+// there, or nothing to light.
+struct Surface {
+    found: bool,
+    d: f32,
+    albedo: vec3<f32>,
+    alpha: f32,
+    n: vec3<f32>,
+    belief: f32,
+}
+
+fn surface_at(lx: i32, ly: i32) -> Surface {
+    var none: Surface;
+    none.found = false;
     // Local (texture) vs global (image) coordinates: albedo reads and the
     // output write are texture-local; depth, reconstruction, and SSAO use
     // full-image coordinates so strips shade identically to a one-shot.
@@ -524,7 +543,7 @@ fn shade_pixel(lx: i32, ly: i32) -> vec4<f32> {
                     if (sx < 0 || sy < 0 || sx >= i32(sp.width) || sy >= i32(sp.height)) {
                         continue;
                     }
-                    let nt = textureLoad(normal_tex, vec2<i32>(sx, sy), 0);
+                    let nt = textureLoad(normal_tex, vec2<i32>(sx, sy - normals_from()), 0);
                     if (nt.w > 1.0e37) {
                         continue;
                     }
@@ -558,7 +577,7 @@ fn shade_pixel(lx: i32, ly: i32) -> vec4<f32> {
         }
         if (!filled) {
             // Genuinely empty — emissive pass-through.
-            return accum;
+            return none;
         }
     }
 
@@ -645,32 +664,87 @@ fn shade_pixel(lx: i32, ly: i32) -> vec4<f32> {
     if (filled) {
         n = select(vec3<f32>(0.0, 0.0, 1.0), fill_normal, has_fill_normal);
     } else if ((sp.use_normal_tex & 1u) != 0u && !lone) {
-        // Pre-computed + à-trous-smoothed normal (full-image texture,
-        // global coordinates).
-        let made = textureLoad(normal_tex, vec2<i32>(px, py), 0);
+        // Pre-computed + à-trous-smoothed normal.
+        let made = textureLoad(normal_tex, vec2<i32>(px, py - normals_from()), 0);
         n = made.xyz;
         if (sp.projection != 1u) {
             d = made.w;
         }
         if (length(n) < 1e-6) {
-            return accum;
+            return none;
         }
     } else {
-        // The strip-tiled export path: the full-image normal textures do
-        // not exist there, so the fit is made here, unsmoothed; and a lone
-        // pixel's, from the depth it was given.
+        // A lone pixel's, from the depth it was given; unsmoothed.
         let made = solid_normal(px, py, d);
         n = made.xyz;
         d = made.w;
     }
-    let pos = reconstruct(f32(px), f32(py), d);
     // How far to believe it (its length), and no farther than the surface is
     // one: a pixel whose mass makes no surface has no side to be lit on.
     var belief = 1.0;
     if (sp.projection != 1u) {
         belief = min(min(length(n), 1.0), opacity_at(px, py));
     }
-    n = normalize(n);
+    return Surface(true, d, albedo, alpha_out, normalize(n), belief);
+}
+
+// The surfaces for the path tracer (`renderer::flame_path`): the colour,
+// with the edge (`edge_of`) in its w -- the step to what is behind as
+// 0 to 8 (4, no edge), plus 16 for each fifteenth the surface is opaque,
+// and how much of the pixel the front covers -- and the normal, its length
+// how far to believe it, with the depth.
+@group(0) @binding(8) var surface_colour: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(9) var surface_normal: texture_storage_2d<rgba32float, write>;
+
+@compute @workgroup_size(8, 8, 1)
+fn surface_main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if (gid.x >= sp.width || gid.y + sp.band_y >= sp.tex_height) {
+        return;
+    }
+    // A band's own textures begin at it.
+    let at = vec2<i32>(gid.xy);
+    let px = at + vec2<i32>(0, i32(sp.band_y));
+    let edge = edge_of(px.x, px.y);
+    var code = 4.0;
+    if (edge.z < 1.0) {
+        code = edge.x + 1.0 + (edge.y + 1.0) * 3.0 + min(edge.z, 0.999);
+    }
+    let s = surface_at(px.x, px.y);
+    if (!s.found) {
+        textureStore(surface_colour, at, vec4<f32>(0.0, 0.0, 0.0, code));
+        textureStore(surface_normal, at, vec4<f32>(0.0, 0.0, 0.0, 3.0e38));
+        return;
+    }
+    var opacity = opacity_at(px.x, px.y);
+    if (depth_at(px.x, px.y) > 1.0e37) {
+        // Filled in from its neighbours, and as opaque as they are.
+        var sum = vec2<f32>(0.0);
+        for (var k = 0; k < 9; k = k + 1) {
+            let q = px + vec2<i32>(k % 3 - 1, k / 3 - 1);
+            if (depth_at(q.x, q.y) < 1.0e37) {
+                sum = sum + vec2<f32>(opacity_at(q.x, q.y), 1.0);
+            }
+        }
+        opacity = sum.x / max(sum.y, 1.0);
+    }
+    code = code + 16.0 * round(opacity * 15.0);
+    textureStore(surface_colour, at, vec4<f32>(s.albedo, code));
+    textureStore(surface_normal, at, vec4<f32>(s.n * max(s.belief, 1.0e-3), s.d));
+}
+
+fn shade_pixel(lx: i32, ly: i32) -> vec4<f32> {
+    let px = lx;
+    let py = ly + i32(sp.tex_y0);
+    let surface = surface_at(lx, ly);
+    if (!surface.found) {
+        return textureLoad(accum_tex, vec2<i32>(lx, ly), 0);
+    }
+    let d = surface.d;
+    let albedo = surface.albedo;
+    var alpha_out = surface.alpha;
+    let n = surface.n;
+    let belief = surface.belief;
+    let pos = reconstruct(f32(px), f32(py), d);
 
     // SSAO: spiral taps. A tap occludes by how high its surface point
     // stands over this one's tangent plane -- the sine of its elevation,

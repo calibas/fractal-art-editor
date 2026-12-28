@@ -380,6 +380,15 @@ pub struct FractalConfig {
     #[serde(default, skip_serializing_if = "SolidShadingSettings::is_default")]
     pub solid_shading: SolidShadingSettings,
 
+    /// How a lit 3D flame is rendered (docs/projects/flame-path-tracing.md):
+    /// Lit, the default; Path Traced; or Auto, lit while anything moves.
+    #[serde(default = "lit_tier", skip_serializing_if = "is_lit_tier")]
+    pub flame_tier: super::escape::RenderTier,
+    /// Its path tracer's settings, as a solid's and a terrain's. The lens
+    /// is unused: the flame's depth of field is its own.
+    #[serde(default, skip_serializing_if = "is_default_path")]
+    pub flame_path: super::escape::PathTraceConfig,
+
     /// Escape-time (fragment mode) settings — active when `render_mode`
     /// selects the escape engine, preserved (but inert) otherwise so
     /// switching modes round-trips. Skip-if-default keeps every
@@ -1045,6 +1054,18 @@ fn is_default_filter_radius(v: &f32) -> bool {
     v.abs() < FLOAT_EPSILON  // Default is 0.0 (filter off)
 }
 
+fn lit_tier() -> super::escape::RenderTier {
+    super::escape::RenderTier::Lit
+}
+
+fn is_lit_tier(v: &super::escape::RenderTier) -> bool {
+    *v == lit_tier()
+}
+
+fn is_default_path(v: &super::escape::PathTraceConfig) -> bool {
+    *v == Default::default()
+}
+
 fn default_surface_density() -> f32 {
     super::defaults::DEFAULT_SURFACE_DENSITY
 }
@@ -1440,6 +1461,8 @@ impl Default for FractalConfig {
             surface_thickness: super::defaults::DEFAULT_SURFACE_THICKNESS,
             surface_density: super::defaults::DEFAULT_SURFACE_DENSITY,
             solid_shading: SolidShadingSettings::default(),
+            flame_tier: lit_tier(),
+            flame_path: Default::default(),
             escape: super::escape::EscapeConfig::default(),
             sim: super::sim::SimConfig::default(),
             zoom: 1.0,
@@ -1764,6 +1787,15 @@ impl FractalConfig {
         } else {
             10_000.0
         }
+    }
+
+    /// Whether a still of this config is a path traced 3D flame: lit, and
+    /// not in the Lit tier. A build without the terrains has no tracer.
+    pub fn flame_traced(&self) -> bool {
+        cfg!(feature = "terrain")
+            && self.render_mode == RenderMode::ThreeD
+            && self.solid_shading.active()
+            && self.flame_tier != super::escape::RenderTier::Lit
     }
 
     /// Whether this config renders a 3D flame through the solid depth

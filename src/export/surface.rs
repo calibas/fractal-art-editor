@@ -29,7 +29,7 @@ const EVIDENCE: f64 = 2.0;
 const PLENTY: f64 = 64.0;
 
 /// The most the cells may take. Past it a cell is 2x2 pixels, or more.
-const BUDGET: u64 = 1_600 * 1024 * 1024;
+const BUDGET: u64 = 2_000 * 1024 * 1024;
 
 const SLICES: u32 = FlameBuffers::SURFACE_SLICES;
 const TEXELS: u32 = FlameBuffers::SHADOW_MAP_RES * FlameBuffers::SHADOW_MAP_RES;
@@ -78,7 +78,8 @@ fn plan(dispatches: u64, due: f64) -> (u64, f64) {
 }
 
 /// Give each cell alone at its depth, among neighbours that agree on
-/// another, theirs: a stray sample's, or one that never met its surface. (A
+/// another (five at least; the rest may be strays of their own), theirs: a
+/// stray sample's, or one that never met its surface. (A
 /// point of the flame in front of them is plotted still: what is nearer
 /// than the surface always is.)
 fn mend(words: &[u32], width: usize, shell: f32) -> Vec<u32> {
@@ -91,7 +92,7 @@ fn mend(words: &[u32], width: usize, shell: f32) -> Vec<u32> {
                 continue;
             }
             let own = decode(*word).0;
-            let (mut like, mut others, mut sum, mut lo, mut hi, mut opaque) = (0, 0, 0.0f32, f32::MAX, f32::MIN, 0);
+            let (mut like, mut others, mut around) = (0, 0, [(0.0f32, 0u32); 8]);
             for ny in y.saturating_sub(1)..(y + 2).min(height) {
                 for nx in x.saturating_sub(1)..(x + 2).min(width) {
                     let other = words[ny * width + nx];
@@ -103,26 +104,38 @@ fn mend(words: &[u32], width: usize, shell: f32) -> Vec<u32> {
                         like += 1;
                         continue;
                     }
+                    around[others] = (d, (decode(other).1 * 15.0).round() as u32);
                     others += 1;
-                    sum += d;
-                    (lo, hi) = (lo.min(d), hi.max(d));
-                    opaque = opaque.max((decode(other).1 * 15.0).round() as u32);
                 }
             }
-            let mean = sum / others.max(1) as f32;
-            if others >= 5 && like <= 1 && hi - lo < 0.5 * (mean - own).abs() {
-                *word = encode(mean, opaque);
+            if others < 5 || like > 1 {
+                continue;
+            }
+            let around = &mut around[..others];
+            around.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let middle = around[others / 2].0;
+            let agreed = around.iter().filter(|(d, _)| (d - middle).abs() < 0.25 * (middle - own).abs());
+            let (n, sum, opaque) = agreed.fold((0, 0.0f32, 0), |(n, sum, most), &(d, o)| (n + 1, sum + d, o.max(most)));
+            if n >= 5 {
+                *word = encode(sum / n as f32, opaque);
             }
         }
     });
     out
 }
 
+/// Bytes of a grid's cells and `lights` maps' texels: a surface each, and
+/// what finds it.
+fn bytes_for(grid: (u32, u32), lights: u32) -> u64 {
+    let pixels = grid.0 as u64 * grid.1 as u64;
+    ((pixels + lights as u64 * TEXELS as u64) * (FlameBuffers::SURFACE_STRIDE as u64 + 1) + pixels * FlameBuffers::SURFACE_TOLD as u64) * 4
+}
+
 /// Pixels to a cell's side for an image, and the grid's: the finest whose
 /// cells, with `lights` maps', fit `room` bytes, and are due `EVIDENCE`
 /// where a pixel is due `due`.
 fn cell_for(width: u32, height: u32, lights: u32, room: u64, due: f64) -> (u32, (u32, u32)) {
-    let bytes = |g: (u32, u32)| (g.0 as u64 * g.1 as u64 + lights as u64 * TEXELS as u64) * (SLICES as u64 + 3) * 4;
+    let bytes = |g: (u32, u32)| bytes_for(g, lights);
     let mut cell = ((EVIDENCE / due.max(1e-12)).sqrt().ceil() as u32).clamp(1, 16);
     loop {
         let grid = (width.div_ceil(cell), height.div_ceil(cell));
@@ -144,8 +157,7 @@ impl SurfaceSearch {
         let limits = device.limits();
         let room = BUDGET.min(limits.max_storage_buffer_binding_size as u64).min(limits.max_buffer_size);
         let (cell, grid) = cell_for(width, height, casting.len() as u32, room, due);
-        let all = grid.0 as u64 * grid.1 as u64 + casting.len() as u64 * TEXELS as u64;
-        let bytes = all * (SLICES as u64 + 3) * 4;
+        let bytes = bytes_for(grid, casting.len() as u32);
         log::info!("High-res export: finding the surface by {dispatches} dispatches in {}x{} cells of {cell} pixel(s), {} MB", grid.0, grid.1, bytes / (1024 * 1024));
         // Zeroed as made: no cell has a range.
         let cells = device.create_buffer(&BufferDescriptor {
@@ -247,6 +259,7 @@ impl SurfaceSearch {
                 depth_offset: 0,
                 aux_offset: self.aux_offset(),
                 maps,
+                lights: self.casting.len() as u32,
             };
             self.pass.run(device, queue, &mut encoder, cells, view, 0);
         }
@@ -347,6 +360,11 @@ mod tests {
         let mut sheet = vec![near; 25];
         sheet[12] = far;
         assert!((decode(mend(&sheet, 5, 0.01)[12]).0 + 1.0).abs() < 1e-5);
+        // Beside another stray, at a depth of its own.
+        sheet[13] = encode(3.0, 15);
+        let mended = mend(&sheet, 5, 0.01);
+        assert!((decode(mended[12]).0 + 1.0).abs() < 1e-5, "{:?}", decode(mended[12]));
+        sheet[13] = near;
         for i in [2, 7, 17, 22] {
             sheet[i] = far;
         }
@@ -375,7 +393,7 @@ mod tests {
             let (cell, grid) = cell_for(w, h, 4, BUDGET, 10.0);
             assert!(cell > 1);
             assert_eq!(grid, (w.div_ceil(cell), h.div_ceil(cell)));
-            assert!((grid.0 as u64 * grid.1 as u64 + 4 * TEXELS as u64) * (SLICES as u64 + 3) * 4 <= BUDGET);
+            assert!(bytes_for(grid, 4) <= BUDGET);
         }
     }
 }

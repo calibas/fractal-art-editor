@@ -10,6 +10,8 @@
 //! CPU accumulate path.
 
 mod high_res;
+#[cfg(feature = "terrain")]
+mod trace;
 pub mod accumulate;
 mod fold;
 mod surface;
@@ -463,7 +465,7 @@ mod custom_size_route_tests {
             CustomSizeRoute::HighRes,
         );
         // And the direct path binds its surface's counts besides.
-        assert_eq!(super::direct_histogram_bytes(100, 100, true) - super::histogram_size_bytes(100, 100, true), 100 * 100 * 40 + 160 * 1024 * 1024);
+        assert_eq!(super::direct_histogram_bytes(100, 100, true) - super::histogram_size_bytes(100, 100, true), 100 * 100 * 52 + 176 * 1024 * 1024);
         assert_eq!(super::direct_histogram_bytes(100, 100, false), super::histogram_size_bytes(100, 100, false));
         c.render_mode = RenderMode::TwoD;
         assert!(!c.solid_depth_active(), "2D is never a solid");

@@ -984,6 +984,18 @@ fn get_view_items(config: &FractalConfig) -> Vec<TargetItem> {
     if config.render_mode == RenderMode::ThreeD || solid {
         items.extend(lighting_items(config));
     }
+    // The path tracer's sky.
+    if config.flame_traced() {
+        use crate::config::path_setting::PathSetting;
+        items.push(TargetItem::new(ConfigPath::FlamePath(PathSetting::Environment), "Path: Sky light"));
+        if !config.flame_path.environment_map.is_empty() {
+            items.extend([
+                TargetItem::new(ConfigPath::FlamePath(PathSetting::EnvironmentRotation), "Path: Sky rotation"),
+                TargetItem::new(ConfigPath::FlamePath(PathSetting::EnvironmentHorizon), "Path: Sky horizon"),
+                TargetItem::new(ConfigPath::FlamePath(PathSetting::EnvironmentStars), "Path: Stars"),
+            ]);
+        }
+    }
     items
 }
 

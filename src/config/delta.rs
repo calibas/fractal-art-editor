@@ -285,6 +285,9 @@ pub enum ConfigPath {
     /// Parameter of one shade-pass light: "azimuth", "elevation",
     /// "intensity", "color_r", "color_g", "color_b".
     SolidLightParam { index: usize, param: String },
+    /// How a lit 3D flame is rendered, and its path tracer's settings.
+    FlameTier,
+    FlamePath(super::path_setting::PathSetting),
     FarDensityFadeStart,
     /// Xaos (chaos) weight for transition from src transform to dst transform
     /// Modifies the probability of selecting dst when coming from src
@@ -1366,6 +1369,8 @@ impl Display for ConfigPath {
             ConfigPath::EscapeTerrainTargetLift => write!(f, "Terrain Target Lift"),
             ConfigPath::EscapeTerrainTier => write!(f, "Terrain Rendering"),
             ConfigPath::EscapeSolidTier => write!(f, "Solid Rendering Tier"),
+            ConfigPath::FlameTier => write!(f, "Flame Rendering Tier"),
+            ConfigPath::FlamePath(setting) => setting.escape().fmt(f),
             ConfigPath::EscapePathSamples => write!(f, "Path Samples"),
             ConfigPath::EscapePathNoiseThreshold => write!(f, "Noise Threshold"),
             ConfigPath::EscapePathBounces => write!(f, "Path Bounces"),
@@ -1853,6 +1858,8 @@ impl ConfigPath {
             ConfigPath::EscapeTerrainTargetLift => I18nKey::simple("history.param.escape_terrain_target_lift"),
             ConfigPath::EscapeTerrainTier => I18nKey::simple("history.param.escape_terrain_tier"),
             ConfigPath::EscapeSolidTier => I18nKey::simple("history.param.escape_solid_tier"),
+            ConfigPath::FlameTier => I18nKey::simple("history.param.flame_tier"),
+            ConfigPath::FlamePath(setting) => setting.escape().to_i18n_key(),
             ConfigPath::EscapePathSamples => I18nKey::simple("history.param.escape_path_samples"),
             ConfigPath::EscapePathNoiseThreshold => I18nKey::simple("history.param.escape_path_noise_threshold"),
             ConfigPath::EscapePathBounces => I18nKey::simple("history.param.escape_path_bounces"),
@@ -3164,7 +3171,11 @@ impl ConfigPath {
             | ConfigPath::SolidShadowStrength
             | ConfigPath::SolidLightEnabled { .. }
             | ConfigPath::SolidLightsFollowCamera
-            | ConfigPath::SolidLightParam { .. } => UpdateType::ShadingOnly,
+            | ConfigPath::SolidLightParam { .. }
+            | ConfigPath::FlameTier => UpdateType::ShadingOnly,
+
+            ConfigPath::FlamePath(super::path_setting::PathSetting::NoiseThreshold) => UpdateType::None,
+            ConfigPath::FlamePath(_) => UpdateType::ShadingOnly,
 
             // Tone mapping - re-run tonemap shader
             ConfigPath::Exposure
@@ -3948,6 +3959,8 @@ impl ConfigPath {
             ConfigPath::EscapeTerrainTargetLift => "Escape.Terrain.TargetLift".to_string(),
             ConfigPath::EscapeTerrainTier => "Escape.Terrain.Tier".to_string(),
             ConfigPath::EscapeSolidTier => "Escape.SolidTier".to_string(),
+            ConfigPath::FlameTier => "FlameTier".to_string(),
+            ConfigPath::FlamePath(setting) => format!("FlamePath.{}", setting.key()),
             ConfigPath::EscapePathSamples => "Escape.Path.Samples".to_string(),
             ConfigPath::EscapePathNoiseThreshold => "Escape.Path.NoiseThreshold".to_string(),
             ConfigPath::EscapePathBounces => "Escape.Path.Bounces".to_string(),
@@ -4208,6 +4221,7 @@ impl ConfigPath {
             "SsaoRadius" => return Some(ConfigPath::SsaoRadius),
             "NormalSmoothing" => return Some(ConfigPath::NormalSmoothing),
             "GapSize" => return Some(ConfigPath::GapSize),
+            "FlameTier" => return Some(ConfigPath::FlameTier),
             "GapFill" => return Some(ConfigPath::GapFill),
             "FarDensityFadeStart" => return Some(ConfigPath::FarDensityFadeStart),
             "SoloTransform" => return Some(ConfigPath::SoloTransform),
@@ -4730,6 +4744,9 @@ impl ConfigPath {
         }
 
         // Effect paths: DensityEffect.{index}.{Enabled|param} or ColorEffect.{index}.{Enabled|param}
+        if parts.len() == 2 && parts[0] == "FlamePath" {
+            return super::path_setting::PathSetting::ALL.into_iter().find(|s| s.key() == parts[1]).map(ConfigPath::FlamePath);
+        }
         if parts.len() == 3 && parts[0] == "SolidLight" {
             if let Ok(index) = parts[1].parse::<usize>() {
                 if parts[2] == "enabled" {
@@ -5179,7 +5196,8 @@ pub fn json_to_config_value(json: &serde_json::Value, path: &ConfigPath) -> Opti
         }
         // A render's precision, three steps apart: nothing between two to
         // tween.
-        ConfigPath::SolidRayTolerance => None,
+        ConfigPath::SolidRayTolerance | ConfigPath::FlameTier => None,
+        ConfigPath::FlamePath(setting) => json_to_config_value(json, &setting.escape()),
 
         // Effect parameters (float)
         ConfigPath::DensityEffectParam { .. }
@@ -6039,6 +6057,8 @@ mod tests {
             ConfigPath::SolidLightsFollowCamera,
             ConfigPath::SolidLightParam { index: 1, param: "azimuth".to_string() },
             ConfigPath::SolidLightParam { index: 3, param: "color_b".to_string() },
+            ConfigPath::FlameTier,
+            ConfigPath::FlamePath(crate::config::path_setting::PathSetting::EnvironmentRotation),
             ConfigPath::FarDensityFadeStart,
             ConfigPath::Xaos { src: 0, dst: 1 },
             ConfigPath::Xaos { src: 3, dst: 7 },
