@@ -1,4 +1,4 @@
-// Solid rendering: where the surface is (docs/projects/flame-solids.md).
+// Solid rendering: where the surface is (docs/archive/projects/flame-solids.md).
 //
 // A flame has no surface, only a measure: samples everywhere, thinner and
 // thinner. The nearest sample a pixel ever saw therefore never settles --

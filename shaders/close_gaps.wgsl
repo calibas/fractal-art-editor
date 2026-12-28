@@ -1,5 +1,5 @@
 // Solid rendering: closing the small gaps in a surface
-// (docs/projects/flame-3d-next.md, 2).
+// (docs/archive/projects/flame-3d-next.md, 2).
 //
 // A cell (a pixel, or a texel of a light's shadow map) is a gap where the
 // surface about it, on opposite sides and at one depth, is nearer than its

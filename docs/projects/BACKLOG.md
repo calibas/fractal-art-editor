@@ -60,7 +60,8 @@ Each blocks the items it names; most carry a recommendation in their doc.
 9. **Simulation D1/D3**: preview vs video without a Steps track (a or b);
    stable ids for layers, colour layers and couplings so tracks can
    target them. [escape-sim-followups.md](../archive/projects/escape-sim-followups.md).
-10. **Path tracer levers** left open, and adaptive sampling's default.
+10. **Path tracer levers** left open, and adaptive sampling's default (off
+    for now, by the user on 2026-12-28; about 1.4x faster in every mode).
     [escape-sim-followups.md](../archive/projects/escape-sim-followups.md) §"TODO: the solid path tracer's speed".
 11. **A light's size apart from its shadow sharpness.**
     [escape-sim-followups.md](../archive/projects/escape-sim-followups.md) §"3D views: not built".
@@ -366,9 +367,16 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
   constant estimated from the last three steps). Left: colourings of
   solids reading the columns; `ctx.order` and a convergent smooth count
   (research 6.4's extras).
-- **Solid and lit 3D flames**: merged 2026-12-27 (PR #204), with 2x
-  previews at rest and gap closing: [flame-solids.md](flame-solids.md),
-  [flame-3d-next.md](flame-3d-next.md). Path tracing goes on, above.
+- **Solid 3D flames, what is left** of PRs #204 and #205:
+  - Path traced, `3dcup-new-solid.fae` has black, tooth-like shadows under
+    its purple ring; with thin sheets and without, so from the path tracing.
+    Cause not looked into.
+  - Shadow maps still find a thin sheet by each texel's own samples.
+  - At 100M iterations a very thin sheet is opaque but grainy.
+  - A sharp mirror shows the light grid's cells; gaps a few cells wide go
+    dark.
+  [flame-solids.md](../archive/projects/flame-solids.md) §"Thin sheets",
+  [flame-path-tracing.md](../archive/projects/flame-path-tracing.md) §"5".
 - **Flame solids**: reflection/environment maps (the coat reflects only
   an ambient sky); bump mapping; per-transform materials; positional
   point lights (skipped by choice); per-light shadow strength (import
@@ -386,12 +394,11 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
   lights; placing a light by click or fly-mode key; emissive geometry; a
   Paper preset; presets showing the skies; Halayka's principled surface.
   [escape-sim-followups.md](../archive/projects/escape-sim-followups.md) §"3D views: not built".
-- **Path tracing for 3D flames**, and speed in every mode, in progress:
-  [flame-path-tracing.md](flame-path-tracing.md) (S5 below is measured
-  there: no for exact rays, about 2x for bounces alone).
 - **Path tracer levers**: S2 fused rewrite or S3 wavefront; D6 learned
   denoiser; V3 blue noise; V4 Russian roulette from the first bounce; S4
-  compile in/out; S5 distance cache; Zirr outlier re-weighting (decision 10).
+  compile in/out; S5 distance cache (measured: no for
+  exact rays, about 2x for bounces alone;
+  [flame-path-tracing.md](../archive/projects/flame-path-tracing.md) §"1"); Zirr outlier re-weighting (decision 10).
 - **Surface textures**: material maps; 2D relief anchored to the picture;
   canvas/sand/hammered-metal kinds; displacement at section ingest.
   [surface-textures.md](../archive/projects/surface-textures.md) §"Steps".
@@ -427,7 +434,7 @@ every flame, so the per-kernel forward difference forms stay (the
 tracker's P9 has the table).
 
 - **`a_targeted_export_is_the_targeted_render` fails** (an ignored GPU test,
-  seen 2026-12-28; on `flame-path-tracing` alike, older not checked). *grand
+  seen 2026-12-28; before the thin sheets alike, older not checked). *grand
   julian final-7*: the lit pixels agree to 0.89 (0.9 asked) and a block is
   29% off; *julian-disc 1e8*: the export is 7% darker (5% allowed). A real
   difference of the export, or limits a later change outgrew: not looked into.

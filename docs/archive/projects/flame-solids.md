@@ -1,18 +1,20 @@
 # Solid and lit 3D flames: what is wrong, and the options
 
-**Status:** built on branch `flame-solids`, 2026-12-24, on the
-recommended choices; waiting for review. *What was built* is next; the
+> **Archived 2026-12-28** -- finished: merged (PR #204; *Thin sheets* in PR #205). Reference: [RENDERER.md](../../main/RENDERER.md), *Solid rendering*. What is left is in [BACKLOG.md](../../projects/BACKLOG.md).
+
+**Status:** built 2026-12-24 on the recommended choices, reviewed and
+merged 2026-12-27. *What was built* is next; the
 research it came from follows as it was written.
 Reported on `output/3dcup-new-solid.fae`: lighting a 3D flame gives holes,
 bands, poor shadows, a middle that darkens with more iterations, and a
 Metallic slider that jumps. How it works now:
-[RENDERER.md](../main/RENDERER.md), *Solid rendering*; how it came to be:
-[solid-rendering.md](../archive/projects/solid-rendering.md).
+[RENDERER.md](../../main/RENDERER.md), *Solid rendering*; how it came to be:
+[solid-rendering.md](solid-rendering.md).
 
 ## What was built
 
 The surface is found by mass (option A), in the view, the shadow maps and
-the exports. How it works: [RENDERER.md](../main/RENDERER.md), *Solid
+the exports. How it works: [RENDERER.md](../../main/RENDERER.md), *Solid
 rendering*.
 
 | # | Finding | Now |
@@ -79,7 +81,7 @@ value for many pixels, and it gave way to the pixels' own by the amount due,
 which at a density of 0.0001 never comes. It was judged by opacity and holes,
 and never by smoothness; the measures below are the ones to use.
 
-**What it does now** ([RENDERER.md](../main/RENDERER.md), *A sheet too thin
+**What it does now** ([RENDERER.md](../../main/RENDERER.md), *A sheet too thin
 for a pixel to see*): each pixel keeps the exact depth of its nearest sample,
 and one due under one of the amount asks the pixels within 4 of it whether
 theirs lie on a plane. Everything else is the pixel's own counts, as before;

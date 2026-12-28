@@ -1,5 +1,7 @@
 # 3D flames: previews, gaps and path tracing
 
+> **Archived 2026-12-28** -- finished: 1 and 2 merged (PR #204), 3 became [flame-path-tracing.md](flame-path-tracing.md) (PR #205). Reference: [RENDERER.md](../../main/RENDERER.md).
+
 Proposed 2026-12-27, after [flame-solids.md](flame-solids.md) (the surface
 by mass, on the branch `flame-solids`). Decided the same day, all as
 recommended (*Decisions*). Built so far: 1, previews, and 2, gaps, the same
@@ -31,7 +33,7 @@ too, about 150 bytes a rendered pixel for a lit solid by my count: some
 1.2 GB for a 1920x1080 view.
 
 **Built** (Rendering > **2x Antialiasing at Rest**, off by default; how it
-works: [RENDERER.md](../main/RENDERER.md), *2x antialiasing at rest*). Two
+works: [RENDERER.md](../../main/RENDERER.md), *2x antialiasing at rest*). Two
 things differ from the list below, which is the plan as it was:
 - A setting of its own, not a 200% render scale: it acts on flames alone,
   and the Render Scale stays free to be 50% while editing.
@@ -69,7 +71,7 @@ normal, colour and density, so that light and shadow see it closed.
 The old setting is in whole pixels. Files that use it keep it.
 
 **Built** (Solid Rendering > **Close Gaps**, 0 by default; how it works:
-[RENDERER.md](../main/RENDERER.md), *Solid rendering*). Checked on a
+[RENDERER.md](../../main/RENDERER.md), *Solid rendering*). Checked on a
 Sierpinski carpet over a floor: at 0.1, all 64 holes of 0.074 close, none
 of the 8 of 0.22 do, and the light through the small ones goes from its
 shadow; a test holds that, for the renderer and the exporter. It costs 1 to

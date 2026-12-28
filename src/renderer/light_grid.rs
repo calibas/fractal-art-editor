@@ -1,5 +1,5 @@
 //! The light grid: a 3D flame's samples counted in cells of the world, for
-//! the path tracer (docs/projects/flame-path-tracing.md). The flame's own
+//! the path tracer (docs/archive/projects/flame-path-tracing.md). The flame's own
 //! compute pass fills it (LIGHT_GRID, `light_grid_add`), samples outside
 //! the picture included; [`LightGrid::pack`] makes textures of it, which
 //! every ray but the camera's goes through.

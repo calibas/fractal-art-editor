@@ -1,5 +1,7 @@
 # Path tracing for 3D flames, and path tracing speed
 
+> **Archived 2026-12-28** -- finished: merged (PR #205). Reference: [RENDERER.md](../../main/RENDERER.md) and [ESCAPE.md](../../main/ESCAPE.md). Adaptive sampling stays off by default for now (the user, 2026-12-28); that and the rest left are in [BACKLOG.md](../../projects/BACKLOG.md).
+
 Started 2026-12-27, on the branch `flame-path-tracing`. The user, after the
 prototype ([flame-3d-next.md](flame-3d-next.md), 3): "Let's continue with
 path tracing, and we can go with your recommendations. I'd like to consider

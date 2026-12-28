@@ -1,4 +1,4 @@
-//! **2x antialiasing at rest** (docs/projects/flame-3d-next.md, §1): a
+//! **2x antialiasing at rest** (docs/archive/projects/flame-3d-next.md, §1): a
 //! flame at rest renders again at twice the viewport's size a side and is
 //! scaled down, as the PNG export's 2x Antialiasing is: twice the size,
 //! four times the iterations, the firefly clamp

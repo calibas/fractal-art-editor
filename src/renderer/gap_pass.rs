@@ -1,5 +1,5 @@
 //! Closing the small gaps in a solid flame's surface
-//! (shaders/close_gaps.wgsl; docs/projects/flame-3d-next.md, 2).
+//! (shaders/close_gaps.wgsl; docs/archive/projects/flame-3d-next.md, 2).
 //!
 //! Between the accumulation and the light: a copy of the pixels' depths
 //! and the shadow maps' with the gaps closed, and of the picture, which

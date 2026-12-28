@@ -1,5 +1,5 @@
 //! A path traced 3D flame in a large export
-//! (docs/projects/flame-path-tracing.md): `renderer::flame_path` on the
+//! (docs/archive/projects/flame-path-tracing.md): `renderer::flame_path` on the
 //! exporter's own picture, a band of rows at a time, whose textures stay
 //! bounded whatever the picture's size.
 

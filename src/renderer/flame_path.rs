@@ -1,4 +1,4 @@
-//! A 3D flame path traced (docs/projects/flame-path-tracing.md): the flame
+//! A 3D flame path traced (docs/archive/projects/flame-path-tracing.md): the flame
 //! as a geometry of `escape::path_core`, beside a terrain and a solid. The
 //! camera's ray meets the lit render's own surface, a pixel's each; every
 //! ray after it goes through the light grid. The traced light takes the

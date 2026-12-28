@@ -1,5 +1,5 @@
 //! Finding a solid flame's surface by mass (shaders/solid_surface.wgsl;
-//! docs/projects/flame-solids.md): the pass that turns an epoch's counts
+//! docs/archive/projects/flame-solids.md): the pass that turns an epoch's counts
 //! into each pixel's, and each shadow map texel's, surface for the next.
 
 use wgpu::util::DeviceExt;

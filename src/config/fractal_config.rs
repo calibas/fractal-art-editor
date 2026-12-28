@@ -108,7 +108,7 @@ fn json_is_solid(esc: &serde_json::Map<String, serde_json::Value>) -> bool {
 ///
 /// v9 raises a lit 3D flame's lights where they claimed to be: a positive
 /// elevation shone from BELOW (the flame's camera has y down the screen;
-/// docs/projects/flame-solids.md). The v8->v9 arm negates the elevations
+/// docs/archive/projects/flame-solids.md). The v8->v9 arm negates the elevations
 /// of an older lit flame, so its light stays where it was
 /// ([`migrate_flame_light_elevation`]).
 pub const CURRENT_CONFIG_VERSION: u32 = 9;
@@ -380,7 +380,7 @@ pub struct FractalConfig {
     #[serde(default, skip_serializing_if = "SolidShadingSettings::is_default")]
     pub solid_shading: SolidShadingSettings,
 
-    /// How a lit 3D flame is rendered (docs/projects/flame-path-tracing.md):
+    /// How a lit 3D flame is rendered (docs/archive/projects/flame-path-tracing.md):
     /// Lit, the default; Path Traced; or Auto, lit while anything moves.
     #[serde(default = "lit_tier", skip_serializing_if = "is_lit_tier")]
     pub flame_tier: super::escape::RenderTier,
