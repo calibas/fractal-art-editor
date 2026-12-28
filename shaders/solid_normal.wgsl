@@ -67,7 +67,11 @@ fn solid_normal(px: i32, py: i32, d: f32) -> vec4<f32> {
     let tangent_x = reconstruct(f32(px + 1), f32(py), d + p.x) - pos;
     let tangent_y = reconstruct(f32(px), f32(py + 1), d + p.y) - pos;
     var n = cross(tangent_y, tangent_x);
-    if (n.z < 0.0) {
+    // Toward the eye, not the picture's plane: under perspective, a wall off
+    // the middle can face the one and not the other, and a side turned from
+    // the eye was drawn black.
+    let to_eye = vec3<f32>(-sp.perspective_strength * pos.xy, 1.0 - sp.perspective_strength * pos.z);
+    if (dot(n, to_eye) < 0.0) {
         n = -n;
     }
     let len = length(n);

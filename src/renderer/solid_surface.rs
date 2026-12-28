@@ -442,6 +442,50 @@ pub(crate) mod tests {
         assert!(off.sqrt() < 0.15);
     }
 
+    /// **A side the eye sees is lit.** Under strong perspective a ball off
+    /// the middle shows some of the side that leans away from the picture's
+    /// plane. Its normals were turned to face the plane, away from the eye,
+    /// and it was drawn black.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_side_the_eye_sees_is_lit() {
+        const W: u32 = 480;
+        const H: u32 = 270;
+        let (device, queue) = pollster::block_on(crate::probe::run::open_device("solid off the middle")).expect("a GPU");
+        let mut cfg = ball_in_dust();
+        cfg.zoom = 1.0;
+        cfg.camera_rotation_x = 0.0;
+        cfg.camera_rotation_y = 0.0;
+        cfg.perspective_strength = 0.5;
+        cfg.solid_shading.ambient = 0.6;
+        cfg.solid_shading.lights.iter_mut().for_each(|l| l.enabled = false);
+        cfg.flame.transforms.truncate(1);
+        let ball = &mut cfg.flame.transforms[0];
+        ball.variations.clear();
+        ball.variation_order.clear();
+        ball.color_speed = 0.0;
+        ball.set_variation("solid_sphere", 1.0);
+        for (name, v) in [("cx", 2.0), ("cz", 0.0), ("thickness", 0.02)] {
+            ball.variation_params.insert(format!("solid_sphere.{name}"), v);
+        }
+        let mut render = |lit: f32| -> Vec<u8> {
+            cfg.solid_shading.shading_strength = lit;
+            let job = crate::renderer::RenderJob::new(&cfg, W, H).with_iterations(100_000_000);
+            let rgba = pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).expect("a render").rgba_data;
+            rgba.chunks_exact(4).map(|p| p[..3].iter().copied().max().unwrap()).collect()
+        };
+        let (plain, lit) = (render(0.0), render(1.0));
+        let on: Vec<u8> = plain.iter().zip(&lit).filter(|(p, _)| **p > 40).map(|(_, l)| *l).collect();
+        let mut sorted = on.clone();
+        sorted.sort_unstable();
+        let middle = sorted[on.len() / 2];
+        let dark = on.iter().filter(|&&l| (l as f64) < 0.3 * middle as f64).count();
+        println!("  {} pixels of ball, {middle} bright, {dark} dark", on.len());
+        assert!(on.len() > 3000 && middle > 40, "nothing to judge by");
+        // 34 of 23,769, and 444 with the normals turned to the plane.
+        assert!(dark * 200 < on.len());
+    }
+
     /// **A solid settles.** The nearest sample was its surface, and in time
     /// a stray claimed every pixel: this ball lost its light to its dust as
     /// the iterations went up. It is found by mass now, and twenty times the
