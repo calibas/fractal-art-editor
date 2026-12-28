@@ -426,6 +426,11 @@ measured on 2026-12-09, a linear carry is hundreds of pixels off on
 every flame, so the per-kernel forward difference forms stay (the
 tracker's P9 has the table).
 
+- **`a_targeted_export_is_the_targeted_render` fails** (an ignored GPU test,
+  seen 2026-12-28; on `flame-path-tracing` alike, older not checked). *grand
+  julian final-7*: the lit pixels agree to 0.89 (0.9 asked) and a block is
+  29% off; *julian-disc 1e8*: the export is 7% darker (5% allowed). A real
+  difference of the export, or limits a later change outgrew: not looked into.
 - **C14**: one refinement mechanism for RNG-bearing maps (fixes C7's holes).
 - **C13**: every final through the render's own code (blocks
   hypertile1/julia3D finals; low urgency).
