@@ -151,7 +151,9 @@ mod tests {
     /// minifying filters were redone and the default upscale became
     /// bicubic (2026-11-30): a recipe renders at its grid's size, 1:1,
     /// where it never minifies and Catmull-Rom returns each cell exactly.
-    const PINNED_ENGINE: &str = "b55c2892bdaceef6";
+    /// And a colouring's parameters moved to blocks of 256 (2026-12-28),
+    /// where every built-in's read as they did.
+    const PINNED_ENGINE: &str = "e78d27fd67b44a51";
 
     /// When this fails, the simulation's shaders or the tone map changed,
     /// and a cached texture may no longer be what its recipe makes. If

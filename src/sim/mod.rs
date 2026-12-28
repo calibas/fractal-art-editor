@@ -1651,6 +1651,10 @@ mod tests {
                 m.parameters.len(),
             );
         }
+        // A colouring's block holds whatever the compiler lets one declare.
+        let room_c = crate::sim::renderer::COLOR_PARAM_SLOTS;
+        assert_eq!(crate::lang::check::PARAM_SLOTS, room_c, "the checker's cap on a colouring's parameters");
+        assert!(COLORINGS.iter().all(|c| c.parameters.len() <= room_c));
         // A Rhai model's cap is the same room (P4 step 9c).
         assert_eq!(crate::lang::check::SIM_MODEL_PARAM_SLOTS, room, "the checker's cap on a model's parameters");
     }

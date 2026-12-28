@@ -999,8 +999,8 @@ impl Lowerer<'_> {
             }
             // The field at the cell (x, y) (P4 step 9d): an agent's read,
             // and a step's.
-            ("read_at", 2) if !(self.sim_model && self.sim_fn != super::SimFn::Seed) => {
-                return self.err(p, "`read_at(x, y)` reads the field at a cell: in a simulation model's step or an agent's move");
+            ("read_at", 2) if !(self.sim_coloring || (self.sim_model && self.sim_fn != super::SimFn::Seed)) => {
+                return self.err(p, "`read_at(x, y)` reads the field at a cell: in a simulation model's step, an agent's move or a colouring");
             }
             ("read_at", 2) => match (args.remove(0), args.remove(0)) {
                 (S(x), S(y)) => {

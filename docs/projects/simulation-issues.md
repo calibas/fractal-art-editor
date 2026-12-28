@@ -1,3 +1,28 @@
+# Simulation issues
+
+Reported by the formula sessions (the report as it came is at the end), each
+checked against the code on 2026-12-28. All seven are real, two of them wider
+than reported. Fixed on the branch `simulation-issues`.
+
+| # | Report | Checked | Now |
+|---|---|---|---|
+| 1 | A colouring's parameters past the 16th read 0 | Yes, alone and in a stack | A block of 256, the most the compiler lets one declare |
+| 2 | Nearby seeds give identical agent runs | Yes, and not only agents: Physarum's population, every grid's noise (Gray-Scott, seeds 1 and 3: pictures correlated 0.81) and the blobs' places | The seed is hashed before anything draws from it. Older files keep their runs (config version 10) |
+| 3 | Agents lower the expression limit | Yes: 40 terms refused in a release build. Any function run on the CPU does it (`max_dt`, `kernel`, ...) | The compiler's own limit |
+| 4 | `deposit` works only one helper deep | Yes, and worse: a helper whose last line is `deposit(...)` compiled and deposited nothing | A helper called for what it does does its last line too |
+| 5 | No `read_at` in a colouring | Yes | Allowed |
+| 6 | `generate` succeeds on a model that does not compile | Yes, with a base config that carries one | A warning, with the compiler's message |
+| 7 | A large table is very slow to compile | Yes, when read from several places: 4,800 numbers from 8 places took 68 s | 4 s: the table is declared once, not filled at every read. It runs faster too (480 numbers from 8 places: 149 ms a step, now 0.3), and one table may hold 8192 numbers, was 256 |
+
+Two decisions to look at:
+
+- **2 changes what a new simulation looks like for a given seed**, the
+  default one's too. The alternative was to change every saved one.
+- An older file stays on the old seeds until another seed is picked in the
+  panel; then near seeds differ for it as well.
+
+## The report
+
 No, there are a few others. I'll check each against the source first, so the list is accurate enough to hand over.
 
 The seed bug reproduces outright: seeds 1 and 2 give the same picture. Now the exact error texts for the compile failures, and the depth limit.

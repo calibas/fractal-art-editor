@@ -130,6 +130,8 @@ fn sim_visible_halfextent() -> vec2<f32> {
 // (a test holds the two to each other). Its last two slots are the
 // renderer's: the layer's memory slice count and first slice.
 const MODEL_PARAM_SLOTS: u32 = 128u;
+// A colouring's block, one a colour layer: `renderer::COLOR_PARAM_SLOTS`.
+const COLOR_PARAM_SLOTS: u32 = 256u;
 fn mparam(i: u32) -> f32 {
     return model_params[params.layer * MODEL_PARAM_SLOTS + i];
 }
@@ -1466,7 +1468,7 @@ fn splice(template: &str, boundary: SimBoundary, replacements: &[(&str, &str)]) 
 /// is the channel and 1 the softness, in cells.
 const RELIEF_COMMON: &str = r#"
 fn relief_param(i: u32) -> f32 {
-    return coloring_params[params.kernel_offset * 16u + i];
+    return coloring_params[params.kernel_offset * COLOR_PARAM_SLOTS + i];
 }
 
 fn relief_channel(s: vec4<f32>) -> f32 {
@@ -2487,8 +2489,10 @@ fn suffix_coloring(wgsl: &str, k: usize) -> String {
     let mut names: Vec<String> = Vec::new();
     for line in wgsl.lines() {
         let t = line.trim_start();
-        if let Some(rest) = t.strip_prefix("fn ") {
-            if let Some(end) = rest.find('(') {
+        // Its functions, and its constants (a Rhai colouring's tables).
+        let declared = t.strip_prefix("fn ").map(|r| (r, '(')).or_else(|| t.strip_prefix("const ").map(|r| (r, ':')));
+        if let Some((rest, stop)) = declared {
+            if let Some(end) = rest.find(stop) {
                 let name = rest[..end].trim();
                 if !name.is_empty() && !names.iter().any(|n| n == name) {
                     names.push(name.to_string());
@@ -2574,7 +2578,7 @@ fn sim_blend(base: vec4<f32>, top: vec4<f32>, mode: u32, opacity: f32) -> vec4<f
             "
 // ---- colouring layer {k}: {} ----
 fn cparam_{k}(i: u32) -> f32 {{
-    return coloring_params[{k}u * 16u + i];
+    return coloring_params[{k}u * COLOR_PARAM_SLOTS + i];
 }}
 ",
             c.name
@@ -2726,8 +2730,10 @@ mod tests {
     /// every layer past the first from the wrong block.
     #[test]
     fn the_parameter_block_size_agrees_with_the_renderer() {
-        let line = format!("const MODEL_PARAM_SLOTS: u32 = {}u;", crate::sim::renderer::MODEL_PARAM_SLOTS);
-        assert!(COMMON.contains(&line), "COMMON should declare `{line}`");
+        for (name, slots) in [("MODEL_PARAM_SLOTS", crate::sim::renderer::MODEL_PARAM_SLOTS), ("COLOR_PARAM_SLOTS", crate::sim::renderer::COLOR_PARAM_SLOTS)] {
+            let line = format!("const {name}: u32 = {slots}u;");
+            assert!(COMMON.contains(&line), "COMMON should declare `{line}`");
+        }
         assert_eq!(
             crate::sim::renderer::RESERVED_PARAM_SLOTS,
             4,

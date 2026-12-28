@@ -277,6 +277,7 @@ Animations do the same for their own fields and generators
 | v6 → v7 | a Rhai variation is keyed by its id and version, not its `INFO.name` (2026-11-02; [VARIATIONS.md](VARIATIONS.md#variations-written-in-rhai)): each a flame or subflame carries under its name takes `scripted::key(derived_id(name), source)`, the key it now registers under, and every place the config names it follows -- a transform's weight, `name.param` parameters, `variation_order` and priority at every level, the escape lens and transformations (`migrate_custom_variation_keys`, a string rewrite). An animation track that names one by its old key is not rewritten |
 | v7 → v8 | a simulation's grid became the config's own: one that followed the window is fixed at the size it would export at ([SIMULATION.md](SIMULATION.md)) |
 | v8 → v9 | a flame's lights: a positive elevation raised a light in name and lit from below. It is fixed, and an older flame's elevations are negated so its picture stays as it was, in the config and in the flame settings stashed by another engine (`migrate_flame_light_elevation`) |
+| v9 → v10 | a simulation's seed is hashed before the shaders draw from it ([SIMULATION.md](SIMULATION.md)): an older one gets `sim.plain_seed`, which keeps its draws, and so its run, as they were (`migrate_plain_seed`) |
 
 A value **without a `version`** is read as v0, with two exceptions. A
 top-level `render_mode` with none on `flame`, or one of `"escape"` or

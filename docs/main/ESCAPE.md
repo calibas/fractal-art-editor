@@ -1282,7 +1282,8 @@ fn escaped(s, p) {
   `this` is a variation's state, and a helper called on it,
   `this.f(..)`, has the state's fields as its own `this.name`, to read
   and set (klein_group's helpers keep its matrices there).
-- **A table is a module constant** in a flame variation's WGSL: an
+- **A table is a module constant** in a flame variation's WGSL, and a
+  simulation model's or colouring's: an
   array whose every element is set once, a literal at a literal place,
   and which is never set whole (`wgsl::constant_arrays`) is written as
   a `const` its reads share, one for each set of literals, where a local

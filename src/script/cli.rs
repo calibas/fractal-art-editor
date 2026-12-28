@@ -159,6 +159,12 @@ pub fn generate_mode(
         eprintln!("Warning: {w}");
     }
 
+    // What `export` would refuse: a carried source that does not compile,
+    // a name this build has no entry for. Said here, not first there.
+    for what in crate::renderer::render::unknown_names(&outcome.config) {
+        eprintln!("Warning: the result will not export: this build has no {what}");
+    }
+
     let out_path = output.map(String::from).unwrap_or_else(|| {
         Path::new(script_path)
             .with_extension(crate::config::CONFIG_EXT)
