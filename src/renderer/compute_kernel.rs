@@ -1838,7 +1838,7 @@ impl FlameRenderer {
             let surface = self.solid_surface.get_or_insert_with(|| crate::renderer::solid_surface::SurfacePass::new(device));
             if first || (self.overwrite_mode && !self.continuing_frame) {
                 surface.restart();
-            } else if surface.due() {
+            } else if surface.due(self.surface_density as f64 / self.buffers.world_to_pixels(zoom).powi(2)) {
                 let view = crate::renderer::solid_surface::SurfaceView {
                     perspective: self.perspective_strength,
                     strength: self.solid_strength,
@@ -1851,7 +1851,7 @@ impl FlameRenderer {
                     surface.run(device, queue, encoder, cells, view, self.samples_in_buffer);
                 }
             }
-            depth_prime_flag |= surface.share() << 8;
+            depth_prime_flag |= surface.share() << 8 | surface.tiles() << 11;
         }
         let params = GpuParams {
             num_transforms: self.num_transforms,

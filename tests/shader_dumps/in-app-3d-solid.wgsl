@@ -364,7 +364,38 @@ fn surface_slices() -> u32 {
 // Where the ranges and counts begin: past the shadow maps' surfaces. The
 // pixels' come first, then each casting light's.
 fn surface_aux_base() -> u32 {
+    return surface_tile_base() + (tile_grid(2u).x * tile_grid(2u).y + tile_grid(3u).x * tile_grid(3u).y) * 40u + 2u * params.width * params.height;
+}
+
+// The tiles (solid_surface.wgsl): blocks of 4, 8 or 16 pixels a side that
+// find a surface too thin for a pixel's own samples to tell. Before the
+// ranges and counts: a tile of 4 or 16 pixels' words, then of 8.
+fn surface_tile_base() -> u32 {
     return params.width * params.height * 5u + 8u + 4u * 1024u * 1024u;
+}
+
+fn tile_grid(shift: u32) -> vec2<u32> {
+    return (vec2<u32>(params.width, params.height) + (1u << shift) - 1u) >> vec2<u32>(shift);
+}
+
+// Count a sample at `at` (pixels) and depth `d` in its tile, at the depth
+// its tile's slope puts it at in the tile's middle: a slope is then as thin
+// as a sheet facing the eye. One iteration in 2^share is.
+fn tile_sample(at: vec2<f32>, d: f32, i: u32) {
+    let shift = (params.depth_prime >> 11u) & 7u;
+    if (shift == 0u || (i & ((1u << ((params.depth_prime >> 14u) & 7u)) - 1u)) != 0u) {
+        return;
+    }
+    let side = f32(1u << shift);
+    let tile = vec2<u32>(at) >> vec2<u32>(shift);
+    var base = surface_tile_base();
+    if (shift == 3u) {
+        base = base + tile_grid(2u).x * tile_grid(2u).y * 40u;
+    }
+    let slot = base + (tile.y * tile_grid(shift).x + tile.x) * 40u;
+    let slope = vec2<f32>(bitcast<f32>(atomicLoad(&histogram[slot + 1u])), bitcast<f32>(atomicLoad(&histogram[slot + 2u])));
+    let level = d - dot(slope, at - (vec2<f32>(tile) + 0.5) * side);
+    let ignored = surface_sample(slot, slot + 5u, level, 32u, false);
 }
 
 // Light-space shadow-map splat (solid rendering Stage 2). Each of up
@@ -1822,6 +1853,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 // the pixel's surface; its range and counts are past the
                 // shadow maps (`surface_sample`).
                 let solid_near = surface_sample(params.width * params.height * 4u + pixel_idx, surface_aux_base() + pixel_idx * (surface_slices() + 2u), solid_d, surface_slices(), surface_quiet);
+                tile_sample(vec2<f32>(f32(pixel_idx % params.width), f32(pixel_idx / params.width)) + min(proj.within, vec2<f32>(0.99)), solid_d, i);
                 var solid_occ = 1.0;
                 if ((params.depth_prime & 1u) != 0u) {
                     // Priming batch right after a reset: record depth only,

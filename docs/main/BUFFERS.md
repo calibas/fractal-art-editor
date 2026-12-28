@@ -370,6 +370,12 @@ W×H×4                           census::TOTAL_WORDS counters (about 126 KB)
 - **Ranges and counts** (`surface_aux_bytes`): `lo`, `hi`, and
   `SURFACE_SLICES` (8) counts a cell, cleared at each epoch's end. Absent
   (`surface_lights` is `None`) where the binding has no room for them.
+- **Tiles** (`tile_words`, 20.5 bytes a pixel), before the ranges and
+  counts: 40 words a tile (`TILE_WORDS`: the surface's depth, its slope both
+  ways, its mass and the least about it, `lo`, `hi`, 32 counts, and how far
+  it is off the plane of its neighbours), those of 4 pixels a side or 16,
+  then those of 8; then two words a pixel, what it has seen of its tiles'
+  surface.
 - **The 8-word tail**: the world bounding box as ordered-float
   `atomicMax` pairs (max and negated min per axis, from 1 thread in 16)
   and the occlusion-survival sums (1 thread in 1024). Read back 32

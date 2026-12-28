@@ -223,7 +223,7 @@ once and mapped after, before the next frame draws over them).
 A flame histogram is 16 bytes a pixel; with solid rendering (occluding
 or only lit, `FractalConfig::solid_depth_active`) 20, plus a 16 MiB
 tail of shadow maps (`histogram_size_bytes`), and on the direct path the
-counts its surface is found by: 40 bytes a pixel and 40 MiB a light
+counts its surface is found by: 60.5 bytes a pixel and 40 MiB a light
 (`direct_histogram_bytes`). The direct path needs it all in one storage
 binding, so routing compares it with the adapter's own
 `max_storage_buffer_binding_size` — probed from the adapter by the CLI
@@ -287,9 +287,10 @@ since the histogram is one sum for the whole export and could not be put
 right behind a surface still settling: dispatches of the search's own, on top
 of the picture's (a quarter as many; up to as many again where the samples
 are few), are counted into cells by the app's rule and pass
-(`accumulate_samples.wgsl`'s `find_main`, `solid_surface.wgsl`). A cell is a
-pixel, or a square of them where the image is so large, or the iterations
-so few, that a pixel would not hold evidence. The cells are read back, lone
+(`accumulate_samples.wgsl`'s `find_main`, `solid_surface.wgsl`), with tiles
+where a cell's own samples are too few. A cell is a pixel, or a square of
+them where the image is so large, or the iterations so few, that the
+largest tiles would not hold evidence. The cells are read back, lone
 ones mended, and freed before the tile histogram is made; the scatter and
 the CPU path then only test against the surface found.
 

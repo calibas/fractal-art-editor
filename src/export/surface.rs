@@ -20,9 +20,9 @@ const SHARE: u64 = 4;
 const FEWEST: u64 = 8;
 
 /// The samples a cell is to be due, of the amount that makes a surface, in
-/// the search's last epoch (half of it). With fewer, whether a faint sheet
-/// is a surface is chance, a pixel at a time, and it renders as glass: the
-/// cells grow instead.
+/// the search's last epoch. With fewer, whether a faint sheet is a surface
+/// is chance, a pixel at a time, and it renders as glass: the search takes
+/// longer, and tiles of cells find it (`solid_surface.wgsl`).
 const EVIDENCE: f64 = 2.0;
 
 /// And past this many it needs no more: a long export's search is shorter.
@@ -44,6 +44,8 @@ pub struct SurfaceSearch {
     /// Pixels to a cell's side, and the grid of cells.
     cell: u32,
     grid: (u32, u32),
+    /// Whether tiles of cells search too.
+    tiled: bool,
     /// The casting lights' slots.
     casting: Vec<u32>,
     dispatches: u64,
@@ -124,16 +126,29 @@ fn mend(words: &[u32], width: usize, shell: f32) -> Vec<u32> {
     out
 }
 
-/// Pixels to a cell's side for an image, and the grid's: the finest whose
-/// cells, with `lights` maps', fit `room` bytes, and are due `EVIDENCE`
-/// where a pixel is due `due`.
-fn cell_for(width: u32, height: u32, lights: u32, room: u64, due: f64) -> (u32, (u32, u32)) {
-    let bytes = |g: (u32, u32)| (g.0 as u64 * g.1 as u64 + lights as u64 * TEXELS as u64) * (SLICES as u64 + 3) * 4;
-    let mut cell = ((EVIDENCE / due.max(1e-12)).sqrt().ceil() as u32).clamp(1, 16);
+/// How an image's surface is searched for.
+#[derive(Debug, PartialEq)]
+struct Cells {
+    /// Pixels to a cell's side, and the grid of them.
+    cell: u32,
+    grid: (u32, u32),
+    /// Whether tiles of them search too.
+    tiled: bool,
+    bytes: u64,
+}
+
+/// The finest cells that, with `lights` maps', fit `room` bytes, where a
+/// pixel is due `due`: with tiles where a cell's own samples are too few
+/// (`SurfacePass::wants_tiles`), and the largest of those have enough.
+fn cell_for(width: u32, height: u32, lights: u32, room: u64, due: f64) -> Cells {
+    let mut cell = SurfacePass::cell_for_tiles(due).clamp(1, 16);
     loop {
         let grid = (width.div_ceil(cell), height.div_ceil(cell));
-        if bytes(grid) <= room || cell >= 64 {
-            return (cell, grid);
+        let tiled = SurfacePass::wants_tiles(due * (cell * cell) as f64);
+        let all = grid.0 as u64 * grid.1 as u64 + lights as u64 * TEXELS as u64;
+        let bytes = (all * (SLICES as u64 + 3) + if tiled { FlameBuffers::tile_words(grid.0, grid.1) as u64 } else { 0 }) * 4;
+        if bytes <= room || cell >= 64 {
+            return Cells { cell, grid, tiled, bytes };
         }
         cell += 1;
     }
@@ -149,10 +164,8 @@ impl SurfaceSearch {
         let (dispatches, due) = plan(dispatches, density as f64 * samples as f64 / (scale * scale));
         let limits = device.limits();
         let room = BUDGET.min(limits.max_storage_buffer_binding_size as u64).min(limits.max_buffer_size);
-        let (cell, grid) = cell_for(width, height, casting.len() as u32, room, due);
-        let all = grid.0 as u64 * grid.1 as u64 + casting.len() as u64 * TEXELS as u64;
-        let bytes = all * (SLICES as u64 + 3) * 4;
-        log::info!("High-res export: finding the surface by {dispatches} dispatches in {}x{} cells of {cell} pixel(s), {} MB", grid.0, grid.1, bytes / (1024 * 1024));
+        let Cells { cell, grid, tiled, bytes } = cell_for(width, height, casting.len() as u32, room, due);
+        log::info!("High-res export: finding the surface by {dispatches} dispatches in {}x{} cells of {cell} pixel(s){}, {} MB", grid.0, grid.1, if tiled { " and tiles of them" } else { "" }, bytes / (1024 * 1024));
         // Zeroed as made: no cell has a range.
         let cells = device.create_buffer(&BufferDescriptor {
             label: Some("Export Surface Cells"),
@@ -185,7 +198,7 @@ impl SurfaceSearch {
         Self {
             pipeline: super::accumulate::create_find_pipeline(device, layout),
             pass: SurfacePass::new(device),
-            cells, params, bind_group, standing, cell, grid, casting, dispatches,
+            cells, params, bind_group, standing, cell, grid, tiled, casting, dispatches,
             found_at: 0,
         }
     }
@@ -204,15 +217,22 @@ impl SurfaceSearch {
         self.grid.0 * self.grid.1
     }
 
-    fn aux_offset(&self) -> u32 {
+    fn tile_offset(&self) -> u32 {
         self.pixels() + self.casting.len() as u32 * TEXELS
+    }
+
+    fn aux_offset(&self) -> u32 {
+        self.tile_offset() + if self.tiled { FlameBuffers::tile_words(self.grid.0, self.grid.1) } else { 0 }
     }
 
     /// Count one dispatch's samples, `plotted` of them, the search's
     /// `dispatch`th; and find the surfaces where an epoch ends: at every
     /// dispatch while the ranges close, then each a third as long as all
     /// before it, so that a cell that first met the far side of a ball has
-    /// the finds to cross it; and the last is half the search.
+    /// the finds to cross it; and the last is half the search. Where tiles
+    /// search, an epoch is as long as they need (`SurfacePass::due`), and
+    /// the last a third of the search at the least -- a fifth, after one
+    /// that made the tiles smaller, as at an edge those begin wrong.
     pub fn count(&mut self, device: &Device, queue: &Queue, mut params: AccumulateParams, plotted: u64, dispatch: u64, scale: f64, view: SurfaceView) {
         params.bound_width = self.grid.0;
         params.bound_height = self.grid.1;
@@ -220,6 +240,8 @@ impl SurfaceSearch {
         params.cell = self.cell;
         params.maps_offset = self.pixels();
         params.aux_offset = self.aux_offset();
+        params.tiles = if self.tiled { self.pass.tiles() } else { 0 };
+        params.tile_offset = self.tile_offset();
         params.shadow_count = if self.casting.is_empty() { 0 } else { 4 };
         for d in &mut params.shadow_dirs {
             d[3] = 0.0;
@@ -238,7 +260,13 @@ impl SurfaceSearch {
         self.pass.counted(plotted);
         let done = dispatch + 1;
         let half = self.dispatches / 2;
-        let ends = done == self.dispatches || done == half || (done < half && (done < FEWEST || done >= self.found_at + self.found_at.div_ceil(3)));
+        let cell_scale = scale / self.cell as f64;
+        let ends = done == self.dispatches || if self.tiled {
+            let room = 3 * done <= 2 * self.dispatches || (self.pass.tiles_are_new() && 5 * done <= 4 * self.dispatches);
+            room && self.pass.due(view.density as f64 / (cell_scale * cell_scale))
+        } else {
+            done == half || (done < half && (done < FEWEST || done >= self.found_at + self.found_at.div_ceil(3)))
+        };
         if ends {
             self.found_at = done;
             let mut maps = [None; 4];
@@ -249,9 +277,10 @@ impl SurfaceSearch {
                 buffer: &self.cells,
                 standing: &self.standing,
                 grid: self.grid,
-                scale: scale / self.cell as f64,
+                scale: cell_scale,
                 depth_offset: 0,
                 aux_offset: self.aux_offset(),
+                tile_offset: self.tiled.then(|| self.tile_offset()),
                 maps,
             };
             self.pass.run(device, queue, &mut encoder, cells, view, 0);
@@ -331,8 +360,8 @@ mod tests {
     use super::*;
 
     /// Where a quarter of an export is evidence enough it takes no more;
-    /// where it is not, as many again as the export at most, then larger
-    /// cells.
+    /// where it is not, as many again as the export at most, by tiles, then
+    /// larger cells.
     #[test]
     fn a_thin_export_searches_longer_then_coarser() {
         assert_eq!(plan(400, 100.0).0, 100);
@@ -341,7 +370,10 @@ mod tests {
         assert_eq!((searches, due), (200, EVIDENCE));
         let (searches, due) = plan(400, 1.0);
         assert_eq!((searches, due), (400, 0.5));
-        assert_eq!(cell_for(6400, 3600, 1, BUDGET, due).0, 2);
+        let thin = cell_for(3200, 1800, 1, BUDGET, due);
+        assert_eq!((thin.cell, thin.tiled), (1, true));
+        // Too thin for the largest tiles.
+        assert!(cell_for(3200, 1800, 1, BUDGET, 0.01).cell > 1);
         assert_eq!(plan(2, 1.0).0, FEWEST);
     }
 
@@ -381,12 +413,15 @@ mod tests {
     /// the memory.
     #[test]
     fn the_cells_fit_the_budget() {
-        assert_eq!(cell_for(7680, 4320, 1, BUDGET, 10.0).0, 1);
+        let whole = cell_for(7680, 4320, 1, BUDGET, 40.0);
+        assert_eq!((whole.cell, whole.tiled), (1, false));
         for (w, h) in [(12000, 9000), (19200, 10800), (30000, 30000)] {
-            let (cell, grid) = cell_for(w, h, 4, BUDGET, 10.0);
-            assert!(cell > 1);
-            assert_eq!(grid, (w.div_ceil(cell), h.div_ceil(cell)));
-            assert!((grid.0 as u64 * grid.1 as u64 + 4 * TEXELS as u64) * (SLICES as u64 + 3) * 4 <= BUDGET);
+            for due in [1.0, 40.0] {
+                let Cells { cell, grid, bytes, .. } = cell_for(w, h, 4, BUDGET, due);
+                assert!(cell > 1);
+                assert_eq!(grid, (w.div_ceil(cell), h.div_ceil(cell)));
+                assert!(bytes <= BUDGET);
+            }
         }
     }
 }

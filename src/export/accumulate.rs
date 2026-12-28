@@ -71,8 +71,9 @@ pub struct AccumulateParams {
     pub persp: f32,
     /// Whether the solid is lit (its shade pass runs).
     pub lit: u32,
-    pub _pad5: f32,
-    pub _pad6: f32,
+    /// The surface search's tiles, and the word they begin at.
+    pub tiles: u32,
+    pub tile_offset: u32,
     /// Effective world→camera rotation rows + camera position
     /// (shade_pass::effective_camera_rows).
     pub cam_row0: [f32; 4],

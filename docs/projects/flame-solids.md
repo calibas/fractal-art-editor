@@ -63,6 +63,43 @@ costs what it did. Memory: 40 bytes a pixel, and 40 MiB a light that casts
 a shadow; where a buffer cannot be that large the view keeps the old rule,
 and says so in the log.
 
+### Thin sheets (branch `solid-occlusion`, 2026-12-28)
+
+Reported on `output/jwf-rando-solid1.fae`: a curved sheet in front stayed
+transparent up to about 5 billion iterations. The amount that makes a surface
+is there 0.19 of a sample a pixel at 100M (1920x1080), so whether a pixel had
+one was luck. Blocks of 16, 8 and 4 pixels now find surfaces besides, and tell
+their pixels ([RENDERER.md](../main/RENDERER.md), *Tiles*). The sheet is opaque
+at 100M, grainy; at 400M it is cleaner than the old picture at 6.4B.
+
+What was learnt on the way:
+- **A pixel's old depth may be a tile's.** `find` held a pixel at its old depth
+  while it was due under 3 samples, "the nearest sample stands"; with tiles
+  that depth was often their guess. It caused most of the holes in dense
+  flames. The rule holds only where there are no tiles.
+- **A tile knows the highest part of a dense, stepped shape, no more.** Its
+  depth profile does not tell that from a thin sheet (tried); how its samples
+  are spread over the pixels does, and so does a dense surface of the pixel's
+  own close behind.
+- **Pixels must listen from the first epoch.** To wait for the ninth gives
+  dense flames their old quality at 12M, and the reported sheet its old glass
+  at 100M (tried, measured, not kept).
+
+| | before | now |
+|---|---|---|
+| the reported file, 1.6B, 1920x1080 | 3.05 s | 3.7 s |
+| the cup, 400M | 1.3 s | 2.1 s |
+| the cup, 6B | 16.6 s | 20.7 s |
+| holes in a dense flame (`solid-hard`, 800x600) at 12M / 25M / 100M | 0.3 / 0.1 / 0.0% | 4.0 / 0.8 / 0.1% |
+
+Memory: 20.5 bytes more a pixel. Left:
+- A dense flame is grainier than it was below about 25 samples a pixel, so in
+  thumbnails and for the first moments of the live view.
+- Ragged specks at some edges of thin sheets at 400M, and shallow bumps.
+- Why the cup costs 60% more is not known (contention on the tiles' counts
+  is the first guess).
+- The shadow maps' texels are found as before, by their own samples alone.
+
 **Limits**
 - A drag's frames have too few samples to find a surface by mass, and use
   the nearest sample, as before; the surface takes over when it ends, in

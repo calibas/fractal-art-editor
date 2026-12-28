@@ -464,8 +464,9 @@ mod custom_size_route_tests {
             route_custom_size_export(RenderMode::ThreeD, super::histogram_size_bytes(w, h, c.solid_depth_active()), 160 * 1024 * 1024, false),
             CustomSizeRoute::HighRes,
         );
-        // And the direct path binds its surface's counts besides.
-        assert_eq!(super::direct_histogram_bytes(100, 100, true) - super::histogram_size_bytes(100, 100, true), 100 * 100 * 40 + 160 * 1024 * 1024);
+        // And the direct path binds its surface's counts besides, and tiles'.
+        let tiles = crate::gpu::buffers::FlameBuffers::tile_words(100, 100) as u64 * 4;
+        assert_eq!(super::direct_histogram_bytes(100, 100, true) - super::histogram_size_bytes(100, 100, true), 100 * 100 * 40 + 160 * 1024 * 1024 + tiles);
         assert_eq!(super::direct_histogram_bytes(100, 100, false), super::histogram_size_bytes(100, 100, false));
         c.render_mode = RenderMode::TwoD;
         assert!(!c.solid_depth_active(), "2D is never a solid");
