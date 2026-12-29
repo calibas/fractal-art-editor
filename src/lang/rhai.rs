@@ -1549,6 +1549,21 @@ fn final_value(st: &Stmt) -> Option<Final<'_>> {
     }
 }
 
+/// An `if` a block ends in, which Rhai may keep as an expression, as the
+/// statement it is.
+fn unwrapped(st: &Stmt) -> &Stmt {
+    match st {
+        Stmt::Expr(e) => match &**e {
+            Expr::Stmt(b) => match b.statements() {
+                [s @ Stmt::If(..)] => s,
+                _ => st,
+            },
+            _ => st,
+        },
+        _ => st,
+    }
+}
+
 fn mk(kind: ExprKind, span: Span) -> ast::Expr {
     ast::Expr { kind, span }
 }
@@ -5435,6 +5450,29 @@ impl<'s> Lowerer<'s> {
         matches!(&be.lhs, Expr::Variable(..) | Expr::ThisPtr(_)) && matches!(&be.rhs, Expr::MethodCall(f, _) if self.fns.contains_key(f.name.as_str()))
     }
 
+    /// Whether a statement does something, where it could be read as the
+    /// value a block ends in: a write (`deposit`, `emit` ...), a helper's
+    /// call, an `if` with an arm that ends in one or in no value. Read as a
+    /// value it was dropped with it: a helper ending in `deposit(...)`
+    /// deposited nothing.
+    fn acts(&self, st: &Stmt) -> bool {
+        let call = |f: &FnCallExpr| {
+            self.sim_model && (is_sim_write(f) || self.is_agent_write(f))
+                || self.transform && is_emit(f) && !self.fns.contains_key(f.name.as_str())
+                || self.fns.get(f.name.as_str()).is_some_and(|d| !returns_early(&d.body))
+        };
+        let arm = |b: &StmtBlock| b.statements().last().is_some_and(|s| self.acts(unwrapped(s)) || final_value(s).is_none());
+        match st {
+            Stmt::FnCall(f, _) => call(f),
+            Stmt::Expr(e) => match &**e {
+                Expr::FnCall(f, _) => call(f),
+                e => self.helper_method(e),
+            },
+            Stmt::If(fc, _) => arm(&fc.body) || arm(&fc.branch),
+            _ => false,
+        }
+    }
+
     /// A helper called alone: its statements, a value it ends in unused.
     fn helper_stmts(&mut self, b: &StmtBlock, scope: &mut Scope) -> R<()> {
         if returns_early(b) {
@@ -5447,7 +5485,8 @@ impl<'s> Lowerer<'s> {
             let mut out = Vec::new();
             let stmts = b.statements();
             for (i, st) in stmts.iter().enumerate() {
-                match final_value(st).filter(|_| i + 1 == stmts.len()) {
+                let st = unwrapped(st);
+                match final_value(st).filter(|_| i + 1 == stmts.len() && !self.acts(st)) {
                     Some(f) => {
                         let _ = self.final_expr(f, scope)?;
                         self.flush(&mut out);

@@ -319,6 +319,10 @@ fn cpu_engine() -> rhai::Engine {
     engine.register_global_module(rhai::packages::MoreStringPackage::new().as_shared_module());
     // A 65 x 65 table twice over is a few hundred thousand operations.
     engine.set_max_operations(20_000_000);
+    // The compiler's own limit (`lang::rhai::parse`): the whole script is
+    // compiled here, its step too, and Rhai's default refused a sum of 40
+    // terms in one that has a `max_dt` or an `agent_count`.
+    engine.set_max_expr_depths(2048, 2048);
     engine
 }
 
@@ -1209,6 +1213,63 @@ fn agent_count(p, w, h) { to_float(w * h) * p.amount }
         }
     }
 
+    /// A helper called for what it does does it, however it ends: a write,
+    /// another helper's call, an `if` with arms that write. Read as the
+    /// helper's value, the last statement was dropped (its deposit lost,
+    /// silently) or refused.
+    #[test]
+    fn a_helper_that_ends_in_a_deposit_deposits() {
+        let model = |helpers: &str| {
+            format!(
+                "{helpers}
+fn cell_step(cell, p, ctx) {{ rgba(take_deposit(), 0.0, 0.0, 0.0) }}
+fn agent_seed(p, ctx) {{ rgba(rand(1), rand(2), 0.0, 0.0) }}
+fn agent_step(a, p, ctx) {{ put(1, 2, a.x); a }}
+fn agent_count(p, w, h) {{ 64.0 }}
+"
+            )
+        };
+        for (helpers, writes) in [
+            ("fn put(x, y, m) { deposit(x, y, m); }", 1),
+            ("fn put(x, y, m) { deposit(x, y, m) }", 1),
+            ("fn one(x, y, m) { deposit(x, y, m); } fn put(x, y, m) { one(x, y, m); one(x + 1, y, m); }", 2),
+            ("fn one(x, y, m) { if m > 0.0 { deposit(x, y, m); } } fn put(x, y, m) { one(x, y, m); one(x + 1, y, m); }", 2),
+            ("fn put(x, y, m) { if m > 0.0 { deposit(x, y, m); } else { deposit(x + 1, y, m); } }", 2),
+            ("fn put(x, y, m) { if m > 0.0 { if m > 1.0 { deposit(x, y, m); } else { deposit(x, y, 1.0); } } else { claim(x, y); } }", 2),
+        ] {
+            let def = compile_model(&model(helpers), "custom-put").unwrap_or_else(|e| panic!("{helpers}: {e}"));
+            assert_eq!(def.agents.expect("agents").wgsl.matches("agent_deposit(").count(), writes, "{helpers}");
+        }
+    }
+
+    /// A script with CPU functions holds the expressions one without does:
+    /// they are compiled with the whole script, under the same limit.
+    #[test]
+    fn a_long_sum_beside_a_cpu_function_compiles() {
+        let sum = vec!["cell.x"; 200].join(" + ");
+        let src = format!("fn cell_step(cell, p) {{ rgba({sum}, 0.0, 0.0, 0.0) }}
+fn max_dt(p) {{ 0.5 }}
+");
+        compile_model(&src, "custom-long-sum").unwrap_or_else(|e| panic!("{e}"));
+    }
+
+    /// A table is one constant, however many places read it through a
+    /// helper, and may be a long one.
+    #[test]
+    fn a_table_is_declared_once() {
+        let table = (0..4800).map(|i| format!("{}.5", i % 97)).collect::<Vec<_>>().join(", ");
+        let reads = (0..8).map(|i| format!("t(to_int(cell.x) + {i})")).collect::<Vec<_>>().join(" + ");
+        let src = format!("fn t(i) {{ let t = [{table}]; t[i] }}
+fn cell_step(cell, p) {{ rgba({reads}, 0.0, 0.0, 0.0) }}
+");
+        let def = compile_model(&src, "custom-table").unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(def.wgsl.matches("array<f32, 4800>(").count(), 1);
+        assert!(def.wgsl.len() < 60_000, "{} bytes", def.wgsl.len());
+        // One it writes to is a local, and held to an array's size.
+        let written = src.replace("t[i] }", "t[0] = 1.0; t[i] }");
+        assert!(compile_model(&written, "custom-table").expect_err("too long for a local").contains("4800"));
+    }
+
     /// A grid of parameters (rhai-plugins P7): `PARAMS`' grid expands into
     /// its cells -- named by its template, captioned by row and column,
     /// a value a row -- which the step reads at a computed row by one slot
@@ -1814,4 +1875,3 @@ fn cell_step(cell) { vec4(helper(cell.x), 0.0, 0.0, 0.0) }", "custom-x");
         assert!(!crate::config::sim::same_script("custom-0123456789abcdef", "custom-0123456789abcdef"));
     }
 }
-

@@ -99,6 +99,15 @@ pub enum EntryKind {
     FieldColoring,
 }
 
+impl EntryKind {
+    /// Whether its tables -- arrays of literals, only read -- are module
+    /// declarations (`wgsl::hoist_tables`), and so may be long
+    /// (`check::TABLE_CAP_FLOATS`).
+    pub fn hoists_tables(self) -> bool {
+        matches!(self, EntryKind::Transform | EntryKind::SimModel | EntryKind::SimColoring)
+    }
+}
+
 /// A byte range in the source text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Span {

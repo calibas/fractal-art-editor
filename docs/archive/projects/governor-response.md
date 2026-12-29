@@ -3,7 +3,7 @@
 > **Archived 2026-12-12** -- finished: merged (PR #194) and checked in the browser by the user. Reference: [RENDERER.md](../../main/RENDERER.md) (*The frame-time governor*), [SIMULATION.md](../../main/SIMULATION.md) (the governor's cap; a browser's Run), [UI.md](../../main/UI.md) (the Rendering menu), [CONFIG.md](../../main/CONFIG.md) (`governor_response`).
 
 **Status 2026-12-12: DONE**, merged (PR #194), for 0.7.0
-([v0.7.0-release.md](../../projects/v0.7.0-release.md)); the decision is made (§4).
+([v0.7.0-release.md](v0.7.0-release.md)); the decision is made (§4).
 **Checked in the browser by the user** after two rounds of changes to the
 simulation pacing (§5): lattice4 and Physarum behave; the starting numbers
 kept. Ready to merge. How the build differs from the plan: §5.

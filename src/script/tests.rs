@@ -4812,6 +4812,46 @@ fn sim_setters_reach_a_layered_simulation() {
     assert_eq!(out.config.sim.color_layers[0].coloring_params.get("scale"), Some(&5.0));
 }
 
+/// A Rhai model and colouring by their sources: named, carried and
+/// registered, their parameters settable, a saved copy drawing the same;
+/// a built-in chosen after drops the source, and one that does not
+/// compile throws.
+#[test]
+fn a_script_carries_a_rhai_simulation() {
+    let twin = |table: &[(&str, &'static str)], name: &str| table.iter().find(|(n, _)| *n == name).expect("shipped").1;
+    let model = twin(crate::sim::custom::SHIPPED_MODELS, "gray_scott");
+    let coloring = twin(crate::sim::custom::SHIPPED, "channel");
+    let (m, c) = (rhai_literal(model), rhai_literal(coloring));
+    let head = "script(\"Carried\", \"generator\");\n";
+    let text = format!("{head}sim.model(\"physarum\");\nsim.custom_model({m});\nsim.param(\"feed\", 0.031);\nsim.custom_coloring({c});\nsim.coloring_param(\"scale\", 5.0);\n");
+    let sim = run(&text, 1).expect("script ran").config.sim;
+    assert_eq!(sim.model, crate::sim::custom::name_of(model));
+    assert_eq!(sim.custom_model.as_ref().map(|s| s.source.as_str()), Some(model));
+    assert_eq!(sim.coloring, crate::sim::custom::name_of(coloring));
+    assert_eq!(sim.custom_coloring.as_ref().map(|s| s.source.as_str()), Some(coloring));
+    assert_eq!((sim.model_params.get("feed"), sim.coloring_params.get("scale")), (Some(&0.031), Some(&5.0)));
+    let def = crate::sim::model_or_default(&sim.model);
+    assert_eq!((def.name, sim.dt, sim.steps), (sim.model.as_str(), def.default_dt, def.default_steps));
+    let saved: crate::config::sim::SimConfig = serde_json::from_str(&serde_json::to_string(&sim).unwrap()).unwrap();
+    assert_eq!(saved, sim);
+
+    // On a layered simulation, the first layer's.
+    let mut base = FractalConfig::default();
+    base.sim.promote_model_to_layers();
+    base.sim.promote_coloring_to_layers();
+    let sim = ScriptHost::new().run(&text, &base, 1, HashMap::new()).expect("script ran").config.sim;
+    assert_eq!(sim.layers[0].custom_model.as_ref().map(|s| s.source.as_str()), Some(model));
+    assert_eq!(sim.color_layers[0].custom_coloring.as_ref().map(|s| s.source.as_str()), Some(coloring));
+
+    let sim = run(&format!("{text}sim.model(\"gray_scott\");\nsim.coloring(\"channel\");\n"), 1).expect("script ran").config.sim;
+    assert!(sim.custom_model.is_none() && sim.custom_coloring.is_none() && sim.model_params.is_empty());
+
+    for (call, source) in [("custom_model", c.as_str()), ("custom_coloring", m.as_str()), ("custom_model", "`nonsense`")] {
+        let e = run(&format!("{head}sim.{call}({source});\n"), 1).err().expect("refused");
+        assert!(format!("{e:?}").contains("does not compile"), "{e:?}");
+    }
+}
+
 /// What would save as `null` and not load again is refused: a NaN or an
 /// infinite number, and a centre deep zoom cannot read.
 #[test]

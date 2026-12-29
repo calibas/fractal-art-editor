@@ -804,6 +804,102 @@ fn a_different_seed_gives_a_different_picture() {
     assert!(differing > 100, "only {differing} texels differ between two seeds");
 }
 
+/// Seeds beside each other are different runs. The draws hash an index
+/// XORed with the seed's first word, so by the seed itself they only
+/// renumbered the agents (64 of them in the same 64 places) and swapped
+/// the grid's noise from cell to cell. A file from before v10 keeps that,
+/// and its run (`plain_seed`).
+#[test]
+fn seeds_beside_each_other_are_different_runs() {
+    let Some((device, queue)) = repro_device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let source = r#"
+fn cell_step(cell, p, ctx) { rgba(0.0, cell.y + take_deposit(), 0.0, 0.0) }
+fn agent_seed(p, ctx) { rgba(rand(1) * to_float(ctx.width), rand(2) * to_float(ctx.height), 0.0, 0.0) }
+fn agent_step(a, p, ctx) { deposit(to_int(floor(a.x)), to_int(floor(a.y)), 1.0); a }
+fn agent_count(p, w, h) { 64.0 }
+"#;
+    let model = crate::sim::custom::carried(source);
+    // What the agents marked after one step, and the noise a grid starts
+    // from, each as a sorted list: the same places, whatever the order.
+    let run = |seed: u64, plain: bool, agents: bool| -> Vec<u32> {
+        let mut cfg = small_config();
+        (cfg.seed, cfg.plain_seed) = (seed, plain);
+        if agents {
+            cfg.model = model.entry.clone();
+            cfg.custom_model = Some(model.clone());
+            crate::sim::custom::ensure(&cfg);
+        } else {
+            cfg.model = "cahn_hilliard".into();
+            cfg.init = SimInit::Noise { amplitude: 1.0 };
+        }
+        let mut r = SimRenderer::new(&device, &cfg, 64, 64);
+        r.seed(&device, &queue, &cfg);
+        if agents {
+            r.run_steps(&device, &queue, &cfg, 1);
+        }
+        let field = read_rgba32f(&device, &queue, r.field_texture(), 64, 64);
+        let mut out: Vec<u32> = if agents {
+            field.iter().enumerate().filter(|(_, c)| c[1] > 0.0).map(|(i, _)| i as u32).collect()
+        } else {
+            field.iter().map(|c| c[0].to_bits()).collect()
+        };
+        out.sort_unstable();
+        out
+    };
+    let shared = |a: &[u32], b: &[u32]| a.iter().filter(|x| b.binary_search(x).is_ok()).count();
+    for agents in [true, false] {
+        let one = run(1, false, agents);
+        for seed in [2, 3, 63] {
+            let n = shared(&one, &run(seed, false, agents));
+            assert!(n * 4 < one.len(), "seeds 1 and {seed}, agents {agents}: {n} of {} the same", one.len());
+        }
+        // An older file's: as it was.
+        assert_eq!(run(1, true, agents), run(2, true, agents), "agents {agents}");
+    }
+}
+
+/// A Rhai colouring reads every parameter it declares, alone and in a
+/// colour layer: past the 16th each read 0. And `read_at(x, y)` reads the
+/// field at a cell, as a step's does.
+#[test]
+fn a_colouring_reads_its_twentieth_parameter_and_any_cell() {
+    let Some((device, queue)) = repro_device() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let palette = test_palette(&device, &queue);
+    let params = (0..20).map(|i| format!("a{i}: #{{ value: {}, min: 0.0, max: 1.0 }}", f64::from(i) * 0.05)).collect::<Vec<_>>().join(", ");
+    // The second table is the first's again: declared once, and renamed for
+    // each layer of a stack.
+    let source = format!(
+        "const PARAMS = #{{ {params} }};
+fn half(i) {{ let t = [0.5, 0.25]; t[i] }}
+         fn cell_color(cell, p) {{ let i = to_int(p.a0); vec3(p.a19, read_at(32, 32).y - read_at(0, 0).y, half(i) + half(i + 1)) }}
+"
+    );
+    let colouring = crate::sim::custom::carried(&source);
+    let mut flat = small_config();
+    flat.coloring = colouring.entry.clone();
+    flat.custom_coloring = Some(colouring.clone());
+    crate::sim::custom::ensure(&flat);
+    let mut stacked = flat.clone();
+    let layer = crate::config::sim::SimColorLayer { coloring: colouring.entry.clone(), custom_coloring: Some(colouring), ..Default::default() };
+    stacked.color_layers = vec![layer.clone(), layer];
+    for (what, cfg) in [("flat", &flat), ("stacked", &stacked)] {
+        let mut r = SimRenderer::new(&device, cfg, 64, 64);
+        r.seed(&device, &queue, cfg);
+        let centre = read_rgba32f(&device, &queue, r.field_texture(), 64, 64);
+        let want = [0.95, centre[32 * 64 + 32][1] - centre[0][1], 0.75];
+        assert!(want[1] > 0.1, "the blob is at the centre");
+        r.color(&device, &queue, cfg, &palette);
+        let px = read_rgba32f(&device, &queue, r.output_texture(), 64, 64)[5 * 64 + 5];
+        assert!((0..3).all(|c| (px[c] - want[c]).abs() < 1e-3), "{what}: {px:?}, wanted {want:?}");
+    }
+}
+
 /// The grid is not the output: a fixed grid rendered to two different
 /// output sizes is the same simulation, resolved twice.
 #[test]
@@ -3418,8 +3514,8 @@ fn cpu_pcg(v: u32) -> u32 {
 }
 
 /// The WGSL's `sim_lattice_shift` at a step, for a period and a seed.
-fn cpu_lattice_shift(step: u32, period: u32, seed: u64) -> (i64, i64) {
-    let h = cpu_pcg(cpu_pcg((step / period) ^ seed as u32) ^ (seed >> 32) as u32 ^ 0x1a77);
+fn cpu_lattice_shift(step: u32, period: u32, seed: (u32, u32)) -> (i64, i64) {
+    let h = cpu_pcg(cpu_pcg((step / period) ^ seed.0) ^ seed.1 ^ 0x1a77);
     ((h & 127) as i64, ((h >> 7) & 127) as i64)
 }
 
@@ -3454,7 +3550,7 @@ fn mccabe_shifted_lattice_matches_a_cpu_mirror() {
     let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
     let got = read_rgba32f(&device, &queue, r.field_texture(), N as u32, N as u32);
 
-    let (sx, sy) = cpu_lattice_shift(0, crate::sim::renderer::LATTICE_SHIFT_EVERY, cfg.seed);
+    let (sx, sy) = cpu_lattice_shift(0, crate::sim::renderer::LATTICE_SHIFT_EVERY, cfg.seed_words());
     assert!(sx != 0 || sy != 0, "the first step's offset happens to be zero; pick another seed");
     let lo = f0.iter().cloned().fold(f32::INFINITY, f32::min);
     let hi = f0.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
@@ -4836,9 +4932,9 @@ fn sim_pcg(v: u32) -> u32 {
 }
 
 /// `agent_rand(i, salt)` as the shader computes it for a given step.
-fn agent_rand(seed: u64, step: u32, i: u32, salt: u32) -> f32 {
-    let mut h = sim_pcg(i ^ (seed as u32));
-    h = sim_pcg(h ^ ((seed >> 32) as u32) ^ salt);
+fn agent_rand(seed: (u32, u32), step: u32, i: u32, salt: u32) -> f32 {
+    let mut h = sim_pcg(i ^ seed.0);
+    h = sim_pcg(h ^ seed.1 ^ salt);
     h = sim_pcg(h ^ step);
     (h >> 8) as f32 * (1.0 / 16777216.0)
 }
@@ -4925,7 +5021,7 @@ fn physarum_matches_a_cpu_mirror_of_jones_rule() {
             let turn = if f >= l && f >= rr {
                 0.0
             } else if f < l && f < rr {
-                if agent_rand(cfg.seed, step, i as u32, 0x14) < 0.5 { ra } else { -ra }
+                if agent_rand(cfg.seed_words(), step, i as u32, 0x14) < 0.5 { ra } else { -ra }
             } else if l > rr {
                 ra
             } else if rr > l {
@@ -4955,7 +5051,7 @@ fn physarum_matches_a_cpu_mirror_of_jones_rule() {
                 deposit[py * N + px] += dep;
             } else {
                 lost += 1;
-                moved[i][2] = agent_rand(cfg.seed, step, i as u32, 0x15) * std::f32::consts::TAU;
+                moved[i][2] = agent_rand(cfg.seed_words(), step, i as u32, 0x15) * std::f32::consts::TAU;
             }
         }
         // The field: 3x3 mean of the old trail, plus the deposit, decayed.
@@ -5282,6 +5378,9 @@ fn invasion_percolation_invades_the_true_component() {
     cfg.init = SimInit::Line;
     cfg.boundary = SimBoundary::Zero;
     cfg.seed = 3;
+    // The noise of seed 3 as it was before v10: the size of the cluster
+    // this near the threshold is the run's own, and the gate is for one.
+    cfg.plain_seed = true;
     let model = crate::sim::model_or_default("invasion_percolation");
     let preset = model.preset("front").unwrap();
     for (k, v) in preset.params {
@@ -7036,6 +7135,8 @@ fn phase_d_fixture(device: &Device, queue: &Queue, n: u32) -> (SimConfig, SimRen
     cfg.grid = SimGrid { width: n, height: n };
     cfg.boundary = SimBoundary::Periodic;
     cfg.seed = 3;
+    // The seed as it was before v10: a grid this small dies out under many.
+    cfg.plain_seed = true;
     cfg.steps = 0;
     let mut r = SimRenderer::new(device, &cfg, n, n);
     r.seed(device, queue, &cfg);
@@ -7838,6 +7939,9 @@ fn an_octave_warp_has_no_axis_cross() {
     let mut out = Vec::new();
     for mode in [crate::config::sim::SimWarpMode::Continuous, crate::config::sim::SimWarpMode::Octaves] {
         let mut cfg = lattice4_config("ring", N, 5);
+        // One run's noise, the seed's as it was before v10: the two ratios
+        // are within a tenth of each other, and another run may swap them.
+        cfg.plain_seed = true;
         cfg.model_params.insert("radius".into(), 4.0);
         cfg.warp = crate::config::sim::SimWarp {
             zoom: 1.003,

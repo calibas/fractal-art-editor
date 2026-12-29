@@ -340,8 +340,10 @@ of the mode rather than quirks:
 | `sim.models()` | array | Every model name, so a script can iterate the registry instead of copying a list out of these docs. |
 | `sim.coloring(name)` | — | Picks the colouring; likewise clears the colouring parameters. |
 | `sim.colorings()` | array | Every colouring name. |
-| `sim.param(name, value)` | — | A model parameter. On a layered simulation, the first layer's (as are `sim.model` and `sim.preset`). A `u32` / `i32` parameter (`u32(...)`, `i32(...)`) takes its whole value by its name -- an int, or text -- as does `sim.coloring_param`. |
-| `sim.coloring_param(name, value)` | — | A colouring parameter. Under a colour stack, the first colour layer's (as is `sim.coloring`). |
+| `sim.custom_model(source)` | — | A model written in Rhai, by its source (easiest as a backtick string): what the Rhai Editor's simulation models are ([SIMULATION.md](SIMULATION.md)). It is compiled here, and a compile error throws. The config then carries the source, so the saved file renders anywhere. Sets `dt` and the steps to the model's own and clears the parameters, as `sim.model` does; `sim.param` and `sim.preset` then reach what it declares. |
+| `sim.custom_coloring(source)` | — | A simulation colouring written in Rhai (`fn cell_color`), the same way. |
+| `sim.param(name, value)` | — | A model parameter. On a layered simulation, the first layer's (as are `sim.model`, `sim.custom_model` and `sim.preset`). A `u32` / `i32` parameter (`u32(...)`, `i32(...)`) takes its whole value by its name -- an int, or text -- as does `sim.coloring_param`. |
+| `sim.coloring_param(name, value)` | — | A colouring parameter. Under a colour stack, the first colour layer's (as are `sim.coloring` and `sim.custom_coloring`). |
 | `sim.preset(name)` | — | Applies a named preset of the current model as a whole recipe, as the panel does: `dt` reset to the model's default, the parameters, **the measured step count** (the numbers without the steps show the pattern half-formed), the init and the colouring with its parameters when the preset names them, and the matte and warp (cleared when the preset has none). Throws if the current model has no such preset. |
 | `sim.grid(w, h)` | — | The grid's cell count, 16–8192 per side (512×512 by default). Reproducible at any output size: the resolve pass scales the coloured grid to the export, letterboxed to the grid's aspect. |
 | `sim.seed(n)` | — | Seed for the initial field and every stochastic model. With the model, the init and the step count, this is what makes a still reproducible. |
@@ -487,7 +489,8 @@ Transform handle above. `palette_names()` is under Palette.)
 ## Sources in a script
 
 A formula, colouring or variation source passed to `escape.custom_formula`,
-`escape.custom_coloring` or `flame.custom_variation` is easiest written as
+`escape.custom_coloring`, `sim.custom_model`, `sim.custom_coloring` or
+`flame.custom_variation` is easiest written as
 a backtick string, which runs over lines. A backtick string cannot hold a
 backtick: a source that needs one goes in a normal string (`"..."`, its
 quotes and newlines escaped).

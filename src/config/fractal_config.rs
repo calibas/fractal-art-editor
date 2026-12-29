@@ -111,7 +111,13 @@ fn json_is_solid(esc: &serde_json::Map<String, serde_json::Value>) -> bool {
 /// docs/archive/projects/flame-solids.md). The v8->v9 arm negates the elevations
 /// of an older lit flame, so its light stays where it was
 /// ([`migrate_flame_light_elevation`]).
-pub const CURRENT_CONFIG_VERSION: u32 = 9;
+///
+/// v10 hashes a simulation's seed before the shaders draw from it
+/// (`SimConfig::seed_words`): seeds near each other gave nearly the same
+/// run. The v9->v10 arm marks an older simulation `plain_seed`, so its run
+/// stays the run it was. An older build reads a v10 simulation as another
+/// seed's run, and opens it with the newer-version warning.
+pub const CURRENT_CONFIG_VERSION: u32 = 10;
 
 /// The lowest config version whose readers read what this build writes
 /// correctly: written as every config's `min_reader`
@@ -1571,6 +1577,17 @@ fn migrate_flame_light_elevation(obj: &mut serde_json::Map<String, serde_json::V
     }
 }
 
+/// A simulation from before v10 keeps its seed as it was (`SimConfig::plain_seed`).
+fn migrate_plain_seed(obj: &mut serde_json::Map<String, serde_json::Value>) {
+    // A simulation all at its defaults leaves its block out.
+    if !obj.contains_key("sim") && obj.get("render_mode").and_then(|m| m.as_str()) == Some("simulation") {
+        obj.insert("sim".to_string(), serde_json::json!({}));
+    }
+    if let Some(sim) = obj.get_mut("sim").and_then(|s| s.as_object_mut()) {
+        sim.insert("plain_seed".to_string(), serde_json::json!(true));
+    }
+}
+
 /// The v7→v8 arm: a simulation grid bound to the viewport becomes the
 /// fixed grid Export PNG rendered it at, the config's `image_size` times
 /// its scale (the scale clamped to 0.125-4, as it was; each side to
@@ -2099,6 +2116,9 @@ impl FractalConfig {
                         migrate_flame_light_elevation(stash);
                     }
                 }
+                // v9 -> v10: a simulation's seed is hashed; an older one's
+                // is not. Not an engine-owned field, so no stash.
+                9 => migrate_plain_seed(obj),
                 // From here on, an arm also runs inside every engine's
                 // stash (`engine_settings`, which appeared after v7): call
                 // it on `obj`, then `for_each_stash(obj, ..)` with the same
@@ -2695,6 +2715,17 @@ mod tests {
         assert_eq!((chosen.sim.upscale, chosen.sim.downscale), (SimUpscale::Fsr, SimDownscale::Nearest), "a choice is kept");
         let flame = load(serde_json::json!({"version": 7, "render_mode": "2d", "flame": {"name": "t", "transforms": []}}));
         assert_eq!(flame.sim.grid, SimGrid::new(512, 512), "the new default, when it enters the mode");
+        // v9 -> v10: an older simulation's seed stays unhashed, its block
+        // written or not; a new one's is hashed, and a flame has none.
+        assert!(no_block.sim.plain_seed);
+        assert!(!flame.sim.plain_seed && flame.sim.is_default());
+        let v9 = load(serde_json::json!({"version": 9, "render_mode": "simulation", "flame": {"name": "t", "transforms": []}, "sim": {"seed": 5}}));
+        assert_eq!((v9.sim.plain_seed, v9.sim.seed_words()), (true, (5, 0)));
+        let again = load(v9.to_json_value().unwrap());
+        assert_eq!(again.sim, v9.sim, "and once saved");
+        let v10 = load(serde_json::json!({"version": 10, "render_mode": "simulation", "flame": {"name": "t", "transforms": []}, "sim": {"seed": 5}}));
+        assert!(!v10.sim.plain_seed && v10.sim.seed_words() != (5, 0));
+
         let v8 = load(serde_json::json!({"version": 8, "render_mode": "simulation", "flame": {"name": "t", "transforms": []}}));
         assert_eq!(v8.sim.grid, SimGrid::new(512, 512), "a v8 file is not migrated");
         assert_eq!((v8.sim.upscale, v8.sim.downscale), (SimUpscale::Bicubic, SimDownscale::Mitchell), "the new defaults");

@@ -78,6 +78,13 @@ the config and in the PNG metadata, so a still is reproducible. There is
 no notion of "converged": a model that never settles is as valid as one
 that does, and the step count is the contract.
 
+**The seed is hashed first** (`SimConfig::seed_words`, config v10). A draw
+hashes a cell's or an agent's index XORed with the seed, so seeds near each
+other only renumbered them: 64 agents started in the same 64 places under
+seeds 1, 2 and 63, and a grid's noise was the same with cells swapped. A
+file from before v10 is marked `plain_seed` and keeps its run; picking
+another seed in the panel clears the mark.
+
 **The state is not invertible.** Nothing can run a step backwards. Every
 "go to step N" where N is behind the current index means reseeding and
 re-running, which is why the timeline behaves as it does (see
@@ -688,13 +695,14 @@ to the `sim_color` the colour template calls.
   `cell.m0` and `cell.m1`, the source layer's memory (eight weights,
   zeros without one); `p`, its `PARAMS`; `ctx.cell`, the cell (a
   complex), `ctx.width`, `ctx.height`, the grid, `ctx.step`, the step the
-  run is at, and `ctx.seed_lo`, `ctx.seed_hi`, the run's seed as two
-  32-bit ints for `pcg(n)`, the framework's hash; `read(dx, dy)`, the
-  state of the cell `dx`, `dy` away. `palette(t)` is the shared palette,
+  run is at, and `ctx.seed_lo`, `ctx.seed_hi`, the run's seed, hashed,
+  as two 32-bit ints for `pcg(n)`, the framework's hash; `read(dx, dy)`,
+  the state of the cell `dx`, `dy` away, and `read_at(x, y)`, of the cell
+  (x, y). `palette(t)` is the shared palette,
   a vector of three. The template measures the gradient, tensor, distance
   and relief only for a colouring that reads them, so the features
   (`ColoringFeature`) come from what the source reads: `ReadsCell` from
-  `ctx.cell` or `read`, `ReadsMemory` from the memory, and the rest. No
+  `ctx.cell`, `read` or `read_at`, `ReadsMemory` from the memory, and the rest. No
   `rand()` (a picture is the same every frame: hash the cell), no
   `prepare`; `break`, `continue` and an early `return` as an effect's.
 - **What it gives**: the last value, an `rgba` (its `a` the coverage, 0
@@ -757,6 +765,9 @@ any model the built-ins are, each of the 31 with a twin.
   draws so (`sim_rand(p, 0xc1u)`), and a twin draws theirs to the bit. A
   model that draws has `ModelFeature::NeedsRng`. `break`, `continue` and
   an early `return x;` as an effect's; `pcg(n)` hashes an int.
+- **A table** -- an array of literals, only read -- is a module constant,
+  as a flame variation's is ([ESCAPE.md](ESCAPE.md)), here and in a
+  colouring: up to 8192 floats, declared once however many places read it.
 - **A kernel table** (P4 step 9b): `fn kernel(p)`, run on the CPU,
   gives `#{ radius, weights }` -- one block of `(2 radius + 1)^2`
   weights, row-major from -radius, or two (an activator and an

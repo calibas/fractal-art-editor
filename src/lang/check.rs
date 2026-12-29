@@ -357,8 +357,8 @@ impl Checker {
         // A variation's array past an array's cap is a table, or one
         // `prepare` alone holds: it runs in the init pass, once per
         // transform, its values in the transform's block (capped above).
-        // One a thread holds is refused.
-        if self.kind == EntryKind::Transform {
+        // One a thread holds is refused. A simulation's likewise.
+        if self.kind.hoists_tables() {
             let tables = super::wgsl::constant_arrays(&program, &[&program.transform, &program.init]);
             let (body, init) = (program.vars_used(&program.transform), program.vars_used(&program.init));
             for (v, var) in program.vars.iter().enumerate() {
@@ -933,8 +933,8 @@ impl Checker {
             out.push(n.min(i64::from(u32::MAX)) as u32);
         }
         let floats = out.iter().map(|&d| d as usize).fold(1usize, |a, d| a.saturating_mul(d)).saturating_mul(ty.floats());
-        // A variation's may be a table, held to it when the body is known.
-        let cap = if self.kind == EntryKind::Transform { TABLE_CAP_FLOATS } else { ARRAY_CAP_FLOATS };
+        // A variation's or a simulation's may be a table, held to it when the body is known.
+        let cap = if self.kind.hoists_tables() { TABLE_CAP_FLOATS } else { ARRAY_CAP_FLOATS };
         if floats > cap {
             self.error(span, format!("this array takes {floats} floats; at most {cap} fit (a complex takes two)"));
             return None;
@@ -2089,7 +2089,7 @@ impl Checker {
                 self.error(span, "the derivative along the position is a solid's");
                 return None;
             }
-        } else if self.kind != EntryKind::SimModel {
+        } else if self.kind != EntryKind::SimModel && !(self.kind == EntryKind::SimColoring && h == Host::ReadAt) {
             self.error(span, "a simulation's framework call is a simulation model's");
             return None;
         }

@@ -355,12 +355,12 @@ pub fn sim_model(p: &Program, f: super::rhai::SimFn) -> Result<SimModelWgsl, Str
         SimFn::AgentSeed => 0x6000,
         SimFn::Agent(n) => 0x6100 + 0x100 * u32::from(n),
     };
-    let mut body = head;
+    let mut body = format!("{}{head}", sim_tables(&mut g));
     if !g.agent {
         body.push_str("    let pixel = vec2<f32>(p);\n");
     }
     body.push_str("    var effect_r = 0.0;\n    var effect_g = 0.0;\n    var effect_b = 0.0;\n    var effect_a = 0.0;\n");
-    for (i, v) in p.vars.iter().enumerate() {
+    for (i, v) in p.vars.iter().enumerate().filter(|(i, _)| g.tables[*i].is_none()) {
         let _ = writeln!(body, "    {};", var_decl(i, v));
     }
     g.stmts(&p.transform, 1, &mut body);
@@ -371,6 +371,16 @@ pub fn sim_model(p: &Program, f: super::rhai::SimFn) -> Result<SimModelWgsl, Str
     let rng = body.contains("sim_rand(") || body.contains("agent_rand(") || body.contains("params.seed_lo") || body.contains("params.seed_hi");
     let min_max = body.contains("sim_minmax(");
     Ok(SimModelWgsl { body, rng, min_max })
+}
+
+/// A simulation's tables, declared once whatever reads them: a helper is
+/// written in at each of its calls, and its table was filled there again,
+/// element by element: 4,800 numbers read in 8 places took over a minute to
+/// compile, 480 of them 149 ms a step where the constant takes 0.3. Measured
+/// on tables of 9 to 240 read in a loop too: never slower.
+fn sim_tables(g: &mut Gen) -> String {
+    let p = g.p;
+    hoist_tables(g, &[&p.transform], |_| false)
 }
 
 /// Whether statements read the pyramid (`pyr_sample`, `pyr_level`,
@@ -459,11 +469,12 @@ pub fn sim_coloring(p: &Program) -> Result<SimColoringWgsl, String> {
     let mut g = Gen::new(p, Ctx::Effect, "sc_");
     g.sim = true;
     g.ret = SIM_RETURN;
-    let mut body = String::from(
+    let mut body = sim_tables(&mut g);
+    body.push_str(
         "fn sim_color(x: SimSample, p: vec2<i32>) -> vec4<f32> {\n    let pixel = vec2<f32>(p);\n    var effect_r = 0.0;\n    \
          var effect_g = 0.0;\n    var effect_b = 0.0;\n    var effect_a = 1.0;\n",
     );
-    for (i, v) in p.vars.iter().enumerate() {
+    for (i, v) in p.vars.iter().enumerate().filter(|(i, _)| g.tables[*i].is_none()) {
         let _ = writeln!(body, "    {};", var_decl(i, v));
     }
     g.stmts(&p.transform, 1, &mut body);
@@ -490,7 +501,8 @@ pub fn sim_coloring(p: &Program) -> Result<SimColoringWgsl, String> {
                 visit(a, read, pixel);
                 visit(b, read, pixel);
             }
-            IExprKind::Host(_, args) => {
+            IExprKind::Host(h, args) => {
+                *pixel |= *h == Host::ReadAt;
                 for a in args {
                     visit(a, read, pixel);
                 }
@@ -970,28 +982,8 @@ fn variation_module_exact(p: &Program, own: &VariationShape, sig: &str, three: b
     // A 2D body's copy in a 3D flame: its emissions at the z it is given.
     g.emit_z = emit_z;
     // Its tables, module constants: one for each set of literals.
-    let mut tables = String::new();
-    let mut named: Vec<(String, String)> = Vec::new();
-    let mut by_var = vec![None; p.vars.len()];
-    for (v, elements) in constant_arrays(p, &[&p.transform, &p.init]).into_iter().enumerate() {
-        let Some(elements) = elements else { continue };
-        if own.state.iter().any(|&(s, _)| s == v) || p.vars[v].global {
-            continue;
-        }
-        let value = format!("{}({})", var_ty(&p.vars[v]), elements.iter().map(|e| g.expr(e)).collect::<Vec<_>>().join(", "));
-        let name = match named.iter().find(|(text, _)| *text == value) {
-            Some((_, n)) => n.clone(),
-            None => {
-                let n = format!("uf_table{}", named.len());
-                let _ = writeln!(tables, "const {n}: {} = {value};", var_ty(&p.vars[v]));
-                named.push((value, n.clone()));
-                n
-            }
-        };
-        by_var[v] = Some(name);
-    }
-    let hoisted: Vec<bool> = by_var.iter().map(Option::is_some).collect();
-    g.tables = by_var;
+    let tables = hoist_tables(&mut g, &[&p.transform, &p.init], |v| own.state.iter().any(|&(s, _)| s == v));
+    let hoisted: Vec<bool> = g.tables.iter().map(Option::is_some).collect();
     let decls = |out: &mut String| {
         for (i, v) in p.vars.iter().enumerate() {
             if !hoisted[i] {
@@ -1087,6 +1079,35 @@ fn variation_module_exact(p: &Program, own: &VariationShape, sig: &str, three: b
         body.push_str("}\n");
     }
     g.finish("", format!("{tables}{body}"))
+}
+
+/// A body's tables ([`constant_arrays`]) as module constants, one for each
+/// set of literals, less those `skip` keeps; `g` reads them by name from
+/// here on.
+fn hoist_tables(g: &mut Gen, bodies: &[&[IStmt]], skip: impl Fn(VarId) -> bool) -> String {
+    let p = g.p;
+    let mut tables = String::new();
+    let mut named: Vec<(String, String)> = Vec::new();
+    let mut by_var = vec![None; p.vars.len()];
+    for (v, elements) in constant_arrays(p, bodies).into_iter().enumerate() {
+        let Some(elements) = elements else { continue };
+        if skip(v) || p.vars[v].global {
+            continue;
+        }
+        let value = format!("{}({})", var_ty(&p.vars[v]), elements.iter().map(|e| g.expr(e)).collect::<Vec<_>>().join(", "));
+        let name = match named.iter().find(|(text, _)| *text == value) {
+            Some((_, n)) => n.clone(),
+            None => {
+                let n = format!("uf_table{}", named.len());
+                let _ = writeln!(tables, "const {n}: {} = {value};", var_ty(&p.vars[v]));
+                named.push((value, n.clone()));
+                n
+            }
+        };
+        by_var[v] = Some(name);
+    }
+    g.tables = by_var;
+    tables
 }
 
 /// A whole-array copy as the checker writes it (`Checker::copy_array`): its

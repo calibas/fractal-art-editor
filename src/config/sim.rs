@@ -929,6 +929,13 @@ pub struct SimConfig {
     #[serde(default = "default_seed", skip_serializing_if = "is_default_seed")]
     pub seed: u64,
 
+    /// The seed's bits given to the shaders as they are, as every version
+    /// before v10 did ([`SimConfig::seed_words`]): set by the migration, so
+    /// an older file's run stays its run. A new seed picked in the panel
+    /// clears it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub plain_seed: bool,
+
     /// The initial field.
     #[serde(default, skip_serializing_if = "is_default_init")]
     pub init: SimInit,
@@ -1662,6 +1669,7 @@ impl Default for SimConfig {
             custom_model: None,
             grid: SimGrid::default(),
             seed: default_seed(),
+            plain_seed: false,
             init: SimInit::default(),
             steps: default_steps(),
             steps_per_frame: default_steps_per_frame(),
@@ -1688,6 +1696,33 @@ impl SimConfig {
     /// Whether this is untouched, for the `FractalConfig` field skip.
     pub fn is_default(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// The seed's two words as the shaders draw from them. A draw hashes
+    /// a cell's or an agent's index XORed with the first word, so with the
+    /// seed as it is, seeds near each other only renumbered them: 64 agents
+    /// started in the same 64 places under seeds 1, 2 and 63, and a grid's
+    /// noise was the same noise with cells swapped. Hashed first, every seed
+    /// is a run of its own.
+    pub fn seed_words(&self) -> (u32, u32) {
+        let (lo, hi) = (self.seed as u32, (self.seed >> 32) as u32);
+        if self.plain_seed {
+            return (lo, hi);
+        }
+        // The shaders' `sim_pcg`, a permutation: no two seeds meet.
+        let pcg = |v: u32| {
+            let state = v.wrapping_mul(747_796_405).wrapping_add(2_891_336_453);
+            let word = ((state >> ((state >> 28) + 4)) ^ state).wrapping_mul(277_803_737);
+            (word >> 22) ^ word
+        };
+        let lo = pcg(lo ^ pcg(hi));
+        (lo, pcg(hi ^ lo))
+    }
+
+    /// Pick a seed: hashed from here on, whatever the file was.
+    pub fn pick_seed(&mut self, seed: u64) {
+        self.seed = seed;
+        self.plain_seed = false;
     }
 
     /// A model parameter, or the registry's default when unset.

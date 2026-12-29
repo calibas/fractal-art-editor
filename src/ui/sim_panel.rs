@@ -307,14 +307,26 @@ pub fn render_sim_content(
                 // ---- Seed, init, boundary: everything that restarts the run ----
                 ui.horizontal(|ui| {
                     let mut seed = sim.seed as u32;
+                    // An older file's seed goes to the shaders unhashed
+                    // (`plain_seed`), and near seeds give near runs: a new one
+                    // is hashed, both in one undo step.
+                    let pick = |config_manager: &mut ConfigManager, seed: u32| {
+                        if !sim.plain_seed {
+                            let _ = config_manager.update_param(ConfigPath::SimSeed, seed.into());
+                            return;
+                        }
+                        let mut after = config.clone();
+                        after.sim.pick_seed(u64::from(seed));
+                        let _ = config_manager.apply_config_edit(after, "history.param.sim_seed".to_string());
+                    };
                     ui.label(t!("sim_panel.seed").as_ref());
                     if ui.add(egui::DragValue::new(&mut seed)).changed() {
-                        let _ = config_manager.update_param(ConfigPath::SimSeed, seed.into());
+                        pick(config_manager, seed);
                         *state.reseed = true;
                     }
                     if ui.small_button(t!("sim_panel.randomize").as_ref()).clicked() {
                         let n: u32 = rand::random();
-                        let _ = config_manager.update_param(ConfigPath::SimSeed, n.into());
+                        pick(config_manager, n);
                         *state.reseed = true;
                     }
                 });

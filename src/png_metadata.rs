@@ -73,7 +73,7 @@ impl PngMetadata {
         // version, and an unversioned config is read as pre-versioning.
         let config_json = config
             .to_json_value()
-            .map(|v| v.to_string())
+            .map(|v| latin1_text(v.to_string()))
             .unwrap_or_default();
         let config_checksum = Self::calculate_checksum(&config_json);
 
@@ -183,6 +183,28 @@ impl PngMetadata {
     }
 }
 
+/// `text` as a tEXt chunk can hold it. The chunk is Latin-1, and the
+/// encoder refuses the whole picture over one character past it: a flame
+/// named in Japanese, or a carried script with a dash in a hint, could
+/// not be exported. Such a character is written as JSON's `\uXXXX`, so
+/// the config reads back the same in any reader, older versions included.
+fn latin1_text(text: String) -> String {
+    if text.chars().all(|c| c <= '\u{ff}') {
+        return text;
+    }
+    let mut out = String::with_capacity(text.len() + 16);
+    for c in text.chars() {
+        if c <= '\u{ff}' {
+            out.push(c);
+        } else {
+            for unit in c.encode_utf16(&mut [0; 2]) {
+                out.push_str(&format!("\\u{unit:04x}"));
+            }
+        }
+    }
+    out
+}
+
 /// Whether exported PNGs omit their metadata.
 ///
 /// # Why this is enforced at the encoder, not at the call sites
@@ -245,7 +267,7 @@ pub fn encode_png_with_metadata(
         // See `STRIP_METADATA`.
         if !strip_metadata() {
             for (key, value) in metadata.to_text_chunks() {
-                encoder.add_text_chunk(key, value)
+                encoder.add_text_chunk(key, latin1_text(value))
                     .map_err(|e| format!("Failed to add text chunk: {}", e))?;
             }
         }
@@ -388,6 +410,26 @@ mod tests {
         let mut old = serde_json::to_value(&c).unwrap();
         old.as_object_mut().unwrap().remove("levels_gamma");
         check(&old.to_string(), "unstamped, as older PNGs carry");
+    }
+
+    /// Names and scripts past Latin-1 -- Japanese, a dash, an emoji (two
+    /// UTF-16 units) -- export, and the config reads back the same; the
+    /// checksum is of the text in the file. One such character failed the
+    /// whole export.
+    #[test]
+    fn a_config_past_latin1_exports_and_reads_back() {
+        let _flag = STRIP_FLAG_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let was = strip_metadata();
+        set_strip_metadata(false);
+        let mut c = crate::config::FractalConfig::default();
+        c.flame.name = "é — 日本 🌀 \\u0041 \"q\"".into();
+        let mut meta = PngMetadata::from_app_state(4, 4, 0, 0.0, 256, 1.0, &c);
+        meta.test_name = Some("渦".into());
+        let png = encode_png_with_metadata(4, 4, vec![0u8; 4 * 4 * 4], &meta);
+        set_strip_metadata(was);
+        let back = read_png_metadata(&png.expect("encode")).expect("read");
+        assert_eq!(crate::config::FractalConfig::from_json(&back.config_json).expect("the config").flame.name, c.flame.name);
+        assert_eq!(back.config_checksum, PngMetadata::calculate_checksum(&back.config_json));
     }
 
     /// `export --category` reaches the file and reads back; it was set on

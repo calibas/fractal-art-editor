@@ -83,6 +83,11 @@ pub const MODEL_PARAM_SLOTS: usize = 128;
 /// `sim_mem_base`).
 pub const RESERVED_PARAM_SLOTS: usize = 4;
 
+/// The floats of a colouring's parameter block, one a colour layer: what
+/// the compiler lets a colouring declare (`lang::check::PARAM_SLOTS`). It
+/// was 16, and a colouring's parameters past that read 0, silently.
+pub const COLOR_PARAM_SLOTS: usize = 256;
+
 /// Steps between moves of a shifted pyramid lattice (mccabe-multiscale
 /// plan, section 6). Measured on the coarse-fastest table at 512^2, 32
 /// seeds: every 1 and every 4 steps both take the axis lean from 1.07 to
@@ -366,7 +371,7 @@ struct SeedIdentity {
     layers: Vec<&'static str>,
     boundary: crate::config::sim::SimBoundary,
     init: crate::config::sim::SimInit,
-    seed: u64,
+    seed: (u32, u32),
     /// Each layer's memory slice count. A memory switched on mid-run
     /// would make the picture at step N depend on WHEN it was switched
     /// on, so switching it is a new run (mccabe-multiscale plan,
@@ -380,7 +385,7 @@ impl SeedIdentity {
             layers: layer_models(cfg).iter().map(|m| m.name).collect(),
             boundary: cfg.boundary,
             init: cfg.init,
-            seed: cfg.seed,
+            seed: cfg.seed_words(),
             memory: SliceLayout::of(cfg).memory.iter().map(|&(_, c)| c).collect(),
         }
     }
@@ -743,7 +748,7 @@ impl SimRenderer {
         });
         let coloring_params_buffer = device.create_buffer_init(&util::BufferInitDescriptor {
             label: Some("Sim Coloring Params"),
-            contents: bytemuck::cast_slice(&[0.0f32; 16 * crate::config::sim::MAX_COLOR_LAYERS]),
+            contents: bytemuck::cast_slice(&[0.0f32; COLOR_PARAM_SLOTS * crate::config::sim::MAX_COLOR_LAYERS]),
             usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
         });
         let color_layers_buffer = device.create_buffer_init(&util::BufferInitDescriptor {
@@ -2228,8 +2233,8 @@ impl SimRenderer {
             grid: [self.grid_w, self.grid_h],
             out_size: [self.out_w, self.out_h],
             step_index,
-            seed_lo: cfg.seed as u32,
-            seed_hi: (cfg.seed >> 32) as u32,
+            seed_lo: cfg.seed_words().0,
+            seed_hi: cfg.seed_words().1,
             // Capped at the model's stability bound here as well as at
             // the config manager: a hand-edited file can carry any value,
             // and past the bound the [0,1] clamp turns divergence into
@@ -2622,12 +2627,12 @@ impl SimRenderer {
         }
         mp.resize(MODEL_PARAM_SLOTS * MAX_LAYERS, 0.0);
         // The colour stack: each layer's parameters in its own block
-        // of 16, and its record. Without a stack, the single
+        // of `COLOR_PARAM_SLOTS`, and its record. Without a stack, the single
         // colouring's block 0, as before.
         let mut cp: Vec<f32> = Vec::new();
         if cfg.color_layers.is_empty() {
             cp = coloring.pack_params(cfg);
-            cp.resize(16, 0.0);
+            cp.resize(COLOR_PARAM_SLOTS, 0.0);
         } else {
             let sdf_of = Self::sdf_layer(cfg);
             let mut records: Vec<SimColorLayerGpu> = Vec::new();
@@ -2635,7 +2640,7 @@ impl SimRenderer {
                 let c = coloring_or_default(&l.coloring);
                 let mut block: Vec<f32> =
                     c.parameters.iter().map(|p| l.coloring_params.get(&*p.name).copied().filter(|v| v.is_finite()).unwrap_or(p.slot_default())).collect();
-                block.resize(16, 0.0);
+                block.resize(COLOR_PARAM_SLOTS, 0.0);
                 cp.extend_from_slice(&block);
                 records.push(SimColorLayerGpu {
                     source: l.source.min(cfg.layer_count().saturating_sub(1)) as u32,
@@ -2652,7 +2657,7 @@ impl SimRenderer {
                 });
             }
             queue.write_buffer(&self.color_layers_buffer, 0, bytemuck::cast_slice(&records));
-            cp.resize(16 * crate::config::sim::MAX_COLOR_LAYERS, 0.0);
+            cp.resize(COLOR_PARAM_SLOTS * crate::config::sim::MAX_COLOR_LAYERS, 0.0);
         }
         queue.write_buffer(&self.model_params_buffer, 0, bytemuck::cast_slice(&mp));
         queue.write_buffer(&self.coloring_params_buffer, 0, bytemuck::cast_slice(&cp));

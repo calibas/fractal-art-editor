@@ -3,7 +3,7 @@
 > **Archived 2026-12-16** -- finished: merged (branch `exact-u32-parameters`), for 0.7.0. Reference: [VARIATIONS.md](../../main/VARIATIONS.md) and [UI.md](../../main/UI.md) (*Parameters*).
 
 **Status 2026-12-12:** built on branch `exact-u32-parameters`, for 0.7.0
-([v0.7.0-release.md](../../projects/v0.7.0-release.md)): `u32` and `i32`, for every
+([v0.7.0-release.md](v0.7.0-release.md)): `u32` and `i32`, for every
 script kind (the user, 2026-12-12: "If we're fully supporting Rhai
 scripts, wouldn't it make sense to support i32 and u32 for all script
 types?"); how it was built: section 6.

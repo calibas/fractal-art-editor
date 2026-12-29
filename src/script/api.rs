@@ -1587,6 +1587,44 @@ fn register_sim(engine: &mut Engine) {
     fn model_name(cfg: &FractalConfig) -> String {
         cfg.sim.layer_model_name(0).to_string()
     }
+    fn coloring_name(cfg: &FractalConfig) -> String {
+        cfg.sim.color_layers.first().map_or(&cfg.sim.coloring, |l| &l.coloring).clone()
+    }
+
+    /// Choose a model by its registered name, with the source a Rhai one
+    /// is carried by (a built-in has none, and drops the last one's).
+    fn pick_model(cfg: &mut FractalConfig, name: &str, source: Option<crate::config::escape::CustomSource>) {
+        enter(cfg);
+        let current = model_name(cfg);
+        if current != name && !crate::config::sim::same_script(name, &current) {
+            // Parameters belong to the model that declared them,
+            // and dt/steps are per-model working values.
+            model_params(cfg).clear();
+            let m = crate::sim::model_or_default(name);
+            cfg.sim.dt = m.default_dt;
+            cfg.sim.steps = m.default_steps;
+        }
+        let (model, custom) = match cfg.sim.layers.first_mut() {
+            Some(l) => (&mut l.model, &mut l.custom_model),
+            None => (&mut cfg.sim.model, &mut cfg.sim.custom_model),
+        };
+        *model = name.to_string();
+        *custom = source;
+    }
+    /// [`pick_model`], of a colouring.
+    fn pick_coloring(cfg: &mut FractalConfig, name: &str, source: Option<crate::config::escape::CustomSource>) {
+        enter(cfg);
+        let current = coloring_name(cfg);
+        if current != name && !crate::config::sim::same_script(name, &current) {
+            coloring_params(cfg).clear();
+        }
+        let (coloring, custom) = match cfg.sim.color_layers.first_mut() {
+            Some(l) => (&mut l.coloring, &mut l.custom_coloring),
+            None => (&mut cfg.sim.coloring, &mut cfg.sim.custom_coloring),
+        };
+        *coloring = name.to_string();
+        *custom = source;
+    }
 
     engine.register_fn("enter", |e: &mut SimHandle| {
         enter(&mut e.cfg.borrow_mut());
@@ -1599,24 +1637,23 @@ fn register_sim(engine: &mut Engine) {
                     "unknown simulation model `{name}` - see sim.models()"
                 )));
             }
-            let mut cfg = e.cfg.borrow_mut();
-            enter(&mut cfg);
-            if model_name(&cfg) != name {
-                // Parameters belong to the model that declared them,
-                // and dt/steps are per-model working values.
-                model_params(&mut cfg).clear();
-                let m = crate::sim::model_or_default(name);
-                cfg.sim.dt = m.default_dt;
-                cfg.sim.steps = m.default_steps;
-            }
-            if cfg.sim.layers.is_empty() {
-                cfg.sim.model = name.to_string();
-            } else {
-                cfg.sim.layers[0].model = name.to_string();
-            }
+            pick_model(&mut e.cfg.borrow_mut(), name, None);
             Ok(())
         },
     );
+    // A model or colouring written in Rhai, its source alone: compiled
+    // here, a compile error throws, and the config carries the source, as
+    // `escape.custom_formula` does it.
+    engine.register_fn("custom_model", |e: &mut SimHandle, source: &str| -> Result<(), Box<EvalAltResult>> {
+        let name = crate::sim::custom::register_model(source).map_err(|e| err(format!("the simulation model does not compile:\n{e}")))?;
+        pick_model(&mut e.cfg.borrow_mut(), &name, Some(crate::sim::custom::carried(source)));
+        Ok(())
+    });
+    engine.register_fn("custom_coloring", |e: &mut SimHandle, source: &str| -> Result<(), Box<EvalAltResult>> {
+        let name = crate::sim::custom::register(source).map_err(|e| err(format!("the simulation colouring does not compile:\n{e}")))?;
+        pick_coloring(&mut e.cfg.borrow_mut(), &name, Some(crate::sim::custom::carried(source)));
+        Ok(())
+    });
     engine.register_fn("models", |_e: &mut SimHandle| -> rhai::Array {
         crate::sim::MODELS
             .iter()
@@ -1631,17 +1668,7 @@ fn register_sim(engine: &mut Engine) {
                     "unknown simulation coloring `{name}` - see sim.colorings()"
                 )));
             }
-            let mut cfg = e.cfg.borrow_mut();
-            enter(&mut cfg);
-            let current = cfg.sim.color_layers.first().map_or(cfg.sim.coloring.clone(), |l| l.coloring.clone());
-            if current != name {
-                coloring_params(&mut cfg).clear();
-            }
-            if cfg.sim.color_layers.is_empty() {
-                cfg.sim.coloring = name.to_string();
-            } else {
-                cfg.sim.color_layers[0].coloring = name.to_string();
-            }
+            pick_coloring(&mut e.cfg.borrow_mut(), name, None);
             Ok(())
         },
     );
@@ -1669,7 +1696,7 @@ fn register_sim(engine: &mut Engine) {
     });
     engine.register_fn("coloring_param", |e: &mut SimHandle, name: &str, v: Dynamic| -> Result<(), Box<EvalAltResult>> {
         let mut cfg = e.cfg.borrow_mut();
-        let coloring = cfg.sim.color_layers.first().map_or(cfg.sim.coloring.clone(), |l| l.coloring.clone());
+        let coloring = coloring_name(&cfg);
         if let Some(halves) = word_writes(crate::sim::coloring_or_default(&coloring).parameters, name, &v)? {
             enter(&mut cfg);
             coloring_params(&mut cfg).extend(halves);
@@ -1786,15 +1813,7 @@ fn register_sim(engine: &mut Engine) {
                         // values must go or a shared name (`scale`
                         // belongs to both `channel` and `occupancy`)
                         // would carry over.
-                        let current = cfg.sim.color_layers.first().map_or(cfg.sim.coloring.clone(), |l| l.coloring.clone());
-                        if current != c {
-                            coloring_params(&mut cfg).clear();
-                        }
-                        if cfg.sim.color_layers.is_empty() {
-                            cfg.sim.coloring = c.to_string();
-                        } else {
-                            cfg.sim.color_layers[0].coloring = c.to_string();
-                        }
+                        pick_coloring(&mut cfg, c, None);
                         for (k, v) in p.coloring_params {
                             coloring_params(&mut cfg).insert((*k).to_string(), *v);
                         }
