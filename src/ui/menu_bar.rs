@@ -1,5 +1,4 @@
 use super::menu_context::{MenuActions, MenuState};
-use crate::scene::transforms::RenderMode;
 
 /// Stop menu rows wrapping.
 ///
@@ -62,7 +61,7 @@ pub fn render_menu_bar(
 
                 // Fractal Browser (presets, batch results, files)
                 let browser_open = workspace.panel_exists(super::workspace::PanelType::FractalBrowser);
-                if ui.selectable_label(browser_open, t!("menu.from_preset_library").as_ref()).clicked() {
+                if ui.selectable_label(browser_open, t!("menu.from_presets").as_ref()).clicked() {
                     menu_actions.file.open_preset_library = true;
                 }
 
@@ -508,24 +507,24 @@ pub fn render_menu_bar(
 
             // The render mode, in the bar itself (one-workspace plan,
             // decision 5): a framed button naming the current mode,
-            // whose menu lists the four engines as peers, the active one
-            // selected, each with what it renders on hover. A switch
+            // whose menu lists what there is to make as peers, the active
+            // one selected, each with what it renders on hover. A switch
             // brings the mode's editor forward and closes nothing.
             ui.separator();
-            let current = t!(super::render_mode::mode_label_key(menu_state.render_mode));
+            let current = t!(menu_state.choice.label_key());
             // Outlined as the Fly Mode button is: the bar's own style
             // draws no frame, and without one it reads as a menu title.
             let button = egui::Button::new(format!("{current} ⏷")).stroke(egui::Stroke::new(1.0, egui::Color32::from_gray(110)));
             let (response, _) = egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
                 rows_do_not_wrap(ui);
-                for m in RenderMode::ALL {
-                    let label = t!(super::render_mode::mode_label_key(*m));
+                for m in super::render_mode::ModeChoice::ALL {
+                    let label = t!(m.label_key());
                     if ui
-                        .selectable_label(menu_state.render_mode == *m, label.as_ref())
-                        .on_hover_text(t!(super::render_mode::mode_tip_key(*m)))
+                        .selectable_label(menu_state.choice == m, label.as_ref())
+                        .on_hover_text(t!(m.tip_key()))
                         .clicked()
                     {
-                        menu_actions.set_mode = Some(*m);
+                        menu_actions.set_mode = Some(m);
                     }
                 }
             });

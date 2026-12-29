@@ -14,38 +14,41 @@ pub enum PresetCategory {
     #[default]
     Flame2d,
     Flame3d,
-    Escape2d,
-    Escape3d,
+    EscapeTime,
+    Solid,
     Simulation,
 }
 
 impl PresetCategory {
     pub const ALL: [PresetCategory; 5] =
-        [Self::Flame2d, Self::Flame3d, Self::Escape2d, Self::Escape3d, Self::Simulation];
+        [Self::Flame2d, Self::Flame3d, Self::EscapeTime, Self::Solid, Self::Simulation];
 
-    /// The category a config falls in: by the camera its picture is seen
-    /// through (`camera::gesture::view_kind`), an escape solid or terrain
-    /// being a 3D escape picture. A Rhai solid is told from its source,
-    /// which is not compiled yet when the presets are sorted, so the
-    /// solids' registry does not know it.
+    /// The category a config falls in: what the mode button would call it
+    /// (`ui::render_mode::ModeChoice`), by the camera its picture is seen
+    /// through (`camera::gesture::view_kind`). An escape-time terrain is
+    /// its flat formula's picture, raised. A Rhai solid is told from its
+    /// source, which is not compiled yet when the presets are sorted, so
+    /// the solids' registry does not know it.
     pub fn of(config: &FractalConfig) -> Self {
         use crate::camera::gesture::{view_kind, ViewKind};
         match view_kind(config) {
             ViewKind::Flame2d => Self::Flame2d,
             ViewKind::Flame3d => Self::Flame3d,
-            ViewKind::EscapePlane if !runs_a_rhai_solid(config) => Self::Escape2d,
-            ViewKind::EscapePlane | ViewKind::Solid | ViewKind::EscapeTerrain => Self::Escape3d,
+            ViewKind::Solid => Self::Solid,
+            ViewKind::EscapePlane | ViewKind::EscapeTerrain if runs_a_rhai_solid(config) => Self::Solid,
+            ViewKind::EscapePlane | ViewKind::EscapeTerrain => Self::EscapeTime,
             ViewKind::Sim2d | ViewKind::SimTerrain => Self::Simulation,
         }
     }
 
+    /// The mode button's words.
     pub fn label_key(self) -> &'static str {
         match self {
-            Self::Flame2d => "browser.presets_flame_2d",
-            Self::Flame3d => "browser.presets_flame_3d",
-            Self::Escape2d => "browser.presets_escape_2d",
-            Self::Escape3d => "browser.presets_escape_3d",
-            Self::Simulation => "browser.presets_simulation",
+            Self::Flame2d => "mode.two_d",
+            Self::Flame3d => "mode.three_d",
+            Self::EscapeTime => "mode.escape",
+            Self::Solid => "mode.solid",
+            Self::Simulation => "mode.simulation",
         }
     }
 

@@ -106,7 +106,7 @@ pub struct IfsColoringDef {
 /// is the reference/delta split described in the module docs.
 pub static IFS_FLAME: IfsDef = IfsDef {
     name: "ifs_flame",
-    display_name: "Flame Attractor (Distance)",
+    display_name: "Flame Shape (2D)",
     solid: false,
     march_inside: false,
     needs_flame: true,
@@ -803,7 +803,7 @@ fn ifs_evaluate(uv: vec2<f32>) -> IfsResult {
 /// so it has to be a length in the space the ray is crossing.
 pub static IFS_FLAME_3D: IfsDef = IfsDef {
     name: "ifs_flame_3d",
-    display_name: "Flame Attractor (Solid)",
+    display_name: "Flame Shape (3D)",
     solid: true,
     march_inside: false,
     needs_flame: true,

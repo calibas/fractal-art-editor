@@ -1251,6 +1251,7 @@ mod tests {
         assert_eq!(kinds(Family::Fractals), vec![Kind::Fractal, Kind::Animation], "animations are a kind of the Fractals family");
         assert_eq!(kinds(Family::Simulation), vec![Kind::SimModel, Kind::SimColoring]);
         assert!(kinds(Family::Escape).contains(&Kind::Formula) && kinds(Family::Escape).contains(&Kind::Coloring));
+        assert_eq!(kinds(Family::Solids), vec![Kind::Solid], "solids have their own catalog");
         assert_eq!(kinds(Family::Variations), vec![Kind::Variation], "people's Rhai variations, after the server's catalog");
     }
 }

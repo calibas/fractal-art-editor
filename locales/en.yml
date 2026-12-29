@@ -11,30 +11,32 @@ visibility:
   switch_to: "Switch to %{mode}"
   flame_only: "This edits the flame, which this mode does not draw. Your changes are kept for the flame modes."
   catalog_only_3d: "A 3D-only variation means nothing to a 2D flame: switch the flame to 3D to add it."
-  needs_surface: "This lights a surface: a 3D flame, an escape-time solid or terrain, or a simulation terrain. The picture has none: switch to 3D Flame, pick a solid in the Escape panel, or turn on a terrain."
-  escape_engine: "This sets up an escape-time fractal. Changes here are kept; picking a formula, a preset or a colouring switches to Escape Time."
+  needs_surface: "This lights a surface: a 3D flame, a 3D solid, or an escape-time or simulation terrain. The picture has none: switch to 3D Flame or 3D Solid, or turn on a terrain."
+  escape_engine: "This sets up escape-time fractals and 3D solids. Changes here are kept; picking a formula, a solid, a preset or a colouring switches to it."
   sim_engine: "This sets up a simulation. Changes here are kept; picking a model or a preset switches to Simulation."
-  escape_textures: "Textures go into escape-time fractals (Simulation mode makes them, with Save as texture). Picking one switches to Escape Time."
-  escape_hybrids: "This writes escape-time formulas. Use and Use Preset switch to Escape Time."
+  escape_textures: "Textures go into escape-time fractals (Simulation mode makes them, with Save as texture). Picking one switches to Escape-Time."
+  escape_hybrids: "This writes escape-time formulas. Use and Use Preset switch to Escape-Time."
   chaos_game: "Configures the flame's chaos game, which this mode does not run."
   log_only: "Only the logarithmic tone mapping reads this. The active mode writes a unit-range image and renders through the linear mapping."
   linear_only: "Linear is the only mapping that behaves here: the other two divide by a sample density that only the chaos game produces."
   alpha_blend_inert: "Blends between two alpha curves that are identical under the linear mapping, so it has no effect in this mode."
   two_d_only: "2D flame mode only: Focused Rendering plans the view in the plane, and a 3D flame's samples depend on the camera and their depth."
-  light_flame: "Lights an escape-time solid or a terrain. A 3D flame is lit in screen space, by directional lights alone; this light is off here."
-  point_light_terrain: "Lights an escape-time solid. A terrain's world moves with the view, so a light placed in it has nowhere to stay; this light is off here."
+  light_flame: "Lights a 3D solid or a terrain. A 3D flame is lit in screen space, by directional lights alone; this light is off here."
+  point_light_terrain: "Lights a 3D solid. A terrain's world moves with the view, so a light placed in it has nowhere to stay; this light is off here."
   light_frame_flame: "A 3D flame's lights always turn with its camera: its shading lights the projected picture, which has no fixed space to hold a light in."
 
-# The four render modes, named once. Used by the mode picker and by
-# anything that has to say which engine is running.
+# What there is to make, named once: the mode picker, the banners, the
+# presets' categories (`ui::render_mode::ModeChoice`).
 mode:
   two_d: "2D Flame"
   three_d: "3D Flame"
-  escape: "Escape Time"
+  escape: "Escape-Time"
+  solid: "3D Solid"
   simulation: "Simulation"
   two_d_tip: "The classic fractal flame: a chaos game over your transforms, drawn flat."
-  three_d_tip: "The same chaos game tracking depth, with perspective, a movable camera and optional solid shading."
-  escape_tip: "Escape-time fractals (Mandelbrot and kin): one pass per pixel, with deep-zoom support. Transforms do not apply."
+  three_d_tip: "The same chaos game tracking depth, with perspective, a movable camera and, if you want them, lit surfaces."
+  escape_tip: "Flat pictures from a formula: the Mandelbrot set, Julia sets and their kin, with deep zoom."
+  solid_tip: "Shapes in 3D, lit, with a camera to move around them: the Mandelbulb, the Mandelbox, a Menger sponge, or your flame."
   simulation_tip: "A stepped grid — reaction-diffusion, cellular automata, growth. Runs over time rather than converging."
 
 # Menu Bar
@@ -64,7 +66,7 @@ menu:
   tooltip_online_account: "Sign in to save flames, animations and scripts online, and to see your own flames and palettes.\nOff, the app uses the online service as a guest: it never signs in or offers to save online, and still downloads the variations, effects and public scripts you ask for."
   update_online: "☁ Update Online"
   save_online_new_copy: "☁ Save Online (New Copy)..."
-  from_preset_library: "📚 From Preset Library..."
+  from_presets: "📚 Presets..."
   random_flame: "🎲 Random Flame"
   random_batch: "🎲 Random Batch..."
   import_flame_xml: "Import Flame XML..."
@@ -153,10 +155,8 @@ menu:
   window_triangle_editor: "📐 Triangle Editor"
   window_colors: "🎨 Colors & Tone Mapping"
   window_palette_editor: "🎨 Palette Editor"
-  window_palette_library: "📚 Palette Library"
   window_catalog: "📚 Catalog"
   window_fractal_browser: "📂 Fractal Browser"
-  window_preset_library: "📚 Preset Library"
   window_file_browser: "📂 File Browser"
   window_config_dialog: "📄 Config Import/Export"
   window_history: "⮪ Undo/Redo History"
@@ -179,7 +179,7 @@ menu:
   layout_flames: "Flames"
   layout_animation: "Animation"
   layout_scripting: "Scripting"
-  layout_escape: "Escape Time"
+  layout_escape: "Escape-Time"
   layout_simulation: "Simulation"
   play_animation: "▶ Play Animation"
   pause_animation: "⏸ Pause Animation"
@@ -206,7 +206,7 @@ help:
   welcome_heading: "Welcome to the Fractal Art Editor (FAE)"
   getting_started_heading: "Getting Started"
   presets_description: "Existing fractals you can use as a starting point."
-  open_preset_browser: "Open Preset Library"
+  open_preset_browser: "Browse the Presets"
   random_description: "Discover random fractals."
   open_random_generator: "Open Random Generator"
   tutorial_description: "Lean more about Fractal Flames and how to use this program."
@@ -254,7 +254,7 @@ help:
 
 # Panel Titles (used in tabs and window titles)
 solid:
-  requires_3d: "Lighting and materials are a 3D view's: a 3D flame, an escape-time solid, or a terrain."
+  requires_3d: "Lighting and materials are a 3D view's: a 3D flame, a 3D solid, or a terrain."
 
 # The Lighting panel (3d-look-and-tools P3)
 lighting:
@@ -300,7 +300,6 @@ panels:
   triangle_editor: "Triangle Editor"
   colors: "Colors"
   palette_editor: "Palette Editor"
-  palette_library: "Palette Library"
   view: "View"
   rendering: "Rendering"
   preferences: "Settings"
@@ -375,7 +374,7 @@ random_generator:
   # Color & Weight section
   transform_weight: "Transform Weight:"
   distribute_colors_evenly: "Distribute colors evenly"
-  random_palette: "Random palette from library"
+  random_palette: "Random palette from the Catalog"
 
   # Symmetry section
   symmetry_type: "Type:"
@@ -541,7 +540,6 @@ color:
 palette:
   title: "Palette Editor"
   current: "Current Palette"
-  library: "Palette Library"
   import: "Import..."
   export: "Export..."
   add_stop: "Add Stop"
@@ -637,13 +635,12 @@ view:
   far_density_fade_section: "Far Density Fade"
   far_density_fade: "Strength"
   far_density_fade_start: "Start Distance"
-  solid_section: "Solid Rendering"
-  solid_strength: "Solid Strength"
+  solid_strength: "Surface Strength"
   surface_thickness: "Surface Thickness"
   surface_density: "Surface Density"
   tooltip_solid_strength: "How much the nearest surface hides what is behind it: 0 is the classic flame, every point adding its light; 1 is a hard surface, only the nearest points in each pixel drawn."
   tooltip_surface_thickness: "How far behind the nearest point a point still counts as the surface. Thicker fills gaps in a sparse surface; thinner keeps it crisp."
-  tooltip_surface_density: "How much of the flame it takes to make a surface. Lower, and thinner parts turn solid; higher, and they stay a haze."
+  tooltip_surface_density: "How much of the flame it takes to make a surface. Lower, and thinner parts become surface too; higher, and they stay a haze."
   lighting_section: "Lighting"
   shading_strength: "Shading Strength"
   solid_ambient: "Ambient"
@@ -658,7 +655,7 @@ view:
   gap_fill: "Gap Fill"
   tooltip_gap_fill: "The older setting this file was made with, in pixels: it fills only pixels where nothing landed. Close Gaps does more; at 0 this one goes away."
   even_brightness: "Even Brightness"
-  tooltip_even_brightness: "What makes a solid bright. 0: how many samples landed there, as in any flame, so edges and thin parts are dimmer. 1: its colour alone, under the lights."
+  tooltip_even_brightness: "What makes a surface bright. 0: how many samples landed there, as in any flame, so edges and thin parts are dimmer. 1: its colour alone, under the lights."
   shadow_strength: "Shadow Strength"
   solid_light: "Light"
   light_azimuth: "Azimuth"
@@ -680,7 +677,7 @@ view:
   light_cone_tip: "The lamp's beam, its half-angle in degrees; 180 lights all round."
   light_lift: "Lift"
   light_lift_tip: "How far above the eye the lamp sits, in camera distances. At the eye it casts no shadow you can see; a little lift shows them."
-  tooltip_shading_strength: "Deferred lighting on the depth surface (0 = off).\nBlends the classic emissive flame color toward a lit surface: normals from depth, ambient + up to 4 directional lights, SSAO.\nWorks with Solid Strength 0 too - lighting alone activates the depth buffer.\n3D mode only."
+  tooltip_shading_strength: "Deferred lighting on the depth surface (0 = off).\nBlends the classic emissive flame color toward a lit surface: normals from depth, ambient + up to 4 directional lights, SSAO.\nWorks with Surface Strength 0 too - lighting alone activates the depth buffer.\n3D mode only."
   tooltip_shadow_strength: "Light-space shadow maps: each light's diffuse and specular are attenuated by its splat-resolution shadow map (0 = off).\nMaps bake during accumulation - moving a light restarts the render."
   fly_mode_settings: "Fly Mode Settings"
   fly_camera_mode: "Camera mode:"
@@ -781,8 +778,6 @@ view:
   tooltip_render_mode: "2D = classic flat rendering.\n3D = depth-aware with perspective."
   tooltip_mode_2d: "Classic flat rendering.\nAll points projected onto a 2D plane."
   tooltip_mode_3d: "Depth-aware rendering with perspective.\nEnables 3D variations and camera rotation."
-  mode_escape: "Escape"
-  tooltip_mode_escape: "Escape-time rendering (Mandelbrot and kin) — a per-pixel iteration instead of the chaos game"
   tooltip_perspective: "Strength of 3D perspective effect.\n0 = orthographic, higher = more depth."
   tooltip_camera_pitch: "3D camera rotation (up/down).\nTilts the view vertically. 0° looks straight down onto the flame's plane, as in JWildfire."
   tooltip_camera_yaw: "3D camera rotation (left/right).\nRotates the view horizontally."
@@ -1008,7 +1003,7 @@ history:
     camera_bank: "Camera Bank"
     camera_z: "Camera Z"
     dof_focus_distance: "DOF Focus Distance"
-    solid_strength: "Solid Strength"
+    solid_strength: "Surface Strength"
     surface_thickness: "Surface Thickness"
     surface_density: "Surface Density"
     shading_strength: "Shading Strength"
@@ -1586,16 +1581,16 @@ palette_editor:
   stop_label: "Stop %{index}:"
   position: "Position"
   add_color_stop: "➕ Add Color Stop"
-  palette_library: "Custom Palette Library"
+  palette_library: "Custom Palettes"
   import_export: "Import/Export Palette"
   export_clipboard: "📋 Export to Clipboard"
   save_as_palette: "💾 Save as .palette"
-  save_to_library: "📚 Save to Library"
-  tooltip_save_to_library: "Save this palette to your Custom library (persists across sessions)"
+  save_to_library: "📚 Save to Catalog"
+  tooltip_save_to_library: "Save this palette to your Custom palettes (persists across sessions)"
   tooltip_overwrite_library: "A palette with this name exists - click to overwrite it"
-  delete_from_library: "🗑 Delete from Library"
-  tooltip_delete_from_library: "Delete this palette from your Custom library"
-  tooltip_delete_not_in_library: "This palette is not in your Custom library"
+  delete_from_library: "🗑 Delete from Catalog"
+  tooltip_delete_from_library: "Delete this palette from your Custom palettes"
+  tooltip_delete_not_in_library: "This palette is not in your Custom palettes"
   import_from_json: "Import from JSON:"
   import: "✅ Import"
   clear: "🗑 Clear"
@@ -1614,12 +1609,12 @@ palette_editor:
 
   # Overwrite confirmation dialog
   overwrite_title: "⚠ Overwrite Palette?"
-  overwrite_message: "A palette named '%{name}' already exists in your Custom library. Overwrite it?"
+  overwrite_message: "A palette named '%{name}' already exists in your Custom palettes. Overwrite it?"
   overwrite_confirm: "✅ Overwrite"
 
   # Delete confirmation dialog
   delete_title: "⚠ Delete Palette?"
-  delete_message: "Permanently delete '%{name}' from your Custom library?"
+  delete_message: "Permanently delete '%{name}' from your Custom palettes?"
   delete_confirm: "🗑 Delete"
 
   # Tooltips
@@ -1627,9 +1622,8 @@ palette_editor:
   tooltip_color: "Click to change color"
   tooltip_remove: "Remove this color stop"
 
-# Palette Library Panel
+# The palettes' packs, in the Catalog
 palette_library:
-  title: "Palette Library"
   open_editor: "🎨 Open Palette Editor"
   palettes_count: "(%{count} palettes)"
   no_packs: "No palette packs loaded."
@@ -1656,10 +1650,6 @@ palette_library:
   cloud_delete_success: "Deleted palette: %{name}"
   cloud_delete_error: "Failed to delete: %{error}"
 
-# Preset Library Panel
-preset_library:
-  title: "Preset Library"
-
 # File Browser Panel
 file_browser:
   title: "File Browser"
@@ -1683,11 +1673,6 @@ browser:
   title: "Fractal Browser"
   rhai_variation: "a Rhai variation"
   tab_presets: "Presets"
-  presets_flame_2d: "2D Flame"
-  presets_flame_3d: "3D Flame"
-  presets_escape_2d: "2D Escape"
-  presets_escape_3d: "3D Escape"
-  presets_simulation: "Simulation"
   tab_batch: "Random"
   tab_files: "Files"
   batch_empty_title: "No random batch results"
@@ -1788,7 +1773,7 @@ config_dialog:
   save_flame_xml: "💾 Save .flame"
   flame_xml_format_hint: "(XML format from Apophysis 7X, JWildfire, Chaotica)"
 
-# Fractal Gallery Widget (used by Preset Library and File Browser)
+# Fractal Gallery Widget (the Fractal Browser's presets and files)
 fractal_gallery:
   # View mode toggle
   view_grid: "Grid"
@@ -1809,7 +1794,7 @@ fractal_gallery:
   transforms_count: "%{count} transforms"
   render_mode_2d: "2D"
   render_mode_3d: "3D"
-  render_mode_escape: "Escape-time"
+  render_mode_escape: "Escape-Time"
   render_mode_simulation: "Simulation"
   render_mode_newer: "a kind of fractal this version cannot open"
   zoom: "Zoom: %{value}"
@@ -2966,6 +2951,7 @@ escape_panel:
   tooltip_shading_blend: "How the layer composites: Multiply only darkens, Screen only lightens, Overlay keeps the palette's own contrast, Mix tints flatly."
   open_escape_panel: "Open Escape Fractal panel"
   formula: "Formula"
+  solid: "Solid"
   reference_section: "Reference orbit (engine)"
   diag_section: "Diagnostics"
   diag_path: "Path: %{path}"
@@ -3263,11 +3249,11 @@ formula_editor:
   use_field: "Use as field"
   use_field_coloring: "Use as field colouring"
   use_effect: "Use as effect"
-  editing_builtin: "`%{entry}` is in use as your own formula; Save keeps it in your library"
-  editing_builtin_coloring: "`%{entry}` is in use as your own colouring; Save keeps it in your library"
-  editing_builtin_variation: "%{name} is in use as your own variation; Save keeps it in your library"
-  editing_builtin_effect: "%{name} is your own effect now, in use; Save keeps it in your library"
-  editing_builtin_sim: "%{name} is your own now, in use; Save keeps it in your library"
+  editing_builtin: "`%{entry}` is in use as your own formula; Save keeps it in the Catalog"
+  editing_builtin_coloring: "`%{entry}` is in use as your own colouring; Save keeps it in the Catalog"
+  editing_builtin_variation: "%{name} is in use as your own variation; Save keeps it in the Catalog"
+  editing_builtin_effect: "%{name} is your own effect now, in use; Save keeps it in the Catalog"
+  editing_builtin_sim: "%{name} is your own now, in use; Save keeps it in the Catalog"
   online: "Online"
   online_save_first: "Save it to publish it: what is published is the saved file"
   online_sign_in: "Sign in to publish it, so anybody can find it in the online library"
@@ -3286,7 +3272,7 @@ formula_editor:
   online_load_theirs: "Load the server's"
   own_id: "Saved `%{file}` as a script of your own, with an id of its own"
   edit_as_rhai_tip: "Convert this to Rhai and open it here, to change and save as your own. The file you opened stays as it is."
-  converted: "Converted `%{entry}` to Rhai; Save keeps it in your library"
+  converted: "Converted `%{entry}` to Rhai; Save keeps it in the Catalog"
   cannot_convert: "`%{entry}` did not convert: %{error}"
   no_entries: "No entries yet: a file holds entries like `Name { ... }`."
   more_errors: "…and %{count} more"
@@ -3367,6 +3353,7 @@ inventory:
     variations: "Variations"
     effects: "Effects"
     escape: "Escape-Time"
+    solids: "3D Solid"
     simulation: "Simulation"
     scripts: "Scripts"
   kind:
@@ -3409,14 +3396,14 @@ inventory:
   # carry theirs in their twin's INFO.description).
   descriptions:
     solid:
-      ifs_flame: "The loaded flame's attractor drawn as a shape, by inverse iteration: the distance to it rather than the chaos game's density."
-      ifs_flame_3d: "The loaded flame's attractor in three dimensions, sphere-traced as a solid."
+      ifs_flame: "Your flame as a flat shape: the loaded flame's attractor drawn by the distance to it rather than by the chaos game's density."
+      ifs_flame_3d: "Your flame as a 3D solid: the loaded flame's attractor in three dimensions, sphere-traced."
     solid_coloring:
-      ifs_distance: "The set as a shape, with an exact antialiased edge and optional contour bands outside it. For solids and the Flame Attractor (distance sets), not escape-time formulas."
-      ifs_level: "Escape-time bands: nested shells of constant inverse-orbit depth around the set. For solids and the Flame Attractor (distance sets), not escape-time formulas."
-      ifs_address: "The branch taken at each level, as a base-N fraction: the symbolic colouring, which keeps its contrast in a deep zoom. For solids and the Flame Attractor (distance sets), not escape-time formulas."
-      ifs_trap: "An orbit trap on the point after the last inversion, the same size at every zoom depth. For solids and the Flame Attractor (distance sets), not escape-time formulas."
-      ifs_measure: "The flame's own density and colour, read through the inverse walk instead of sampled by the chaos game, so it does not starve at depth. For the Flame Attractor only: it reads the flame's density."
+      ifs_distance: "The set as a shape, with an exact antialiased edge and optional contour bands outside it. For solids and the Flame Shape (distance sets), not escape-time formulas."
+      ifs_level: "Escape-time bands: nested shells of constant inverse-orbit depth around the set. For solids and the Flame Shape (distance sets), not escape-time formulas."
+      ifs_address: "The branch taken at each level, as a base-N fraction: the symbolic colouring, which keeps its contrast in a deep zoom. For solids and the Flame Shape (distance sets), not escape-time formulas."
+      ifs_trap: "An orbit trap on the point after the last inversion, the same size at every zoom depth. For solids and the Flame Shape (distance sets), not escape-time formulas."
+      ifs_measure: "The flame's own density and colour, read through the inverse walk instead of sampled by the chaos game, so it does not starve at depth. For the Flame Shape only: it reads the flame's density."
 
 rhai_editor:
   edit_as_rhai: "Edit as Rhai"
@@ -3557,7 +3544,7 @@ catalog:
   visibility_unlisted: "unlisted"
   visibility_private: "private"
   show_local: "Show it on this device"
-  held_palette: "A palette with these colours is in your library."
+  held_palette: "A palette with these colours is already in the Catalog."
   save_palette: "Save a copy"
   save_palette_tip: "Add a copy to your palettes on this device (the Custom pack), its description saying where it came from."
   saved_palette: "Saved %{name} to your palettes."

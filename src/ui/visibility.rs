@@ -16,6 +16,7 @@
 //! of it and not the others; a dead control is greyed or hidden
 //! ([`control`]; `docs/archive/projects/ui-render-modes.md` section 3.2).
 
+use super::render_mode::ModeChoice;
 use super::workspace::PanelType;
 use crate::scene::tonemap::ToneMapMode;
 use crate::scene::transforms::RenderMode;
@@ -140,14 +141,15 @@ impl Solid {
 ///
 /// Every panel is drawn in every mode, its controls live (one-workspace
 /// plan, decision 3): one that does not act says so at its top -- why,
-/// and the modes it is for, each a button into it ([`inactive_banner`]).
+/// and what it is for, each a button into it ([`inactive_banner`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PanelUse {
     Active,
-    /// `reason` is a `visibility.*` locale key; `enter`, the modes the
-    /// panel acts in that a button can switch to (none when no mode
-    /// switch would make it act, as for lighting over a plane).
-    Inactive { reason: &'static str, enter: &'static [RenderMode] },
+    /// `reason` is a `visibility.*` locale key; `enter`, what the panel
+    /// acts on that a button can switch to (none when no switch is worth
+    /// offering, as for lighting over a simulation's plane, whose terrain
+    /// is a control of its own).
+    Inactive { reason: &'static str, enter: &'static [ModeChoice] },
 }
 
 impl PanelUse {
@@ -158,8 +160,10 @@ impl PanelUse {
     }
 }
 
-const FLAMES: &[RenderMode] = &[RenderMode::TwoD, RenderMode::ThreeD];
-const ESCAPE: &[RenderMode] = &[RenderMode::Escape];
+const FLAMES: &[ModeChoice] = &[ModeChoice::Flame2d, ModeChoice::Flame3d];
+const ESCAPE: &[ModeChoice] = &[ModeChoice::EscapeTime];
+/// The Escape panel sets up both.
+const ESCAPE_OR_SOLID: &[ModeChoice] = &[ModeChoice::EscapeTime, ModeChoice::Solid];
 
 /// Does this panel act on the picture in this mode?
 ///
@@ -230,13 +234,14 @@ pub fn panel(p: PanelType, m: RenderMode, solid: Solid) -> PanelUse {
         //
         // Written against `solid` rather than the mode, because the mode
         // is not what decides it -- `Solid::of` already answers for the
-        // 3D flame pipeline and for the escape marcher. A 2D flame is a
-        // switch away from a surface; a plane in the other engines is a
-        // solid or a terrain away, which the reason names.
+        // 3D flame pipeline and for the escape marcher. A 2D flame and a
+        // flat escape-time picture are a switch away from a surface; a
+        // simulation's plane is a terrain away, which the reason names.
         P::SolidLighting => match (solid, m) {
             (Solid::Yes, _) => PanelUse::Active,
-            (Solid::No, M::TwoD) => inactive(NEEDS_SURFACE, &[M::ThreeD]),
-            (Solid::No, M::ThreeD | M::Escape | M::Simulation) => inactive(NEEDS_SURFACE, &[]),
+            (Solid::No, M::TwoD) => inactive(NEEDS_SURFACE, &[ModeChoice::Flame3d, ModeChoice::Solid]),
+            (Solid::No, M::Escape) => inactive(NEEDS_SURFACE, &[ModeChoice::Solid]),
+            (Solid::No, M::ThreeD | M::Simulation) => inactive(NEEDS_SURFACE, &[]),
         },
 
         // Each engine's editor: drawn everywhere, so a formula or a
@@ -244,11 +249,11 @@ pub fn panel(p: PanelType, m: RenderMode, solid: Solid) -> PanelUse {
         // enters the mode (`render_mode::choose`).
         P::Escape => match m {
             M::Escape => PanelUse::Active,
-            M::TwoD | M::ThreeD | M::Simulation => inactive(ESCAPE_ENGINE, ESCAPE),
+            M::TwoD | M::ThreeD | M::Simulation => inactive(ESCAPE_ENGINE, ESCAPE_OR_SOLID),
         },
         P::Simulation => match m {
             M::Simulation => PanelUse::Active,
-            M::TwoD | M::ThreeD | M::Escape => inactive(SIM_ENGINE, &[M::Simulation]),
+            M::TwoD | M::ThreeD | M::Escape => inactive(SIM_ENGINE, &[ModeChoice::Simulation]),
         },
 
         // Textures go into an escape-time fractal (sim-textures plan:
@@ -267,12 +272,11 @@ pub fn panel(p: PanelType, m: RenderMode, solid: Solid) -> PanelUse {
     }
 }
 
-/// The top of a panel that does not act on the picture in `mode`
+/// The top of a panel that does not act on the picture shown, `showing`
 /// (one-workspace plan, decision 3): a framed note that says so, why
-/// (`reason`), and a button into each mode of `enter`. Returns the mode
-/// a button asked for.
-pub fn inactive_banner(ui: &mut egui::Ui, mode: RenderMode, reason: &'static str, enter: &[RenderMode]) -> Option<RenderMode> {
-    use super::render_mode::mode_label_key;
+/// (`reason`), and a button into each of `enter`. Returns what a button
+/// asked for.
+pub fn inactive_banner(ui: &mut egui::Ui, showing: ModeChoice, reason: &'static str, enter: &[ModeChoice]) -> Option<ModeChoice> {
     let warn = ui.visuals().warn_fg_color;
     let mut picked = None;
     egui::Frame::group(ui.style())
@@ -280,13 +284,13 @@ pub fn inactive_banner(ui: &mut egui::Ui, mode: RenderMode, reason: &'static str
         .fill(warn.gamma_multiply(0.08))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            let heading = t!("visibility.inactive_heading", mode = t!(mode_label_key(mode)));
+            let heading = t!("visibility.inactive_heading", mode = t!(showing.label_key()));
             ui.label(egui::RichText::new(heading).strong().color(warn));
             ui.label(t!(reason));
             if !enter.is_empty() {
                 ui.horizontal_wrapped(|ui| {
                     for m in enter {
-                        if ui.button(t!("visibility.switch_to", mode = t!(mode_label_key(*m)))).clicked() {
+                        if ui.button(t!("visibility.switch_to", mode = t!(m.label_key()))).clicked() {
                             picked = Some(*m);
                         }
                     }
@@ -987,10 +991,12 @@ mod tests {
                 for solid in [Solid::No, Solid::Yes] {
                     if let PanelUse::Inactive { enter, .. } = panel(*p, *m, solid) {
                         for to in enter {
-                            assert_ne!(to, m, "{p:?} in {m:?} offers its own mode");
-                            // Entering 3D from 2D makes a surface.
-                            let solid_there = if *to == RenderMode::ThreeD { Solid::Yes } else { solid };
-                            assert!(panel(*p, *to, solid_there).is_active(), "{p:?}: {m:?} leads to {to:?}, where it does not act");
+                            // A solid is the other side of a flat escape
+                            // picture; any other row of its own is none.
+                            assert!(to.render_mode() != *m || *to == ModeChoice::Solid, "{p:?} in {m:?} offers its own mode");
+                            // A 3D flame and a 3D solid are surfaces.
+                            let solid_there = if matches!(to, ModeChoice::Flame3d | ModeChoice::Solid) { Solid::Yes } else { solid };
+                            assert!(panel(*p, to.render_mode(), solid_there).is_active(), "{p:?}: {m:?} leads to {to:?}, where it does not act");
                         }
                     }
                 }
@@ -1000,7 +1006,7 @@ mod tests {
         }
         // The engines' editors lead into their engines from every mode.
         for m in [RenderMode::TwoD, RenderMode::ThreeD, RenderMode::Simulation] {
-            assert_eq!(panel(PanelType::Escape, m, Solid::No), PanelUse::Inactive { reason: ESCAPE_ENGINE, enter: ESCAPE });
+            assert_eq!(panel(PanelType::Escape, m, Solid::No), PanelUse::Inactive { reason: ESCAPE_ENGINE, enter: ESCAPE_OR_SOLID });
         }
     }
 

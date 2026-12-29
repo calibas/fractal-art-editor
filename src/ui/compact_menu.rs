@@ -101,13 +101,13 @@ fn render_compact_menu_items(
     // First, named by the current mode, as the desktop bar's button
     // (one-workspace plan, decision 5): without it the only way into
     // Escape or Simulation on a phone would be the panels' own buttons.
-    let current = t!(super::render_mode::mode_label_key(menu_state.render_mode));
+    let current = t!(menu_state.choice.label_key());
     ui.menu_button(format!("{}: {current}", t!("menu.mode")), |ui| {
         rows_do_not_wrap(ui);
-        for m in crate::scene::transforms::RenderMode::ALL {
-            let label = t!(super::render_mode::mode_label_key(*m));
-            if ui.selectable_label(menu_state.render_mode == *m, label.as_ref()).clicked() {
-                menu_actions.set_mode = Some(*m);
+        for m in super::render_mode::ModeChoice::ALL {
+            let label = t!(m.label_key());
+            if ui.selectable_label(menu_state.choice == m, label.as_ref()).clicked() {
+                menu_actions.set_mode = Some(m);
                 ui.close();
             }
         }
@@ -131,7 +131,7 @@ fn render_compact_menu_items(
         // as every Window-menu panel — it IS a panel, the File entry is
         // just a shortcut that lands on the Presets tab.
         let browser_open = workspace.panel_exists(PanelType::FractalBrowser);
-        if ui.selectable_label(browser_open, t!("menu.from_preset_library").as_ref()).clicked() {
+        if ui.selectable_label(browser_open, t!("menu.from_presets").as_ref()).clicked() {
             menu_actions.file.open_preset_library = true;
             workspace.open_compact_panel(PanelType::FractalBrowser, ctx);
             ui.close();

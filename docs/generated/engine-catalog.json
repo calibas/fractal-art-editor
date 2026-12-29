@@ -6003,7 +6003,7 @@
             "role": "coloring"
           },
           {
-            "display_name": "Flame Attractor (Distance)",
+            "display_name": "Flame Shape (2D)",
             "key": "ifs_flame",
             "kind": "formula",
             "origin": "builtin",
@@ -6210,7 +6210,7 @@
             "role": "coloring"
           },
           {
-            "display_name": "Flame Attractor (Distance)",
+            "display_name": "Flame Shape (2D)",
             "key": "ifs_flame",
             "kind": "formula",
             "origin": "builtin",
@@ -12150,7 +12150,7 @@
             "role": "coloring"
           },
           {
-            "display_name": "Flame Attractor (Solid)",
+            "display_name": "Flame Shape (3D)",
             "key": "ifs_flame_3d",
             "kind": "solid",
             "origin": "builtin",
@@ -12692,7 +12692,7 @@
         "ducks": "Ducks (Kali-log)",
         "exponential": "Exponential",
         "feather": "Feather",
-        "ifs_flame": "Flame Attractor (Distance)",
+        "ifs_flame": "Flame Shape (2D)",
         "kaliset": "Kaliset",
         "lambda": "Lambda (Logistic)",
         "lambda_sine": "Lambda Sine (λ·sin z)",
@@ -12762,7 +12762,7 @@
         "wolfram_eca": "Wolfram ECA"
       },
       "solid": {
-        "ifs_flame_3d": "Flame Attractor (Solid)",
+        "ifs_flame_3d": "Flame Shape (3D)",
         "kifs_solid": "KIFS (Solid)",
         "mandelbox_solid": "Mandelbox (Solid)",
         "mandelbulb_solid": "Mandelbulb (Solid)",
@@ -13498,19 +13498,19 @@
           "description": "The distance from each iterate to the nearest Gaussian integer (the lattice point `round(z)`), reduced over the orbit. It colours the interior too."
         },
         "ifs_address": {
-          "description": "The branch taken at each level, as a base-N fraction: the symbolic colouring, which keeps its contrast in a deep zoom. For solids and the Flame Attractor (distance sets), not escape-time formulas."
+          "description": "The branch taken at each level, as a base-N fraction: the symbolic colouring, which keeps its contrast in a deep zoom. For solids and the Flame Shape (distance sets), not escape-time formulas."
         },
         "ifs_distance": {
-          "description": "The set as a shape, with an exact antialiased edge and optional contour bands outside it. For solids and the Flame Attractor (distance sets), not escape-time formulas."
+          "description": "The set as a shape, with an exact antialiased edge and optional contour bands outside it. For solids and the Flame Shape (distance sets), not escape-time formulas."
         },
         "ifs_level": {
-          "description": "Escape-time bands: nested shells of constant inverse-orbit depth around the set. For solids and the Flame Attractor (distance sets), not escape-time formulas."
+          "description": "Escape-time bands: nested shells of constant inverse-orbit depth around the set. For solids and the Flame Shape (distance sets), not escape-time formulas."
         },
         "ifs_measure": {
-          "description": "The flame's own density and colour, read through the inverse walk instead of sampled by the chaos game, so it does not starve at depth. For the Flame Attractor only: it reads the flame's density."
+          "description": "The flame's own density and colour, read through the inverse walk instead of sampled by the chaos game, so it does not starve at depth. For the Flame Shape only: it reads the flame's density."
         },
         "ifs_trap": {
-          "description": "An orbit trap on the point after the last inversion, the same size at every zoom depth. For solids and the Flame Attractor (distance sets), not escape-time formulas."
+          "description": "An orbit trap on the point after the last inversion, the same size at every zoom depth. For solids and the Flame Shape (distance sets), not escape-time formulas."
         },
         "image_trap": {
           "description": "Each iterate, moved through the trap's position, reads the config's texture, and every hit is merged into the pixel's colour."
@@ -13654,7 +13654,7 @@
           "description": "`z -> z^p / (1 + x^2 - i y^2) + c`, x and y the parts of z; the denominator's real part is never below 1."
         },
         "ifs_flame": {
-          "description": "The loaded flame's attractor drawn as a shape, by inverse iteration: the distance to it rather than the chaos game's density."
+          "description": "Your flame as a flat shape: the loaded flame's attractor drawn by the distance to it rather than by the chaos game's density."
         },
         "kaliset": {
           "description": "`z -> |z| / |z|^2 + c` (or `- c`), each part of z made positive first. It never escapes: the colourings that read the orbit draw it."
@@ -13852,7 +13852,7 @@
       },
       "solid": {
         "ifs_flame_3d": {
-          "description": "The loaded flame's attractor in three dimensions, sphere-traced as a solid."
+          "description": "Your flame as a 3D solid: the loaded flame's attractor in three dimensions, sphere-traced."
         },
         "kifs_solid": {
           "description": "Knighty's kaleidoscopic IFS: each iteration a turn, a fold into one piece of space, a turn and a scaling, ray-marched by the distance its scaling bounds."

@@ -604,8 +604,8 @@ impl InventoryPanel {
     /// panel's, moved here).
     fn render_downloads_bar(&mut self, ui: &mut egui::Ui, out: &mut InventoryResponse) {
         let family = self.family;
-        let stale: Vec<Entry> = self.entries.iter().filter(|e| e.kind.family() == family && e.update.is_some()).cloned().collect();
-        let downloads = self.entries.iter().any(|e| e.kind.family() == family && e.origin == Origin::Api && e.installed);
+        let stale: Vec<Entry> = self.entries.iter().filter(|e| e.family() == family && e.update.is_some()).cloned().collect();
+        let downloads = self.entries.iter().any(|e| e.family() == family && e.origin == Origin::Api && e.installed);
         if stale.is_empty() {
             self.updates_only = false;
         }
@@ -888,7 +888,7 @@ impl InventoryPanel {
             match self.online.render_info(ui, &key, cx, out) {
                 Some(super::inventory_online::InfoAction::ShowLocal(local)) => {
                     if let Some(e) = self.entries.iter().find(|e| e.key == local) {
-                        let family = e.kind.family();
+                        let family = e.family();
                         self.open_on(family);
                     }
                     self.filters.source = Source::All;

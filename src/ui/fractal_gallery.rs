@@ -624,8 +624,8 @@ pub(super) fn list_summary(config: &FractalConfig) -> String {
     let render_mode = t!(match config.render_mode {
         RenderMode::TwoD => "fractal_gallery.render_mode_2d",
         RenderMode::ThreeD => "fractal_gallery.render_mode_3d",
-        RenderMode::Escape => "fractal_gallery.render_mode_escape",
-        RenderMode::Simulation => "fractal_gallery.render_mode_simulation",
+        // Escape-Time or 3D Solid, as the categories say.
+        RenderMode::Escape | RenderMode::Simulation => crate::scene::presets::PresetCategory::of(config).label_key(),
     });
     match config.render_mode {
         RenderMode::TwoD | RenderMode::ThreeD => format!(

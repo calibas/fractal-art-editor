@@ -11,7 +11,7 @@ use crate::scene::transforms::RenderMode;
 
 /// The formula families, as the Escape panel's formula picker offers
 /// them: an escape-time formula (mode A), a field (mode B) or a distance
-/// set -- a solid or the Flame Attractor (mode D) -- each with its own
+/// set -- a solid or the Flame Shape (mode D) -- each with its own
 /// colourings.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Family {
@@ -26,7 +26,7 @@ impl Family {
         match self {
             Family::Iterated => "an escape-time formula",
             Family::Field => "a field",
-            Family::Solid => "a distance set (a solid or the Flame Attractor)",
+            Family::Solid => "a distance set (a solid or the Flame Shape)",
         }
     }
 

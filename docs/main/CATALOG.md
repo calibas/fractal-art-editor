@@ -49,7 +49,7 @@ widget), [VARIATIONS.md](VARIATIONS.md), [ESCAPE.md](ESCAPE.md),
   is the panel's Source filter.
 - The Colors panel's **Browse Palettes** and the Palette Editor's
   **Browse Palettes in the Catalog** open it on Palettes.
-- **File ▸ From Preset Library** opens it on Fractals.
+- **File ▸ Presets** opens it on Fractals.
 
 It is drawn in every mode.
 
@@ -130,11 +130,12 @@ when it changes.
 
 - **The top**, in three rows:
   - the **catalog** (one dropdown: Fractals, Palettes, Variations,
-    Escape-Time, Simulation, Effects, Scripts; it opens on Fractals) and,
+    Escape-Time, 3D Solid, Simulation, Effects, Scripts; it opens on
+    Fractals) and,
     in the corner, **Refresh**;
   - the filters, each starting at All: **Category** (a catalog's own:
-    a fractal's 2D / 3D Flame, 2D / 3D Escape, Simulation; a variation's
-    category; the escape-time kinds; Model / Coloring; an effect's
+    a fractal's 2D / 3D Flame, Escape-Time, 3D Solid, Simulation; a
+    variation's category; the escape-time kinds; Solid / Solid Coloring; Model / Coloring; an effect's
     Density / Color; the script kinds; none for palettes), **Source**
     (Online, This device), **Owner** (Curated, Yours, Others) and, where
     a catalog has several kinds, **Type** (Fractal, Animation);
@@ -306,9 +307,9 @@ end comes into view:
 | Family | Online lists | Use |
 |---|---|---|
 | Palettes | `GET /palettes?curated=true`; Account: `GET /users/me/palettes` -- each a row with its gradient | a click applies a copy; Account: Delete... (confirmed) |
-| Fractals | `GET /flames?curated=true`; Account: `GET /users/me/flames` -- the server's thumbnails; a Category asks by the catalog's `engine` and `dimension` (2D Flame `engine=flame&dimension=2`, ..., 3D Escape `engine=escape&dimension=3`, Simulation `engine=simulation`; api-catalog-spec.md), an item the server has not summarised falling back to its `render_mode`; and **Animations**, a kind of the family (the user's choice, 2026-11-18): `GET /animations?curated=true`, Account: `GET /users/me/animations`, as rows | a fractal: a click loads it, one undo step, its online id kept so Save Online updates it; Account: Delete... (confirmed). An animation: **Load**, with its fractal, as the Animation panel's list loads one |
+| Fractals | `GET /flames?curated=true`; Account: `GET /users/me/flames` -- the server's thumbnails; a Category asks by the catalog's `engine` and `dimension` (2D Flame `engine=flame&dimension=2`, ..., 3D Solid `engine=escape&dimension=3`, which holds the online terrains too: the server does not tell them apart, Simulation `engine=simulation`; api-catalog-spec.md), an item the server has not summarised falling back to its `render_mode`; and **Animations**, a kind of the family (the user's choice, 2026-11-18): `GET /animations?curated=true`, Account: `GET /users/me/animations`, as rows | a fractal: a click loads it, one undo step, its online id kept so Save Online updates it; Account: Delete... (confirmed). An animation: **Load**, with its fractal, as the Animation panel's list loads one |
 | Variations, Effects | the cached catalog first (downloaded, offered), then people's Rhai ones (`GET /scripts?kind=variation`, `effect`) | Download, Update; a Rhai one: Open |
-| Escape, Simulation, Scripts | `GET /scripts?kind=` for each of the catalog's kinds (a Category narrows it to one) | Open: adopt into your files (`ScriptCloudRequest::Adopt`), under the restrictions somebody else's code runs with (not your own); an entry (a formula, a colouring, a model, ...) is then opened in the Rhai Editor and used, as its Use does (`RhaiEditorPanel::open_and_use`). Its title, description and authors are the server's: the catalog's overrides where it has any, which the info pane names (they are not in the file, so not in the copy; [script-metadata.md](../projects/script-metadata.md)) |
+| Escape-Time, 3D Solid, Simulation, Scripts | `GET /scripts?kind=` for each of the catalog's kinds (a Category narrows it to one) | Open: adopt into your files (`ScriptCloudRequest::Adopt`), under the restrictions somebody else's code runs with (not your own); an entry (a formula, a colouring, a model, ...) is then opened in the Rhai Editor and used, as its Use does (`RhaiEditorPanel::open_and_use`). Its title, description and authors are the server's: the catalog's overrides where it has any, which the info pane names (they are not in the file, so not in the copy; [script-metadata.md](../projects/script-metadata.md)) |
 
 - **Curated or Yours** ([curated-content.md](../archive/projects/curated-content.md)),
   as Owner chooses. Curated is the curated collection -- reviewed, static

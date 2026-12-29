@@ -86,7 +86,7 @@ const COLOUR_ZOOM: f32 = 1.8;
 
 /// The families whose entries have previews (the grid's toggle).
 pub fn has_previews(family: Family) -> bool {
-    matches!(family, Family::Fractals | Family::Variations | Family::Effects | Family::Escape | Family::Simulation | Family::Scripts)
+    matches!(family, Family::Fractals | Family::Variations | Family::Effects | Family::Escape | Family::Solids | Family::Simulation | Family::Scripts)
 }
 
 /// The reference fractal an effect is shown on and a modifier modifies:

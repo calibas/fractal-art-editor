@@ -275,7 +275,7 @@ Detail: [UI.md](main/UI.md).
 
 - All UI is dockable panels (egui_dock). `PanelType` in
   `src/ui/workspace.rs` defines 31 panels; `WorkspaceLayout` holds the
-  presets (Standard, Flames, Escape Time, Simulation, Animation,
+  presets (Standard, Flames, Escape-Time, Simulation, Animation,
   Scripting, Compact), none applied by a mode change. One workspace
   serves every mode: in Standard, Transforms, Escape and Simulation are
   left-dock tabs; a mode change brings its editor forward; every panel is
