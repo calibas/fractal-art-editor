@@ -62,6 +62,7 @@ pub(super) fn palettes(lib: &crate::scene::palette::PaletteLibrary, out: &mut Ve
             let key = EntryKey::Palette(crate::api::sync::palette_content_hash(p));
             let mut e = entry(Kind::Palette, key, &p.name, group.clone(), origin);
             e.description = p.description.clone();
+            e.category = p.is_seamless().then(|| super::SEAMLESS.to_string());
             out.push(e);
         }
     }

@@ -146,6 +146,7 @@ pub fn entry(item: &Item, group: Group, local: &[Entry]) -> Option<Entry> {
     };
     let category = match item {
         Item::Flame(f) => fractal_category(f.engine.as_deref(), f.dimension, &f.render_mode).map(str::to_string),
+        Item::Palette(p) => crate::api::sync::palette_from_item(p).is_seamless().then(|| super::SEAMLESS.to_string()),
         _ => None,
     };
     Some(Entry {

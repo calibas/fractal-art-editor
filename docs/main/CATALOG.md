@@ -136,7 +136,7 @@ when it changes.
   - the filters, each starting at All: **Category** (a catalog's own:
     a fractal's 2D / 3D Flame, Escape-Time, 3D Solid, Simulation; a
     variation's category; the escape-time kinds; Solid / Solid Coloring; Model / Coloring; an effect's
-    Density / Color; the script kinds; none for palettes), **Source**
+    Density / Color; the script kinds; Seamless for palettes), **Source**
     (Online, This device), **Owner** (Curated, Yours, Others) and, where
     a catalog has several kinds, **Type** (Fractal, Animation);
   - the view: **Grid / List** (not for palettes or scripts; Grid by

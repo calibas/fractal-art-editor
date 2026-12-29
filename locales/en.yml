@@ -3476,6 +3476,10 @@ manage:
 catalog:
   search: "Search"
   filter_category: "Category"
+  seamless: "Seamless"
+  seamless_note: "\u221e Seamless: its ends meet, so it repeats without a line."
+  with_ends: "With ends that differ"
+  with_ends_tip: "Where the picture runs through the palette again, a line shows."
   filter_source: "Source"
   filter_owner: "Owner"
   filter_type: "Type"

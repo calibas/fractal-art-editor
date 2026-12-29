@@ -625,10 +625,11 @@ pub fn render_colors_content(
                 let admit = |e: &crate::inventory::Entry| {
                     e.kind == crate::inventory::Kind::Palette && palette_library.is_pack_enabled(e.group.order as usize)
                 };
+                let repeats = super::visibility::repeats_palette(config_manager.active_config().render_mode);
                 ui.horizontal(|ui| {
                     ui.label(t!("tonemap.palette"));
                     let btn = super::picker::button(ui, &current.name);
-                    if let Some(e) = super::picker::Picker::new("colors_palette", &admit).palettes(palette_library).current(Some(current_hash.as_str())).popup(ui, &btn) {
+                    if let Some(e) = super::picker::Picker::new("colors_palette", &admit).palettes(palette_library).seamless_first(repeats).current(Some(current_hash.as_str())).popup(ui, &btn) {
                         if let crate::inventory::EntryKey::Palette(hash) = &e.key {
                             if let Some(mut palette) = crate::inventory::palette(palette_library, hash) {
                                 palette.built_in = false;

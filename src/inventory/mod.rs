@@ -198,6 +198,10 @@ pub fn preset_category_key(c: crate::scene::presets::PresetCategory) -> &'static
 
 pub use sources::variation_category_key;
 
+/// The category of a palette whose ends meet
+/// (`scene::palette::Palette::is_seamless`).
+pub const SEAMLESS: &str = "seamless";
+
 /// The heading an entry is listed under, and where that heading sorts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
@@ -229,8 +233,9 @@ pub struct Entry {
     pub installed: bool,
     /// Its category, for the Catalog's Category filter: a fractal's
     /// ([`preset_category_key`]), a variation's (`Basic2D`, ...), an
-    /// effect's stage (`color`, `density`) -- the server's word for
-    /// something not installed. `None` where the kind is the category.
+    /// effect's stage (`color`, `density`), a palette's [`SEAMLESS`] --
+    /// the server's word for something not installed. `None` where the kind
+    /// is the category, and for a palette whose ends differ.
     pub category: Option<String>,
     /// A download the server has a newer version of (`v4`): its Update.
     pub update: Option<String>,
@@ -252,6 +257,11 @@ pub struct Online<'a> {
 }
 
 impl Entry {
+    /// Whether it is a palette that repeats without a line.
+    pub fn is_seamless(&self) -> bool {
+        self.kind == Kind::Palette && self.category.as_deref() == Some(SEAMLESS)
+    }
+
     /// The catalog it is listed in: its kind's, but for a distance set
     /// that draws flat (the Flame Shape in 2D), a solid by kind -- it is
     /// used as one -- and an escape-time picture to whoever looks for it.

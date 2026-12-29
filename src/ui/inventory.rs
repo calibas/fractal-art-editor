@@ -1118,6 +1118,9 @@ pub(crate) fn entry_summary(ui: &mut egui::Ui, e: &Entry, palettes: Option<&Pale
             let w = ui.available_width().clamp(120.0, 360.0);
             let tex = super::palette_library::palette_preview(ui.ctx(), hash, &p, [360, 24]);
             ui.add(egui::Image::new(&tex).fit_to_exact_size(egui::vec2(w, 24.0)));
+            if e.is_seamless() {
+                ui.label(t!("catalog.seamless_note"));
+            }
             ui.add_space(4.0);
         }
     }
@@ -1171,8 +1174,8 @@ fn variation_details(ui: &mut egui::Ui, name: &str) {
     }
 }
 
-/// A row's text: the title, the origin's mark, a plug-in's; a download
-/// arrow for what is not installed.
+/// A row's text: the title, the origin's mark, a plug-in's; a seamless
+/// palette's; a download arrow for what is not installed.
 pub(crate) fn row_label(e: &Entry) -> String {
     let available = if !e.installed {
         "  \u{2193}"
@@ -1181,7 +1184,8 @@ pub(crate) fn row_label(e: &Entry) -> String {
     } else {
         ""
     };
-    format!("{}{}{available}", e.title, crate::storage::library::marks(e.origin))
+    let seamless = if e.is_seamless() { "  \u{221e}" } else { "" };
+    format!("{}{}{seamless}{available}", e.title, crate::storage::library::marks(e.origin))
 }
 
 /// Download, for an entry the app lacks: greyed once asked for.
@@ -1811,6 +1815,8 @@ mod phone_tests {
         let pack = (0..library.pack_count()).find(|i| Some(*i) != library.custom_pack_index() && library.get_pack(*i).is_some_and(|p| !p.palettes.is_empty() && p.pack_name != "Local Files") && library.is_pack_enabled(*i)).expect("a built-in pack");
         let name = library.get_pack(pack).unwrap().pack_name.clone();
         let first = library.get_pack(pack).unwrap().palettes[0].name.clone();
+        // Its row, by its whole name (Fire is not Firecracker), marked or not.
+        let is_first = |t: &str| t.split("  ").next() == Some(first.as_str());
         let ctx = egui::Context::default();
         let arrows = std::sync::Mutex::new(Vec::<egui::Pos2>::new());
         // A clock: a section's closing is animated, and drawn until done.
@@ -1851,12 +1857,12 @@ mod phone_tests {
         };
         let open = frame(&mut panel, None);
         let heading = open.iter().find(|(t, _)| *t == name).map(|(_, p)| *p).expect("the pack's heading");
-        assert!(open.iter().any(|(t, _)| t.starts_with(&first)), "opened by the filter: {first}");
+        assert!(open.iter().any(|(t, _)| is_first(t)), "opened by the filter: {first}");
         // Its arrow: the triangle painted on the heading's row, left of it.
         let arrow = arrows.lock().unwrap().iter().copied().filter(|p| (p.y - heading.y).abs() < 16.0 && p.x < heading.x).min_by(|a, b| a.x.total_cmp(&b.x)).expect("the arrow");
         let closed = frame(&mut panel, Some(arrow));
-        assert!(!closed.iter().any(|(t, _)| t.starts_with(&first)), "the arrow closes it");
+        assert!(!closed.iter().any(|(t, _)| is_first(t)), "the arrow closes it");
         let still = frame(&mut panel, None);
-        assert!(!still.iter().any(|(t, _)| t.starts_with(&first)), "and it stays closed while the filter stands");
+        assert!(!still.iter().any(|(t, _)| is_first(t)), "and it stays closed while the filter stands");
     }
 }

@@ -366,6 +366,7 @@ fn first_entry(config: &mut FractalConfig, engine: Engine) {
             defaults.tonemap_mode = crate::scene::tonemap::ToneMapMode::Linear;
             defaults.exposure = ESCAPE_EXPOSURE;
             defaults.gamma = ESCAPE_GAMMA;
+            defaults.palette = crate::scene::palette::Palette::escape_default();
         }
         Engine::Simulation => {
             defaults.tonemap_mode = crate::scene::tonemap::ToneMapMode::Linear;

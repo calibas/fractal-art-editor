@@ -41,14 +41,32 @@ that every pack parses). No other pack is embedded.
 | File | Pack | Palettes | Stored as | Enabled by default |
 |---|---|---|---|---|
 | `starter_pack.json` | Starter Pack | 16 | `stops` | yes (and embedded) |
+| `classic.json` | Classic Fractal | 15 | `stops` | yes |
+| `dark.json` | Dark | 15 | `stops` | yes |
+| `duotone.json` | Duotone | 16 | `stops` | yes |
 | `iq_palettes.json` | IQ's Procedural Palettes | 11 | `indexed_colors` | yes |
-| `apophysis1.json` | Apophysis Classic 1 | 200 | `indexed_colors` | no |
-| `apophysis2.json` | Apophysis Classic 2 | 204 | `indexed_colors` | no |
-| `apophysis3.json` | Apophysis Classic 3 | 123 | `indexed_colors` | no |
-| `apophysis4.json` | Apophysis Classic 4 | 174 | `indexed_colors` | no |
+| `metals.json` | Metals | 15 | `stops` | yes |
+| `nature.json` | Nature | 16 | `stops` | yes |
+| `neon.json` | Neon Lights | 15 | `stops` | yes |
+| `pastel.json` | Pastel | 15 | `stops` | yes |
+| `perceptual.json` | Perceptual | 15 | `stops` | yes |
+| `apophysis-1-reds.json` ... `apophysis-8-mixed.json` | Apophysis: Reds, Oranges and Browns, Yellows and Golds, Greens, Blues, Purples and Pinks, Grays, Many Colors | 94, 112, 76, 44, 60, 61, 36, 218 | `indexed_colors` | no |
 
-728 palettes in all, about 1.3 MB of JSON. Two more packs are made at
-run time:
+850 palettes in all, 149 of them on, about 1.4 MB of JSON.
+
+- The eight packs by look (Classic Fractal to Perceptual) are our own,
+  written by [scripts/make_palettes.py](../../scripts/make_palettes.py)
+  from the colours in it: edit them there and run it. `--sheet DIR` draws
+  each pack on an escape-time picture and a flame, to judge them by;
+  `--check` fails when a pack on disk differs. Perceptual's palettes are
+  paths through OKLCh, so their lightness changes evenly.
+- The Apophysis packs hold the palettes that came with Apophysis, their
+  colours unchanged, grouped by the colour that leads in each
+  (`scripts/regroup_apophysis.py`, run once on 2026-12-29; before it they
+  were four packs cut by position in the list). A name used more than once
+  is numbered (`gogh-2`), as online.
+
+Two more packs are made at run time:
 
 - **Custom** — your saved palettes (see [Your own palettes](#your-own-palettes)),
   always first in the list, even when empty.
@@ -86,6 +104,28 @@ run time:
 - When a palette is written out (a `.palette` file, a config, the Custom
   pack), exactly 256 evenly spaced stops are written as
   `indexed_colors` and anything else as `stops`.
+
+---
+
+### Seamless palettes
+
+A palette is **seamless** when its two ends are the same colour to the eye
+(`Palette::is_seamless`: within 6% of a channel's range, read from the
+colours, never stored). Escape-time pictures and simulations run through
+the palette again and again, so one whose ends differ draws a line at every
+repeat; a flame goes through it once.
+
+- A seamless palette's row is marked ∞, and its info says what that means.
+- In the escape-time and simulation modes the Colors panel's palette
+  picker lists the seamless ones first, pack by pack, then the rest under
+  *With ends that differ* (`Picker::seamless_first`,
+  `visibility::repeats_palette`).
+- In the Catalog, the palettes' Category filter is *Seamless*, on this
+  device and online (`inventory::SEAMLESS`).
+
+Escape-time starts with a seamless palette of its own, Cobalt and Amber
+(`Palette::escape_default`, set by `config::mode::first_entry`); flames and
+simulations start with Fire.
 
 ---
 
@@ -197,10 +237,10 @@ Free or Fixed mode (Fixed resamples to 256 locked stops after a
 confirmation). Every edit is an ordinary undoable config change. **None
 of it reaches the library on its own.**
 
-- **Save to Library** writes the current palette into the Custom pack
+- **Save to Catalog** writes the current palette into the Custom pack
   under its name. If Custom already has that name (case-insensitive),
   it asks before overwriting.
-- **Delete from Library** (enabled only when the name is in Custom)
+- **Delete from Catalog** (enabled only when the name is in Custom)
   asks, then removes it.
 
 The Custom pack is stored as `custom_palettes.json`
@@ -221,7 +261,7 @@ The Palette Editor's **Import/Export Palette** section:
 | Import from JSON | parses pasted JSON, renames it `Name (Copy)` / `Name (Copy N)` if the name is taken, adds it to the flat list, and makes it the current palette |
 
 An imported palette is in the flat list for this session only; Save to
-Library keeps it.
+Catalog keeps it.
 
 On desktop, Load .palette also hands the file to the editor and uploads
 it to the renderer, but it selects it through the deprecated

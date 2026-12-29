@@ -1,0 +1,182 @@
+{
+  "pack_name": "Dark",
+  "description": "Deep shadows with a glow in them",
+  "enabled_by_default": true,
+  "source": "Made for Fractal Art Editor (scripts/make_palettes.py)",
+  "palettes": [
+    {
+      "name": "Ember Night",
+      "stops": [
+        { "position": 0.0, "color": [0.0157, 0.0157, 0.0471] },
+        { "position": 0.25, "color": [0.1686, 0.0627, 0.2196] },
+        { "position": 0.48, "color": [0.702, 0.1686, 0.2275] },
+        { "position": 0.66, "color": [1.0, 0.6078, 0.2392] },
+        { "position": 0.8, "color": [1.0, 0.9412, 0.7608] },
+        { "position": 0.92, "color": [0.2275, 0.1255, 0.1882] },
+        { "position": 1.0, "color": [0.0157, 0.0157, 0.0471] }
+      ]
+    },
+    {
+      "name": "Deep Space",
+      "stops": [
+        { "position": 0.0, "color": [0.0078, 0.0078, 0.0392] },
+        { "position": 0.3, "color": [0.0549, 0.0784, 0.251] },
+        { "position": 0.52, "color": [0.2275, 0.2275, 0.6039] },
+        { "position": 0.68, "color": [0.6902, 0.5412, 0.8784] },
+        { "position": 0.76, "color": [1.0, 0.9098, 0.9412] },
+        { "position": 0.9, "color": [0.102, 0.0627, 0.2196] },
+        { "position": 1.0, "color": [0.0078, 0.0078, 0.0392] }
+      ]
+    },
+    {
+      "name": "Abyss",
+      "stops": [
+        { "position": 0.0, "color": [0.0, 0.0235, 0.0471] },
+        { "position": 0.32, "color": [0.0078, 0.1569, 0.2275] },
+        { "position": 0.56, "color": [0.0235, 0.4784, 0.502] },
+        { "position": 0.72, "color": [0.6275, 0.9412, 0.8157] },
+        { "position": 0.86, "color": [0.0157, 0.2039, 0.2353] },
+        { "position": 1.0, "color": [0.0, 0.0235, 0.0471] }
+      ]
+    },
+    {
+      "name": "Raven",
+      "stops": [
+        { "position": 0.0, "color": [0.0235, 0.0275, 0.0353] },
+        { "position": 0.3, "color": [0.102, 0.1255, 0.1882] },
+        { "position": 0.52, "color": [0.2353, 0.2902, 0.4078] },
+        { "position": 0.7, "color": [0.6275, 0.7059, 0.7843] },
+        { "position": 0.86, "color": [0.1412, 0.1098, 0.1882] },
+        { "position": 1.0, "color": [0.0235, 0.0275, 0.0353] }
+      ]
+    },
+    {
+      "name": "Black Cherry",
+      "stops": [
+        { "position": 0.0, "color": [0.0392, 0.0078, 0.0235] },
+        { "position": 0.3, "color": [0.2275, 0.0235, 0.0941] },
+        { "position": 0.54, "color": [0.6039, 0.0784, 0.2196] },
+        { "position": 0.7, "color": [1.0, 0.5647, 0.5333] },
+        { "position": 0.86, "color": [0.1647, 0.0392, 0.1098] },
+        { "position": 1.0, "color": [0.0392, 0.0078, 0.0235] }
+      ]
+    },
+    {
+      "name": "Midnight Garden",
+      "stops": [
+        { "position": 0.0, "color": [0.0078, 0.0392, 0.0314] },
+        { "position": 0.28, "color": [0.0392, 0.1725, 0.1412] },
+        { "position": 0.48, "color": [0.1647, 0.4392, 0.2824] },
+        { "position": 0.64, "color": [0.8157, 0.8784, 0.502] },
+        { "position": 0.78, "color": [0.5412, 0.2275, 0.4392] },
+        { "position": 0.9, "color": [0.102, 0.0392, 0.1569] },
+        { "position": 1.0, "color": [0.0078, 0.0392, 0.0314] }
+      ]
+    },
+    {
+      "name": "Smoldering",
+      "stops": [
+        { "position": 0.0, "color": [0.0196, 0.0118, 0.0078] },
+        { "position": 0.3, "color": [0.1569, 0.0627, 0.0392] },
+        { "position": 0.52, "color": [0.4784, 0.1569, 0.0314] },
+        { "position": 0.68, "color": [0.9412, 0.502, 0.0941] },
+        { "position": 0.76, "color": [1.0, 0.8784, 0.5647] },
+        { "position": 0.9, "color": [0.1647, 0.0784, 0.0627] },
+        { "position": 1.0, "color": [0.0196, 0.0118, 0.0078] }
+      ]
+    },
+    {
+      "name": "Nightshade",
+      "stops": [
+        { "position": 0.0, "color": [0.0235, 0.0078, 0.0471] },
+        { "position": 0.3, "color": [0.1412, 0.0392, 0.2353] },
+        { "position": 0.52, "color": [0.3608, 0.1255, 0.502] },
+        { "position": 0.68, "color": [0.8157, 0.502, 0.8784] },
+        { "position": 0.78, "color": [0.6275, 0.8784, 0.502] },
+        { "position": 0.9, "color": [0.0784, 0.0784, 0.1098] },
+        { "position": 1.0, "color": [0.0235, 0.0078, 0.0471] }
+      ]
+    },
+    {
+      "name": "Volcanic Glass",
+      "stops": [
+        { "position": 0.0, "color": [0.0196, 0.0196, 0.0314] },
+        { "position": 0.3, "color": [0.1098, 0.1098, 0.1569] },
+        { "position": 0.5, "color": [0.2902, 0.2824, 0.3451] },
+        { "position": 0.66, "color": [0.8471, 0.8157, 0.7843] },
+        { "position": 0.8, "color": [0.3451, 0.251, 0.2196] },
+        { "position": 1.0, "color": [0.0196, 0.0196, 0.0314] }
+      ]
+    },
+    {
+      "name": "Dark Amethyst",
+      "stops": [
+        { "position": 0.0, "color": [0.0275, 0.0118, 0.0588] },
+        { "position": 0.3, "color": [0.1569, 0.0627, 0.3137] },
+        { "position": 0.54, "color": [0.4078, 0.2196, 0.6902] },
+        { "position": 0.7, "color": [0.8784, 0.7529, 1.0] },
+        { "position": 0.86, "color": [0.1882, 0.0941, 0.2824] },
+        { "position": 1.0, "color": [0.0275, 0.0118, 0.0588] }
+      ]
+    },
+    {
+      "name": "Bog Light",
+      "stops": [
+        { "position": 0.0, "color": [0.0196, 0.0314, 0.0157] },
+        { "position": 0.3, "color": [0.1098, 0.1569, 0.0627] },
+        { "position": 0.52, "color": [0.3373, 0.4078, 0.1255] },
+        { "position": 0.68, "color": [0.8784, 0.9098, 0.4392] },
+        { "position": 0.84, "color": [0.1569, 0.3137, 0.2196] },
+        { "position": 1.0, "color": [0.0196, 0.0314, 0.0157] }
+      ]
+    },
+    {
+      "name": "Blood Moon",
+      "stops": [
+        { "position": 0.0, "color": [0.0235, 0.0078, 0.0157] },
+        { "position": 0.28, "color": [0.1882, 0.0314, 0.0314] },
+        { "position": 0.5, "color": [0.5647, 0.0941, 0.0627] },
+        { "position": 0.66, "color": [0.9412, 0.4078, 0.1882] },
+        { "position": 0.74, "color": [0.9725, 0.8471, 0.6902] },
+        { "position": 0.9, "color": [0.1569, 0.0784, 0.1255] },
+        { "position": 1.0, "color": [0.0235, 0.0078, 0.0157] }
+      ]
+    },
+    {
+      "name": "Petrol",
+      "stops": [
+        { "position": 0.0, "color": [0.0078, 0.0235, 0.0392] },
+        { "position": 0.28, "color": [0.0392, 0.1569, 0.2196] },
+        { "position": 0.48, "color": [0.0941, 0.3451, 0.4078] },
+        { "position": 0.62, "color": [0.3451, 0.6588, 0.5961] },
+        { "position": 0.74, "color": [0.8784, 0.7843, 0.4706] },
+        { "position": 0.88, "color": [0.2196, 0.1569, 0.2824] },
+        { "position": 1.0, "color": [0.0078, 0.0235, 0.0392] }
+      ]
+    },
+    {
+      "name": "Coal Seam",
+      "stops": [
+        { "position": 0.0, "color": [0.0157, 0.0157, 0.0157] },
+        { "position": 0.3, "color": [0.0941, 0.0863, 0.0784] },
+        { "position": 0.5, "color": [0.2353, 0.2118, 0.1882] },
+        { "position": 0.68, "color": [0.7529, 0.5333, 0.2824] },
+        { "position": 0.76, "color": [1.0, 0.9412, 0.8157] },
+        { "position": 0.9, "color": [0.1255, 0.0941, 0.0784] },
+        { "position": 1.0, "color": [0.0157, 0.0157, 0.0157] }
+      ]
+    },
+    {
+      "name": "Lighthouse",
+      "stops": [
+        { "position": 0.0, "color": [0.0118, 0.0235, 0.0549] },
+        { "position": 0.3, "color": [0.0471, 0.1098, 0.2196] },
+        { "position": 0.5, "color": [0.1098, 0.2824, 0.4706] },
+        { "position": 0.68, "color": [1.0, 0.9569, 0.7843] },
+        { "position": 0.76, "color": [0.8784, 0.6275, 0.251] },
+        { "position": 0.9, "color": [0.0784, 0.0941, 0.1569] },
+        { "position": 1.0, "color": [0.0118, 0.0235, 0.0549] }
+      ]
+    }
+  ]
+}

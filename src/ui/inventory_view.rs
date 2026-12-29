@@ -201,7 +201,7 @@ pub fn fractal_words(key: &str) -> Vec<(String, String)> {
 
 /// A catalog's categories, as groups: their order is what
 /// [`Filters::category`] names, their label the select's and the
-/// heading's. Empty for a catalog without (palettes).
+/// heading's.
 pub fn categories(family: Family) -> Vec<Group> {
     let of = |labels: Vec<String>| labels.into_iter().enumerate().map(|(i, label)| Group { order: i as u32, label }).collect();
     match family {
@@ -212,7 +212,7 @@ pub fn categories(family: Family) -> Vec<Group> {
         Family::Simulation => of(SIMULATION.iter().map(|k| t!(k.label_key()).to_string()).collect()),
         Family::Effects => of(EFFECT_CATEGORIES.iter().map(|(_, l)| t!(*l).to_string()).collect()),
         Family::Scripts => of(SCRIPTS.iter().map(|k| t!(k.label_key()).to_string()).collect()),
-        Family::Palettes => Vec::new(),
+        Family::Palettes => of(vec![t!("catalog.seamless").to_string()]),
     }
 }
 
@@ -233,7 +233,7 @@ pub fn category_of(e: &Entry) -> Option<u32> {
         family @ (Family::Escape | Family::Solids | Family::Simulation) => kind_category(family, e.kind),
         Family::Effects => at(e.category.as_deref().and_then(|c| EFFECT_CATEGORIES.iter().position(|(k, _)| k.eq_ignore_ascii_case(c)))),
         Family::Scripts => kind_category(Family::Scripts, e.kind),
-        Family::Palettes => None,
+        Family::Palettes => e.is_seamless().then_some(0),
     }
 }
 
@@ -437,7 +437,7 @@ pub fn online_lists(family: Family, f: &Filters, signed_in: bool) -> Vec<OnlineL
                 }
                 None
             }
-            // Variations and effects: the server cannot filter by these;
+            // Variations, effects and palettes: the server cannot filter by these;
             // the rows are filtered as they come.
             (_, Some(_)) => None,
         };
