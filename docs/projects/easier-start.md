@@ -20,7 +20,7 @@ section 7.
 
 ## 2. Names
 
-**Built 2026-12-29** (branch `names`; the rules are in
+**Built 2026-12-29** (merged, PR #208; the rules are in
 [UI.md](../main/UI.md), *What there is to make*). Two things settled while
 building: an escape-time terrain is Escape-Time, not 3D Solid, being its
 flat formula's picture raised; and Escape-Time and 3D Solid each keep
@@ -118,6 +118,29 @@ The proposal it came from:
 
 ## 4. Palettes
 
+**Built 2026-12-29** (branch `palettes`;
+[PALETTE_LIBRARY.md](../main/PALETTE_LIBRARY.md)): 122 palettes in the
+eight packs below, 149 on in all. What was settled while building:
+
+- **Every one is our own**, the perceptual ones included
+  (`scripts/make_palettes.py`), so decision 5 is not needed; matplotlib's
+  can still be added beside them.
+- **Seamless** is what a cyclic palette is called: a mark in the lists, a
+  Category in the Catalog, first in the escape-time and simulation pickers.
+- **Escape-time starts with Cobalt and Amber.** 3D Solid already starts as
+  the Mandelbulb preset, with its palette; a solid picked elsewhere starts
+  with Teal and Orange, a simulation with Harbor Night. Not a seamless one
+  there: a model that colors by a value from 0 to 1 would have one color at
+  both ends.
+- **The Catalog's pictures are in the same palettes**, not Fire (the user,
+  2026-12-29), so using one gives what it showed. A palette you chose stays.
+- **A simulation starts at gamma 1**, in the app and from a script (the
+  user, 2026-12-29): it was the flames' 4, which washed every palette out.
+- The Apophysis packs are eight by colour. A name used again there is
+  numbered (`gogh-2`), as it is online.
+
+What was found and planned:
+
 27 are on by default: 16 in the Starter Pack, 11 procedural. Another 701 are
 in four Apophysis packs, off, nearly half of them (304) named
 by number, like `040208-115`.
@@ -138,6 +161,12 @@ by number, like `040208-115`.
 It lists every built-in already: 647 variations, the formulas, fields,
 solids, colourings, models and effects. Two things make it look otherwise:
 the names (section 2), and what it leaves out.
+
+**Built 2026-12-29** (branch `palettes`): the presets of formulas, fields
+and models, and the layered simulations, are entries
+([CATALOG.md](../main/CATALOG.md)). A formula's first preset is left out:
+choosing the formula applies it. **The skies are left**: one lights a 3D
+view only, so a click on one has nothing to do in most pictures.
 
 - **The 135 recipes** become entries: under their formula or model, with a
   picture, and searchable ("seahorse" finds nothing today). A click loads
@@ -233,5 +262,6 @@ tooltips a panel at a time alongside.
    panel** (2026-12-29).
 4. **The preset rule** (one idea each, two of a family): **yes**, with the
    user's list of what stays (section 3).
-5. Open: **perceptual palettes from matplotlib** (viridis, magma and kin, CC0):
-   fine to ship?
+5. **Perceptual palettes from matplotlib** (viridis, magma and kin, CC0): not
+   needed, the pack is our own (2026-12-29); adding them stays the user's
+   call.

@@ -1,0 +1,189 @@
+{
+  "pack_name": "Neon Lights",
+  "description": "Bright, saturated colours on dark",
+  "enabled_by_default": true,
+  "source": "Made for Fractal Art Editor (scripts/make_palettes.py)",
+  "palettes": [
+    {
+      "name": "Synthwave",
+      "stops": [
+        { "position": 0.0, "color": [0.0471, 0.0118, 0.149] },
+        { "position": 0.16, "color": [0.2392, 0.0588, 0.4784] },
+        { "position": 0.36, "color": [0.8784, 0.1294, 0.5412] },
+        { "position": 0.52, "color": [1.0, 0.4784, 0.3608] },
+        { "position": 0.64, "color": [1.0, 0.8784, 0.3608] },
+        { "position": 0.82, "color": [0.1647, 0.8314, 0.9098] },
+        { "position": 1.0, "color": [0.0471, 0.0118, 0.149] }
+      ]
+    },
+    {
+      "name": "Night Market",
+      "stops": [
+        { "position": 0.0, "color": [0.0392, 0.0157, 0.0784] },
+        { "position": 0.1667, "color": [0.9098, 0.0902, 0.2941] },
+        { "position": 0.3333, "color": [1.0, 0.6902, 0.0] },
+        { "position": 0.5, "color": [0.0588, 0.0392, 0.1647] },
+        { "position": 0.6667, "color": [0.0, 0.7608, 0.6588] },
+        { "position": 0.8333, "color": [0.4784, 0.2353, 1.0] },
+        { "position": 1.0, "color": [0.0392, 0.0157, 0.0784] }
+      ]
+    },
+    {
+      "name": "Laser Tag",
+      "stops": [
+        { "position": 0.0, "color": [0.0078, 0.0157, 0.0392] },
+        { "position": 0.1667, "color": [0.0, 1.0, 0.5216] },
+        { "position": 0.3333, "color": [0.9098, 1.0, 0.8784] },
+        { "position": 0.5, "color": [0.0392, 0.0784, 0.251] },
+        { "position": 0.6667, "color": [0.1647, 0.4196, 1.0] },
+        { "position": 0.8333, "color": [1.0, 0.1647, 0.8314] },
+        { "position": 1.0, "color": [0.0078, 0.0157, 0.0392] }
+      ]
+    },
+    {
+      "name": "Acid Rain",
+      "stops": [
+        { "position": 0.0, "color": [0.0392, 0.0588, 0.0078] },
+        { "position": 0.1667, "color": [0.3098, 0.5412, 0.0] },
+        { "position": 0.3333, "color": [0.7843, 1.0, 0.102] },
+        { "position": 0.5, "color": [0.9804, 1.0, 0.8157] },
+        { "position": 0.6667, "color": [0.0, 0.8157, 0.6902] },
+        { "position": 0.8333, "color": [0.0118, 0.2275, 0.2902] },
+        { "position": 1.0, "color": [0.0392, 0.0588, 0.0078] }
+      ]
+    },
+    {
+      "name": "Ultraviolet",
+      "stops": [
+        { "position": 0.0, "color": [0.0196, 0.0, 0.0588] },
+        { "position": 0.1667, "color": [0.2275, 0.0, 0.6588] },
+        { "position": 0.3333, "color": [0.5412, 0.1647, 1.0] },
+        { "position": 0.5, "color": [0.9412, 0.7843, 1.0] },
+        { "position": 0.6667, "color": [1.0, 0.2275, 0.7216] },
+        { "position": 0.8333, "color": [0.2902, 0.0, 0.3137] },
+        { "position": 1.0, "color": [0.0196, 0.0, 0.0588] }
+      ]
+    },
+    {
+      "name": "Hot Wire",
+      "stops": [
+        { "position": 0.0, "color": [0.0314, 0.0, 0.0157] },
+        { "position": 0.1429, "color": [0.6275, 0.0, 0.2275] },
+        { "position": 0.2857, "color": [1.0, 0.1216, 0.3098] },
+        { "position": 0.4286, "color": [1.0, 0.6902, 0.5412] },
+        { "position": 0.5714, "color": [1.0, 0.9647, 0.8784] },
+        { "position": 0.7143, "color": [1.0, 0.4784, 0.0] },
+        { "position": 0.8571, "color": [0.3529, 0.0784, 0.0] },
+        { "position": 1.0, "color": [0.0314, 0.0, 0.0157] }
+      ]
+    },
+    {
+      "name": "Glow Stick",
+      "stops": [
+        { "position": 0.0, "color": [0.0078, 0.0392, 0.0314] },
+        { "position": 0.1667, "color": [0.0, 0.6039, 0.3529] },
+        { "position": 0.3333, "color": [0.2275, 1.0, 0.6275] },
+        { "position": 0.5, "color": [0.9412, 1.0, 0.9412] },
+        { "position": 0.6667, "color": [0.8784, 1.0, 0.2275] },
+        { "position": 0.8333, "color": [0.2902, 0.4784, 0.0] },
+        { "position": 1.0, "color": [0.0078, 0.0392, 0.0314] }
+      ]
+    },
+    {
+      "name": "Magenta Voltage",
+      "stops": [
+        { "position": 0.0, "color": [0.0314, 0.0, 0.0392] },
+        { "position": 0.1667, "color": [0.4784, 0.0, 0.4392] },
+        { "position": 0.3333, "color": [1.0, 0.1255, 0.7843] },
+        { "position": 0.5, "color": [1.0, 0.8471, 0.9725] },
+        { "position": 0.6667, "color": [0.251, 0.6902, 1.0] },
+        { "position": 0.8333, "color": [0.0392, 0.1647, 0.5412] },
+        { "position": 1.0, "color": [0.0314, 0.0, 0.0392] }
+      ]
+    },
+    {
+      "name": "Plasma Tube",
+      "stops": [
+        { "position": 0.0, "color": [0.0157, 0.0078, 0.102] },
+        { "position": 0.1667, "color": [0.1647, 0.0941, 0.7529] },
+        { "position": 0.3333, "color": [0.4784, 0.3608, 1.0] },
+        { "position": 0.5, "color": [1.0, 0.8157, 0.9412] },
+        { "position": 0.6667, "color": [1.0, 0.4157, 0.6039] },
+        { "position": 0.8333, "color": [0.6275, 0.0627, 0.3137] },
+        { "position": 1.0, "color": [0.0157, 0.0078, 0.102] }
+      ]
+    },
+    {
+      "name": "Toxic Bloom",
+      "stops": [
+        { "position": 0.0, "color": [0.0314, 0.0392, 0.0314] },
+        { "position": 0.1667, "color": [0.1647, 0.4157, 0.0627] },
+        { "position": 0.3333, "color": [0.6039, 1.0, 0.1255] },
+        { "position": 0.5, "color": [1.0, 1.0, 0.6902] },
+        { "position": 0.6667, "color": [1.0, 0.251, 0.6275] },
+        { "position": 0.8333, "color": [0.3137, 0.0392, 0.3137] },
+        { "position": 1.0, "color": [0.0314, 0.0392, 0.0314] }
+      ]
+    },
+    {
+      "name": "Miami Nights",
+      "stops": [
+        { "position": 0.0, "color": [0.0392, 0.0627, 0.1882] },
+        { "position": 0.1667, "color": [0.0392, 0.4784, 0.7529] },
+        { "position": 0.3333, "color": [0.1882, 0.9412, 0.8784] },
+        { "position": 0.5, "color": [1.0, 0.9412, 0.8784] },
+        { "position": 0.6667, "color": [1.0, 0.4392, 0.6902] },
+        { "position": 0.8333, "color": [0.502, 0.1255, 0.6275] },
+        { "position": 1.0, "color": [0.0392, 0.0627, 0.1882] }
+      ]
+    },
+    {
+      "name": "Electric Reef",
+      "stops": [
+        { "position": 0.0, "color": [0.0, 0.0627, 0.1098] },
+        { "position": 0.1667, "color": [0.0, 0.3765, 0.6275] },
+        { "position": 0.3333, "color": [0.0, 0.8784, 0.8157] },
+        { "position": 0.5, "color": [0.8784, 1.0, 0.6275] },
+        { "position": 0.6667, "color": [1.0, 0.502, 0.251] },
+        { "position": 0.8333, "color": [0.6902, 0.0627, 0.3765] },
+        { "position": 1.0, "color": [0.0, 0.0627, 0.1098] }
+      ]
+    },
+    {
+      "name": "Neon Spectrum",
+      "stops": [
+        { "position": 0.0, "color": [1.0, 0.0627, 0.3765] },
+        { "position": 0.1667, "color": [1.0, 0.502, 0.0627] },
+        { "position": 0.3333, "color": [0.9412, 1.0, 0.1255] },
+        { "position": 0.5, "color": [0.1255, 1.0, 0.502] },
+        { "position": 0.6667, "color": [0.0627, 0.7529, 1.0] },
+        { "position": 0.8333, "color": [0.3137, 0.1882, 1.0] },
+        { "position": 1.0, "color": [0.8157, 0.1255, 1.0] }
+      ]
+    },
+    {
+      "name": "Radioactive",
+      "stops": [
+        { "position": 0.0, "color": [0.0196, 0.0392, 0.0] },
+        { "position": 0.1667, "color": [0.1882, 0.3765, 0.0] },
+        { "position": 0.3333, "color": [0.6275, 0.9412, 0.0] },
+        { "position": 0.5, "color": [1.0, 1.0, 0.6275] },
+        { "position": 0.6667, "color": [0.3765, 0.8157, 0.0] },
+        { "position": 0.8333, "color": [0.0627, 0.1882, 0.0] },
+        { "position": 1.0, "color": [0.0196, 0.0392, 0.0] }
+      ]
+    },
+    {
+      "name": "Fiber Optic",
+      "stops": [
+        { "position": 0.0, "color": [0.0, 0.0, 0.0314] },
+        { "position": 0.1667, "color": [0.0, 0.1882, 0.6275] },
+        { "position": 0.3333, "color": [0.0, 0.6275, 1.0] },
+        { "position": 0.5, "color": [0.9098, 1.0, 1.0] },
+        { "position": 0.6667, "color": [0.3765, 1.0, 0.7529] },
+        { "position": 0.8333, "color": [0.0, 0.4392, 0.3137] },
+        { "position": 1.0, "color": [0.0, 0.0, 0.0314] }
+      ]
+    }
+  ]
+}

@@ -56,6 +56,9 @@ pub struct Picker<'a> {
     /// The palette library: a palette picker's rows show their gradients,
     /// as the Catalog's do, and it has no info pane.
     palettes: Option<&'a crate::scene::palette::PaletteLibrary>,
+    /// Seamless palettes before those whose ends differ (each part in its
+    /// packs): for an engine that repeats the palette.
+    seamless_first: bool,
     min_width: f32,
     max_height: f32,
 }
@@ -78,6 +81,7 @@ impl<'a> Picker<'a> {
             unusable: None,
             kind_headings: false,
             palettes: None,
+            seamless_first: false,
             min_width: 260.0,
             max_height: 320.0,
         }
@@ -110,6 +114,11 @@ impl<'a> Picker<'a> {
 
     pub fn palettes(mut self, library: &'a crate::scene::palette::PaletteLibrary) -> Self {
         self.palettes = Some(library);
+        self
+    }
+
+    pub fn seamless_first(mut self, on: bool) -> Self {
+        self.seamless_first = on;
         self
     }
 
@@ -298,7 +307,9 @@ impl<'a> Picker<'a> {
             .collect();
         // What can be downloaded comes last, after every kind's own groups
         // (stable: each part keeps the Catalog's order).
-        rows.sort_by_key(|e| !e.installed);
+        // An engine that repeats the palette has the seamless ones first.
+        let after = |e: &Entry| (!e.installed, self.seamless_first && !e.is_seamless());
+        rows.sort_by_key(|e| after(e));
         let mut picked = None;
         // As wide as the search above it, not shrunk to the rows.
         // Never shorter than its floor: a scroll area takes only the room its
@@ -318,8 +329,12 @@ impl<'a> Picker<'a> {
             while start < rows.len() {
                 let first = rows[start];
                 let mut end = start + 1;
-                while end < rows.len() && rows[end].kind == first.kind && rows[end].group == first.group {
+                while end < rows.len() && rows[end].kind == first.kind && rows[end].group == first.group && after(rows[end]) == after(first) {
                     end += 1;
+                }
+                if after(first).1 && (start == 0 || !after(rows[start - 1]).1) {
+                    ui.separator();
+                    ui.weak(t!("catalog.with_ends")).on_hover_text(t!("catalog.with_ends_tip"));
                 }
                 let heading = if self.kind_headings && first.group.label != t!(first.kind.label_key()) {
                     format!("{} · {}", t!(first.kind.label_key()), first.group.label)
@@ -423,7 +438,12 @@ impl<'a> Picker<'a> {
             let r = super::inventory::palette_row_lazy(ui, hash, &super::inventory::row_label(e), current, || {
                 lib.get_pack(e.group.order as usize)?.palettes.iter().find(|p| crate::api::sync::palette_content_hash(p) == *hash).cloned()
             });
-            return (r.clicked().then(|| e.clone()), r.rect, current);
+            let clicked = r.clicked();
+            let rect = r.rect;
+            if e.is_seamless() {
+                r.on_hover_text(t!("catalog.seamless_note"));
+            }
+            return (clicked.then(|| e.clone()), rect, current);
         }
         if let Some(reason) = self.unusable.and_then(|why| why(e)) {
             let r = ui.add_enabled(false, egui::Button::selectable(current, super::inventory::row_label(e)));

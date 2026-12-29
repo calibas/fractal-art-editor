@@ -426,6 +426,72 @@ impl Palette {
         best_position
     }
 
+    /// Whether its two ends are the same colour to the eye (within 6% of a
+    /// channel's range), so that it repeats without a line: escape-time
+    /// pictures and simulations run through a palette many times over.
+    pub fn is_seamless(&self) -> bool {
+        const MEET: f32 = 0.06;
+        let (a, b) = (self.sample_color(0.0), self.sample_color(1.0));
+        (0..3).all(|i| (a[i] - b[i]).abs() <= MEET)
+    }
+
+    /// A pack's palette, by its colours: to four decimals, as the packs
+    /// write them, the content hash being over the numbers.
+    fn of_pack(name: &str, stops: &[(f32, [u8; 3])]) -> Self {
+        let stop = |&(position, rgb): &(f32, [u8; 3])| ColorStop { position, color: rgb.map(|c| ((c as f64 / 255.0 * 1e4).round() / 1e4) as f32) };
+        Self::new(name, stops.iter().map(stop).collect())
+    }
+
+    /// The palette an escape-time picture starts with: seamless, and of
+    /// the Classic Fractal pack (where it is found by its content).
+    pub fn escape_default() -> Self {
+        Self::of_pack(
+            "Cobalt and Amber",
+            &[
+                (0.0, [0x07, 0x0d, 0x33]),
+                (0.18, [0x17, 0x46, 0xa8]),
+                (0.34, [0x5f, 0xb0, 0xf0]),
+                (0.48, [0xfd, 0xf8, 0xe4]),
+                (0.62, [0xff, 0xb5, 0x2e]),
+                (0.78, [0xa3, 0x3a, 0x0c]),
+                (0.9, [0x2a, 0x0a, 0x16]),
+                (1.0, [0x07, 0x0d, 0x33]),
+            ],
+        )
+    }
+
+    /// A 3D solid's: the Duotone pack's, whose dark end is light enough to
+    /// show the shape on black.
+    pub fn solid_default() -> Self {
+        Self::of_pack(
+            "Teal and Orange",
+            &[
+                (0.0, [0x06, 0x30, 0x3a]),
+                (0.2, [0x1a, 0x8a, 0x94]),
+                (0.38, [0x9f, 0xd4, 0xcc]),
+                (0.5, [0xff, 0xe2, 0xb8]),
+                (0.68, [0xff, 0x8a, 0x2a]),
+                (0.86, [0x7a, 0x2e, 0x10]),
+                (1.0, [0x06, 0x30, 0x3a]),
+            ],
+        )
+    }
+
+    /// A simulation's: the Perceptual pack's, dark to light. Not a seamless
+    /// one: many models colour by a value from 0 to 1, whose two ends would
+    /// be one colour (Rule 90 and Ising came out blank).
+    pub fn simulation_default() -> Self {
+        const COLORS: [[u8; 3]; 17] = [
+            [0x08, 0x05, 0x1c], [0x13, 0x0f, 0x34], [0x1f, 0x1b, 0x4d], [0x2c, 0x27, 0x68],
+            [0x38, 0x35, 0x85], [0x30, 0x47, 0x92], [0x23, 0x59, 0x9d], [0x08, 0x6b, 0xa6],
+            [0x00, 0x7c, 0xa7], [0x00, 0x8e, 0xac], [0x00, 0xa0, 0xb1], [0x00, 0xb2, 0xb5],
+            [0x04, 0xc5, 0xb5], [0x4f, 0xd4, 0xa5], [0x85, 0xe0, 0x92], [0xb9, 0xe8, 0x7d],
+            [0xeb, 0xed, 0x6d],
+        ];
+        let stops: Vec<(f32, [u8; 3])> = COLORS.iter().enumerate().map(|(i, c)| (i as f32 / 16.0, *c)).collect();
+        Self::of_pack("Harbor Night", &stops)
+    }
+
     /// Check if palette is in indexed 256-color mode (for compact serialization)
     fn is_indexed_256(&self) -> bool {
         if self.stops.len() != 256 {
@@ -1638,6 +1704,28 @@ mod tests {
         let after = library.packs.iter().find(|p| p.name() == name).expect("the pack again");
         assert!(!after.enabled, "{name} came back switched on");
         assert_ne!(library.generation(), generation);
+    }
+
+    /// The shipped packs hold together: every palette switched on is under
+    /// a name of its own (the flat list drops a second one of a name), and
+    /// the escape-time default is the pack's own palette, so the picker
+    /// shows it as the current one.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn the_shipped_palettes_have_names_of_their_own() {
+        use crate::api::sync::palette_content_hash;
+        let library = PaletteLibrary::new();
+        let shipped = |info: &&crate::resources::PalettePackInfo| info.enabled && info.name() != "Local Files" && info.name() != "Custom";
+        let mut names = std::collections::HashSet::new();
+        for p in library.packs.iter().filter(shipped).filter_map(|i| i.pack.as_ref()).flat_map(|pack| &pack.palettes) {
+            assert!(names.insert(p.name.to_lowercase()), "two palettes named {}", p.name);
+        }
+        let default = Palette::escape_default();
+        assert!(default.is_seamless() && !Palette::fire().is_seamless());
+        for default in [default, Palette::solid_default(), Palette::simulation_default()] {
+            let packed = library.palettes.iter().find(|p| p.name == default.name).expect("in a pack that is on");
+            assert_eq!(palette_content_hash(packed), palette_content_hash(&default), "{}", default.name);
+        }
     }
 
     #[test]

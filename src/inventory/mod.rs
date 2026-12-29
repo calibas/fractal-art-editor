@@ -44,6 +44,9 @@ pub enum Kind {
     Effect,
     /// An escape-time formula (mode A).
     Formula,
+    /// A formula's or a field's preset: a view of it with the colouring
+    /// and parameters that suit it (`escape::EscapePreset`).
+    EscapePreset,
     /// An escape-time colouring.
     Coloring,
     /// A mode B field, and a field's colouring.
@@ -54,6 +57,9 @@ pub enum Kind {
     Solid,
     SolidColoring,
     SimModel,
+    /// A model's preset, or a layered one: a whole simulation
+    /// (`sim::SimPreset`, `sim::SimLayeredPreset`).
+    SimPreset,
     SimColoring,
     /// The CPU scripts.
     Generator,
@@ -109,9 +115,9 @@ impl Kind {
             Kind::Fractal | Kind::Animation => Family::Fractals,
             Kind::Variation => Family::Variations,
             Kind::Effect => Family::Effects,
-            Kind::Formula | Kind::Coloring | Kind::Field | Kind::FieldColoring | Kind::FormulaFile => Family::Escape,
+            Kind::Formula | Kind::EscapePreset | Kind::Coloring | Kind::Field | Kind::FieldColoring | Kind::FormulaFile => Family::Escape,
             Kind::Solid | Kind::SolidColoring => Family::Solids,
-            Kind::SimModel | Kind::SimColoring => Family::Simulation,
+            Kind::SimModel | Kind::SimPreset | Kind::SimColoring => Family::Simulation,
             Kind::Generator | Kind::Modifier | Kind::ScriptLibrary | Kind::Track | Kind::Unreadable => Family::Scripts,
         }
     }
@@ -131,6 +137,7 @@ impl Kind {
             Kind::Solid => "inventory.kind.solid",
             Kind::SolidColoring => "inventory.kind.solid_coloring",
             Kind::SimModel => "inventory.kind.sim_model",
+            Kind::EscapePreset | Kind::SimPreset => "inventory.kind.preset",
             Kind::SimColoring => "inventory.kind.sim_coloring",
             Kind::Generator => "inventory.kind.generator",
             Kind::Modifier => "inventory.kind.modifier",
@@ -176,6 +183,10 @@ pub enum EntryKey {
     Preset(String),
     /// A registered resource of `kind` by its registry name.
     Registered(Kind, String),
+    /// A built-in's own preset, by the registry name of what it is of (a
+    /// formula, a field, a model; empty for a layered simulation) and its
+    /// name there.
+    Recipe(Kind, String, String),
     /// A file of a store, a shipped one (`shipped`) or the user's.
     File { store: Store, file: String, shipped: bool },
     /// An item on the server, of `kind`, by its id (the Catalog's Online
@@ -197,6 +208,10 @@ pub fn preset_category_key(c: crate::scene::presets::PresetCategory) -> &'static
 }
 
 pub use sources::variation_category_key;
+
+/// The category of a palette whose ends meet
+/// (`scene::palette::Palette::is_seamless`).
+pub const SEAMLESS: &str = "seamless";
 
 /// The heading an entry is listed under, and where that heading sorts.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -229,8 +244,9 @@ pub struct Entry {
     pub installed: bool,
     /// Its category, for the Catalog's Category filter: a fractal's
     /// ([`preset_category_key`]), a variation's (`Basic2D`, ...), an
-    /// effect's stage (`color`, `density`) -- the server's word for
-    /// something not installed. `None` where the kind is the category.
+    /// effect's stage (`color`, `density`), a palette's [`SEAMLESS`] --
+    /// the server's word for something not installed. `None` where the kind
+    /// is the category, and for a palette whose ends differ.
     pub category: Option<String>,
     /// A download the server has a newer version of (`v4`): its Update.
     pub update: Option<String>,
@@ -252,6 +268,11 @@ pub struct Online<'a> {
 }
 
 impl Entry {
+    /// Whether it is a palette that repeats without a line.
+    pub fn is_seamless(&self) -> bool {
+        self.kind == Kind::Palette && self.category.as_deref() == Some(SEAMLESS)
+    }
+
     /// The catalog it is listed in: its kind's, but for a distance set
     /// that draws flat (the Flame Shape in 2D), a solid by kind -- it is
     /// used as one -- and an escape-time picture to whoever looks for it.
@@ -272,7 +293,8 @@ impl Entry {
         let name = match &self.key {
             EntryKey::Registered(_, n) | EntryKey::Preset(n) => n.as_str(),
             EntryKey::File { file, .. } => file.as_str(),
-            EntryKey::Palette(_) | EntryKey::Online(..) => "",
+            // Its title names both.
+            EntryKey::Palette(_) | EntryKey::Online(..) | EntryKey::Recipe(..) => "",
         };
         self.title.to_lowercase().contains(&q)
             || name.to_lowercase().contains(&q)

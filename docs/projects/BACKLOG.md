@@ -579,9 +579,11 @@ tracker's P9 has the table).
   re-audited. §"Stale comments", §"Dead code".
 - **The Catalog's known gaps** ([CATALOG.md](../main/CATALOG.md),
   [one-catalog-view.md](../archive/projects/one-catalog-view.md)):
-  Rössler's preview is undeveloped (its presets run 2,000,000 steps,
-  past the 25,000 a preview runs); the heaviest simulation previews
-  (Lattice4, Turing, Species) block the desktop UI ~4 s once; offline,
+  Rössler has no preview (its presets run 2,000,000 steps,
+  past the 25,000 a preview runs); a preview blocks the desktop UI while
+  it renders, 3 s for the heaviest simulations and as long as it takes for
+  a formula of your own (52 s for a four-body one of 20,000 iterations):
+  [preview-slicing.md](../experimental/preview-slicing.md); offline,
   a list with Source All or Online shows the network error under it;
   Refresh does not rescan the palette packs folder; an adopted curated
   script may read Owner Others; whether the Variations catalog shows one

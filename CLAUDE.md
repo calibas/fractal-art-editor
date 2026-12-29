@@ -76,7 +76,7 @@ Opt-in, 2D flames only (config `cylinder_targeting`; code says "cylinder targeti
 
 ### Colour, palettes, tone
 - **Colour modes**: Palette (Apophysis colour-coordinate evolution), Speed (distance per iteration), PathMap (colours by the word Focused Rendering draws through; needs it, 2D). [COLOR.md](docs/main/COLOR.md)
-- **Palette packs** (`assets/palettes/packs/*.json`): **the folder is the catalog** -- desktop scans it at startup (`enabled_by_default` inside each pack); `starter_pack.json` is also embedded as the offline fallback (`BUILTIN_PACK_FILE`; both discovery paths skip that name); WASM discovers packs via a manifest `build.rs` generates (guarded by `generated_manifest_matches_packs_folder`) and fetches them from `pkg/assets/palettes/packs/`. Loose `assets/palettes/*.palette` files load into a "Local Files" pack. Clicking a library palette sets the config's palette to a copy; the editor's Save to Library writes `custom_palettes.json`. [PALETTE_LIBRARY.md](docs/main/PALETTE_LIBRARY.md)
+- **Palette packs** (`assets/palettes/packs/*.json`): **the folder is the catalog** -- desktop scans it at startup (`enabled_by_default` inside each pack); `starter_pack.json` is also embedded as the offline fallback (`BUILTIN_PACK_FILE`; both discovery paths skip that name); WASM discovers packs via a manifest `build.rs` generates (guarded by `generated_manifest_matches_packs_folder`) and fetches them from `pkg/assets/palettes/packs/`. Loose `assets/palettes/*.palette` files load into a "Local Files" pack. Clicking a library palette sets the config's palette to a copy; the editor's Save to Catalog writes `custom_palettes.json`. [PALETTE_LIBRARY.md](docs/main/PALETTE_LIBRARY.md)
 
 ### UI ([UI.md](docs/main/UI.md))
 - Dockable panels (`PanelType` in `src/ui/workspace.rs`: 30), each in its own `src/ui/*.rs`; cross-panel results bubble through `UiResponse` (`src/ui/response.rs`) and are handled in `src/app/ui_handlers.rs`. Menus: File, Edit, View, Rendering, Catalog (a row a family), Window, Help, then the mode button (named by the current mode; `src/ui/menu_bar.rs`), the language (globe) menu on the right; `src/ui/compact_menu.rs` is the mobile equivalent. Both Window menus draw their rows from `visibility::WINDOW_MENU`.
@@ -197,7 +197,7 @@ Structural actions -- adding or deleting a transform, loading a config (preset, 
 
 ### Other additions
 - **An escape formula or colouring**: [ESCAPE.md](docs/main/ESCAPE.md). **A simulation model or colouring**: [SIMULATION.md](docs/main/SIMULATION.md). **An effect**: [EFFECTS.md](docs/main/EFFECTS.md). All registries are append-only.
-- **A palette**: a pack JSON in `assets/palettes/packs/` (it appears on the next start), a loose `.palette` in `assets/palettes/`, or the Palette Editor's import/Save to Library.
+- **A palette**: a pack JSON in `assets/palettes/packs/` (it appears on the next start), a loose `.palette` in `assets/palettes/`, or the Palette Editor's import/Save to Catalog.
 - **A preset**: add the config to `assets/presets.fae` (one JSON array; desktop reads it at runtime, the binary embeds it as the fallback).
 - **Tone mapping**: `shaders/tonemap.wgsl`, `TonemapParams` in `src/gpu/buffers.rs`, controls in `src/ui/tone_mapping.rs`.
 - **UI controls**: in the panel's own `src/ui/*.rs`, writing through `update_param` / `update_batch`; cross-panel results via `UiResponse`, handled in `src/app/ui_handlers.rs`; availability per mode in `src/ui/visibility.rs`. A set of parameters is never drawn by hand: `ui::params::list` over its `ParamDef`s, through a `ConfigStore`.

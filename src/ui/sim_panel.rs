@@ -1334,6 +1334,41 @@ pub(crate) fn apply_first_layer_preset(config_manager: &mut ConfigManager, model
     let _ = config_manager.update_batch(preset_changes(model, pre, slot), "preset".to_string());
 }
 
+/// A model's preset (or, with no model, a layered one) from outside the
+/// panel: the whole simulation it was measured as, so the layers, colour
+/// stack and carried sources of the one before go. One undo step, the
+/// simulation entered with it.
+pub(crate) fn use_preset(config_manager: &mut ConfigManager, of: &str, preset: &str) {
+    let before = config_manager.active_config().clone();
+    let mut after = before.clone();
+    if of.is_empty() {
+        let Some(p) = crate::sim::LAYERED_PRESETS.iter().find(|p| p.name == preset) else { return };
+        after.sim.custom_model = None;
+        after.sim.custom_coloring = None;
+        p.apply(&mut after.sim);
+    } else {
+        let Some(m) = crate::sim::MODELS.iter().copied().find(|m| m.name == of) else { return };
+        let Some(p) = m.presets.iter().find(|p| p.name == preset) else { return };
+        let s = &mut after.sim;
+        s.layers.clear();
+        s.couplings.clear();
+        s.color_layers.clear();
+        s.custom_model = None;
+        s.custom_coloring = None;
+        s.model = m.name.to_string();
+        s.model_params.clear();
+        s.coloring_params.clear();
+        s.use_transforms = false;
+        let mut scratch = ConfigManager::new(after);
+        if scratch.update_batch(preset_changes(m, p, LayerSlot::Flat), String::new()).is_err() {
+            return;
+        }
+        after = scratch.active_config().clone();
+    }
+    super::render_mode::enter_snapshot(&before, &mut after, RenderMode::Simulation);
+    let _ = config_manager.apply_config_edit(after, "history.action.sim_preset".to_string());
+}
+
 /// The built-in model and preset a colouring is meant for: the first
 /// preset that names it (a preset names the colouring it is to be seen
 /// through), with its model. Two that no preset names say what they

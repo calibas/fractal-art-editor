@@ -1118,6 +1118,9 @@ pub(crate) fn entry_summary(ui: &mut egui::Ui, e: &Entry, palettes: Option<&Pale
             let w = ui.available_width().clamp(120.0, 360.0);
             let tex = super::palette_library::palette_preview(ui.ctx(), hash, &p, [360, 24]);
             ui.add(egui::Image::new(&tex).fit_to_exact_size(egui::vec2(w, 24.0)));
+            if e.is_seamless() {
+                ui.label(t!("catalog.seamless_note"));
+            }
             ui.add_space(4.0);
         }
     }
@@ -1171,8 +1174,8 @@ fn variation_details(ui: &mut egui::Ui, name: &str) {
     }
 }
 
-/// A row's text: the title, the origin's mark, a plug-in's; a download
-/// arrow for what is not installed.
+/// A row's text: the title, the origin's mark, a plug-in's; a seamless
+/// palette's; a download arrow for what is not installed.
 pub(crate) fn row_label(e: &Entry) -> String {
     let available = if !e.installed {
         "  \u{2193}"
@@ -1181,7 +1184,8 @@ pub(crate) fn row_label(e: &Entry) -> String {
     } else {
         ""
     };
-    format!("{}{}{available}", e.title, crate::storage::library::marks(e.origin))
+    let seamless = if e.is_seamless() { "  \u{221e}" } else { "" };
+    format!("{}{}{seamless}{available}", e.title, crate::storage::library::marks(e.origin))
 }
 
 /// Download, for an entry the app lacks: greyed once asked for.
@@ -1458,6 +1462,8 @@ pub(crate) fn use_entry_with(e: &Entry, plugin: Option<crate::storage::library::
             }
         },
         (_, Kind::SimColoring) => super::sim_panel::choose_base_coloring(cm, &name, plugin.as_ref()),
+        (EntryKey::Recipe(_, of, preset), Kind::EscapePreset) => super::escape_panel::use_preset(cm, of, preset),
+        (EntryKey::Recipe(_, of, preset), Kind::SimPreset) => super::sim_panel::use_preset(cm, of, preset),
         _ => {}
     }
 }
@@ -1482,6 +1488,76 @@ mod tests {
             let _ = applied_name(e);
         }
         drop(guard);
+    }
+
+    /// The built-ins' own presets are entries: each found by its name or
+    /// its formula's or model's, and its Use gives that whole picture in
+    /// one undo step, whatever was there (a layered simulation gives way
+    /// to a model's).
+    #[test]
+    fn a_built_ins_presets_are_found_and_used() {
+        use crate::scene::transforms::RenderMode;
+        let entries = inventory::scan(&crate::scene::palette::global_palette_library().read().unwrap().clone(), inventory::Online::default());
+        let ctx = egui::Context::default();
+        let recipes: Vec<&Entry> = entries.iter().filter(|e| matches!(e.key, EntryKey::Recipe(..))).collect();
+        assert!(recipes.iter().any(|e| e.kind == Kind::EscapePreset && e.matches("seahorse") && e.matches("mandelbrot")));
+        let mut layered = ConfigManager::new(FractalConfig::default());
+        super::super::sim_panel::use_preset(&mut layered, "", crate::sim::LAYERED_PRESETS[0].name);
+        let base = layered.active_config().clone();
+        assert!(base.sim.layers.len() > 1);
+        for e in recipes {
+            let EntryKey::Recipe(_, of, name) = &e.key else { unreachable!() };
+            let mut cm = ConfigManager::new(base.clone());
+            use_entry(e, &ctx, &mut cm);
+            assert_eq!(cm.history_len(), ConfigManager::new(base.clone()).history_len() + 1, "{}: one undo step", e.title);
+            let c = cm.active_config();
+            if e.kind == Kind::EscapePreset {
+                assert_eq!((c.render_mode, &c.escape.formula), (RenderMode::Escape, of), "{}", e.title);
+            } else if let Some(m) = crate::sim::MODELS.iter().find(|m| m.name == of) {
+                let p = m.preset(name).expect("the model's");
+                assert_eq!((c.render_mode, &c.sim.model, c.sim.layers.len(), c.sim.steps), (RenderMode::Simulation, of, 0, p.steps), "{}", e.title);
+                assert!(p.params.iter().all(|(k, v)| c.sim.model_params.get(*k).copied().unwrap_or(*v) == *v), "{}", e.title);
+            } else {
+                assert!(c.sim.layers.len() > 1, "{}", e.title);
+            }
+        }
+    }
+
+    /// Using an entry gives the palette its picture is drawn in, whatever
+    /// kind of picture was there (reported: the pictures' new palettes, and
+    /// Fire in the viewport); a palette the user chose stays.
+    #[test]
+    fn using_an_entry_gives_its_pictures_palette() {
+        let entries = inventory::scan(&crate::scene::palette::global_palette_library().read().unwrap().clone(), inventory::Online::default());
+        let ctx = egui::Context::default();
+        let one = |kind: Kind, name: &str| entries.iter().find(|e| e.key == EntryKey::Registered(kind, name.into())).unwrap_or_else(|| panic!("no {name}"));
+        let recipe = |kind: Kind| entries.iter().find(|e| e.kind == kind).expect("a preset");
+        let picks = [
+            one(Kind::Formula, "mandelbrot"),
+            one(Kind::Solid, "mandelbox_solid"),
+            one(Kind::SimModel, "ising"),
+            recipe(Kind::EscapePreset),
+            recipe(Kind::SimPreset),
+        ];
+        let shown = |e: &Entry| super::super::inventory_preview::preview(e, &ctx, &[]).expect("a preview").configs[0].palette.stops.clone();
+        // After each of the others, and after both.
+        for first in &picks {
+            for second in &picks {
+                let mut cm = ConfigManager::new(FractalConfig::default());
+                for e in [first, second, first] {
+                    use_entry(e, &ctx, &mut cm);
+                    assert_eq!(cm.active_config().palette.stops, shown(e), "{} after {}", e.title, first.title);
+                }
+            }
+        }
+        let mut cm = ConfigManager::new(FractalConfig::default());
+        use_entry(picks[0], &ctx, &mut cm);
+        let mine = crate::scene::palette::Palette::fire();
+        cm.update_param(ConfigPath::Palette, crate::config::delta::ConfigValue::Palette(mine.clone())).expect("a palette");
+        for e in [picks[3], picks[1], picks[0]] {
+            use_entry(e, &ctx, &mut cm);
+            assert_eq!(cm.active_config().palette.stops, mine.stops, "{}: the user's palette stays", e.title);
+        }
     }
 
     /// A failed download is asked for no more and says why; asking again
@@ -1811,6 +1887,8 @@ mod phone_tests {
         let pack = (0..library.pack_count()).find(|i| Some(*i) != library.custom_pack_index() && library.get_pack(*i).is_some_and(|p| !p.palettes.is_empty() && p.pack_name != "Local Files") && library.is_pack_enabled(*i)).expect("a built-in pack");
         let name = library.get_pack(pack).unwrap().pack_name.clone();
         let first = library.get_pack(pack).unwrap().palettes[0].name.clone();
+        // Its row, by its whole name (Fire is not Firecracker), marked or not.
+        let is_first = |t: &str| t.split("  ").next() == Some(first.as_str());
         let ctx = egui::Context::default();
         let arrows = std::sync::Mutex::new(Vec::<egui::Pos2>::new());
         // A clock: a section's closing is animated, and drawn until done.
@@ -1851,12 +1929,12 @@ mod phone_tests {
         };
         let open = frame(&mut panel, None);
         let heading = open.iter().find(|(t, _)| *t == name).map(|(_, p)| *p).expect("the pack's heading");
-        assert!(open.iter().any(|(t, _)| t.starts_with(&first)), "opened by the filter: {first}");
+        assert!(open.iter().any(|(t, _)| is_first(t)), "opened by the filter: {first}");
         // Its arrow: the triangle painted on the heading's row, left of it.
         let arrow = arrows.lock().unwrap().iter().copied().filter(|p| (p.y - heading.y).abs() < 16.0 && p.x < heading.x).min_by(|a, b| a.x.total_cmp(&b.x)).expect("the arrow");
         let closed = frame(&mut panel, Some(arrow));
-        assert!(!closed.iter().any(|(t, _)| t.starts_with(&first)), "the arrow closes it");
+        assert!(!closed.iter().any(|(t, _)| is_first(t)), "the arrow closes it");
         let still = frame(&mut panel, None);
-        assert!(!still.iter().any(|(t, _)| t.starts_with(&first)), "and it stays closed while the filter stands");
+        assert!(!still.iter().any(|(t, _)| is_first(t)), "and it stays closed while the filter stands");
     }
 }

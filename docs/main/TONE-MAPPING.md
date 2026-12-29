@@ -412,15 +412,20 @@ image black.
 
 **Entering the mode.** `entry_tone_mapping` in
 [src/config/defaults.rs](../../src/config/defaults.rs) is the one rule,
-applied by every mode switch and every choice that enters a mode ([src/ui/render_mode.rs](../../src/ui/render_mode.rs))
-and by a script's `escape` and `sim` handles. When a config moves from a
+applied by a script's `escape` and `sim` handles. When a config moves from a
 flame mode to Escape or Simulation while its tone map is Logarithmic, it
 becomes Linear:
 
 | entering | exposure | gamma |
 | --- | --- | --- |
 | Escape | 2.0 (`ESCAPE_EXPOSURE`) | 1.0 (`ESCAPE_GAMMA`) |
-| Simulation | 1.0 (`DEFAULT_EXPOSURE`) | 4.0 (`DEFAULT_GAMMA`) |
+| Simulation | 1.0 (`SIM_EXPOSURE`) | 1.0 (`SIM_GAMMA`) |
+
+The app's mode switch, and every choice that enters a mode, gives each
+engine settings of its own instead ([src/config/mode.rs](../../src/config/mode.rs),
+`first_entry`): the first time, at the same calibration. (A simulation
+started at the flame's gamma of 4.0 until 2026-12-29, which washed the
+palette out.)
 
 A config already on Linear or Density, or moving between the two
 non-flame modes, keeps its values. Under Linear the alpha is

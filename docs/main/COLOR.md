@@ -284,22 +284,25 @@ library's flat list (`PaletteLibrary::palettes`), and
 `Palette::default()` returns it. Fire, Cool,
 Rainbow and Purple Pink are added only if no pack loaded at all. A new
 `FractalConfig` starts with Fire (`default_palette` in
-[src/config/fractal_config.rs](../../src/config/fractal_config.rs)).
+[src/config/fractal_config.rs](../../src/config/fractal_config.rs)); the
+escape-time engine, the first time it is entered, with Cobalt and Amber
+(`Palette::escape_default`), which repeats without a line; a 3D solid with
+Teal and Orange; a simulation with Harbor Night, dark to light
+(`config::mode::starting_palette`). Picking a formula, a solid or a model
+keeps a palette you chose; the starting one gives way to the new
+picture's.
 
 **Packs** live in `assets/palettes/packs/`, and the folder is the
 catalogue. `starter_pack.json` is also embedded in the binary as the
-fallback. As shipped:
-
-| file | pack | palettes | enabled by default |
-| --- | --- | --- | --- |
-| `starter_pack.json` | Starter Pack | 16 | yes (embedded) |
-| `iq_palettes.json` | IQ's Procedural Palettes | 11 | yes |
-| `apophysis1.json` – `apophysis4.json` | Apophysis Classic 1–4 | 200, 204, 123, 174 | no |
+fallback. As shipped, ten packs are on (149 palettes: the Starter Pack,
+IQ's Procedural Palettes and eight by look) and the Apophysis palettes are
+off, in eight packs by colour (701); the table is in
+[PALETTE_LIBRARY.md](PALETTE_LIBRARY.md).
 
 On top of these, the library builds a Custom pack from the user's saved
 palettes and, on desktop, a Local Files pack from loose
-`assets/palettes/*.palette` files. Loading, enabling and the Palette
-Library panel are covered in [PALETTE_LIBRARY.md](PALETTE_LIBRARY.md).
+`assets/palettes/*.palette` files. Loading, enabling and the Catalog's
+palettes are covered in [PALETTE_LIBRARY.md](PALETTE_LIBRARY.md).
 
 ### Palette transforms
 

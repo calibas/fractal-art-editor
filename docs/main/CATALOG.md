@@ -73,6 +73,7 @@ when it changes.
 | Effect | `EffectRegistry`: built-ins, downloads | registry name | colour, density |
 | Formula, Coloring, Field, Field Coloring, Solid, Solid Coloring | `escape::FORMULAS`, `COLORINGS`, `fields::FIELDS`, `FIELD_COLORINGS`, `ifs::IFS_DEFS`, `IFS_COLORINGS` | registry name | the kind |
 | Simulation Model, Coloring | `sim::MODELS`, `sim::COLORINGS` | registry name | the kind |
+| Preset (of a formula, a field, a model) | `EscapePreset`, `SimPreset`, `LAYERED_PRESETS` | what it is of, and its name there (`EntryKey::Recipe`) | the kind |
 | Rhai entries and scripts | `storage::library::scan`: the shipped examples and starter scripts, the user's files, what they adopted | store, file, shipped | Examples, Custom, Adopted |
 
 - **A palette's key is its content hash**, the API's id for it.
@@ -84,6 +85,13 @@ when it changes.
   them, never with an exponent. Checked against vectors the server's
   function produced (`a_palettes_id_is_the_servers_content_hash`). The same
   palette in two packs is one palette, listed in each.
+- **A built-in's presets are entries of their own** (`Kind::EscapePreset`,
+  `Kind::SimPreset`), titled with both names ("Mandelbrot: Seahorse
+  Valley"), so either finds them. A formula's first preset is not listed:
+  choosing the formula applies it. A simulation preset's Use gives the
+  whole simulation -- a layered one before it goes -- in one undo step
+  (`sim_panel::use_preset`), where the panel's button changes the layer it
+  is on. The server has no pictures of them; the app makes its own.
 - **The user's own registry entries are not listed twice**: a compiled
   file is its file, and a source a config carries is the config's. A
   built-in's Rhai twin is the built-in's own source, not an entry of its
@@ -135,8 +143,8 @@ when it changes.
     in the corner, **Refresh**;
   - the filters, each starting at All: **Category** (a catalog's own:
     a fractal's 2D / 3D Flame, Escape-Time, 3D Solid, Simulation; a
-    variation's category; the escape-time kinds; Solid / Solid Coloring; Model / Coloring; an effect's
-    Density / Color; the script kinds; none for palettes), **Source**
+    variation's category; the escape-time kinds (Preset among them); Solid / Solid Coloring; Model / Preset / Coloring; an effect's
+    Density / Color; the script kinds; Seamless for palettes), **Source**
     (Online, This device), **Owner** (Curated, Yours, Others) and, where
     a catalog has several kinds, **Type** (Fractal, Animation);
   - the view: **Grid / List** (not for palettes or scripts; Grid by
@@ -501,7 +509,8 @@ What each kind renders:
 | Effect | a reference fractal (the first 2D preset) before and after |
 | Formula, field, solid | its default view |
 | Colouring (escape, field, solid) | the default formula drawn with it |
-| Simulation model | the first layer's model at its **first preset** -- its parameters, time step, boundary, initial field, steps and colouring (`sim_panel::apply_first_layer_preset`) -- on a 512-cell grid (on the preview's own 256, SmoothLife's gliders die), 25,000 steps at most (desktop previews render on the UI's thread: the heaviest, Lattice4 and Turing, take about 4 s the first time; the Rössler lattice's presets need 2,000,000 steps, so its preview is undeveloped) |
+| Simulation model | the first layer's model at its **first preset** -- its parameters, time step, boundary, initial field, steps and colouring (`sim_panel::apply_first_layer_preset`) -- on a 512-cell grid (on the preview's own 256, SmoothLife's gliders die), 25,000 steps at most (desktop previews render on the UI's thread); Lattice4 and Turing, whose steps are the dearest, 500 at most on 256 cells (3 s at worst); none for a run of over 1,000,000 steps (the Rössler lattice's), which would show a flat field |
+| Preset of a formula, a field or a model | what its Use gives, a simulation's steps capped as a model's |
 | Simulation colouring | on the model and preset that name it (`sim_panel::preset_for_coloring`: a preset names the colouring it is to be seen through); Distance on the first preset with a matte, Occupancy on the first agent model; any other on the default model |
 | Generator | its run at seed 1; a modifier: the reference fractal, modified at seed 1 |
 | A Rhai file of a list's kind | as its kind |
@@ -511,9 +520,15 @@ What each kind renders:
 A Rhai file of a kind a list uses -- an example, a file of yours, an
 adopted one -- previews through what compiling it makes
 (`inventory::plugin_of`, the same record the pickers use). A library, a
-track and an unreadable file have none. Previews
-that take the default palette use Fire without its black end, which on
-the black background hid whatever was drawn at index 0; a colouring
+track and an unreadable file have none. A
+variation is drawn in Fire without its black end, which on
+the black background hid whatever was drawn at index 0. The other
+engines' previews are in the palette their picture starts with
+(`config::mode::starting_palette`), so Use gives what was shown unless you
+have chosen a palette:
+escape-time Cobalt and Amber, a solid Teal and Orange, a simulation
+Harbor Night, which is not seamless, as many models color by a value from
+0 to 1 whose ends must differ. A colouring
 starts from its own parameters, not the formula preset's. A preset's
 preview is the preset rendered, cached under the key the presets'
 gallery used (`ThumbnailCache::config_hash`). The info pane shows the

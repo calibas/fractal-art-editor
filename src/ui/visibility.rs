@@ -21,6 +21,14 @@ use super::workspace::PanelType;
 use crate::scene::tonemap::ToneMapMode;
 use crate::scene::transforms::RenderMode;
 
+/// Whether the mode's pictures run through the palette again and again
+/// (an escape-time colouring's bands, a simulation's), so that a palette
+/// whose ends differ shows a line: its picker lists the seamless ones
+/// first. A flame's colour coordinate goes through it once.
+pub fn repeats_palette(m: RenderMode) -> bool {
+    matches!(m, RenderMode::Escape | RenderMode::Simulation)
+}
+
 /// Whether a thing is offered, offered-but-dead, or absent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Vis {

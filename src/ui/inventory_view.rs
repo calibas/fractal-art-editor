@@ -147,9 +147,9 @@ pub struct Filters {
 // --------------------------------------------------------------- categories
 
 /// The escape-time catalog's categories: its kinds.
-const ESCAPE: [Kind; 5] = [Kind::Formula, Kind::Coloring, Kind::Field, Kind::FieldColoring, Kind::FormulaFile];
+const ESCAPE: [Kind; 6] = [Kind::Formula, Kind::EscapePreset, Kind::Coloring, Kind::Field, Kind::FieldColoring, Kind::FormulaFile];
 const SOLIDS: [Kind; 2] = [Kind::Solid, Kind::SolidColoring];
-const SIMULATION: [Kind; 2] = [Kind::SimModel, Kind::SimColoring];
+const SIMULATION: [Kind; 3] = [Kind::SimModel, Kind::SimPreset, Kind::SimColoring];
 const SCRIPTS: [Kind; 4] = [Kind::Generator, Kind::Modifier, Kind::ScriptLibrary, Kind::Track];
 /// The effects' categories, as the catalogs spell them.
 const EFFECT_CATEGORIES: [(&str, &str); 2] = [("color", "inventory.effect_category.color"), ("density", "inventory.effect_category.density")];
@@ -201,7 +201,7 @@ pub fn fractal_words(key: &str) -> Vec<(String, String)> {
 
 /// A catalog's categories, as groups: their order is what
 /// [`Filters::category`] names, their label the select's and the
-/// heading's. Empty for a catalog without (palettes).
+/// heading's.
 pub fn categories(family: Family) -> Vec<Group> {
     let of = |labels: Vec<String>| labels.into_iter().enumerate().map(|(i, label)| Group { order: i as u32, label }).collect();
     match family {
@@ -212,7 +212,7 @@ pub fn categories(family: Family) -> Vec<Group> {
         Family::Simulation => of(SIMULATION.iter().map(|k| t!(k.label_key()).to_string()).collect()),
         Family::Effects => of(EFFECT_CATEGORIES.iter().map(|(_, l)| t!(*l).to_string()).collect()),
         Family::Scripts => of(SCRIPTS.iter().map(|k| t!(k.label_key()).to_string()).collect()),
-        Family::Palettes => Vec::new(),
+        Family::Palettes => of(vec![t!("catalog.seamless").to_string()]),
     }
 }
 
@@ -233,7 +233,7 @@ pub fn category_of(e: &Entry) -> Option<u32> {
         family @ (Family::Escape | Family::Solids | Family::Simulation) => kind_category(family, e.kind),
         Family::Effects => at(e.category.as_deref().and_then(|c| EFFECT_CATEGORIES.iter().position(|(k, _)| k.eq_ignore_ascii_case(c)))),
         Family::Scripts => kind_category(Family::Scripts, e.kind),
-        Family::Palettes => None,
+        Family::Palettes => e.is_seamless().then_some(0),
     }
 }
 
@@ -437,7 +437,7 @@ pub fn online_lists(family: Family, f: &Filters, signed_in: bool) -> Vec<OnlineL
                 }
                 None
             }
-            // Variations and effects: the server cannot filter by these;
+            // Variations, effects and palettes: the server cannot filter by these;
             // the rows are filtered as they come.
             (_, Some(_)) => None,
         };
@@ -566,7 +566,7 @@ mod tests {
         let solids = online_lists(Family::Fractals, &Filters { category: Some(3), ..Default::default() }, false);
         assert_eq!(solids, vec![OnlineList { kind: Kind::Fractal, scope: Scope::Curated, category: Some("solid") }]);
         assert_eq!(fractal_words("solid"), vec![("engine".to_string(), "escape".to_string()), ("dimension".to_string(), "3".to_string())]);
-        let colorings = online_lists(Family::Escape, &Filters { category: Some(1), ..Default::default() }, false);
+        let colorings = online_lists(Family::Escape, &Filters { category: Some(2), ..Default::default() }, false);
         assert!(!colorings.is_empty() && colorings.iter().all(|l| l.kind == Kind::Coloring), "{colorings:?}");
     }
 
