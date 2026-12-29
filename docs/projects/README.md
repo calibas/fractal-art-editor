@@ -20,7 +20,7 @@ by area, each linking the doc with the detail (finished and paused docs in
 
 | Doc | Status |
 |---|---|
-| [v0.7.0-release.md](v0.7.0-release.md) | The 0.7.0 release's one list (2026-12-11): what is on `main` since 0.6.0, what goes in, the exploration session's requests answered, the decisions and the checks. |
+| [v0.8.0-release.md](v0.8.0-release.md) | The 0.8.0 release's one list (2026-12-28): what is on `main` since 0.7.0, what is going in, and what to do before shipping. |
 | [simulation-issues.md](simulation-issues.md) | Seven simulation bugs the formula sessions reported, all confirmed and fixed 2026-12-28 on the branch `simulation-issues`. |
 | [general-deep-zoom.md](general-deep-zoom.md) | Research since 2026-12-14; its branches merged 2026-12-16 (PR #197, with plan reuse, plan controls and video plans, now archived). Built: the ladder as a planner, colour and xaos planned, post-symmetry planned, plans carried past f32 by derived references, the ladder climbing in offsets to about 1e12. Left: colour beside offsets (step 4, item 5), arms and draws in carried plans, deep planning time, the walk under post-symmetry. |
 | [resumable-orbits.md](resumable-orbits.md) | Built and merged 2026-12-10; the viewport left to try: expensive escape-time formulas (the other session's point vortices, four bodies) resumed across dispatches with per-pixel state, so no dispatch outruns the driver's watchdog; routed by a per-step cost estimate, so built-ins and cheap formulas keep the direct path untouched. |

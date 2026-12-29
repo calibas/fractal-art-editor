@@ -10,11 +10,9 @@ list them as open.
 When an item becomes a project, give it a plan in `docs/projects/` and
 take it off this list. When one is done or dropped, delete its line.
 
-**The next release, 0.7.0:** [v0.7.0-release.md](v0.7.0-release.md) is
-its one list -- what is on `main`, what goes in (the governor's response,
-exact 32-bit parameters, three small items), the exploration session's
-requests with an answer each, the user's decisions and the checks before
-shipping.
+**The next release, 0.8.0:** [v0.8.0-release.md](v0.8.0-release.md) is
+its one list -- what is on `main` since 0.7.0, what is going in and the
+checks before shipping.
 
 **Active elsewhere:** the
 API update plan ([api-updates.md](../archive/projects/api-updates.md); step 4 built on

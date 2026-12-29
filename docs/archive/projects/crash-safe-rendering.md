@@ -3,7 +3,7 @@
 > **Archived 2026-12-12** -- finished: merged (PR #193) and checked in the app by the user. Reference: [UI.md](../../main/UI.md) (*After a lost GPU device*), [TESTING-GUIDE.md](../../TESTING-GUIDE.md) (*A lost GPU device, simulated*), [RELEASE.md](../../RELEASE.md) (the `dist-desktop` profile).
 
 **Status 2026-12-12: DONE**, merged (PR #193), for 0.7.0
-([v0.7.0-release.md](../../projects/v0.7.0-release.md)); all three decisions made
+([v0.7.0-release.md](v0.7.0-release.md)); all three decisions made
 (section 5). How the build differs from the plan, and what was measured:
 section 7. The user checked it in the app, the preview path included.
 
