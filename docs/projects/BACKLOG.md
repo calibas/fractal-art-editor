@@ -333,10 +333,6 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 
 ## Simulations
 
-- **A generator script cannot carry a Rhai simulation model or colouring**:
-  `sim.model` takes the built-ins alone and `config.set` refuses the
-  source, where `escape.custom_formula(source)` does it for a formula
-  (found 2026-12-28, checking [simulation-issues.md](simulation-issues.md)).
 - **Script access**: `escape.formula` takes only `FORMULAS` (field and
   IFS refused, `script/api.rs`); no `escape.preset`; curated per-group
   functions later. [escape-sim-followups.md](../archive/projects/escape-sim-followups.md) §"D2".
