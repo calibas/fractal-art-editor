@@ -106,7 +106,8 @@ pub fn load_presets_with_fallback() -> Vec<FractalConfig> {
 /// Sierpinski Tetrahedron and the Menger Sponge, flame-attractor solids
 /// that stopped being presets (`ifs_flame_3d`; the sponge all flat faces,
 /// its corners on the bounding sphere), and the Heighway Dragon, Mandelbox,
-/// Mandelbulb and Quaternion Julia as the presets were before 0.8.0.
+/// Mandelbulb, Quaternion Julia and Douady Rabbit (a flame attractor of a
+/// `julia`) as the presets were before 0.8.0.
 #[cfg(test)]
 pub fn presets_and_test_scenes() -> Vec<FractalConfig> {
     let solids = include_str!("../../tests/test_configs/ifs-solid-scenes.fae");

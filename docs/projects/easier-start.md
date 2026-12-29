@@ -221,8 +221,8 @@ tooltips a panel at a time alongside.
 
 1. **3D Solid as its own entry** in the mode menu and the Catalog: **yes**
    (2026-12-29).
-2. Open: **the names**: Flame Shape (2D / 3D), and Surface for a 3D flame's
-   solid look?
+2. **The names**: Flame Shape (2D / 3D), and Surface for a 3D flame's
+   solid look: **yes** (2026-12-29).
 3. **A random flame at every start: yes, with an option in the Settings
    panel** (2026-12-29).
 4. **The preset rule** (one idea each, two of a family): **yes**, with the

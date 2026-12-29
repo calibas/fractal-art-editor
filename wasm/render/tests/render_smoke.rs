@@ -237,11 +237,11 @@ async fn a_simulation_config_also_renders() {
 /// a name the registry lacks.
 #[pollster::test]
 async fn a_flame_attractor_with_a_catalog_variation_renders() {
-    let presets: serde_json::Value =
-        serde_json::from_str(include_str!("../../../assets/presets.fae")).expect("the presets parse");
-    let attractor = presets
+    let scenes: serde_json::Value =
+        serde_json::from_str(include_str!("../../../tests/test_configs/ifs-solid-scenes.fae")).expect("the test scenes parse");
+    let attractor = scenes
         .as_array()
-        .expect("the presets are an array")
+        .expect("the test scenes are an array")
         .iter()
         .find(|c| {
             c["escape"]["formula"] == "ifs_flame"
@@ -251,7 +251,7 @@ async fn a_flame_attractor_with_a_catalog_variation_renders() {
                     })
                 })
         })
-        .expect("a Flame Attractor preset names a variation besides linear");
+        .expect("a Flame Attractor scene names a variation besides linear");
 
     let tile = match fae_render::render_impl(&attractor.to_string(), 64, 64, None, None).await {
         Ok(t) => t,

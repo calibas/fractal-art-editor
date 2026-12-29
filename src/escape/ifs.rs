@@ -7602,7 +7602,7 @@ mod tests {
                 ifs.ball.radius
             );
         }
-        assert_eq!(planar, 3, "expected three planar IFS scenes (the gasket and the dragon presets, the dragon's test scene), found {planar}");
+        assert_eq!(planar, 4, "expected four planar IFS scenes (the gasket and the dragon presets, the dragon's and the rabbit's test scenes), found {planar}");
         assert_eq!(solid, 2, "expected two solid IFS scenes (the tetrahedron and the sponge), found {solid}");
     }
 
