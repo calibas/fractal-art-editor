@@ -1,6 +1,7 @@
 # Small modules
 
-**Status 2026-12-28: proposed, nothing built.** The user's aim: another
+**Status 2026-12-29: the direction decided (section 5, 2 and 5), nothing
+built.** The user's aim: another
 website, or a Python program, renders a flame or a Mandelbrot with **1 MB
 or less, compressed**, and only the palettes, variations and configs it
 uses; heavier things (a path-traced 3D terrain) download more. No formula,
@@ -191,15 +192,13 @@ What needs care:
 
 1. **1 MB of what**: gzip, or Brotli (about a quarter smaller, and what most
    CDNs send)? Recommended: gzip, so that any server meets it.
-2. **Separate engine modules again**, given that a module now refuses what it
-   cannot draw? Recommended: yes, if step 2 measures as expected.
+2. **Separate engine modules: yes** (2026-12-29): flames, escape-time,
+   simulation and so on, and one that holds everything. WASM has no good
+   support for finer modularity, so this is the route anyway.
 3. **What the small flame module must do**: 3D, effects and animation are in
    the plan; deep zoom, surfaces with path tracing and scripts are not. Right
    line?
 4. **Where a page gets its files**: from the site itself, the API, or both?
    Recommended: both, with self-hosting the documented way.
-5. **The licence.** The engine is GPL-3, and many built-in variations are
-   ported from Apophysis and JWildfire, which have licences of their own.
-   What that asks of a site that embeds a module, and whether you want
-   other terms for the small ones where they are yours to give, is worth
-   settling (with somebody who knows licences) before anyone embeds them.
+5. **The licence: GPL-3 stays** (2026-12-29). The modules are
+   self-contained third-party libraries to the sites that use them.

@@ -1,6 +1,7 @@
 # Easier to start
 
-**Status 2026-12-28: proposed, nothing built.** The user's aim: less
+**Status 2026-12-29: decided, in part; the presets are first**, on the
+branch `new-presets` (section 3, *The set chosen*). The user's aim: less
 intimidating for somebody new, without taking any control away; show, do
 not tell. Five parts, each its own branch: the names, the presets and
 palettes, the start panel, the Catalog, the tooltips. Decisions are in
@@ -73,7 +74,24 @@ simulation models 82, checked when they were made: Seahorse Valley, Orbit
 Trap, Normal Map Relief, Newton's Octic Star, Origami Relief. They are only
 in a dropdown inside the panel, one formula at a time.
 
-Proposed:
+### The set chosen, 2026-12-29
+
+The user's picks, with their own versions of Cup (3D), Chladni, Chladni Disc
+and Flower and two new flames (Elliptic Splits, Gnarly): every 2D flame but
+Chladni Blur and five of the six Morans; every 3D flame but Halayka's
+Z^2 + C path; Ducks, Frothy Basin, Unity and Volterra-Lotka; the flame
+attractors down to a couple, redone; the solids to about two of a family,
+and the mostly red ones ("slabs of meat") recoloured.
+
+**82 presets**: 17 flames (12 flat, 5 in 3D), 31 flat escape-time (25 of
+them new, 2 flame attractors redone), 17 in 3D (15 solids, 12 with new
+colours and lights, and 2 Mandelbrot terrains, new), 17 simulations as they
+were. Twelve palettes were made for them; none of the escape-time ones use
+Fire now. Left for later: more classic flames, surface flames, Lenia and Ising,
+presets with effects, the starred flag.
+
+The proposal it came from:
+
 - **About 90 presets, chosen by a rule**: each is the best picture of one
   idea, no idea twice. At most two of a family (Moran 6 to 2, Bristorbrot and
   Quaternionbrot 8 to 3, Halayka 8 to 3, KIFS 8 to 4, flame attractors 8 to
@@ -197,18 +215,17 @@ stopped being true with transformations and the flame attractors.
 
 ## 7. Order, and decisions
 
-Order: names (the rest use them), then presets and palettes with the
-Catalog's recipes, then the start panel (it needs good pictures), and the
+Order: presets first (2026-12-29), then names, palettes with the Catalog's
+recipes, then the start panel (it needs good pictures), and the
 tooltips a panel at a time alongside.
 
-1. **3D Solid as its own entry** in the mode menu and the Catalog?
-   Recommended: yes. The alternative is headings alone inside Escape-Time.
-2. **The names**: Flame Shape (2D / 3D), and Surface for a 3D flame's
+1. **3D Solid as its own entry** in the mode menu and the Catalog: **yes**
+   (2026-12-29).
+2. Open: **the names**: Flame Shape (2D / 3D), and Surface for a 3D flame's
    solid look?
-3. **A random flame at every start, or only the first?** Recommended: every
-   start while the panel is on; with it off, the last picture or the first
-   preset, as a setting.
-4. **The preset rule** (one idea each, two of a family), and which of
-   today's must stay whatever the rule says.
-5. **Perceptual palettes from matplotlib** (viridis, magma and kin, CC0):
+3. **A random flame at every start: yes, with an option in the Settings
+   panel** (2026-12-29).
+4. **The preset rule** (one idea each, two of a family): **yes**, with the
+   user's list of what stays (section 3).
+5. Open: **perceptual palettes from matplotlib** (viridis, magma and kin, CC0):
    fine to ship?
