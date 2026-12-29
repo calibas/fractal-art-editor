@@ -224,6 +224,8 @@ fn turn_escape(config: &mut FractalConfig, side: EscapeSide) {
     });
     to.escape = kept.unwrap_or_else(|| {
         first_entry(&mut to, Engine::Escape);
+        // By the side turned to: `to` holds the other's block still.
+        to.palette = side_palette(side);
         let solid = || crate::resources::presets::load_embedded_presets().ok()?.into_iter().find(|p| p.flame.name == FIRST_SOLID);
         match side {
             EscapeSide::Flat => Default::default(),
@@ -353,6 +355,26 @@ fn restore_owned(config: &mut FractalConfig, owned: &serde_json::Map<String, ser
     }
 }
 
+/// The palette the picture `config` shows starts with, before anyone
+/// chooses one: the engine's, the escape engine's two sides apart. The
+/// Catalog draws its pictures in it, so using one gives what it showed.
+pub fn starting_palette(config: &FractalConfig) -> crate::scene::palette::Palette {
+    match Engine::of(config.render_mode) {
+        Engine::Flame => FractalConfig::default().palette,
+        Engine::Escape => side_palette(EscapeSide::of(&config.escape)),
+        Engine::Simulation => crate::scene::palette::Palette::simulation_default(),
+    }
+}
+
+/// The palette each side of the escape engine starts with.
+fn side_palette(side: EscapeSide) -> crate::scene::palette::Palette {
+    use crate::scene::palette::Palette;
+    match side {
+        EscapeSide::Flat => Palette::escape_default(),
+        EscapeSide::Solid => Palette::solid_default(),
+    }
+}
+
 /// An engine's settings the first time a config enters it: the defaults,
 /// with the tone map the engine's picture needs -- an escape-time or
 /// simulation image is unit-range linear light, which a flame's Log
@@ -366,12 +388,13 @@ fn first_entry(config: &mut FractalConfig, engine: Engine) {
             defaults.tonemap_mode = crate::scene::tonemap::ToneMapMode::Linear;
             defaults.exposure = ESCAPE_EXPOSURE;
             defaults.gamma = ESCAPE_GAMMA;
-            defaults.palette = crate::scene::palette::Palette::escape_default();
+            defaults.palette = side_palette(EscapeSide::of(&config.escape));
         }
         Engine::Simulation => {
             defaults.tonemap_mode = crate::scene::tonemap::ToneMapMode::Linear;
             defaults.exposure = SIM_EXPOSURE;
             defaults.gamma = SIM_GAMMA;
+            defaults.palette = crate::scene::palette::Palette::simulation_default();
         }
     }
     copy_owned(&defaults, config, None);
@@ -526,6 +549,13 @@ pub fn enter(before: &FractalConfig, after: &mut FractalConfig, mode: RenderMode
         }
     }
     after.render_mode = mode;
+    // A solid picked over a flat formula, or the other way, still in the
+    // palette the side left started with: nobody chose it, so the new one
+    // starts with its own. Any other palette stays.
+    let (was, now) = (EscapeSide::of(&before.escape), EscapeSide::of(&after.escape));
+    if to == Engine::Escape && was != now && after.palette.stops == side_palette(was).stops {
+        after.palette = side_palette(now);
+    }
     // The 3D look on entering a lit view the engine was not showing: in
     // the engine already, as `before` drew it; an engine restored, as it
     // was left (its block is as it was); a first entry, from nothing.

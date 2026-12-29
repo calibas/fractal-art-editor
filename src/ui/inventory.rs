@@ -1523,6 +1523,43 @@ mod tests {
         }
     }
 
+    /// Using an entry gives the palette its picture is drawn in, whatever
+    /// kind of picture was there (reported: the pictures' new palettes, and
+    /// Fire in the viewport); a palette the user chose stays.
+    #[test]
+    fn using_an_entry_gives_its_pictures_palette() {
+        let entries = inventory::scan(&crate::scene::palette::global_palette_library().read().unwrap().clone(), inventory::Online::default());
+        let ctx = egui::Context::default();
+        let one = |kind: Kind, name: &str| entries.iter().find(|e| e.key == EntryKey::Registered(kind, name.into())).unwrap_or_else(|| panic!("no {name}"));
+        let recipe = |kind: Kind| entries.iter().find(|e| e.kind == kind).expect("a preset");
+        let picks = [
+            one(Kind::Formula, "mandelbrot"),
+            one(Kind::Solid, "mandelbox_solid"),
+            one(Kind::SimModel, "ising"),
+            recipe(Kind::EscapePreset),
+            recipe(Kind::SimPreset),
+        ];
+        let shown = |e: &Entry| super::super::inventory_preview::preview(e, &ctx, &[]).expect("a preview").configs[0].palette.stops.clone();
+        // After each of the others, and after both.
+        for first in &picks {
+            for second in &picks {
+                let mut cm = ConfigManager::new(FractalConfig::default());
+                for e in [first, second, first] {
+                    use_entry(e, &ctx, &mut cm);
+                    assert_eq!(cm.active_config().palette.stops, shown(e), "{} after {}", e.title, first.title);
+                }
+            }
+        }
+        let mut cm = ConfigManager::new(FractalConfig::default());
+        use_entry(picks[0], &ctx, &mut cm);
+        let mine = crate::scene::palette::Palette::fire();
+        cm.update_param(ConfigPath::Palette, crate::config::delta::ConfigValue::Palette(mine.clone())).expect("a palette");
+        for e in [picks[3], picks[1], picks[0]] {
+            use_entry(e, &ctx, &mut cm);
+            assert_eq!(cm.active_config().palette.stops, mine.stops, "{}: the user's palette stays", e.title);
+        }
+    }
+
     /// A failed download is asked for no more and says why; asking again
     /// clears the failure. (Before, its row said *Downloading…* until
     /// the app restarted.)

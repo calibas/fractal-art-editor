@@ -589,9 +589,6 @@ tracker's P9 has the table).
   script may read Owner Others; whether the Variations catalog shows one
   version of each of your Rhai variations, as the retired panel did,
   is unchecked.
-- **A script's simulation starts at gamma 4**, which washes the palette
-  out; the app's starts at 1 since 2026-12-29. Changing the `sim` handle
-  changes what published scripts that set no gamma draw: the user's call.
 - **Models and colourings that say which go together** (the user's,
   2026-11-20): a simulation colouring's preview now uses the first
   preset that names it.

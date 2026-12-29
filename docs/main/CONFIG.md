@@ -120,8 +120,7 @@ FractalConfig` assembles them.
 Entering Escape or Simulation from a flame mode with a logarithmic tone
 map switches the tone map to Linear (`entry_tone_mapping`): exposure 2.0
 and gamma 1.0 for Escape (`ESCAPE_EXPOSURE`, `ESCAPE_GAMMA`), 1.0 and 1.0
-for Simulation (`SIM_EXPOSURE`, `SIM_GAMMA`; a script's `sim` handle keeps
-the flame defaults). A Log-calibrated flame tone map renders either
+for Simulation (`SIM_EXPOSURE`, `SIM_GAMMA`). A Log-calibrated flame tone map renders either
 engine's unit-range image black.
 
 Entering a lit 3D view -- a solid formula, an escape or simulation

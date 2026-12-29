@@ -286,7 +286,11 @@ Rainbow and Purple Pink are added only if no pack loaded at all. A new
 `FractalConfig` starts with Fire (`default_palette` in
 [src/config/fractal_config.rs](../../src/config/fractal_config.rs)); the
 escape-time engine, the first time it is entered, with Cobalt and Amber
-(`Palette::escape_default`), which repeats without a line.
+(`Palette::escape_default`), which repeats without a line; a 3D solid with
+Teal and Orange; a simulation with Harbor Night, dark to light
+(`config::mode::starting_palette`). Picking a formula, a solid or a model
+keeps a palette you chose; the starting one gives way to the new
+picture's.
 
 **Packs** live in `assets/palettes/packs/`, and the folder is the
 catalogue. `starter_pack.json` is also embedded in the binary as the

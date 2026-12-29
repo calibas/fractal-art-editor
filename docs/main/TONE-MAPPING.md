@@ -419,14 +419,13 @@ becomes Linear:
 | entering | exposure | gamma |
 | --- | --- | --- |
 | Escape | 2.0 (`ESCAPE_EXPOSURE`) | 1.0 (`ESCAPE_GAMMA`) |
-| Simulation | 1.0 (`DEFAULT_EXPOSURE`) | 4.0 (`DEFAULT_GAMMA`) |
+| Simulation | 1.0 (`SIM_EXPOSURE`) | 1.0 (`SIM_GAMMA`) |
 
 The app's mode switch, and every choice that enters a mode, gives each
 engine settings of its own instead ([src/config/mode.rs](../../src/config/mode.rs),
-`first_entry`): the first time, Escape's as above, and a simulation's
-exposure 1.0 and gamma 1.0 (`SIM_EXPOSURE`, `SIM_GAMMA`). A script's
-simulation keeps gamma 4.0, which washes the palette out, so that published
-scripts draw what they drew; set `gamma` to 1 in a new one.
+`first_entry`): the first time, at the same calibration. (A simulation
+started at the flame's gamma of 4.0 until 2026-12-29, which washed the
+palette out.)
 
 A config already on Linear or Density, or moving between the two
 non-flame modes, keeps its values. Under Linear the alpha is

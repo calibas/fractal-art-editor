@@ -123,9 +123,9 @@ repeat; a flame goes through it once.
 - In the Catalog, the palettes' Category filter is *Seamless*, on this
   device and online (`inventory::SEAMLESS`).
 
-Escape-time starts with a seamless palette of its own, Cobalt and Amber
-(`Palette::escape_default`, set by `config::mode::first_entry`); flames and
-simulations start with Fire.
+Escape-time starts with a seamless palette, Cobalt and Amber, a 3D solid
+with Teal and Orange, a simulation with Harbor Night
+(`config::mode::starting_palette`); flames start with Fire.
 
 ---
 

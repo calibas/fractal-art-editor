@@ -523,8 +523,10 @@ adopted one -- previews through what compiling it makes
 track and an unreadable file have none. A
 variation is drawn in Fire without its black end, which on
 the black background hid whatever was drawn at index 0. The other
-engines' previews have palettes of their own (`engine_palette`):
-escape-time Cobalt and Amber, a lit solid Teal and Orange, a simulation
+engines' previews are in the palette their picture starts with
+(`config::mode::starting_palette`), so Use gives what was shown unless you
+have chosen a palette:
+escape-time Cobalt and Amber, a solid Teal and Orange, a simulation
 Harbor Night, which is not seamless, as many models color by a value from
 0 to 1 whose ends must differ. A colouring
 starts from its own parameters, not the formula preset's. A preset's
