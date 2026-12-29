@@ -160,7 +160,7 @@ complete configs. `global_preset_library()` loads it once per run:
 
 **The Catalog's Fractals have a tab per category** (`PresetCategory`,
 `scene::presets`), each with its count and its own gallery, so opening it
-makes one category's thumbnails, not all 84. A category with no presets
+makes one category's thumbnails, not all 82. A category with no presets
 has no tab, and it opens on the first that has any. `PresetCategory::of` sorts by the camera a config's picture
 is seen through (`camera::gesture::view_kind`): a flame by its render
 mode; an escape-time config 3D when its formula is a solid -- a
@@ -168,15 +168,21 @@ built-in, or its own Rhai solid, told from the source because nothing
 has compiled it when the browser sorts the presets -- or it draws a
 terrain; every simulation one category, terrains too.
 
-The file holds 84 presets:
+The file holds 82 presets (0.8.0's set; how it was chosen is in
+[easier-start.md](../projects/easier-start.md)):
 
 | Category | Count | Presets |
 |---|---|---|
-| 2D Flame | 16 | Grand Julian, Julian Disc, Plastic, Spherical3, Square Tile, Flower; Chladni, Chladni Blur, Cymatics3D Slice, Chladni Disc; Moran: Triangle of Ferns, its four-level form, Carpet of Dragons, Dragon of Carpets, Carpet and Levy C, Sturmian, Dragon and Levy C, Sturmian (the level-dependent example variation) |
-| 3D Flame | 6 | Cup (3D), JuliaN Bubble (3D), Bubbles (3D), Cymatics Water; Halayka Escape Paths: Z^2 + C, sin Z + C sin Z |
-| 2D Escape | 12 | Ducks; Frothy Basin, Volterra-Lotka, Unity (Fractint's, written in Rhai: each carries its formula; ESCAPE.md, *The formulas*); Sierpinski Gasket, Sierpinski Carpet, Heighway Dragon, Koch Curve, Douady Rabbit, Julia Dendrite, Cubic Pair, Blob Flower (formula `ifs_flame`) |
-| 3D Escape | 33 | Quaternion Julia, Lacquered Julia (`quaternion_julia_solid`); KIFS Menger, Tetrahedron, Octahedron, Bloom, Columns, Icosahedron, Icosahedral Flake, Dodecahedron (`kifs_solid`); Mandelbox, Mandelbox Scale 3, Mandelbox Inverted, Mandelbox Julia, Lacquered Mandelbox (`mandelbox_solid`); Mandelbulb, Mandelbulb Power 4, Mandelbulb Julia, Gold Mandelbulb (`mandelbulb_solid`); Halayka's six quaternion sets, the Bristorbrot and its Julia sets, the Quaternionbrot's four (Rhai solids) |
+| 2D Flame | 12 | Grand Julian, Julian Disc, Plastic, Spherical3, Square Tile, Flower, Elliptic Splits, Gnarly; Chladni, Cymatics3D Slice, Chladni Disc; Moran: Triangle of Ferns (the level-dependent example variation) |
+| 3D Flame | 5 | Cup (3D), JuliaN Bubble (3D), Bubbles (3D), Cymatics Water; Halayka Escape Paths: sin Z + C sin Z |
+| 2D Escape | 31 | Mandelbrot, Mandelbrot Rays (a stripe layer), Mandelbrot Bubbles (Gaussian integers), Seahorse Valley, Seahorse Relief; Deep Zoom Seahorses (2^30), Spirals (2^46), Mini Mandelbrot (2^54.5); Julia Spirals, Galaxy, Dendrite, Douady Rabbit; Burning Ship, Tricorn, Phoenix, Spider, Magnet, Newton, McMullen Carpet, Sine Bouquet, Novaretti Lace, Lyapunov, Origami, Weierstrass Cloth, Lattes Whirlpool; Ducks; Frothy Basin, Unity, Volterra-Lotka (Fractint's, written in Rhai: each carries its formula; ESCAPE.md, *The formulas*); Heighway Dragon, Sierpinski Gasket (flame attractors, formula `ifs_flame`) |
+| 3D Escape | 17 | Seahorse Ridge, Mandelbrot Island (terrains); Mandelbulb, Gold Mandelbulb; Mandelbox, Mandelbox Inverted; KIFS Menger, Tetrahedron, Icosahedral Flake; Quaternion Julia, Lacquered Julia; Halayka: exp(Z^2) + C, inv(sinh Z) + C inv(sinh Z); Bristorbrot, Bristorbrot Julia, (zz)z; Quaternionbrot, Quaternionbrot Cubed Julia (the last six Rhai solids) |
 | Simulation | 17 | Gray-Scott Coral, Gray-Scott Mitosis, Brusselator Beans, Cahn-Hilliard Labyrinth, Cyclic Cellular Automaton, Hodgepodge Machine, FitzHugh-Nagumo Vortex, Oregonator Wave Trains, Lichtenberg Figure, Diffusion-Limited Aggregation, Snow Crystal, GG Snowflake, GG Snowflake (3D), Physarum Network, Abelian Sandpile, McCabe Multiscale Turing, Coral Terrain (most began as the visual suite's simulation configs, `tests/visual/configs/sim/`) |
+
+Tests that measure a scene take it from
+`resources::presets::presets_and_test_scenes`, whose own copies
+(`tests/test_configs/ifs-solid-scenes.fae`) come first, so a preset can be
+repainted without moving a measurement.
 
 To add a preset, save the config (File ▸ Save As) and append its JSON
 object to the array. The desktop app picks it up on the next launch;

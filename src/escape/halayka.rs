@@ -42,11 +42,12 @@ fn halayka_palette() -> serde_json::Value {
     serde_json::json!({ "locked": false, "name": "Halayka", "stops": stops })
 }
 
-/// The presets: six of Halayka's (2009) sets as the Rhai solid, at the
-/// paper's figures' settings (8 iterations, threshold 4), the two drawn as
-/// complements in the paper as their surface, coloured by the step each
-/// piece of the surface comes from; and two of his (2018) escape paths, a
-/// 3D flame of the Rhai variation each.
+/// The presets: two of Halayka's (2009) sets as the Rhai solid, at the
+/// paper's figures' settings (8 iterations, threshold 4), the first, drawn as
+/// a complement in the paper, as its surface, coloured by the step each
+/// piece of the surface comes from; and one of his (2018) escape paths, a
+/// 3D flame of the Rhai variation. The bundled ones have their own palette,
+/// lights and framing since 0.8.0.
 fn presets() -> Vec<serde_json::Value> {
     let bundled: Vec<serde_json::Value> = serde_json::from_str(crate::resources::presets::PRESETS_JSON).expect("the presets parse");
     // The quaternion Julia's: the 3D look, its rig.
@@ -56,14 +57,10 @@ fn presets() -> Vec<serde_json::Value> {
     let solid_name = super::custom::name_of(EntryKind::Formula, &solid);
     let c1 = [0.3, 0.5, 0.4, 0.2];
     let c2 = [1.0, 1.0, 1.0, 1.0];
-    // (name, step, C, draw, yaw, pitch): figures 3 to 8.
-    let sets: [(&str, f64, [f64; 4], f64, f32, f32); 6] = [
-        ("Halayka: sin Z + C sin Z", 1.0, c1, 0.0, 0.6, 0.35),
-        ("Halayka: sin Z + C sin Z, Second C", 1.0, [-0.3, 0.5, 0.7, 0.2], 0.0, 0.6, 0.35),
-        ("Halayka: cos Z + C cos Z", 2.0, c1, 0.0, 0.6, 0.35),
+    // (name, step, C, draw, yaw, pitch).
+    let sets: [(&str, f64, [f64; 4], f64, f32, f32); 2] = [
         ("Halayka: exp(Z^2) + C", 3.0, c1, 2.0, -0.8, 0.9),
         ("Halayka: inv(sinh Z) + C inv(sinh Z)", 4.0, c2, 0.0, -0.8, 0.9),
-        ("Halayka: C inv(sinh Z) cosh Z", 5.0, c2, 2.0, 0.6, 0.35),
     ];
     let mut out: Vec<serde_json::Value> = sets
         .iter()
@@ -98,8 +95,8 @@ fn presets() -> Vec<serde_json::Value> {
     let text = example("variation-escape-paths.rhai");
     let name = crate::variations::custom::key_of(&text).expect("the variation's key");
     let paths = CustomSource { dialect: CustomDialect::Rhai, entry: name.clone(), source: text, variations: Vec::new() };
-    // The 2018 paper's figures 1 and 5.
-    for (title, step, power, zoom) in [("Halayka Escape Paths: Z^2 + C", 0.0, 2.0, 1.2), ("Halayka Escape Paths: sin Z + C sin Z", 1.0, 2.0, 0.75)] {
+    // The 2018 paper's figure 5.
+    for (title, step, power, zoom) in [("Halayka Escape Paths: sin Z + C sin Z", 1.0, 2.0, 0.75)] {
         let mut params = serde_json::Map::new();
         params.insert(format!("{name}.step"), serde_json::json!(step));
         params.insert(format!("{name}.power"), serde_json::json!(power));

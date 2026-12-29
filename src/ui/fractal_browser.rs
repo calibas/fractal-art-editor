@@ -340,7 +340,9 @@ mod tests {
             ("Frothy Basin", C::Escape2d),
             ("KIFS Menger", C::Escape3d),
             ("Mandelbulb", C::Escape3d),
-            ("Halayka: sin Z + C sin Z", C::Escape3d),
+            ("Halayka: exp(Z^2) + C", C::Escape3d),
+            ("Mandelbrot", C::Escape2d),
+            ("Seahorse Ridge", C::Escape3d),
             ("Bristorbrot", C::Escape3d),
             ("Gray-Scott Coral", C::Simulation),
         ] {
@@ -358,7 +360,7 @@ mod tests {
     #[test]
     fn a_kept_solid_is_not_3d_and_a_terrain_is() {
         use crate::scene::presets::PresetCategory as C;
-        let mut kept = preset("Halayka: sin Z + C sin Z");
+        let mut kept = preset("Halayka: exp(Z^2) + C");
         assert!(kept.escape.custom_formula.is_some());
         kept.escape.formula = "mandelbrot".to_string();
         assert_eq!(C::of(&kept), C::Escape2d);

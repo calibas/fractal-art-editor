@@ -1058,12 +1058,8 @@ mod gpu_tests {
         plane.escape.zoom_log2 = 6.0;
         plane.escape.max_iter = 256;
         let mut attractor: FractalConfig = {
-            let presets: Vec<FractalConfig> = serde_json::from_str::<Vec<serde_json::Value>>(crate::resources::presets::PRESETS_JSON)
-                .expect("presets parse")
-                .into_iter()
-                .filter_map(|v| FractalConfig::from_json(&v.to_string()).ok())
-                .collect();
-            presets.into_iter().find(|c| c.flame.name == "Heighway Dragon").expect("the dragon preset")
+            let scenes = crate::resources::presets::presets_and_test_scenes();
+            scenes.into_iter().find(|c| c.flame.name == "Heighway Dragon").expect("the dragon scene")
         };
         attractor.escape.zoom_log2 += 1.5;
         for (name, base, expected) in [

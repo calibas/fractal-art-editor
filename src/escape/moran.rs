@@ -30,7 +30,7 @@ const SPLIT: f64 = 0.0;
 const ALTERNATE: f64 = 1.0;
 const STURMIAN: f64 = 2.0;
 
-/// The presets: a flame of one transform holding only the variation, its
+/// The preset: a flame of one transform holding only the variation, its
 /// colours the coarsest level's map, the unit square in view.
 fn presets() -> Vec<serde_json::Value> {
     let text = example("variation-moran.rhai");
@@ -38,13 +38,8 @@ fn presets() -> Vec<serde_json::Value> {
     let moran = CustomSource { dialect: CustomDialect::Rhai, entry: name.clone(), source: text, variations: Vec::new() };
     let palette = serde_json::to_value(crate::config::FractalConfig::default().palette).unwrap();
     // (title, coarse, fine, schedule, split).
-    let flames: [(&str, f64, f64, f64, f64); 6] = [
+    let flames: [(&str, f64, f64, f64, f64); 1] = [
         ("Moran: Triangle of Ferns", TRIANGLE, FERN, SPLIT, 2.0),
-        ("Moran: Triangle of Ferns, Four Levels", TRIANGLE, FERN, SPLIT, 4.0),
-        ("Moran: Carpet of Dragons", CARPET, DRAGON, SPLIT, 1.0),
-        ("Moran: Dragon of Carpets", DRAGON, CARPET, SPLIT, 4.0),
-        ("Moran: Carpet and Levy C, Sturmian", CARPET, LEVY, STURMIAN, 3.0),
-        ("Moran: Dragon and Levy C, Sturmian", DRAGON, LEVY, STURMIAN, 3.0),
     ];
     flames
         .iter()

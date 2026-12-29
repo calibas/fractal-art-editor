@@ -2669,7 +2669,7 @@ mod tests {
                 assert!(!c.solid_shading.lights_follow_camera, "{}: a shipped solid's lights follow the camera", c.flame.name);
             }
         }
-        assert!(solids >= 20, "{solids} solid presets");
+        assert!(solids >= 15, "{solids} solid presets");
     }
 
     /// v8 gives a simulation one grid, its own (docs/archive/projects/sim-grid.md):
