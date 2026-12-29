@@ -57,9 +57,40 @@ pub fn is_config_path(path: &std::path::Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case(CONFIG_EXT) || e.eq_ignore_ascii_case(LEGACY_CONFIG_EXT))
 }
 
+/// The file name, without its extension, a picture or config called `name`
+/// is written under: lower case, spaces as `_`, the characters Windows
+/// refuses left out. A `:` is worse than refused there: `halayka:_x.png`
+/// writes a hidden stream of an empty file `halayka`, and reports success.
+/// `fractal` for a name with nothing left.
+pub fn file_stem(name: &str) -> String {
+    let kept: String = name
+        .to_lowercase()
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*'))
+        .map(|c| if c == ' ' { '_' } else { c })
+        .collect();
+    // Windows drops a trailing dot.
+    let kept = kept.trim_end_matches('.');
+    if kept.trim_matches(['_', '.']).is_empty() { "fractal".to_string() } else { kept.to_string() }
+}
+
 #[cfg(test)]
 mod config_path_tests {
-    use super::is_config_path;
+    use super::{file_stem, is_config_path};
+
+    #[test]
+    fn a_file_stem_is_a_name_every_system_writes() {
+        for (name, stem) in [
+            ("Halayka: exp(Z^2) + C", "halayka_exp(z^2)_+_c"),
+            ("Cup (3D)", "cup_(3d)"),
+            ("a/b\\c?", "abc"),
+            ("Étoile.", "étoile"),
+            ("..", "fractal"),
+            ("", "fractal"),
+        ] {
+            assert_eq!(file_stem(name), stem, "{name}");
+        }
+    }
     use std::path::Path;
 
     /// `.fae` and the old `.fflame`, in any case; not Apophysis `.flame`.

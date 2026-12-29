@@ -7586,21 +7586,23 @@ mod tests {
                 cfg.escape.coloring
             );
 
-            // The saved view must hold the whole bounding ball.
+            // The saved view must hold the attractor. Its bounding ball
+            // is loose, and a preset may crop the ball's corners: three
+            // quarters of the radius has to fit.
             let span_y = 4.0 / 2f64.powf(cfg.escape.zoom_log2);
             let (cx, cy) = world_centre_f64(&cfg.escape);
             let dx = cx - ifs.ball.centre[0];
             let dy = cy - ifs.ball.centre[1];
             let off = (dx * dx + dy * dy).sqrt();
             assert!(
-                span_y * 0.5 >= ifs.ball.radius + off,
+                span_y * 0.5 >= 0.75 * ifs.ball.radius + off,
                 "preset {name:?} frames {span_y:.4} vertically, but its attractor needs \
                  {:.4} (ball radius {:.4}, view offset {off:.4})",
-                (ifs.ball.radius + off) * 2.0,
+                (0.75 * ifs.ball.radius + off) * 2.0,
                 ifs.ball.radius
             );
         }
-        assert_eq!(planar, 8, "expected eight planar IFS presets (four classical, three julia, one blob), found {planar}");
+        assert_eq!(planar, 4, "expected four planar IFS scenes (the gasket and the dragon presets, the dragon's and the rabbit's test scenes), found {planar}");
         assert_eq!(solid, 2, "expected two solid IFS scenes (the tetrahedron and the sponge), found {solid}");
     }
 
@@ -15580,8 +15582,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {{
     /// Menger sponge), analysed as the renderer does.
     fn flame_solid_cases() -> Vec<(String, crate::scene::ifs_analysis::Ifs3)> {
         let registry = global_registry();
-        crate::resources::presets::load_embedded_presets()
-            .expect("presets parse")
+        crate::resources::presets::presets_and_test_scenes()
             .into_iter()
             .filter(|c| c.escape.formula == IFS_FLAME_3D.name)
             .map(|c| {
@@ -17974,11 +17975,10 @@ fn distance(s, p) {
     #[ignore = "needs a GPU; prints a measurement"]
     fn what_a_colouring_change_costs_with_and_without_the_cache() {
         let (device, queue) = device();
-        let cfg = crate::resources::presets::load_embedded_presets()
-            .expect("presets parse")
+        let cfg = crate::resources::presets::presets_and_test_scenes()
             .into_iter()
             .find(|c| c.flame.name == "Heighway Dragon")
-            .expect("the dragon preset");
+            .expect("the dragon's test scene");
 
         let time = |mut engines: Option<&mut crate::renderer::RenderEngines>, coloring: &str| {
             let mut c = cfg.clone();
@@ -18298,8 +18298,8 @@ fn distance(s, p) {
             );
         }
         assert_eq!(
-            seen, 27,
-            "expected 27 mode-D presets (four classical, two flame solids, three julia, one blob, one quaternion,              nine KIFS, four Mandelbox, three Mandelbulb), found {seen}"
+            seen, 11,
+            "expected 11 built-in mode-D presets (two flame attractors, two quaternion, three KIFS, two Mandelbox, two Mandelbulb), found {seen}"
         );
     }
 
@@ -18523,11 +18523,10 @@ fn distance(s, p) {
     fn render_the_solid_camera_angles_for_inspection() {
         let dir = std::path::Path::new("output/ifs");
         std::fs::create_dir_all(dir).expect("output dir");
-        let base = crate::resources::presets::load_embedded_presets()
-            .expect("presets parse")
+        let base = crate::resources::presets::presets_and_test_scenes()
             .into_iter()
             .find(|c| c.escape.formula == "ifs_flame_3d" && c.flame.transforms.len() == 20)
-            .expect("the sponge ships");
+            .expect("the sponge's test scene");
         let guard = global_registry();
         let ifs3 = crate::scene::ifs_analysis::analyse_3d(&base.flame, &guard).expect("qualifies");
         drop(guard);

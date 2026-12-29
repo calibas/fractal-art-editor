@@ -3590,7 +3590,7 @@ mod tests {
     /// The Mandelbulb preset path traced, undenoised, sampling adaptively
     /// at `threshold` levels.
     fn adaptive_config(threshold: f32) -> FractalConfig {
-        let mut c = crate::resources::load_presets_with_fallback().into_iter().find(|c| c.flame.name == "Mandelbulb").expect("the preset");
+        let mut c = crate::resources::presets::presets_and_test_scenes().into_iter().find(|c| c.flame.name == "Mandelbulb").expect("the preset");
         c.escape.solid_tier = RenderTier::PathTraced;
         c.escape.path.denoise = false;
         c.escape.path.noise_threshold = threshold;
@@ -3996,7 +3996,7 @@ mod tests {
             return;
         };
         let (w, h) = (128u32, 72u32);
-        let base = crate::resources::load_presets_with_fallback().into_iter().find(|c| c.flame.name == "Mandelbulb").expect("the preset");
+        let base = crate::resources::presets::presets_and_test_scenes().into_iter().find(|c| c.flame.name == "Mandelbulb").expect("the preset");
         let c = gate_variant(&base, "metal");
         let (_pt, palette) = config_palette(&device, &queue, &c);
         let [exposure, power] = crate::escape::path_core::path_settings(&c, 1.0).display;

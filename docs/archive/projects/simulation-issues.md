@@ -1,5 +1,9 @@
 # Simulation issues
 
+> **Archived 2026-12-28** -- finished: merged to `main` the same day (PR
+> #206), with `sim.custom_model` / `sim.custom_coloring` for scripts and
+> PNG export of configs past Latin-1.
+
 Reported by the formula sessions (the report as it came is at the end), each
 checked against the code on 2026-12-28. All seven are real, two of them wider
 than reported. Fixed on the branch `simulation-issues`.

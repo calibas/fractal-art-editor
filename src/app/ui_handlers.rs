@@ -109,7 +109,7 @@ impl App {
             #[cfg(target_arch = "wasm32")]
             {
                 if let Ok(json) = json {
-                    let filename = format!("{}.{}", config.flame.name.to_lowercase().replace(' ', "_"), crate::config::CONFIG_EXT);
+                    let filename = format!("{}.{}", crate::config::file_stem(&config.flame.name), crate::config::CONFIG_EXT);
                     if let Err(e) = trigger_browser_download(json.as_bytes(), &filename, "application/json") {
                         log::error!("Failed to trigger download: {}", e);
                     }
@@ -971,14 +971,7 @@ impl App {
         if ui_response.flame_xml_export_file_requested {
             let config = self.export_config();
             let xml = crate::flame_xml::write_flame_xml(&config);
-            let default_name = format!(
-                "{}.flame",
-                if config.flame.name.is_empty() {
-                    "fractal".to_string()
-                } else {
-                    config.flame.name.to_lowercase().replace(' ', "_")
-                }
-            );
+            let default_name = format!("{}.flame", crate::config::file_stem(&config.flame.name));
 
             #[cfg(not(target_arch = "wasm32"))]
             {

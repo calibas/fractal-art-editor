@@ -191,7 +191,10 @@ const DEPTH_PITCH: f32 = -0.9;
 /// half-scale `linear3D` maps), which a flat flame has no volume for.
 fn attractor_config(name: &str) -> Option<FractalConfig> {
     if name != "ifs_flame_3d" {
-        return crate::resources::presets::load_embedded_presets().ok()?.into_iter().find(|c| c.flame.name == "Sierpinski Gasket");
+        let mut c = crate::resources::presets::load_embedded_presets().ok()?.into_iter().find(|c| c.flame.name == "Sierpinski Gasket")?;
+        // The preset's relief is its own look, not the thing previewed.
+        c.escape.shading = Default::default();
+        return Some(c);
     }
     let mut c = FractalConfig::default();
     c.flame.name = "Sierpinski Tetrahedron".into();

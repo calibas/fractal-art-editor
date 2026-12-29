@@ -366,11 +366,11 @@ struct Preset {
 }
 
 /// The presets: Bristor's sets at his viewer's constants -- the 3D
-/// Bristorbrot, the square's Julia set at his README's picture (C =
-/// (-0.7, -0.35, 0.05, 0), rolled 27 degrees), the two cubes' Julia sets,
-/// and the quaternion sets beside them, q^2 + c and q^3 + c, Mandelbrot
-/// and Julia. (A quaternion set offset along the hidden axis is only
-/// smaller: every turn about the real axis is a symmetry.)
+/// Bristorbrot and the (zz)z cube's Julia set (rolled 27 degrees) -- and
+/// two quaternion sets beside them, q^2 + c's Mandelbrot and q^3 + c's
+/// Julia. (A quaternion set offset along the hidden axis is only smaller:
+/// every turn about the real axis is a symmetry.) The bundled ones have
+/// their own palette, lights and framing since 0.8.0.
 const PRESETS: &[Preset] = &[
     Preset {
         name: "Bristorbrot",
@@ -378,14 +378,6 @@ const PRESETS: &[Preset] = &[
         params: &[("formula", 0.0), ("julia", 0.0)],
         levels: 24.0,
         camera: (0.3, 1.6, 0.3, "-0.5"),
-        coloring: "ifs_level",
-    },
-    Preset {
-        name: "Bristorbrot Julia",
-        file: "solid-bristorbrot.rhai",
-        params: &[("formula", 0.0), ("julia", 1.0), ("c_w", -0.7), ("c_x", -0.35), ("c_y", 0.05), ("c_z", 0.0), ("roll", 27.0)],
-        levels: 48.0,
-        camera: (0.6, 2.2, 0.6, "0"),
         coloring: "ifs_level",
     },
     Preset {
@@ -397,35 +389,11 @@ const PRESETS: &[Preset] = &[
         coloring: "ifs_level",
     },
     Preset {
-        name: "Bristorbrot Julia, z(zz)",
-        file: "solid-bristorbrot.rhai",
-        params: &[("formula", 2.0), ("julia", 1.0), ("c_w", 0.15), ("c_x", 0.4), ("c_y", 0.05), ("c_z", 0.0), ("roll", 27.0)],
-        levels: 48.0,
-        camera: (0.6, 2.2, 0.6, "0"),
-        coloring: "ifs_level",
-    },
-    Preset {
         name: "Quaternionbrot",
         file: "solid-quaternionbrot.rhai",
         params: &[("power", 2.0), ("julia", 0.0)],
         levels: 24.0,
         camera: (0.3, 1.6, 0.3, "-0.5"),
-        coloring: "ifs_level",
-    },
-    Preset {
-        name: "Quaternionbrot Julia",
-        file: "solid-quaternionbrot.rhai",
-        params: &[("power", 2.0), ("julia", 1.0), ("c_w", -0.2), ("c_x", 0.65), ("c_y", 0.0), ("c_z", 0.0), ("roll", 27.0)],
-        levels: 48.0,
-        camera: (0.6, 2.2, 0.6, "0"),
-        coloring: "ifs_level",
-    },
-    Preset {
-        name: "Quaternionbrot Cubed",
-        file: "solid-quaternionbrot.rhai",
-        params: &[("power", 3.0), ("julia", 0.0)],
-        levels: 24.0,
-        camera: (0.3, 1.6, 0.5, "0"),
         coloring: "ifs_level",
     },
     Preset {

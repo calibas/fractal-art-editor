@@ -100,16 +100,19 @@ pub fn load_presets_with_fallback() -> Vec<FractalConfig> {
     }
 }
 
-/// The bundled presets, then the scenes tests still steer and render that
-/// have left them: the Sierpinski Tetrahedron and the Menger Sponge, the
-/// flame-attractor solids (`ifs_flame_3d`; the sponge all flat faces,
-/// its corners on the bounding sphere), kept in `tests/test_configs/`
-/// when they stopped being presets.
+/// The scenes tests steer and render, then the bundled presets: a scene is
+/// found before a preset of its name, so repainting or reframing a preset
+/// does not move what a test measures. In `tests/test_configs/`: the
+/// Sierpinski Tetrahedron and the Menger Sponge, flame-attractor solids
+/// that stopped being presets (`ifs_flame_3d`; the sponge all flat faces,
+/// its corners on the bounding sphere), and the Heighway Dragon, Mandelbox,
+/// Mandelbulb, Quaternion Julia and Douady Rabbit (a flame attractor of a
+/// `julia`) as the presets were before 0.8.0.
 #[cfg(test)]
 pub fn presets_and_test_scenes() -> Vec<FractalConfig> {
-    let mut scenes = load_embedded_presets().expect("presets parse");
     let solids = include_str!("../../tests/test_configs/ifs-solid-scenes.fae");
-    scenes.extend(FractalConfig::from_json_multi(solids).expect("the test scenes parse"));
+    let mut scenes = FractalConfig::from_json_multi(solids).expect("the test scenes parse");
+    scenes.extend(load_embedded_presets().expect("presets parse"));
     scenes
 }
 

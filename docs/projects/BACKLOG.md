@@ -73,7 +73,8 @@ Each blocks the items it names; most carry a recommendation in their doc.
 15. **Web app loading on demand**: is splitting off the language module
     and audio worth 1.7 of 6.5 MB gzip, or are variations-as-data
     enough; serve built-in variation files from `pkg/assets/` or the
-    API. Input from the size study. [wasm-modules.md](../experimental/wasm-modules.md) §"4", §"5".
+    API. Now part of [small-modules.md](small-modules.md) (2026-12-28), with
+    its decisions; the research is [wasm-modules.md](../experimental/wasm-modules.md) §"4", §"5".
 16. **Effect twins in a browser**: run them by hand -- now with the
     multi-pass ones (`distance_field`, Bloom's pyramids, Trails' history)
     on WebGPU. [rhai-plugins.md](../archive/projects/rhai-plugins.md) §"P2".
@@ -514,7 +515,7 @@ tracker's P9 has the table).
 - **Browser export gaps**: texture layers not generated; the custom-size
   export never run in a page ([v0.6.0-release.md](../archive/projects/v0.6.0-release.md)).
 - **Load on demand** (A variations as data, B a language module, C
-  wasm-split): see the size study and decision 15.
+  wasm-split): [small-modules.md](small-modules.md) and decision 15.
 - **`ship`'s stages**, found in the 0.6.0 run: not stages yet, the
   previews upload, and a curated sync that `deploy-api` skipped for want
   of `FFAPI_TOKEN`. (Its order is fixed: `deploy-web` accepts builds
