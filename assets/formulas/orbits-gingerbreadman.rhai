@@ -10,13 +10,13 @@
 // so its settings carry from map to map.
 
 const PARAMS = #{
-    size: #{ value: 2.75, min: 0.0, caption: "Size", hint: "The length the colouring reads as 1: the orbit, in the map's units, is divided by it before the colouring sees it" },
+    size: #{ value: 2.75, min: 0.0, caption: "Size", hint: "The length the coloring reads as 1: the orbit, in the map's units, is divided by it before the coloring sees it" },
     radius: #{ value: 1000.0, min: 0.0, caption: "Radius", hint: "An orbit that goes this far from the origin stops" },
 };
 
 const INFO = #{
     title: "Gingerbread Man (Orbits)",
-    description: "Gingerbread Man's orbits as an escape-time picture, for orbit trapping: they never escape, so it is seen through an orbit colouring -- Orbit Trap, which picking it sets, or the orbit averages. An escape-time colouring draws it black.",
+    description: "Gingerbread Man's orbits as an escape-time picture, for orbit trapping: they never escape, so it is seen through an orbit coloring -- Orbit Trap, which picking it sets, or the orbit averages. An escape-time coloring draws it black.",
     center: complex(2.5, 2.5), magn: 0.36363636363636365, maxiter: 200,
     coloring: "orbit_trap", coloring_params: #{ scale: 5.0 },
 };

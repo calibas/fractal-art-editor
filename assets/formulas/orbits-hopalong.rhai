@@ -14,13 +14,13 @@ const PARAMS = #{
     a: #{ value: 0.4, caption: "a", hint: "The constant y hops to, less x" },
     b: #{ value: 1.0, caption: "b", hint: "The slope inside the square root" },
     c: #{ value: 0.0, caption: "c", hint: "The offset inside the square root" },
-    size: #{ value: 1.0, min: 0.0, caption: "Size", hint: "The length the colouring reads as 1: the orbit, in the map's units, is divided by it before the colouring sees it" },
+    size: #{ value: 1.0, min: 0.0, caption: "Size", hint: "The length the coloring reads as 1: the orbit, in the map's units, is divided by it before the coloring sees it" },
     radius: #{ value: 1000.0, min: 0.0, caption: "Radius", hint: "An orbit that goes this far from the origin stops" },
 };
 
 const INFO = #{
     title: "Hopalong (Orbits)",
-    description: "Hopalong's orbits as an escape-time picture, for orbit trapping: they never escape, so it is seen through an orbit colouring -- Orbit Trap, which picking it sets, or the orbit averages. An escape-time colouring draws it black.",
+    description: "Hopalong's orbits as an escape-time picture, for orbit trapping: they never escape, so it is seen through an orbit coloring -- Orbit Trap, which picking it sets, or the orbit averages. An escape-time coloring draws it black.",
     center: complex(0.5, 0.5), magn: 1.0, maxiter: 200,
     coloring: "orbit_trap", coloring_params: #{ scale: 5.0 },
 };

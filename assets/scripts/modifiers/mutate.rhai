@@ -16,7 +16,7 @@ let strength = param("strength", 0.35, 0.0, 1.0);
 // What is allowed to change.
 let mode = param_choice(
     "mode",
-    ["Everything", "Shape", "Variations", "Weights", "Colours"],
+    ["Everything", "Shape", "Variations", "Weights", "Colors"],
     0,
 );
 
@@ -55,7 +55,7 @@ for i in 0..flame.transform_count() {
         t.weight = w;
     }
 
-    if all || mode == "Colours" {
+    if all || mode == "Colors" {
         let c = t.color + rand(-strength, strength) * 0.5;
         while c < 0.0 { c += 1.0; }
         while c > 1.0 { c -= 1.0; }

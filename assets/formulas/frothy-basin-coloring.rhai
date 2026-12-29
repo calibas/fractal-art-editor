@@ -13,7 +13,7 @@
 const PARAMS = #{
     a: #{ value: 1.028713768218725, caption: "a", hint: "The formula's a" },
     mapping: #{ value: 0, caption: "Mapping", choices: ["Once (3 basins)", "Twice (6 basins)"], hint: "The formula's Mapping" },
-    shade: #{ value: 0, caption: "Shade", choices: ["By count, to the band's length", "By count over the iteration limit"], hint: "Fractint's two schemes: the count up to the band's length (85 colours of 256 for three basins), or the count over the whole iteration limit (its alternate colouring)" },
+    shade: #{ value: 0, caption: "Shade", choices: ["By count, to the band's length", "By count over the iteration limit"], hint: "Fractint's two schemes: the count up to the band's length (85 colors of 256 for three basins), or the count over the whole iteration limit (its alternate coloring)" },
 };
 
 const INFO = #{ title: "Frothy Basin", region: "outside" };

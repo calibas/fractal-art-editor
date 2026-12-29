@@ -4609,7 +4609,7 @@ pub static PHYSARUM: ModelDef = ModelDef {
     name: "physarum",
     state: StateKind::Agents,
     display_name: "Physarum",
-    description: "Slime mould: thousands of agents lay a chemical trail and follow it, and \
+    description: "Slime mold: thousands of agents lay a chemical trail and follow it, and \
                   the feedback builds a transport network of filaments and junctions.",
     features: &[
         ModelFeature::NeedsRng,
@@ -5157,7 +5157,7 @@ pub static SANDPILE: ModelDef = ModelDef {
             "grains_log2",
             "Grains (2ⁿ)",
             "How many grains land on the seed, as a power of two. THE COST IS \
-                      QUADRATIC IN THE PICTURE'S RADIUS: measured, 2¹⁶ stabilises in 12,837 \
+                      QUADRATIC IN THE PICTURE'S RADIUS: measured, 2¹⁶ stabilizes in 12,837 \
                       rounds and 2²⁰ in 190,006, so raising this by one costs roughly twice \
                       the steps and needs a grid √2 wider. Raise Steps with it — a pile that \
                       runs out of steps is simply unfinished. 24 is the ceiling because the \
@@ -7395,7 +7395,7 @@ pub static ROSSLER: ModelDef = ModelDef {
             "D_u = D_v",
             "Diffusion of u and v, in the paper's units (domain length 10). Its \
                       Fig. 3 runs 0.003 to 0.048; above the Fig. 1(a) threshold the lattice \
-                      synchronises and there is no pattern.",
+                      synchronizes and there is no pattern.",
             Spec::float(0.017, 0.0, 0.1),
         ),
         ParamDef::new(

@@ -27,7 +27,7 @@ const PARAMS = #{
     },
     duv: #{
         value: 0.017, min: 0.0, max: 0.1, caption: "D_u = D_v",
-        hint: "Diffusion of u and v, in the paper's units (domain length 10). Its Fig. 3 runs 0.003 to 0.048; above the Fig. 1(a) threshold the lattice synchronises and there is no pattern.",
+        hint: "Diffusion of u and v, in the paper's units (domain length 10). Its Fig. 3 runs 0.003 to 0.048; above the Fig. 1(a) threshold the lattice synchronizes and there is no pattern.",
     },
     dw: #{
         value: 1.25, min: 0.0, max: 3.0, caption: "D_w",

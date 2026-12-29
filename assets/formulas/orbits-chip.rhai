@@ -14,13 +14,13 @@ const PARAMS = #{
     a: #{ value: -15.0, caption: "a", hint: "The constant y hops to, less x" },
     b: #{ value: -19.0, caption: "b", hint: "The first logarithm's slope, and the second's offset" },
     c: #{ value: 1.0, caption: "c", hint: "The first logarithm's offset, and the second's slope" },
-    size: #{ value: 220.0, min: 0.0, caption: "Size", hint: "The length the colouring reads as 1: the orbit, in the map's units, is divided by it before the colouring sees it" },
+    size: #{ value: 220.0, min: 0.0, caption: "Size", hint: "The length the coloring reads as 1: the orbit, in the map's units, is divided by it before the coloring sees it" },
     radius: #{ value: 10000.0, min: 0.0, caption: "Radius", hint: "An orbit that goes this far from the origin stops" },
 };
 
 const INFO = #{
     title: "Chip (Orbits)",
-    description: "Chip's orbits as an escape-time picture, for orbit trapping: they never escape, so it is seen through an orbit colouring -- Orbit Trap, which picking it sets, or the orbit averages. An escape-time colouring draws it black.",
+    description: "Chip's orbits as an escape-time picture, for orbit trapping: they never escape, so it is seen through an orbit coloring -- Orbit Trap, which picking it sets, or the orbit averages. An escape-time coloring draws it black.",
     center: complex(-7.5, -7.5), magn: 0.01809954751131222, maxiter: 200,
     coloring: "orbit_trap", coloring_params: #{ scale: 5.0 },
 };

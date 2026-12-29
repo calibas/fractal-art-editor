@@ -12,7 +12,7 @@ const PARAMS = #{
         choices: ["First (v0)", "Second (v1)", "Both, xored", "The cell's column", "The cell's row"],
         hint: "Which of the formula's words to draw: the cipher's outputs, or the cell it enciphered",
     },
-    bits: #{ value: 8, min: 1, max: 24, caption: "Bits", hint: "The word's bits kept: 1 is two colours, 8 is 256" },
+    bits: #{ value: 8, min: 1, max: 24, caption: "Bits", hint: "The word's bits kept: 1 is two colors, 8 is 256" },
     from: #{
         value: 0,
         caption: "From",
@@ -23,7 +23,7 @@ const PARAMS = #{
 
 const INFO = #{
     title: "XTEA Bits",
-    description: "The XTEA Noise formula's output words as colour: one of them, or both xored, cut to its top or bottom bits.",
+    description: "The XTEA Noise formula's output words as color: one of them, or both xored, cut to its top or bottom bits.",
 };
 
 fn finish(s, z, p, ctx) {

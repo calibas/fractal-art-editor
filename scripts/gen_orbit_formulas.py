@@ -14,19 +14,19 @@ import sys
 import textwrap
 
 NEVER = ("Its orbits never leave, so this is not the usual escape-time picture: "
-         "the colouring reads where each pixel's orbit goes -- Orbit Trap (a point "
+         "the coloring reads where each pixel's orbit goes -- Orbit Trap (a point "
          "trap at Scale 5 rings the islands), the averages -- and the Radius only "
          "stops one that runs off.")
 ATTRACTOR = ("Its orbits never leave: they fall onto its {onto}, so this is not the "
-             "usual escape-time picture: the colouring reads how each pixel's orbit "
+             "usual escape-time picture: the coloring reads how each pixel's orbit "
              "gets there -- Orbit Trap, the averages -- and the Radius only stops one "
              "that runs off.")
 CHAOTIC = ("Its orbits never leave: every start falls onto the same chaotic "
-           "attractor, so what the colouring reads is mostly where on it the passes "
+           "attractor, so what the coloring reads is mostly where on it the passes "
            "leave each orbit, and the picture is grainy, with structure only where "
            "orbits take long to arrive. The Radius only stops one that runs off.")
 KAM = ("Orbits outside its tori run off, so there this is an escape-time picture, "
-       "the count; inside, the colouring reads where each pixel's orbit goes -- "
+       "the count; inside, the coloring reads where each pixel's orbit goes -- "
        "Orbit Trap, the averages.")
 
 SIGN = """// Fractint's sign: 0 at 0.
@@ -140,7 +140,7 @@ MAPS = [
     let h = s.h;
     s.z = complex(sin(p.a * y) - h * cos(p.b * x), h * sin(p.c * x) - cos(p.d * y));
     s.h = sin(x);""",
-         text=CHAOTIC + " It is a 3D map: each pixel is a start's (x, y), its z the Start z, and the colouring reads the orbit's (x, y).",
+         text=CHAOTIC + " It is a 3D map: each pixel is a start's (x, y), its z the Start z, and the coloring reads the orbit's (x, y).",
          view=((0.0, 0.0), 4.0), radius='1000.0', sign=None, three=True),
     dict(file='rossler-attractor', title='Rossler Attractor', fn='rossler_orbit',
          maps=["x' = x - (y + z) dt,", "y' = y + (x + a y) dt,", "z' = z + (b + z (x - c)) dt"], note=None,
@@ -154,7 +154,7 @@ MAPS = [
     let h = s.h;
     s.z = complex(x - (y + h) * p.dt, y + (x + p.a * y) * p.dt);
     s.h = h + (p.b + h * (x - p.c)) * p.dt;""",
-         text=ATTRACTOR.format(onto='attractor') + " It is a 3D map: each pixel is a start's (x, y), its z the Start z, and the colouring reads the orbit's (x, y).",
+         text=ATTRACTOR.format(onto='attractor') + " It is a 3D map: each pixel is a start's (x, y), its z the Start z, and the coloring reads the orbit's (x, y).",
          view=((0.0, 10.0), 60.0), radius='1000.0', sign=None, three=True),
 ]
 
@@ -179,14 +179,14 @@ for m in MAPS:
     lead = f"{m['title']}'s orbits as an escape-time picture: each pixel starts an orbit of the map"
     head = wrap(lead) + '\n' + ''.join(f'//   {line}\n' for line in m['maps'])
     tail = (f"{m['note'] + ' ' if m['note'] else ''}(Iterated Dynamics' `{m['fn']}`; the flame variation "
-            f"`variation-{name}.rhai` draws the orbits themselves). {m['text']} The colouring reads the "
+            f"`variation-{name}.rhai` draws the orbits themselves). {m['text']} The coloring reads the "
             f"orbit divided by Size, so its settings carry from map to map.")
     tail = tail[0].upper() + tail[1:] if not m['note'] else tail
     head += wrap(tail) + '\n'
     params = ''.join(f'    {k}: #{{ value: {v}, caption: "{cap}", hint: "{hint}" }},\n' for k, v, cap, hint in m['params'])
     params += m.get('extra', '')
-    params += (f'    size: #{{ value: {SIZES[name]}, min: 0.0, caption: "Size", hint: "The length the colouring reads as 1: '
-               f'the orbit, in the map\'s units, is divided by it before the colouring sees it" }},\n')
+    params += (f'    size: #{{ value: {SIZES[name]}, min: 0.0, caption: "Size", hint: "The length the coloring reads as 1: '
+               f'the orbit, in the map\'s units, is divided by it before the coloring sees it" }},\n')
     params += (f'    radius: #{{ value: {m["radius"]}, min: 0.0, caption: "Radius", hint: "An orbit that goes this far from '
                f'the origin stops" }},\n')
     (cx, cy), height = m['view']

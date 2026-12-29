@@ -47,7 +47,7 @@ const PARAMS = #{
 const INFO = #{
     title: "Physarum",
     id: "physarum",
-    description: "Slime mould: thousands of agents lay a chemical trail and follow it, and the feedback builds a transport network of filaments and junctions.",
+    description: "Slime mold: thousands of agents lay a chemical trail and follow it, and the feedback builds a transport network of filaments and junctions.",
     dt: 1.0,
     max_dt: 1.0,
     steps: 600,
