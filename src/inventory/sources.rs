@@ -261,6 +261,23 @@ pub(super) fn escape(out: &mut Vec<Entry>) {
     for c in crate::escape::ifs::IFS_COLORINGS {
         push(Kind::SolidColoring, c.name, c.display_name);
     }
+    // The presets after the first, which choosing the formula applies.
+    let formulas = crate::escape::FORMULAS.iter().map(|f| (f.name, f.display_name, f.presets));
+    let fields = crate::escape::fields::FIELDS.iter().map(|f| (f.name, f.display_name, f.presets));
+    for (name, title, presets) in formulas.chain(fields) {
+        for p in presets.iter().skip(1) {
+            out.push(recipe(Kind::EscapePreset, name, title, p.name, p.name));
+        }
+    }
+}
+
+/// A built-in's preset: listed under its name and the built-in's, so a
+/// search for either finds it and a formula's stand together.
+fn recipe(kind: Kind, of: &str, of_title: &str, name: &str, title: &str) -> Entry {
+    let group = Group { order: 0, label: t!(kind.label_key()).to_string() };
+    let mut e = entry(kind, EntryKey::Recipe(kind, of.to_string(), name.to_string()), &format!("{of_title}: {title}"), group, Origin::Builtin);
+    e.description = t!("catalog.preset_of", name = of_title).to_string();
+    e
 }
 
 // -------------------------------------------------------------- simulation
@@ -282,6 +299,16 @@ pub(super) fn simulation(out: &mut Vec<Entry>) {
     }
     for c in crate::sim::COLORINGS {
         push(Kind::SimColoring, c.name, c.display_name, c.description);
+    }
+    for m in crate::sim::MODELS {
+        for p in m.presets {
+            out.push(recipe(Kind::SimPreset, m.name, m.display_name, p.name, p.display_name));
+        }
+    }
+    for p in crate::sim::LAYERED_PRESETS {
+        let mut e = recipe(Kind::SimPreset, "", &t!("catalog.layered"), p.name, p.display_name);
+        e.description = p.description.to_string();
+        out.push(e);
     }
 }
 

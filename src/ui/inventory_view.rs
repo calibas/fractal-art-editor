@@ -147,9 +147,9 @@ pub struct Filters {
 // --------------------------------------------------------------- categories
 
 /// The escape-time catalog's categories: its kinds.
-const ESCAPE: [Kind; 5] = [Kind::Formula, Kind::Coloring, Kind::Field, Kind::FieldColoring, Kind::FormulaFile];
+const ESCAPE: [Kind; 6] = [Kind::Formula, Kind::EscapePreset, Kind::Coloring, Kind::Field, Kind::FieldColoring, Kind::FormulaFile];
 const SOLIDS: [Kind; 2] = [Kind::Solid, Kind::SolidColoring];
-const SIMULATION: [Kind; 2] = [Kind::SimModel, Kind::SimColoring];
+const SIMULATION: [Kind; 3] = [Kind::SimModel, Kind::SimPreset, Kind::SimColoring];
 const SCRIPTS: [Kind; 4] = [Kind::Generator, Kind::Modifier, Kind::ScriptLibrary, Kind::Track];
 /// The effects' categories, as the catalogs spell them.
 const EFFECT_CATEGORIES: [(&str, &str); 2] = [("color", "inventory.effect_category.color"), ("density", "inventory.effect_category.density")];
@@ -566,7 +566,7 @@ mod tests {
         let solids = online_lists(Family::Fractals, &Filters { category: Some(3), ..Default::default() }, false);
         assert_eq!(solids, vec![OnlineList { kind: Kind::Fractal, scope: Scope::Curated, category: Some("solid") }]);
         assert_eq!(fractal_words("solid"), vec![("engine".to_string(), "escape".to_string()), ("dimension".to_string(), "3".to_string())]);
-        let colorings = online_lists(Family::Escape, &Filters { category: Some(1), ..Default::default() }, false);
+        let colorings = online_lists(Family::Escape, &Filters { category: Some(2), ..Default::default() }, false);
         assert!(!colorings.is_empty() && colorings.iter().all(|l| l.kind == Kind::Coloring), "{colorings:?}");
     }
 

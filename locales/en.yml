@@ -3363,6 +3363,7 @@ inventory:
     variation: "Variation"
     effect: "Effect"
     formula: "Formula"
+    preset: "Preset"
     coloring: "Coloring"
     field: "Field"
     field_coloring: "Field Coloring"
@@ -3476,6 +3477,8 @@ manage:
 catalog:
   search: "Search"
   filter_category: "Category"
+  preset_of: "A preset of %{name}: a view, coloring and settings that suit it."
+  layered: "Layered"
   seamless: "Seamless"
   seamless_note: "\u221e Seamless: its ends meet, so it repeats without a line."
   with_ends: "With ends that differ"

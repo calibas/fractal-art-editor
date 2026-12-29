@@ -139,6 +139,20 @@ pub(crate) fn choose_formula(config_manager: &mut ConfigManager, f: &'static cra
     }
 }
 
+/// A formula's or a field's preset from outside the panel (the Catalog),
+/// by name.
+pub(crate) fn use_preset(config_manager: &mut ConfigManager, of: &str, preset: &str) {
+    if let Some(f) = crate::escape::fields::get_field(of) {
+        if let Some(p) = f.presets.iter().find(|p| p.name == preset) {
+            let _ = apply_field_preset(config_manager, f, p);
+        }
+    } else if let Some(f) = crate::escape::FORMULAS.iter().find(|f| f.name == of) {
+        if let Some(p) = f.presets.iter().find(|p| p.name == preset) {
+            let _ = apply_preset(config_manager, f, p);
+        }
+    }
+}
+
 /// Choosing a mode B field: as a formula, its natural view and term
 /// count are its own.
 pub(crate) fn choose_field(config_manager: &mut ConfigManager, f: &'static crate::escape::fields::FieldDef) {

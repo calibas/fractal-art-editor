@@ -75,6 +75,19 @@ const SIM_STEPS: u32 = 25_000;
 /// A simulation preview's grid side, in cells (the picture is the
 /// preview's size, the grid resolved down to it).
 const SIM_GRID: u32 = 512;
+
+/// The models that sum a wide disc round every cell: a step costs 2 to 22 ms
+/// on [`SIM_GRID`] (the rest, 0.04 to 1), so a preset of theirs took 10 to
+/// 45 s to preview. Their bands are formed after a few hundred steps, and
+/// show the better for a smaller grid.
+const WIDE_MODELS: [&str; 2] = ["lattice4", "turing"];
+/// A preset of theirs: the steps and the grid. At most 3 s.
+const WIDE_STEPS: u32 = 500;
+const WIDE_GRID: u32 = 256;
+
+/// A preset of more steps than this has no preview: at [`SIM_STEPS`] it is
+/// still a flat field (the Rössler lattice's two million).
+const SIM_TOO_LONG: u32 = 1_000_000;
 /// A variation's preview's zoom: the frame about 4.4 units wide, so the
 /// square it starts from fills half of it and most variations land within
 /// it (the far-flung ones show their core).
@@ -223,7 +236,7 @@ fn is_attractor(name: &str) -> bool {
 fn configs(e: &Entry, ctx: &egui::Context, palettes: &[crate::scene::palette::Palette]) -> Option<Vec<FractalConfig>> {
     let gpu = matches!(e.kind, Kind::Variation | Kind::Effect | Kind::Formula | Kind::Coloring | Kind::Field | Kind::FieldColoring | Kind::Solid | Kind::SolidColoring | Kind::SimModel | Kind::SimColoring);
     let plugin = if gpu { plugin_for(e) } else { None };
-    let usable = e.installed && (matches!(e.key, EntryKey::Registered(..)) || plugin.is_some());
+    let usable = e.installed && (matches!(e.key, EntryKey::Registered(..) | EntryKey::Recipe(..)) || plugin.is_some());
     match e.kind {
         Kind::Variation if usable => {
             let name = plugin.as_ref().map(|p| p.key.clone()).or_else(|| super::inventory::applied_name(e))?;
@@ -251,7 +264,7 @@ fn configs(e: &Entry, ctx: &egui::Context, palettes: &[crate::scene::palette::Pa
             let after = cm.active_config().clone();
             (after.color_effects.len() != before.color_effects.len() || after.density_effects.len() != before.density_effects.len()).then(|| vec![before, after])
         }
-        Kind::Formula | Kind::Coloring | Kind::Field | Kind::FieldColoring | Kind::Solid | Kind::SolidColoring | Kind::SimModel | Kind::SimColoring if usable => {
+        Kind::Formula | Kind::Coloring | Kind::Field | Kind::FieldColoring | Kind::Solid | Kind::SolidColoring | Kind::SimModel | Kind::SimColoring | Kind::EscapePreset | Kind::SimPreset if usable => {
             let mut cm = ConfigManager::new(FractalConfig::default());
             // A colouring draws something: the default formula, field or
             // solid first (a built-in's pick does this itself; a file's
@@ -318,10 +331,17 @@ fn configs(e: &Entry, ctx: &egui::Context, palettes: &[crate::scene::palette::Pa
             }
             let mut config = cm.active_config().clone();
             if config.render_mode == crate::scene::transforms::RenderMode::Simulation {
-                config.sim.steps = config.sim.steps.min(SIM_STEPS);
+                let sim = &config.sim;
+                let preset = e.kind == Kind::SimPreset;
+                if preset && sim.steps > SIM_TOO_LONG {
+                    return None;
+                }
+                let wide = preset && (WIDE_MODELS.contains(&sim.model.as_str()) || sim.layers.iter().any(|l| WIDE_MODELS.contains(&l.model.as_str())));
                 // The grid the presets were measured at the scale of: on
                 // the preview's own 256 cells SmoothLife's gliders die.
-                config.sim.grid = crate::config::sim::SimGrid { width: SIM_GRID, height: SIM_GRID };
+                let (steps, grid) = if wide { (WIDE_STEPS, WIDE_GRID) } else { (SIM_STEPS, SIM_GRID) };
+                config.sim.steps = config.sim.steps.min(steps);
+                config.sim.grid = crate::config::sim::SimGrid { width: grid, height: grid };
             }
             // The default palette's black end on the black background hid
             // whatever an entry draws at index 0 (an orbit trap near the
@@ -844,7 +864,8 @@ mod inspection {
     /// Renders previews for a look, through the preview path itself, into
     /// `output/previews/`: one PNG an entry and a contact sheet.
     /// `PREVIEWS="variation:swirl;effect:vignette;formula:mandelbrot"`, or
-    /// a sample of every kind when unset.
+    /// a sample of every kind when unset. `sim_preset:*` is every one of a
+    /// kind; a preset is `escape_preset:mandelbrot/Seahorse Valley`.
     #[test]
     #[ignore = "inspection; needs a GPU"]
     fn render_previews_for_inspection() {
@@ -871,18 +892,32 @@ mod inspection {
             "solid_coloring" => Some(Kind::SolidColoring),
             "generator" => Some(Kind::Generator),
             "modifier" => Some(Kind::Modifier),
+            "escape_preset" => Some(Kind::EscapePreset),
+            "sim_preset" => Some(Kind::SimPreset),
             _ => None,
+        };
+        let name_of = |e: &Entry| match &e.key {
+            EntryKey::Registered(_, n) => n.clone(),
+            EntryKey::File { file, .. } => file.trim_end_matches(".rhai").to_string(),
+            EntryKey::Recipe(_, of, n) => format!("{of}/{n}"),
+            _ => String::new(),
         };
         let dir = std::path::Path::new("output/previews");
         std::fs::create_dir_all(dir).unwrap();
-        let mut sheet: Vec<image::RgbaImage> = Vec::new();
+        let mut picked: Vec<(&str, &Entry)> = Vec::new();
         for item in wanted.split(';').filter(|s| !s.is_empty()) {
             let (k, name) = item.split_once(':').expect("kind:name");
             let kind = kind_of(k).unwrap_or_else(|| panic!("kind {k}"));
-            let e = entries
-                .iter()
-                .find(|e| e.kind == kind && (e.key == EntryKey::Registered(kind, name.into()) || matches!(&e.key, EntryKey::File { file, .. } if file.trim_end_matches(".rhai") == name)))
-                .unwrap_or_else(|| panic!("no {item}"));
+            let before = picked.len();
+            // One of a name, but every one of a kind.
+            let many = if name == "*" { usize::MAX } else { 1 };
+            picked.extend(entries.iter().filter(|e| e.kind == kind && (name == "*" || name_of(e) == name)).take(many).map(|e| (k, e)));
+            assert!(picked.len() > before, "no {item}");
+        }
+        let mut sheet: Vec<image::RgbaImage> = Vec::new();
+        for (k, e) in picked {
+            let name = name_of(e).replace(['/', ' ', ','], "_");
+            let item = format!("{k}:{name}");
             if super::super::inventory::compile_pending(e) {
                 super::super::inventory::compile_requested();
             }

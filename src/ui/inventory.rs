@@ -1462,6 +1462,8 @@ pub(crate) fn use_entry_with(e: &Entry, plugin: Option<crate::storage::library::
             }
         },
         (_, Kind::SimColoring) => super::sim_panel::choose_base_coloring(cm, &name, plugin.as_ref()),
+        (EntryKey::Recipe(_, of, preset), Kind::EscapePreset) => super::escape_panel::use_preset(cm, of, preset),
+        (EntryKey::Recipe(_, of, preset), Kind::SimPreset) => super::sim_panel::use_preset(cm, of, preset),
         _ => {}
     }
 }
@@ -1486,6 +1488,39 @@ mod tests {
             let _ = applied_name(e);
         }
         drop(guard);
+    }
+
+    /// The built-ins' own presets are entries: each found by its name or
+    /// its formula's or model's, and its Use gives that whole picture in
+    /// one undo step, whatever was there (a layered simulation gives way
+    /// to a model's).
+    #[test]
+    fn a_built_ins_presets_are_found_and_used() {
+        use crate::scene::transforms::RenderMode;
+        let entries = inventory::scan(&crate::scene::palette::global_palette_library().read().unwrap().clone(), inventory::Online::default());
+        let ctx = egui::Context::default();
+        let recipes: Vec<&Entry> = entries.iter().filter(|e| matches!(e.key, EntryKey::Recipe(..))).collect();
+        assert!(recipes.iter().any(|e| e.kind == Kind::EscapePreset && e.matches("seahorse") && e.matches("mandelbrot")));
+        let mut layered = ConfigManager::new(FractalConfig::default());
+        super::super::sim_panel::use_preset(&mut layered, "", crate::sim::LAYERED_PRESETS[0].name);
+        let base = layered.active_config().clone();
+        assert!(base.sim.layers.len() > 1);
+        for e in recipes {
+            let EntryKey::Recipe(_, of, name) = &e.key else { unreachable!() };
+            let mut cm = ConfigManager::new(base.clone());
+            use_entry(e, &ctx, &mut cm);
+            assert_eq!(cm.history_len(), ConfigManager::new(base.clone()).history_len() + 1, "{}: one undo step", e.title);
+            let c = cm.active_config();
+            if e.kind == Kind::EscapePreset {
+                assert_eq!((c.render_mode, &c.escape.formula), (RenderMode::Escape, of), "{}", e.title);
+            } else if let Some(m) = crate::sim::MODELS.iter().find(|m| m.name == of) {
+                let p = m.preset(name).expect("the model's");
+                assert_eq!((c.render_mode, &c.sim.model, c.sim.layers.len(), c.sim.steps), (RenderMode::Simulation, of, 0, p.steps), "{}", e.title);
+                assert!(p.params.iter().all(|(k, v)| c.sim.model_params.get(*k).copied().unwrap_or(*v) == *v), "{}", e.title);
+            } else {
+                assert!(c.sim.layers.len() > 1, "{}", e.title);
+            }
+        }
     }
 
     /// A failed download is asked for no more and says why; asking again
