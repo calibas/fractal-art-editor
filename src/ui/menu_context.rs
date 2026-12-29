@@ -93,10 +93,10 @@ pub struct MenuActions {
     pub simulation: SimulationMenuActions,
     /// Menu-bar Fly Mode toggle button was clicked this frame.
     pub fly_mode_toggle: bool,
-    /// The mode a Mode-menu row asked for this frame, if any. One
-    /// field rather than a flag per mode: with four modes the flags
-    /// were about to become four booleans that must not disagree.
-    pub set_mode: Option<RenderMode>,
+    /// What a mode-menu row asked for this frame, if any. One field
+    /// rather than a flag per row, which would be booleans that must not
+    /// disagree.
+    pub set_mode: Option<super::render_mode::ModeChoice>,
 }
 
 /// Read-only state needed by menus to determine enabled/disabled state
@@ -127,6 +127,9 @@ pub struct MenuState {
     /// not tell Escape and Simulation from 3D -- so the View menu drew
     /// "3D Mode" as selected in both, and Fly Mode stayed enabled.
     pub render_mode: RenderMode,
+    /// What the mode button names: the mode, the escape engine's told
+    /// apart by its formula.
+    pub choice: super::render_mode::ModeChoice,
     /// Whether the camera the viewport shows flies
     /// (`visibility::fly_mode`): every 3D camera's, which the render mode
     /// alone does not settle -- escape mode is 3D for a solid and a

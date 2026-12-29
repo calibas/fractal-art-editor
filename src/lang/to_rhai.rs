@@ -76,7 +76,7 @@ impl P {
 /// `//`) open the file as comments.
 pub fn formula(p: &Program, header: &[String]) -> R<String> {
     if p.kind != EntryKind::Formula {
-        return Err("a colouring is not a formula".into());
+        return Err("a coloring is not a formula".into());
     }
     Printer::new(p).file(header)
 }
@@ -87,7 +87,7 @@ pub fn formula(p: &Program, header: &[String]) -> R<String> {
 /// p)` its `final:`, which returns `#index` (with `#solid`, a map).
 pub fn coloring(p: &Program, header: &[String]) -> R<String> {
     if p.kind != EntryKind::Coloring {
-        return Err("a formula is not a colouring".into());
+        return Err("a formula is not a coloring".into());
     }
     Printer::new(p).file(header)
 }
@@ -1033,9 +1033,9 @@ impl<'p> Printer<'p> {
             Predef::DrawU32 => P::atom("rand_u32()"),
             Predef::Accum => self.ctx_field("accum"),
             Predef::Weight => self.ctx_field("weight"),
-            Predef::VarColor => return Err("a flame variation's colour is written in its result, `#{ z, color }`".into()),
+            Predef::VarColor => return Err("a flame variation's color is written in its result, `#{ z, color }`".into()),
             Predef::VarHide => return Err("a flame variation hides its point in its result, `#{ z, hide }`".into()),
-            Predef::VarRgbR | Predef::VarRgbG | Predef::VarRgbB => return Err("a flame variation's direct colour is written in its result, `#{ z, rgb }`".into()),
+            Predef::VarRgbR | Predef::VarRgbG | Predef::VarRgbB => return Err("a flame variation's direct color is written in its result, `#{ z, rgb }`".into()),
             Predef::Coef(_) => return Err("a flame variation's transform's coefficients are `ctx.a` .. `ctx.f`".into()),
             Predef::Camera(_) => return Err("a flame variation's camera is `ctx.camera_x` .. `ctx.perspective`".into()),
             Predef::PointW | Predef::WOut => return Err("a 3D variation's 4th coordinate is `ctx.w` and `#{ z, w }`".into()),
@@ -1082,7 +1082,7 @@ impl<'p> Printer<'p> {
                 self.ctx = true;
                 P::atom("complex(ctx.angle, 0.0)")
             }
-            Predef::Index | Predef::Solid => return Err(format!("{q:?} is a colouring's, in `final:`")),
+            Predef::Index | Predef::Solid => return Err(format!("{q:?} is a coloring's, in `final:`")),
             Predef::DZ if self.fun == Fun::Perturb => P::atom("d.dz"),
             Predef::DPixel if self.fun == Fun::Perturb => P::atom("d.dpixel"),
             Predef::DZ | Predef::DPixel => return Err("`#dz` and `#dpixel` belong to the perturbation equations".into()),

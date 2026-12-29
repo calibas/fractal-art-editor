@@ -45,8 +45,8 @@ pub static ONION: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsTransform, Feature::AlwaysZ],
     parameters: &[
-        param!("centre_x", "Centre X", unlimited_float, 0.0, -5.0, 5.0, "X coordinate of the sphere center."),
-        param!("centre_y", "Centre Y", unlimited_float, 0.0, -5.0, 5.0, "Y coordinate of the sphere center."),
+        param!("centre_x", "Center X", unlimited_float, 0.0, -5.0, 5.0, "X coordinate of the sphere center."),
+        param!("centre_y", "Center Y", unlimited_float, 0.0, -5.0, 5.0, "Y coordinate of the sphere center."),
     ],
     init_param_count: 0,
     wgsl_init: None,

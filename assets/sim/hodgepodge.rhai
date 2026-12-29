@@ -17,11 +17,11 @@ const PARAMS = #{
     },
     k1: #{
         value: 2.0, min: 1.0, max: 16.0, caption: "k₁",
-        hint: "Divides a neighbour count when a healthy cell catches the infection — the ill count under Gerhardt–Schuster's rule, the infected count under Dewdney's, which is one of the three places the two differ. Larger values make infection harder to catch.",
+        hint: "Divides a neighbor count when a healthy cell catches the infection — the ill count under Gerhardt–Schuster's rule, the infected count under Dewdney's, which is one of the three places the two differ. Larger values make infection harder to catch.",
     },
     k2: #{
         value: 3.0, min: 1.0, max: 16.0, caption: "k₂",
-        hint: "Divides the other neighbour count — infected under Gerhardt–Schuster, ill under Dewdney. With k₁ it sets how readily waves nucleate.",
+        hint: "Divides the other neighbor count — infected under Gerhardt–Schuster, ill under Dewdney. With k₁ it sets how readily waves nucleate.",
     },
     g: #{
         value: 25.0, min: 1.0, max: 200.0, caption: "g (rate)",
@@ -29,7 +29,7 @@ const PARAMS = #{
     },
     variant: #{
         value: 0, choices: ["Gerhardt–Schuster", "Dewdney"], caption: "Rule",
-        hint: "Which published rule to run. Gerhardt–Schuster is the 1989 paper's own: k₁ divides the ill count, and an infected cell averages the states of the infected cells around it. Dewdney's is the version that circulated afterwards — the counts swapped, and the average taken over every neighbour — and gives coarser, rounder scrolls.",
+        hint: "Which published rule to run. Gerhardt–Schuster is the 1989 paper's own: k₁ divides the ill count, and an infected cell averages the states of the infected cells around it. Dewdney's is the version that circulated afterwards — the counts swapped, and the average taken over every neighbor — and gives coarser, rounder scrolls.",
     },
 };
 const INFO = #{

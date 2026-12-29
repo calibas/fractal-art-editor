@@ -336,10 +336,10 @@ pub fn unknown_names(config: &crate::config::FractalConfig) -> Vec<String> {
                     || crate::escape::ifs::IFS_COLORINGS.iter().any(|c| c.name == name)
             };
             if !colouring(&e.coloring) {
-                out.push(why(format!("escape colouring `{}`", e.coloring), crate::escape::custom::failure(&e.coloring)));
+                out.push(why(format!("escape coloring `{}`", e.coloring), crate::escape::custom::failure(&e.coloring)));
             }
             if !e.layer.coloring.is_empty() && !colouring(&e.layer.coloring) {
-                out.push(format!("escape colouring layer `{}`", e.layer.coloring));
+                out.push(format!("escape coloring layer `{}`", e.layer.coloring));
             }
             if !e.lens.is_empty() && crate::variations::global_registry().get(&e.lens).is_none() {
                 out.push(format!("escape lens `{}`", e.lens));
@@ -364,12 +364,12 @@ pub fn unknown_names(config: &crate::config::FractalConfig) -> Vec<String> {
             }
             if s.color_layers.is_empty() {
                 if !colouring(&s.coloring) {
-                    out.push(why(format!("simulation colouring `{}`", s.coloring), crate::sim::custom::failure(&s.coloring)));
+                    out.push(why(format!("simulation coloring `{}`", s.coloring), crate::sim::custom::failure(&s.coloring)));
                 }
             } else {
                 for l in &s.color_layers {
                     if !colouring(&l.coloring) {
-                        out.push(why(format!("simulation colouring `{}`", l.coloring), crate::sim::custom::failure(&l.coloring)));
+                        out.push(why(format!("simulation coloring `{}`", l.coloring), crate::sim::custom::failure(&l.coloring)));
                     }
                 }
             }
@@ -440,7 +440,7 @@ impl std::fmt::Display for RenderError {
         match self {
             RenderError::NoPaletteFound => write!(f, "No palette found"),
             RenderError::PixelReadFailed(msg) => write!(f, "Failed to read pixels: {}", msg),
-            RenderError::Cancelled => write!(f, "Render cancelled"),
+            RenderError::Cancelled => write!(f, "Render canceled"),
             RenderError::OutOfMemory(what) => write!(
                 f,
                 "the GPU ran out of memory ({what}); try a smaller size or less antialiasing"

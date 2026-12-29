@@ -44,7 +44,7 @@ const PARAMS = #{
 const INFO = #{
     title: "Relief",
     id: "relief",
-    description: "One channel as a height, smoothed and lit: grey, centred on mid-grey, for the colour stack under Hard light, where it shades whatever is beneath. Add it with Add relief.",
+    description: "One channel as a height, smoothed and lit: gray, centered on mid-gray, for the color stack under Hard light, where it shades whatever is beneath. Add it with Add relief.",
 };
 
 fn cell_color(cell, p) {

@@ -13,17 +13,17 @@ const PARAMS = #{
     trap_x: #{
         value: 0.0, min: -4.0, max: 4.0,
         caption: "Trap X",
-        hint: "The trap's centre, as Visions of Chaos names it. Circles and rings read it with X and Y swapped, as the original does, so the default puts them at (0.5, 0) and squares at (0, 0.5). Crosses and stalks do not use it.",
+        hint: "The trap's center, as Visions of Chaos names it. Circles and rings read it with X and Y swapped, as the original does, so the default puts them at (0.5, 0) and squares at (0, 0.5). Crosses and stalks do not use it.",
     },
     trap_y: #{
         value: 0.5, min: -4.0, max: 4.0,
         caption: "Trap Y",
-        hint: "The trap's centre, as Visions of Chaos names it (see Trap X).",
+        hint: "The trap's center, as Visions of Chaos names it (see Trap X).",
     },
     circle_size: #{
         value: 0.5, min: 0.001, max: 4.0,
         caption: "Circle radius",
-        hint: "Circles: how far from the centre an iterate is caught.",
+        hint: "Circles: how far from the center an iterate is caught.",
     },
     cross_size: #{
         value: 0.05, min: 0.001, max: 4.0,
@@ -52,7 +52,7 @@ const PARAMS = #{
     },
 };
 
-const INFO = #{ title: "Visions of Chaos Traps", description: "Visions of Chaos orbit traps: the orbit stops at the first iterate a trap catches, grey by how close it came; one that escapes uncaught takes a smooth palette colour." };
+const INFO = #{ title: "Visions of Chaos Traps", description: "Visions of Chaos orbit traps: the orbit stops at the first iterate a trap catches, gray by how close it came; one that escapes uncaught takes a smooth palette color." };
 
 // caught (1) or not, the grey at the catch, the loop index of this step
 // (0 for z1).

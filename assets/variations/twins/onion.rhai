@@ -11,12 +11,12 @@
 const PARAMS = #{
     centre_x: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
-        caption: "Centre X",
+        caption: "Center X",
         hint: "X coordinate of the sphere center.",
     },
     centre_y: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
-        caption: "Centre Y",
+        caption: "Center Y",
         hint: "Y coordinate of the sphere center.",
     },
 };

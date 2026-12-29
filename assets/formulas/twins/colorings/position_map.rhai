@@ -8,12 +8,12 @@ const PARAMS = #{
     freq_x: #{
         value: 3.0, min: 0.05, max: 64.0,
         caption: "Frequency X",
-        hint: "Horizontal frequency of the projected colour source, in cycles per unit of the folded plane.",
+        hint: "Horizontal frequency of the projected color source, in cycles per unit of the folded plane.",
     },
     freq_y: #{
         value: 2.0, min: 0.05, max: 64.0,
         caption: "Frequency Y",
-        hint: "Vertical frequency of the projected colour source.",
+        hint: "Vertical frequency of the projected color source.",
     },
     address_mix: #{
         value: 0.0, min: 0.0, max: 8.0,
@@ -22,7 +22,7 @@ const PARAMS = #{
     },
 };
 
-const INFO = #{ title: "Position Map", description: "McCabe's origami colouring: a colour source projected onto the folded paper -- a plasma at the orbit's final position -- shifted by which folds moved the point.", bounded: true };
+const INFO = #{ title: "Position Map", description: "McCabe's origami coloring: a color source projected onto the folded paper -- a plasma at the orbit's final position -- shifted by which folds moved the point.", bounded: true };
 
 fn start(z, p) { #{ address: 0.0 } }
 

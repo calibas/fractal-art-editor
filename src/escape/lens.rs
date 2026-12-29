@@ -555,7 +555,7 @@ pub fn maps_glue_in(slots: &MapSlots, three: bool) -> String {
     }
     for (name, list, what) in [
         ("esc_plane", &slots.plane, "the sample point, in the fractal's coordinates"),
-        ("esc_orbit", &slots.orbit, "an orbit value the colouring reads"),
+        ("esc_orbit", &slots.orbit, "an orbit value the coloring reads"),
         ("esc_iter", &slots.iterate, "the iterate, after a step"),
     ] {
         if list.is_empty() {

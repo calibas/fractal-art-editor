@@ -36,8 +36,8 @@ const PARAMS = #{
     },
     select_centre: #{
         value: 0.0, min: -1.0, max: 1.0,
-        caption: "Select Centre",
-        hint: "Centre of the noise-value notch band used to accept/retry samples. Combined with `select_range` as the band `[centre - range, centre + range]`.",
+        caption: "Select Center",
+        hint: "Center of the noise-value notch band used to accept/retry samples. Combined with `select_range` as the band `[centre - range, centre + range]`.",
     },
     select_range: #{
         value: 1.0, min: 0.1, max: 2.0,
@@ -46,7 +46,7 @@ const PARAMS = #{
     },
     centre: #{
         value: 0.25, min: -10.0, max: 10.0, free: true,
-        caption: "Centre",
+        caption: "Center",
         hint: "Palette-position offset added to `range · noise_value` before the mod-1 wrap. Shifts the color gradient.",
     },
     range: #{

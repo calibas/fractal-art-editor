@@ -15,13 +15,13 @@ const PARAMS = #{
     a: #{ value: 1.0, caption: "a", hint: "How much the inner sine bends the flow" },
     b: #{ value: 3.0, caption: "b", hint: "The inner sine's frequency" },
     update: #{ value: 0, caption: "Update", choices: ["Both from the old point", "y first (Euler)"], hint: "Fractint's two orders: both parts from the old point, or y first and x from the new y (its negative time step)" },
-    size: #{ value: 3.4, min: 0.0, caption: "Size", hint: "The length the colouring reads as 1: the orbit, in the map's units, is divided by it before the colouring sees it" },
+    size: #{ value: 3.4, min: 0.0, caption: "Size", hint: "The length the coloring reads as 1: the orbit, in the map's units, is divided by it before the coloring sees it" },
     radius: #{ value: 1000.0, min: 0.0, caption: "Radius", hint: "An orbit that goes this far from the origin stops" },
 };
 
 const INFO = #{
     title: "Dynamic System (Orbits)",
-    description: "Dynamic System's orbits as an escape-time picture, for orbit trapping: they never escape, so it is seen through an orbit colouring -- Orbit Trap, which picking it sets, or the orbit averages. An escape-time colouring draws it black.",
+    description: "Dynamic System's orbits as an escape-time picture, for orbit trapping: they never escape, so it is seen through an orbit coloring -- Orbit Trap, which picking it sets, or the orbit averages. An escape-time coloring draws it black.",
     center: complex(0.0, 0.0), magn: 0.29411764705882354, maxiter: 200,
     coloring: "orbit_trap",
 };

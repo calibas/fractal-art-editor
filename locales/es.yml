@@ -104,7 +104,6 @@ color:
 palette:
   title: "Editor de Paletas"
   current: "Paleta Actual"
-  library: "Biblioteca de Paletas"
   import: "Importar..."
   export: "Exportar..."
   add_stop: "Añadir Punto"

@@ -1473,7 +1473,7 @@ fn variation(z, p) {
         assert_eq!(w.matches("textureSampleLevel").count(), 2, "one read a call site: {w}");
         for (bad, why) in [
             ("const PARAMS = #{ a: 0.5 };\nconst INFO = #{ name: \"rhai_palette_prep\" };\nfn prepare(p) { #{ k: palette(p.a).x } }\nfn variation(z, p) { z * p.k }\n", "in its body"),
-            ("const INFO = #{ name: \"rhai_palette_table\" };\nfn variation(z, p) { z * palette_table(0.5).x }\n", "escape colouring's"),
+            ("const INFO = #{ name: \"rhai_palette_table\" };\nfn variation(z, p) { z * palette_table(0.5).x }\n", "escape coloring's"),
         ] {
             assert!(compile(bad).is_err_and(|e| e.contains(why)), "{bad}: {:?}", compile(bad).err());
         }

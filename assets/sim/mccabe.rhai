@@ -46,11 +46,11 @@ const PARAMS = #{
     },
     symmetry: #{
         value: 0.0, min: 0.0, max: 8.0, caption: "Symmetry", show_if: #{ layout: 0 },
-        hint: "n-fold rotational symmetry about the centre — the paper's own contribution. 0 or 1 is none. Costs n times the reads, and a periodic field that is rotated about its centre no longer tiles, so the corners stay asymmetric.",
+        hint: "n-fold rotational symmetry about the center — the paper's own contribution. 0 or 1 is none. Costs n times the reads, and a periodic field that is rotated about its center no longer tiles, so the corners stay asymmetric.",
     },
     memory: #{
-        value: 0.0, min: 0.0, max: 1.0, caption: "Colour memory",
-        hint: "How far each cell's colour moves toward the winning scale's colour per step — Softology's colour bump. Small values give smooth blends of the scales that have been winning; 1 is the latest winner alone. Colour with Scale Memory. 0 is off. Switching it on or off restarts the run, and on it keeps two more slices of the field (about 130 MB at a 1080p grid).",
+        value: 0.0, min: 0.0, max: 1.0, caption: "Color memory",
+        hint: "How far each cell's color moves toward the winning scale's color per step — Softology's color bump. Small values give smooth blends of the scales that have been winning; 1 is the latest winner alone. Color with Scale Memory. 0 is off. Switching it on or off restarts the run, and on it keeps two more slices of the field (about 130 MB at a 1080p grid).",
     },
     layout: #{
         value: 0, choices: ["Ladder", "Table"], caption: "Scales from",
@@ -70,7 +70,7 @@ const PARAMS = #{
             ratio: #{ value: 2.0, min: 1.25, max: 4.0, caption: "inhibitor ratio", header: "Ratio", hint: "Inhibitor radius over activator radius for this scale." },
             amount: #{ value: [0.05, 0.04, 0.03, 0.02, 0.01, 0.01], min: -0.2, max: 0.2, caption: "step", header: "Step", hint: "How far this scale moves a cell when it wins. Negative inverts it: the cell moves away from the activator, as one of Reusser's default scales does." },
             weight: #{ value: 1.0, min: -4.0, max: 4.0, caption: "weight", header: "Weight", hint: "Softology's weight: both averages are multiplied by it before they are compared. Larger makes the scale's variation larger, so it wins less often; negative also flips its direction; 0 makes it win everywhere." },
-            symmetry: #{ value: 0.0, min: 0.0, max: 12.0, caption: "symmetry", header: "Sym", whole: true, hint: "n-fold rotational symmetry of this scale's averages about the centre; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads." },
+            symmetry: #{ value: 0.0, min: 0.0, max: 12.0, caption: "symmetry", header: "Sym", whole: true, hint: "n-fold rotational symmetry of this scale's averages about the center; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads." },
             stretch: #{ value: 1.0, min: 1.0, max: 4.0, caption: "stretch", header: "Stretch", show_if: #{ averaging: 2 }, hint: "Stretches this scale's discs into ellipses of the same area, this many times longer than wide, so its pattern grains along the angle: the lean, on purpose. 1 is round. Exact discs averaging only; the pyramid's averages are round." },
             angle: #{ value: 0.0, min: 0.0, max: 180.0, caption: "angle", header: "Angle", show_if: #{ averaging: 2 }, hint: "The direction of this scale's stretch, in degrees counter-clockwise from horizontal, so 90 is vertical. Nothing at stretch 1. Exact discs averaging only." },
         },
@@ -81,7 +81,7 @@ const PARAMS = #{
     },
     variation: #{
         value: 0.0, min: 0.0, max: 4.0, caption: "Variation radius",
-        hint: "Averages each scale's variation over a disc of this radius, in cells, before the scales are compared: the paper's variation around the pixel, Softology's variation radius. The winner is then decided by its neighbourhood rather than the cell alone, so each scale holds larger, smoother regions with less speckle. 0 is off. While on it costs a pass a step and two more field slices (about 130 MB on a 1080p grid).",
+        hint: "Averages each scale's variation over a disc of this radius, in cells, before the scales are compared: the paper's variation around the pixel, Softology's variation radius. The winner is then decided by its neighborhood rather than the cell alone, so each scale holds larger, smoother regions with less speckle. 0 is off. While on it costs a pass a step and two more field slices (about 130 MB on a 1080p grid).",
     },
     warps: #{
         type: "grid",
@@ -91,11 +91,11 @@ const PARAMS = #{
         row: "Scale {n}",
         drawn: false,
         columns: #{
-            zoom: #{ value: 1.0, min: 0.9, max: 1.1, caption: "warp zoom", hint: "This scale reads its averages through a zoom about the centre each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none." },
-            rotation: #{ value: 0.0, min: -0.25, max: 0.25, caption: "warp rotation", hint: "Radians a step this scale's reading turns about the centre, so its structure turns while the other scales stay. 0 is none." },
+            zoom: #{ value: 1.0, min: 0.9, max: 1.1, caption: "warp zoom", hint: "This scale reads its averages through a zoom about the center each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none." },
+            rotation: #{ value: 0.0, min: -0.25, max: 0.25, caption: "warp rotation", hint: "Radians a step this scale's reading turns about the center, so its structure turns while the other scales stay. 0 is none." },
             pan_x: #{ value: 0.0, min: -4.0, max: 4.0, caption: "warp pan x", hint: "Cells a step this scale's reading moves sideways, so its structure drifts across the others. 0 is none." },
             pan_y: #{ value: 0.0, min: -4.0, max: 4.0, caption: "warp pan y", hint: "Cells a step this scale's reading moves up or down. 0 is none." },
-            flow: #{ value: 0.0, min: -0.5, max: 0.5, caption: "warp swirl", hint: "A swirl of this scale's reading: extra radians a step at the rim, none at the centre. Strong values make a vortex of this scale alone. 0 is none." },
+            flow: #{ value: 0.0, min: -0.5, max: 0.5, caption: "warp swirl", hint: "A swirl of this scale's reading: extra radians a step at the rim, none at the center. Strong values make a vortex of this scale alone. 0 is none." },
         },
     },
 };
@@ -133,7 +133,7 @@ const INFO = #{
         },
         #{
             name: "memory",
-            title: "Colour memory",
+            title: "Color memory",
             params: #{ scales: 5.0, base_radius: 3.0, ratio: 2.0, amount: 0.05, amount_min: 0.01, symmetry: 0.0, memory: 0.05, layout: 0.0 },
             steps: 200,
             boundary: "periodic",

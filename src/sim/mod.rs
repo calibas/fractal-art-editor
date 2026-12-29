@@ -1125,7 +1125,7 @@ pub static LAYERED_PRESETS: &[SimLayeredPreset] = &[
         description: "The coupled Turing lattice's ring taken apart: four `turing` layers, each \
                       following the field before it and opposing the one after through Signal \
                       couplings of ±1.5. The same run as the `lattice4` ring, which is this \
-                      path's gate; each field coloured on its own in the stack.",
+                      path's gate; each field colored on its own in the stack.",
         layers: &[
             ("turing", TURING_FIELD),
             ("turing", TURING_FIELD),
@@ -1267,7 +1267,7 @@ pub fn coloring_or_default(name: &str) -> &'static SimColoringDef {
         .find(|c| c.name == name)
         .unwrap_or_else(|| {
             log::warn!(
-                "unknown simulation colouring {name:?}; using {:?}",
+                "unknown simulation coloring {name:?}; using {:?}",
                 COLORINGS[0].name
             );
             COLORINGS[0]

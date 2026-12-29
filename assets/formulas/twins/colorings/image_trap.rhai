@@ -11,12 +11,12 @@ const PARAMS = #{
     trap_re: #{
         value: 0.0, min: -4.0, max: 4.0,
         caption: "Trap center (re)",
-        hint: "Where the image sits in the complex plane: its centre.",
+        hint: "Where the image sits in the complex plane: its center.",
     },
     trap_im: #{
         value: 0.0, min: -4.0, max: 4.0,
         caption: "Trap center (im)",
-        hint: "Where the image sits in the complex plane: its centre.",
+        hint: "Where the image sits in the complex plane: its center.",
     },
     trap_scale: #{
         value: 1.0, min: 0.01, max: 10.0,
@@ -46,36 +46,36 @@ const PARAMS = #{
     opacity: #{
         value: 0.2, min: 0.0, max: 1.0,
         caption: "Trap merge opacity",
-        hint: "How strongly each iterate's colour merges. Low values stack many translucent copies; 1 lets one copy cover the rest.",
+        hint: "How strongly each iterate's color merges. Low values stack many translucent copies; 1 lets one copy cover the rest.",
     },
     order: #{
         value: 0, choices: ["Bottom-up", "Top-down"],
         caption: "Trap merge order",
-        hint: "Bottom-up merges each new iterate's colour on top of the ones before; top-down merges it underneath, so the earliest stays on top. Top-down leaves the colour partly transparent where iterates miss the image, and the background shows.",
+        hint: "Bottom-up merges each new iterate's color on top of the ones before; top-down merges it underneath, so the earliest stays on top. Top-down leaves the color partly transparent where iterates miss the image, and the background shows.",
     },
     merge: #{
         value: 0, choices: ["Normal", "Multiply", "Screen", "Darken", "Lighten", "Difference", "Addition", "Subtraction", "Red", "Green", "Blue"],
         caption: "Trap color merge",
-        hint: "How an iterate's colour combines with the colour so far, as Ultra Fractal's layer merge modes do.",
+        hint: "How an iterate's color combines with the color so far, as Ultra Fractal's layer merge modes do.",
     },
     base_r: #{
         value: 0.0, min: 0.0, max: 1.0,
         caption: "Base color red",
-        hint: "The colour the iterates' colours merge onto.",
+        hint: "The color the iterates' colors merge onto.",
     },
     base_g: #{
         value: 0.0, min: 0.0, max: 1.0,
         caption: "Base color green",
-        hint: "The colour the iterates' colours merge onto.",
+        hint: "The color the iterates' colors merge onto.",
     },
     base_b: #{
         value: 0.0, min: 0.0, max: 1.0,
         caption: "Base color blue",
-        hint: "The colour the iterates' colours merge onto.",
+        hint: "The color the iterates' colors merge onto.",
     },
 };
 
-const INFO = #{ title: "Image Trap", description: "Each iterate, moved through the trap's position, reads the config's texture, and every hit is merged into the pixel's colour.", skips_escaping: true };
+const INFO = #{ title: "Image Trap", description: "Each iterate, moved through the trap's position, reads the config's texture, and every hit is merged into the pixel's color.", skips_escaping: true };
 
 // TrapTransform: (z - centre) * rotation / scale, then the aspect on the
 // imaginary part, then the skew on the real part.

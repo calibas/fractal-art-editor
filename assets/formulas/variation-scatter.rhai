@@ -8,7 +8,7 @@
 const PARAMS = #{
     inner: #{ value: 0.0, min: 0.0, max: 1.0, caption: "Inner", hint: "The ring's inner radius" },
     outer: #{ value: 0.04, min: 0.0, max: 2.0, caption: "Outer", hint: "The ring's outer radius" },
-    bands: #{ value: 1.5, min: 0.0, max: 10.0, caption: "Bands", hint: "How many palette cycles per unit of distance from the centre" },
+    bands: #{ value: 1.5, min: 0.0, max: 10.0, caption: "Bands", hint: "How many palette cycles per unit of distance from the center" },
 };
 
 const INFO = #{ title: "Scatter (Rhai)", name: "rhai_scatter" };

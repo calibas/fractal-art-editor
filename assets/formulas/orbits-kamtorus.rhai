@@ -10,7 +10,7 @@
 
 const PARAMS = #{
     angle: #{ value: 1.3, caption: "Angle", hint: "The turn each pass, in radians (Fractint's first parameter)" },
-    size: #{ value: 1.5, min: 0.0, caption: "Size", hint: "The length the colouring reads as 1: the orbit, in the map's units, is divided by it before the colouring sees it" },
+    size: #{ value: 1.5, min: 0.0, caption: "Size", hint: "The length the coloring reads as 1: the orbit, in the map's units, is divided by it before the coloring sees it" },
     radius: #{ value: 1000.0, min: 0.0, caption: "Radius", hint: "An orbit that goes this far from the origin stops" },
 };
 

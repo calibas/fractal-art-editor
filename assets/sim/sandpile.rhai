@@ -15,17 +15,17 @@
 const PARAMS = #{
     grains_log2: #{
         value: 16.0, min: 10.0, max: 24.0, caption: "Grains (2ⁿ)",
-        hint: "How many grains land on the seed, as a power of two. THE COST IS QUADRATIC IN THE PICTURE'S RADIUS: measured, 2¹⁶ stabilises in 12,837 rounds and 2²⁰ in 190,006, so raising this by one costs roughly twice the steps and needs a grid √2 wider. Raise Steps with it — a pile that runs out of steps is simply unfinished. 24 is the ceiling because the field is f32, which counts exactly to 2²⁴ and no further.",
+        hint: "How many grains land on the seed, as a power of two. THE COST IS QUADRATIC IN THE PICTURE'S RADIUS: measured, 2¹⁶ stabilizes in 12,837 rounds and 2²⁰ in 190,006, so raising this by one costs roughly twice the steps and needs a grid √2 wider. Raise Steps with it — a pile that runs out of steps is simply unfinished. 24 is the ceiling because the field is f32, which counts exactly to 2²⁴ and no further.",
     },
     neighbourhood: #{
-        value: 0, choices: ["Von Neumann (4)", "Moore (8)"], caption: "Neighbourhood",
-        hint: "The graph the pile topples on. Von Neumann is the classic square lattice: topple at 4, one grain to each edge neighbour, and stable heights are 0–3. Moore is the same rule on the 8-neighbour graph — topple at 8, stable heights 0–7 — so the same mass settles denser and over a smaller, rounder shape (measured at 2¹⁶: 133 cells across in 4,652 rounds, against 189 in 12,837). Colouring by height wants a scale of 1/7 rather than 1/3.",
+        value: 0, choices: ["Von Neumann (4)", "Moore (8)"], caption: "Neighborhood",
+        hint: "The graph the pile topples on. Von Neumann is the classic square lattice: topple at 4, one grain to each edge neighbor, and stable heights are 0–3. Moore is the same rule on the 8-neighbor graph — topple at 8, stable heights 0–7 — so the same mass settles denser and over a smaller, rounder shape (measured at 2¹⁶: 133 cells across in 4,652 rounds, against 189 in 12,837). Coloring by height wants a scale of 1/7 rather than 1/3.",
     },
 };
 const INFO = #{
     title: "Abelian Sandpile",
     id: "sandpile",
-    description: "Grains dropped on one site and toppled until stable. The four-colour height field is a fractal limit shape; the edges are sinks.",
+    description: "Grains dropped on one site and toppled until stable. The four-color height field is a fractal limit shape; the edges are sinks.",
     dt: 1.0,
     max_dt: 1.0,
     steps: 12837,

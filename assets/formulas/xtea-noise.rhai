@@ -27,7 +27,7 @@ const PARAMS = #{
 
 const INFO = #{
     title: "XTEA Noise",
-    description: "Each cell of the plane enciphered by XTEA under a 128-bit key of four exact 32-bit parameters: noise at 32 rounds, the cipher's structure at a few. Draw it with the XTEA Bits colouring.",
+    description: "Each cell of the plane enciphered by XTEA under a 128-bit key of four exact 32-bit parameters: noise at 32 rounds, the cipher's structure at a few. Draw it with the XTEA Bits coloring.",
 };
 
 fn start(pixel, p) {

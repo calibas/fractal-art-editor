@@ -62,7 +62,7 @@ const PARAMS = #{
     draw: #{ value: 0, caption: "Draw", choices: ["The set", "The complement", "The surface"], hint: "The set, cut; the cut less the set, the points that escape (figures 6 and 8); or the surface between them, open at the cut and seen from either side, as the paper's crude surface draws them" },
     cut: #{ value: 0, caption: "Cut", choices: ["Box", "Ball"], hint: "What the shape is cut to: the paper's box, or a ball, which opens the complement to show its insides" },
     size: #{ value: 1.5, min: 0.1, max: 8.0, caption: "Size", hint: "The box's half-width (Halayka's lattice, -1.5 to 1.5), or the ball's radius" },
-    colour: #{ value: 0, caption: "Colour", choices: ["Nearest step", "Exit angle", "Step and angle", "Path heading", "Path length"], hint: "What the Branch Address colouring shows: the step the orbit came nearest the threshold, the angle it made with the real axis there, both, or its escape path's heading and length" },
+    colour: #{ value: 0, caption: "Color", choices: ["Nearest step", "Exit angle", "Step and angle", "Path heading", "Path length"], hint: "What the Branch Address coloring shows: the step the orbit came nearest the threshold, the angle it made with the real axis there, both, or its escape path's heading and length" },
 };
 
 const INFO = #{ title: "Halayka's Quaternions (Rhai)", march: "inside", depth: 12 };

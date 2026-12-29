@@ -106,7 +106,7 @@ pub struct IfsColoringDef {
 /// is the reference/delta split described in the module docs.
 pub static IFS_FLAME: IfsDef = IfsDef {
     name: "ifs_flame",
-    display_name: "Flame Attractor (Distance)",
+    display_name: "Flame Shape (2D)",
     solid: false,
     march_inside: false,
     needs_flame: true,
@@ -143,7 +143,7 @@ pub static IFS_FLAME: IfsDef = IfsDef {
         ParamDef::new(
             "delta",
             "Delta Walk",
-            "EXPERIMENTAL. Carry each pixel as an OFFSET from the centre's \
+            "EXPERIMENTAL. Carry each pixel as an OFFSET from the center's \
                       own walk, level by level, instead of starting it from an \
                       absolute position at one handed-over level. The offset's step \
                       is the kernel's exact difference form, so there is no \
@@ -158,7 +158,7 @@ pub static IFS_FLAME: IfsDef = IfsDef {
             "extent",
             "Extent",
             "The radius of the ball the set is cut at, about its measured \
-                      centre; 0 measures it from the flame. For an affine set the \
+                      center; 0 measures it from the flame. For an affine set the \
                       measurement is exact and this changes nothing worth having. \
                       For a set with inversions (a julia of negative distance, \
                       spherical) the set is unbounded, the ball is a cut through \
@@ -803,7 +803,7 @@ fn ifs_evaluate(uv: vec2<f32>) -> IfsResult {
 /// so it has to be a length in the space the ray is crossing.
 pub static IFS_FLAME_3D: IfsDef = IfsDef {
     name: "ifs_flame_3d",
-    display_name: "Flame Attractor (Solid)",
+    display_name: "Flame Shape (3D)",
     solid: true,
     march_inside: false,
     needs_flame: true,
@@ -882,7 +882,7 @@ pub static IFS_FLAME_3D: IfsDef = IfsDef {
             "extent",
             "Extent",
             "The radius of the ball the set is cut at, about its measured \
-                      centre; 0 measures it from the flame. For an affine set the \
+                      center; 0 measures it from the flame. For an affine set the \
                       measurement is exact and this changes nothing worth having. \
                       For a set with inversions (a julia of negative distance, \
                       spherical) the set is unbounded, the ball is a cut through \
@@ -897,17 +897,17 @@ pub static IFS_FLAME_3D: IfsDef = IfsDef {
         ),
         ParamDef::new(
             "colour_depth",
-            "Colour Depth",
+            "Color Depth",
             "How many of the first inverse maps the orbit trap and the escape level \
                       read. The surface is drawn a pixel from the set, and past a few levels \
-                      that pixel decides where the walk escapes, so deeper colours change with \
+                      that pixel decides where the walk escapes, so deeper colors change with \
                       the camera. Raise it when zoomed in.",
             Spec::float(3.0, 1.0, 12.0),
         ),
         ParamDef::new(
             "address_start",
             "Address Start",
-            "Which inverse map the branch address starts from. From the second, every                       copy of the set's first pieces is coloured alike (the sponge's twenty                       cubes, the tetrahedron's four); from the third, their pieces too.",
+            "Which inverse map the branch address starts from. From the second, every                       copy of the set's first pieces is colored alike (the sponge's twenty                       cubes, the tetrahedron's four); from the third, their pieces too.",
             Spec::choice(0, &["First map", "Second map", "Third map"]),
         ),
     ],
@@ -1680,7 +1680,7 @@ pub static IFS_LEVEL: IfsColoringDef = IfsColoringDef {
         ParamDef::new(
             "offset",
             "Palette Offset",
-            "Rotates the band colours.",
+            "Rotates the band colors.",
             Spec::float(0.0, 0.0, 1.0),
         ),
         ParamDef::new(
@@ -1716,8 +1716,8 @@ pub static IFS_ADDRESS: IfsColoringDef = IfsColoringDef {
             "source",
             "Source",
             "The full address as a base-N fraction, or just the coarsest \
-                      branch's transform colour (which is what a flame would show).",
-            Spec::choice(0, &["Address fraction", "First transform colour"]),
+                      branch's transform color (which is what a flame would show).",
+            Spec::choice(0, &["Address fraction", "First transform color"]),
         ),
         ParamDef::new(
             "scale",
@@ -1728,7 +1728,7 @@ pub static IFS_ADDRESS: IfsColoringDef = IfsColoringDef {
         ParamDef::new(
             "reach",
             "Halo Reach",
-            "How far from the set, in pixels, the colouring stays lit. \
+            "How far from the set, in pixels, the coloring stays lit. \
                       The quantity is defined everywhere, but it only MEANS \
                       anything near the attractor — without this the picture is \
                       the exterior's branch partition rather than the set. \
@@ -1767,7 +1767,7 @@ pub static IFS_TRAP: IfsColoringDef = IfsColoringDef {
             "shape",
             "Trap Shape",
             "What the expanded point is measured against.",
-            Spec::choice(0, &["Distance to centre", "Cross (axes)", "Angle"]),
+            Spec::choice(0, &["Distance to center", "Cross (axes)", "Angle"]),
         ),
         ParamDef::new(
             "scale",
@@ -1778,7 +1778,7 @@ pub static IFS_TRAP: IfsColoringDef = IfsColoringDef {
         ParamDef::new(
             "reach",
             "Halo Reach",
-            "How far from the set, in pixels, the colouring stays lit. \
+            "How far from the set, in pixels, the coloring stays lit. \
                       The quantity is defined everywhere, but it only MEANS \
                       anything near the attractor — without this the picture is \
                       the exterior's branch partition rather than the set. \
@@ -1923,11 +1923,11 @@ pub static IFS_QUATERNION_JULIA: IfsDef = IfsDef {
         ),
         ParamDef::new(
             "colour_depth",
-            "Colour Depth",
-            "How many of the first iterations the colourings read: the orbit trap's \
+            "Color Depth",
+            "How many of the first iterations the colorings read: the orbit trap's \
                       closest approach, the level's bands and the address's angle. The \
                       surface is drawn a pixel from the set, and past a few iterations that \
-                      pixel decides the orbit, so deeper colours change with the camera. \
+                      pixel decides the orbit, so deeper colors change with the camera. \
                       Raise it when zoomed in.",
             Spec::float(3.0, 1.0, 12.0),
         ),
@@ -2227,18 +2227,18 @@ pub static IFS_KIFS: IfsDef = IfsDef {
         ),
         ParamDef::new(
             "colour_depth",
-            "Colour Depth",
-            "How many of the first iterations the colourings read: the orbit trap's \
+            "Color Depth",
+            "How many of the first iterations the colorings read: the orbit trap's \
                       closest approach and the level's bands. The surface is drawn a pixel \
                       from the set, and past a few iterations that pixel decides the orbit, so \
-                      deeper colours change with the camera. Raise it when zoomed in.",
+                      deeper colors change with the camera. Raise it when zoomed in.",
             Spec::float(3.0, 1.0, 12.0),
         ),
         ParamDef::new(
             "address_symmetry",
             "Address Symmetry",
             "Which folds the branch address starts from. Mirror images share their \
-                      orbit after the first fold, so starting after it colours every mirror \
+                      orbit after the first fold, so starting after it colors every mirror \
                       copy alike; after the second, each piece's copies too.",
             Spec::choice(1, &["Off", "Whole object", "Each piece"]),
         ),
@@ -2583,11 +2583,11 @@ pub static IFS_MANDELBOX: IfsDef = IfsDef {
         ),
         ParamDef::new(
             "colour_depth",
-            "Colour Depth",
-            "How many of the first iterations the colourings read: the orbit trap's \
+            "Color Depth",
+            "How many of the first iterations the colorings read: the orbit trap's \
                       closest approach, the level's stretch and the address. The surface is drawn \
                       a pixel from the set, and past a few iterations that pixel decides the \
-                      orbit, so deeper colours change with the camera. Raise it when zoomed in.",
+                      orbit, so deeper colors change with the camera. Raise it when zoomed in.",
             Spec::float(3.0, 1.0, 12.0),
         ),
     ],
@@ -2812,11 +2812,11 @@ pub static IFS_MANDELBULB: IfsDef = IfsDef {
         ),
         ParamDef::new(
             "colour_depth",
-            "Colour Depth",
-            "How many of the first iterations the colourings read: the orbit trap's \
+            "Color Depth",
+            "How many of the first iterations the colorings read: the orbit trap's \
                       closest approach, the level's stretch and the address. The surface is drawn \
                       a pixel from the set, and past a few iterations that pixel decides the \
-                      orbit, so deeper colours change with the camera. Raise it when zoomed in.",
+                      orbit, so deeper colors change with the camera. Raise it when zoomed in.",
             Spec::float(3.0, 1.0, 12.0),
         ),
         ParamDef::new(

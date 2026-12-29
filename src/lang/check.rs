@@ -350,7 +350,7 @@ impl Checker {
             for (k, v) in program.aux_fields().iter().enumerate() {
                 let Some(v) = *v else { continue };
                 if !matches!(program.vars[v].ty, Ty::Int | Ty::UInt | Ty::Bool) {
-                    self.error(program.vars[v].span, format!("`aux{k}` holds 32 bits for the colouring: a u32 or an int, or `float_bits(x)` for a float"));
+                    self.error(program.vars[v].span, format!("`aux{k}` holds 32 bits for the coloring: a u32 or an int, or `float_bits(x)` for a float"));
                 }
             }
         }
@@ -402,7 +402,7 @@ impl Checker {
             self.error(
                 entry.span,
                 format!(
-                    "the parameters and the `global:` values take {} floats; a colouring has {PARAM_SLOTS} (a complex takes two)",
+                    "the parameters and the `global:` values take {} floats; a coloring has {PARAM_SLOTS} (a complex takes two)",
                     program.param_slots() + program.global_floats()
                 ),
             );
@@ -472,14 +472,14 @@ impl Checker {
             if !allowed {
                 let what = match self.kind {
                     EntryKind::Formula => "a formula",
-                    EntryKind::Coloring => "a colouring",
+                    EntryKind::Coloring => "a coloring",
                     EntryKind::Transform => "a transformation",
                     EntryKind::Solid => "a solid",
                     EntryKind::Effect => "an effect",
-                    EntryKind::SimColoring => "a simulation colouring",
+                    EntryKind::SimColoring => "a simulation coloring",
                     EntryKind::SimModel => "a simulation model",
                     EntryKind::Field => "a field",
-                    EntryKind::FieldColoring => "a field colouring",
+                    EntryKind::FieldColoring => "a field coloring",
                 };
                 self.error(s.span, format!("{what} has no `{}:` section", kind.label()));
                 continue;
@@ -501,7 +501,7 @@ impl Checker {
             }
             EntryKind::Coloring => {
                 if !has(SectionKind::Final) {
-                    self.error(entry.span, "a colouring needs a `final:` section");
+                    self.error(entry.span, "a coloring needs a `final:` section");
                     return None;
                 }
             }
@@ -525,7 +525,7 @@ impl Checker {
             }
             EntryKind::SimColoring => {
                 if !has(SectionKind::Transform) {
-                    self.error(entry.span, "a simulation colouring needs `fn cell_color`");
+                    self.error(entry.span, "a simulation coloring needs `fn cell_color`");
                     return None;
                 }
             }
@@ -543,7 +543,7 @@ impl Checker {
             }
             EntryKind::FieldColoring => {
                 if !has(SectionKind::Transform) {
-                    self.error(entry.span, "a field colouring needs `fn shade`");
+                    self.error(entry.span, "a field coloring needs `fn shade`");
                     return None;
                 }
             }
@@ -584,7 +584,7 @@ impl Checker {
                 }
                 (Some(TypeName::Int), ..) if signed_word => ParamKind::I32,
                 (Some(TypeName::Color), ..) => {
-                    self.error(block.span, "colour parameters are not supported yet");
+                    self.error(block.span, "color parameters are not supported yet");
                     continue;
                 }
                 // A 32-bit word, exact: two slots (`ParamKind::U32`).
@@ -681,7 +681,7 @@ impl Checker {
         }
         for block in &d.funcs {
             if block.ty == Some(TypeName::Color) {
-                self.error(block.span, "colour functions are not supported yet");
+                self.error(block.span, "color functions are not supported yet");
                 continue;
             }
             let default = match block.get("default").map(|s| &s.value) {
@@ -789,7 +789,7 @@ impl Checker {
                         TypeName::Float => Ty::Float,
                         TypeName::Complex => Ty::Complex,
                         TypeName::Color => {
-                            self.error(*span, "colour variables are not supported yet");
+                            self.error(*span, "color variables are not supported yet");
                             continue;
                         }
                     };
@@ -1143,7 +1143,7 @@ impl Checker {
             // A field colouring's inputs.
             "field_sum" | "field_grad" | "field_terms" if self.internal => {
                 if self.kind != EntryKind::FieldColoring {
-                    self.error(span, format!("`{name}` is a field colouring's"));
+                    self.error(span, format!("`{name}` is a field coloring's"));
                     return None;
                 }
                 match name {
@@ -1160,7 +1160,7 @@ impl Checker {
                 if self.internal =>
             {
                 if self.kind != EntryKind::Coloring {
-                    self.error(span, format!("`{name}` is a colouring's"));
+                    self.error(span, format!("`{name}` is a coloring's"));
                     return None;
                 }
                 let (p, section) = match name {
@@ -1201,7 +1201,7 @@ impl Checker {
             // A formula's `aux` words, a colouring's to read anywhere (B2).
             "aux0" | "aux1" | "aux2" | "aux3" if self.internal => {
                 if self.kind != EntryKind::Coloring {
-                    self.error(span, format!("`ctx.{name}` is a colouring's: a formula sets `s.{name}`"));
+                    self.error(span, format!("`ctx.{name}` is a coloring's: a formula sets `s.{name}`"));
                     return None;
                 }
                 Predef::Aux(name.as_bytes()[3] - b'0')
@@ -1210,7 +1210,7 @@ impl Checker {
             // field's, in its step, once `INFO.tangent` seeds it.
             "growth" | "lyapunov" | "fli" | "megno" if self.internal => {
                 if !matches!(self.kind, EntryKind::Formula | EntryKind::Field) {
-                    self.error(span, format!("`ctx.{name}` measures a formula's or a field's tangent: a colouring gets it through an `aux` word"));
+                    self.error(span, format!("`ctx.{name}` measures a formula's or a field's tangent: a coloring gets it through an `aux` word"));
                     return None;
                 }
                 match name {
@@ -1248,7 +1248,7 @@ impl Checker {
                 return None;
             }
             "color" => {
-                self.error(span, "direct colouring (`#color`) is not supported yet");
+                self.error(span, "direct coloring (`#color`) is not supported yet");
                 return None;
             }
             _ => {
@@ -1301,7 +1301,7 @@ impl Checker {
         if self.kind == EntryKind::SimColoring
             && !matches!(p, Predef::Pixel | Predef::Width | Predef::Height | Predef::Pi | Predef::E | Predef::EffectR | Predef::EffectG | Predef::EffectB | Predef::EffectA)
         {
-            self.error(span, format!("a simulation colouring reads its cell, the grid's size, `#pi` and `#e`, not `#{name}`"));
+            self.error(span, format!("a simulation coloring reads its cell, the grid's size, `#pi` and `#e`, not `#{name}`"));
             return None;
         }
         // A simulation model's (P4): its cell, the grid's size, a draw,
@@ -1325,13 +1325,13 @@ impl Checker {
         if self.kind == EntryKind::FieldColoring
             && !matches!(p, Predef::FieldSum | Predef::FieldGrad | Predef::FieldTerms | Predef::Pi | Predef::E | Predef::EffectR | Predef::EffectG | Predef::EffectB | Predef::EffectA)
         {
-            self.error(span, format!("a field colouring reads its sum, gradient and term count, `#pi` and `#e`, not `#{name}`"));
+            self.error(span, format!("a field coloring reads its sum, gradient and term count, `#pi` and `#e`, not `#{name}`"));
             return None;
         }
         let colouring = self.kind == EntryKind::Coloring || (self.kind == EntryKind::Solid && p == Predef::Index);
         if matches!(p, Predef::Index | Predef::Solid | Predef::NumIter) {
             if !colouring {
-                self.error(span, format!("`#{name}` is a colouring's"));
+                self.error(span, format!("`#{name}` is a coloring's"));
                 return None;
             }
             // UF reads `#numiter` in `final:`, and there alone does the
@@ -1947,7 +1947,7 @@ impl Checker {
         let Some(b) = Builtin::from_name(name) else {
             let hint = match name {
                 "rgb" | "rgba" | "hsl" | "hsla" | "red" | "green" | "blue" | "hue" | "sat" | "lum" | "alpha" | "gradient" | "blend" | "compose" => {
-                    " (colour functions are not supported yet)"
+                    " (color functions are not supported yet)"
                 }
                 "srand" => " (Fractint's `srand` is not supported yet)",
                 _ => "",
@@ -2050,11 +2050,11 @@ impl Checker {
             // escape colouring's iterate passes (slot 14). The recolour
             // pass runs `finish` and `color` again, and binds none.
             if self.kind != EntryKind::Coloring {
-                self.error(span, "a texture is read where the template binds one: an escape colouring's `start` and `step`");
+                self.error(span, "a texture is read where the template binds one: an escape coloring's `start` and `step`");
                 return None;
             }
             if !matches!(self.section, SectionKind::Init | SectionKind::Loop) {
-                self.error(span, "a colouring reads the texture in `start` and `step`: the recolour pass, which runs `finish` and `color` again, has none");
+                self.error(span, "a coloring reads the texture in `start` and `step`: the recolor pass, which runs `finish` and `color` again, has none");
                 return None;
             }
         } else if h.emit() {
@@ -2074,7 +2074,7 @@ impl Checker {
             }
         } else if h.escape() {
             if self.kind != EntryKind::Coloring {
-                self.error(span, "the escape palette is an escape colouring's");
+                self.error(span, "the escape palette is an escape coloring's");
                 return None;
             }
         } else if h.buffer() {
@@ -2396,7 +2396,7 @@ impl Checker {
             self.error(
                 span,
                 format!(
-                    "this colouring keeps {} floats per pixel and {STATE_CAP_FLOATS} fit: {}. \
+                    "this coloring keeps {} floats per pixel and {STATE_CAP_FLOATS} fit: {}. \
                      Declare real variables `float` (an undeclared one is complex, two floats)",
                     p.state_floats(),
                     list.join(", ")
@@ -2900,7 +2900,7 @@ mod tests {
         let e = errors("A {\nloop:\n z = 1\nbailout:\n true\nfinal:\n #index = 0\n}", EntryKind::Formula);
         assert!(e.iter().any(|m| m.contains("no `final:` section")), "{e:?}");
         let e = errors("A {\nloop:\n z = rgb(1, 2, 3)\nbailout:\n true\n}", EntryKind::Formula);
-        assert!(e.iter().any(|m| m.contains("colour functions")), "{e:?}");
+        assert!(e.iter().any(|m| m.contains("color functions")), "{e:?}");
         let e = errors("C {\nloop:\n #index = 1\nfinal:\n #index = 0\n}", EntryKind::Coloring);
         assert!(e.iter().any(|m| m.contains("belongs to `final:`")), "{e:?}");
     }

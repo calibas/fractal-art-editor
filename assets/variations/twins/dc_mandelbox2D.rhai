@@ -28,17 +28,17 @@ const PARAMS = #{
     ColorOnly: #{
         value: false,
         caption: "Color Only",
-        hint: "When on, samples the input point (colours it by the Mandelbox at that position) instead of scattering a random sample.",
+        hint: "When on, samples the input point (colors it by the Mandelbox at that position) instead of scattering a random sample.",
     },
     Gradient: #{
-        value: 0, choices: ["Direct RGB", "Nearest Palette", "Greyscale Index"],
+        value: 0, choices: ["Direct RGB", "Nearest Palette", "Grayscale Index"],
         caption: "Gradient",
-        hint: "Colour output mode. Only mode 0 (direct RGB) is honored; modes 1/2 fall back to RGB (framework limitation — see module doc). Round-trips regardless.",
+        hint: "Color output mode. Only mode 0 (direct RGB) is honored; modes 1/2 fall back to RGB (framework limitation — see module doc). Round-trips regardless.",
     },
     scale_z: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale Z",
-        hint: "Z = greyscale(rgb)·scale_z + offset_z. 0 (default) gives a flat z = offset_z.",
+        hint: "Z = grayscale(rgb)·scale_z + offset_z. 0 (default) gives a flat z = offset_z.",
     },
     offset_z: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,

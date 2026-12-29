@@ -36,7 +36,7 @@ impl fmt::Display for FetchError {
             }
             FetchError::Parse(msg) => write!(f, "Parse error: {}", msg),
             FetchError::NotFound(url) => write!(f, "Not found: {}", url),
-            FetchError::Cancelled => write!(f, "Request cancelled"),
+            FetchError::Cancelled => write!(f, "Request canceled"),
             FetchError::Unauthorized => write!(f, "Authentication required"),
             FetchError::Forbidden => write!(f, "Access denied"),
             FetchError::Unsupported(msg) => write!(f, "{}", msg),

@@ -66,7 +66,7 @@ if output == "Path (finite depth)" {
         }
     }
     print("Attractor mode: the infinite-depth limit is the solid cube,");
-    print("coloured by octant. Try solid rendering.");
+    print("colored by octant. Try a Surface Strength of 1.");
 }
 
 // The curve lives in the unit cube; look at it from a corner-ish angle.

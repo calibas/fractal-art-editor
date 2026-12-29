@@ -147,7 +147,8 @@ pub struct Filters {
 // --------------------------------------------------------------- categories
 
 /// The escape-time catalog's categories: its kinds.
-const ESCAPE: [Kind; 7] = [Kind::Formula, Kind::Coloring, Kind::Field, Kind::FieldColoring, Kind::Solid, Kind::SolidColoring, Kind::FormulaFile];
+const ESCAPE: [Kind; 5] = [Kind::Formula, Kind::Coloring, Kind::Field, Kind::FieldColoring, Kind::FormulaFile];
+const SOLIDS: [Kind; 2] = [Kind::Solid, Kind::SolidColoring];
 const SIMULATION: [Kind; 2] = [Kind::SimModel, Kind::SimColoring];
 const SCRIPTS: [Kind; 4] = [Kind::Generator, Kind::Modifier, Kind::ScriptLibrary, Kind::Track];
 /// The effects' categories, as the catalogs spell them.
@@ -191,8 +192,8 @@ pub fn fractal_words(key: &str) -> Vec<(String, String)> {
     match key {
         "flame2d" => w("flame", Some("2")),
         "flame3d" => w("flame", Some("3")),
-        "escape2d" => w("escape", Some("2")),
-        "escape3d" => w("escape", Some("3")),
+        "escape" => w("escape", Some("2")),
+        "solid" => w("escape", Some("3")),
         "simulation" => w("simulation", None),
         _ => Vec::new(),
     }
@@ -207,6 +208,7 @@ pub fn categories(family: Family) -> Vec<Group> {
         Family::Fractals => of(PresetCategory::ALL.iter().map(|c| t!(c.label_key()).to_string()).collect()),
         Family::Variations => of(crate::variations::VariationCategory::ALL.iter().map(|c| t!(crate::inventory::variation_category_key(*c)).to_string()).collect()),
         Family::Escape => of(ESCAPE.iter().map(|k| t!(k.label_key()).to_string()).collect()),
+        Family::Solids => of(SOLIDS.iter().map(|k| t!(k.label_key()).to_string()).collect()),
         Family::Simulation => of(SIMULATION.iter().map(|k| t!(k.label_key()).to_string()).collect()),
         Family::Effects => of(EFFECT_CATEGORIES.iter().map(|(_, l)| t!(*l).to_string()).collect()),
         Family::Scripts => of(SCRIPTS.iter().map(|k| t!(k.label_key()).to_string()).collect()),
@@ -218,7 +220,7 @@ pub fn categories(family: Family) -> Vec<Group> {
 /// when it is in none (it shows under All only).
 pub fn category_of(e: &Entry) -> Option<u32> {
     let at = |i: Option<usize>| i.map(|i| i as u32);
-    match e.kind.family() {
+    match e.family() {
         Family::Fractals => at(e.category.as_deref().and_then(|c| PresetCategory::ALL.iter().position(|p| preset_key(*p) == c))),
         Family::Variations => {
             use crate::variations::VariationCategory as C;
@@ -226,7 +228,9 @@ pub fn category_of(e: &Entry) -> Option<u32> {
             // A Rhai variation (a file, an online script) is a plug-in.
             at(named.or_else(|| C::ALL.iter().position(|v| *v == C::Plugin)))
         }
-        Family::Escape | Family::Simulation => kind_category(e.kind.family(), e.kind),
+        // A flat distance set (`Entry::family`) is a formula here.
+        Family::Escape if e.kind == Kind::Solid => kind_category(Family::Escape, Kind::Formula),
+        family @ (Family::Escape | Family::Solids | Family::Simulation) => kind_category(family, e.kind),
         Family::Effects => at(e.category.as_deref().and_then(|c| EFFECT_CATEGORIES.iter().position(|(k, _)| k.eq_ignore_ascii_case(c)))),
         Family::Scripts => kind_category(Family::Scripts, e.kind),
         Family::Palettes => None,
@@ -237,6 +241,7 @@ pub fn category_of(e: &Entry) -> Option<u32> {
 fn kind_category(family: Family, kind: Kind) -> Option<u32> {
     let kinds: &[Kind] = match family {
         Family::Escape => &ESCAPE,
+        Family::Solids => &SOLIDS,
         Family::Simulation => &SIMULATION,
         Family::Scripts => &SCRIPTS,
         _ => &[],
@@ -319,7 +324,7 @@ pub fn rows<'a>(family: Family, local: &'a [Entry], online: &[OnlineRow<'a>], f:
     let mut out = Vec::new();
     for e in local {
         // The pickers' curated rows (L3) are the online lists' here.
-        if e.kind.family() != family || matches!(e.key, EntryKey::Online(..)) || !e.matches(query) {
+        if e.family() != family || matches!(e.key, EntryKey::Online(..)) || !e.matches(query) {
             continue;
         }
         let curated_online = held.get(&e.key).copied();
@@ -331,7 +336,7 @@ pub fn rows<'a>(family: Family, local: &'a [Entry], online: &[OnlineRow<'a>], f:
     }
     for o in online {
         // Held: the device's row is it. The search is the server's.
-        if o.entry.kind.family() != family || o.entry.online.as_ref().is_some_and(|i| i.held.is_some()) {
+        if o.entry.family() != family || o.entry.online.as_ref().is_some_and(|i| i.held.is_some()) {
             continue;
         }
         let r = Row { entry: o.entry, item: Some(o.item), device: false, online: true, owner: owner_online(o.entry, o.scope), category: category_of(o.entry) };
@@ -426,7 +431,7 @@ pub fn online_lists(family: Family, f: &Filters, signed_in: bool) -> Vec<OnlineL
             (Family::Fractals, Some(c)) if kind == Kind::Fractal => category_key(c),
             (Family::Fractals, Some(_)) => continue,
             // A catalog whose categories are its kinds: that kind only.
-            (Family::Escape | Family::Simulation | Family::Scripts, Some(c)) => {
+            (Family::Escape | Family::Solids | Family::Simulation | Family::Scripts, Some(c)) => {
                 if kind_category(family, kind) != Some(c) {
                     continue;
                 }
@@ -498,7 +503,7 @@ mod tests {
         let local = vec![preset.clone(), entry(Kind::Palette, EntryKey::Palette("h".into()), "Fire", Origin::Builtin)];
         let curated_copy = online(Kind::Fractal, "f1", "Reef", Some(preset.key.clone()), true);
         let mut yours = online(Kind::Fractal, "f2", "Mine", None, false);
-        yours.category = Some("escape3d".into());
+        yours.category = Some("solid".into());
         let it = item();
         let on = vec![OnlineRow { entry: &curated_copy, item: &it, scope: Scope::Curated }, OnlineRow { entry: &yours, item: &it, scope: Scope::Mine }];
         let titles = |f: &Filters, q: &str| -> Vec<String> { rows(Family::Fractals, &local, &on, f, q).iter().map(|r| r.entry.title.clone()).collect() };
@@ -558,9 +563,9 @@ mod tests {
         assert!(online_lists(Family::Fractals, &f, true).iter().any(|l| l.scope == Scope::Mine));
         assert!(online_lists(Family::Fractals, &Filters { source: Source::Device, ..Default::default() }, true).is_empty());
         assert!(online_lists(Family::Fractals, &Filters { owner: Owner::Others, ..Default::default() }, true).is_empty(), "others' items are not browsed");
-        let escape3d = online_lists(Family::Fractals, &Filters { category: Some(3), ..Default::default() }, false);
-        assert_eq!(escape3d, vec![OnlineList { kind: Kind::Fractal, scope: Scope::Curated, category: Some("escape3d") }]);
-        assert_eq!(fractal_words("escape3d"), vec![("engine".to_string(), "escape".to_string()), ("dimension".to_string(), "3".to_string())]);
+        let solids = online_lists(Family::Fractals, &Filters { category: Some(3), ..Default::default() }, false);
+        assert_eq!(solids, vec![OnlineList { kind: Kind::Fractal, scope: Scope::Curated, category: Some("solid") }]);
+        assert_eq!(fractal_words("solid"), vec![("engine".to_string(), "escape".to_string()), ("dimension".to_string(), "3".to_string())]);
         let colorings = online_lists(Family::Escape, &Filters { category: Some(1), ..Default::default() }, false);
         assert!(!colorings.is_empty() && colorings.iter().all(|l| l.kind == Kind::Coloring), "{colorings:?}");
     }
@@ -571,7 +576,7 @@ mod tests {
         let entries = crate::inventory::scan(&crate::scene::palette::global_palette_library().read().unwrap().clone(), crate::inventory::Online::default());
         for family in Family::ALL {
             let n = categories(family).len() as u32;
-            for e in entries.iter().filter(|e| e.kind.family() == family) {
+            for e in entries.iter().filter(|e| e.family() == family) {
                 if let Some(c) = category_of(e) {
                     assert!(c < n, "{family:?} {}: {c}", e.title);
                 }
@@ -581,6 +586,10 @@ mod tests {
         assert!(!presets.is_empty() && presets.iter().all(|e| category_of(e).is_some()), "every preset has its category");
         let variations = entries.iter().filter(|e| e.kind == Kind::Variation && matches!(e.key, EntryKey::Registered(..))).collect::<Vec<_>>();
         assert!(variations.iter().all(|e| category_of(e).is_some()), "every variation has its category");
+        // The flame's shape is with the pictures it makes: flat, or solid.
+        let family = |name: &str| entries.iter().find(|e| e.key == EntryKey::Registered(Kind::Solid, name.into())).map(|e| (e.family(), category_of(e)));
+        assert_eq!(family("ifs_flame"), Some((Family::Escape, Some(0))));
+        assert_eq!(family("ifs_flame_3d"), Some((Family::Solids, Some(0))));
     }
 
     use crate::scene::transforms::{Flame, Transform};

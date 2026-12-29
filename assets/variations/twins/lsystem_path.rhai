@@ -392,12 +392,12 @@ const PARAMS = #{
     anchored: #{
         value: false,
         caption: "Anchored",
-        hint: "Vertex-chain mode: connect the images of the anchor point in consecutive cells, instead of drawing each cell's entry-to-exit span. Node-rewriting (space-filling) curves need this — their spans lie on the cell-boundary lattice and overlap each other; the centre chain is the classic self-avoiding drawing.",
+        hint: "Vertex-chain mode: connect the images of the anchor point in consecutive cells, instead of drawing each cell's entry-to-exit span. Node-rewriting (space-filling) curves need this — their spans lie on the cell-boundary lattice and overlap each other; the center chain is the classic self-avoiding drawing.",
     },
     anchor_x: #{
         value: 0.5, min: -2.0, max: 2.0, free: true,
         caption: "Anchor X",
-        hint: "Anchor point x in the curve's unit-displacement frame (the attractor's bounding-box centre, set by the script).",
+        hint: "Anchor point x in the curve's unit-displacement frame (the attractor's bounding-box center, set by the script).",
     },
     anchor_y: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
@@ -407,7 +407,7 @@ const PARAMS = #{
     thickness: #{
         value: 0.0, min: 0.0, max: 0.2,
         caption: "Thickness",
-        hint: "Half-width of the drawn line, in the curve's own units (the whole curve spans 1). Corners are joined seamlessly: each segment is clipped at the mitre line it shares with its neighbours and the wedge the turn opens is filled, so the stroke is covered exactly once — no bright spot at a vertex. Note the density trade — the same samples spread over more area, so a thick line is dimmer; raise Brightness to match.",
+        hint: "Half-width of the drawn line, in the curve's own units (the whole curve spans 1). Corners are joined seamlessly: each segment is clipped at the mitre line it shares with its neighbors and the wedge the turn opens is filled, so the stroke is covered exactly once — no bright spot at a vertex. Note the density trade — the same samples spread over more area, so a thick line is dimmer; raise Brightness to match.",
     },
     soft: #{
         value: false,
@@ -417,7 +417,7 @@ const PARAMS = #{
     offset_x: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Offset X",
-        hint: "Move the whole curve along x, in the curve's own units. The path is built in its own frame, so an offset of minus its centre puts the object on the origin — which is what rotation and zoom orbit around. The script sets this to centre the curve.",
+        hint: "Move the whole curve along x, in the curve's own units. The path is built in its own frame, so an offset of minus its center puts the object on the origin — which is what rotation and zoom orbit around. The script sets this to center the curve.",
     },
     offset_y: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,

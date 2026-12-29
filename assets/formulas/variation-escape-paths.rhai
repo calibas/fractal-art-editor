@@ -25,7 +25,7 @@ const PARAMS = #{
     threshold: #{ value: 4.0, min: 1.0, max: 16.0, caption: "Threshold", hint: "An orbit whose |Z| passes it escapes, and draws no path" },
     iterations: #{ value: 8, min: 1, max: 16, caption: "Iterations", hint: "How many steps each orbit takes: its path's control points, one more" },
     box: #{ value: 1.5, min: 0.1, max: 4.0, caption: "Box", hint: "The half-width of the box the paths start in (Halayka's -1.5 to 1.5)" },
-    spacing: #{ value: 0.05, min: 0.0, max: 0.5, caption: "Lattice", hint: "The spacing of the paths' starting points: Halayka's lattice. 0 starts them anywhere, a haze rather than fibres" },
+    spacing: #{ value: 0.05, min: 0.0, max: 0.5, caption: "Lattice", hint: "The spacing of the paths' starting points: Halayka's lattice. 0 starts them anywhere, a haze rather than fibers" },
     length: #{ value: 0.2, min: 0.01, max: 0.95, caption: "Path Length", hint: "How much of each path is drawn, from its start (Halayka's 0.2)" },
 };
 

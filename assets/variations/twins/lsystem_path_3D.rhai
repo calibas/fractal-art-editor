@@ -751,12 +751,12 @@ const PARAMS = #{
     anchored: #{
         value: false,
         caption: "Anchored",
-        hint: "Vertex-chain mode: connect the images of the anchor point in consecutive cells instead of each cell's entry-to-exit span. Space-filling curves need this — their spans lie on the cell-edge lattice and overlap each other (three-way joins, phantom dead ends); the centre chain is the classic self-avoiding drawing.",
+        hint: "Vertex-chain mode: connect the images of the anchor point in consecutive cells instead of each cell's entry-to-exit span. Space-filling curves need this — their spans lie on the cell-edge lattice and overlap each other (three-way joins, phantom dead ends); the center chain is the classic self-avoiding drawing.",
     },
     anchor_x: #{
         value: 0.5, min: -2.0, max: 2.0, free: true,
         caption: "Anchor X",
-        hint: "Anchor point x (the attractor's centre, set by the script).",
+        hint: "Anchor point x (the attractor's center, set by the script).",
     },
     anchor_y: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
@@ -771,7 +771,7 @@ const PARAMS = #{
     thickness: #{
         value: 0.0, min: 0.0, max: 0.2,
         caption: "Thickness",
-        hint: "Tube radius around the drawn line, in the curve's own units (the whole curve spans 1). Samples land on the pipe SURFACE, and corners are joined seamlessly: each cylinder is clipped at the mitre plane it shares with its neighbours and the sphere patch the turn exposes is filled, so the surface is covered exactly once — no bead at a vertex. Note the density trade: the same samples spread over more surface, so a thick tube is dimmer; raise Brightness to match.",
+        hint: "Tube radius around the drawn line, in the curve's own units (the whole curve spans 1). Samples land on the pipe SURFACE, and corners are joined seamlessly: each cylinder is clipped at the mitre plane it shares with its neighbors and the sphere patch the turn exposes is filled, so the surface is covered exactly once — no bead at a vertex. Note the density trade: the same samples spread over more surface, so a thick tube is dimmer; raise Brightness to match.",
     },
     soft: #{
         value: false,
@@ -781,7 +781,7 @@ const PARAMS = #{
     offset_x: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Offset X",
-        hint: "Move the whole curve along x, in the curve's own units. The path is built in its own frame — the unit cube for a space-filling curve — so an offset of minus its centre puts the object on the origin, which is what camera rotation and zoom orbit around. The script sets this to centre the curve.",
+        hint: "Move the whole curve along x, in the curve's own units. The path is built in its own frame — the unit cube for a space-filling curve — so an offset of minus its center puts the object on the origin, which is what camera rotation and zoom orbit around. The script sets this to center the curve.",
     },
     offset_y: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,

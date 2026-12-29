@@ -8,7 +8,7 @@
 const PARAMS = #{
     mode: #{
         value: 0, choices: ["Orientation", "Coherence", "Energy"], caption: "Draw",
-        hint: "Orientation colours by the direction lines run (half a turn is the palette once), bright where the structure is strong. Coherence is how line-like each place is, 0 to 1. Energy is how much the field varies there at all.",
+        hint: "Orientation colors by the direction lines run (half a turn is the palette once), bright where the structure is strong. Coherence is how line-like each place is, 0 to 1. Energy is how much the field varies there at all.",
     },
     scale: #{
         value: 4.0, min: 0.1, max: 100.0, caption: "Scale",

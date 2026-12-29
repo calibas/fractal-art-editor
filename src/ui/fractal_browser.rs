@@ -327,23 +327,24 @@ mod tests {
     }
 
     /// The bundled presets fall in the categories their pictures are: a
-    /// flame by its render mode; an escape picture 3D when it is a solid --
-    /// a built-in, or a Rhai solid told from its source, which nothing has
-    /// compiled when the browser sorts them -- and every category has some.
+    /// flame by its render mode; an escape picture a 3D solid when its
+    /// formula is one -- a built-in, or a Rhai solid told from its source,
+    /// which nothing has compiled when the browser sorts them -- and every
+    /// category has some.
     #[test]
     fn the_bundled_presets_fall_in_their_categories() {
         use crate::scene::presets::PresetCategory as C;
         for (name, want) in [
             ("Julian Disc", C::Flame2d),
             ("Cup (3D)", C::Flame3d),
-            ("Sierpinski Gasket", C::Escape2d),
-            ("Frothy Basin", C::Escape2d),
-            ("KIFS Menger", C::Escape3d),
-            ("Mandelbulb", C::Escape3d),
-            ("Halayka: exp(Z^2) + C", C::Escape3d),
-            ("Mandelbrot", C::Escape2d),
-            ("Seahorse Ridge", C::Escape3d),
-            ("Bristorbrot", C::Escape3d),
+            ("Sierpinski Gasket", C::EscapeTime),
+            ("Frothy Basin", C::EscapeTime),
+            ("KIFS Menger", C::Solid),
+            ("Mandelbulb", C::Solid),
+            ("Halayka: exp(Z^2) + C", C::Solid),
+            ("Mandelbrot", C::EscapeTime),
+            ("Seahorse Ridge", C::EscapeTime),
+            ("Bristorbrot", C::Solid),
             ("Gray-Scott Coral", C::Simulation),
         ] {
             assert_eq!(C::of(&preset(name)), want, "{name}");
@@ -355,19 +356,19 @@ mod tests {
     }
 
     /// A Rhai solid the config keeps but does not draw -- another formula
-    /// picked, the source kept for undo -- is a plane picture; a terrain
-    /// over a plane is 3D.
+    /// picked, the source kept for undo -- is an escape-time picture, and
+    /// so is a terrain over one.
     #[test]
-    fn a_kept_solid_is_not_3d_and_a_terrain_is() {
+    fn a_kept_solid_and_a_terrain_are_escape_time() {
         use crate::scene::presets::PresetCategory as C;
         let mut kept = preset("Halayka: exp(Z^2) + C");
         assert!(kept.escape.custom_formula.is_some());
         kept.escape.formula = "mandelbrot".to_string();
-        assert_eq!(C::of(&kept), C::Escape2d);
+        assert_eq!(C::of(&kept), C::EscapeTime);
         let mut terrain = preset("Douady Rabbit");
         terrain.escape.formula = "mandelbrot".to_string();
         terrain.escape.terrain.enabled = true;
-        assert_eq!(C::of(&terrain), C::Escape3d);
+        assert_eq!(C::of(&terrain), C::EscapeTime);
     }
 
     /// A multi-flame `.flame` lands in Files and leaves the Random tab's

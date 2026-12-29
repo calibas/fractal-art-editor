@@ -15,6 +15,7 @@ use crate::scene::transforms::RenderMode;
 
 pub use crate::config::mode::{enter_snapshot, rig_taken_over};
 pub use crate::config::mode::lights_to_world;
+use crate::config::mode::EscapeSide;
 
 /// `changes` as one undo step, with the 3D look when they take the
 /// config into a lit 3D view: the formula picker choosing a solid, a
@@ -95,23 +96,77 @@ pub fn space_runs_the_simulation(mode: RenderMode) -> bool {
     matches!(mode, RenderMode::Simulation)
 }
 
-/// The i18n key describing what a mode renders, for a menu hover.
-pub fn mode_tip_key(mode: RenderMode) -> &'static str {
-    match mode {
-        RenderMode::TwoD => "mode.two_d_tip",
-        RenderMode::ThreeD => "mode.three_d_tip",
-        RenderMode::Escape => "mode.escape_tip",
-        RenderMode::Simulation => "mode.simulation_tip",
+/// What there is to make, as the interface names it: the mode menu's
+/// rows, the banners' buttons, the presets' categories. A `RenderMode`
+/// each, but for the escape engine, which makes two things -- a flat
+/// picture from a formula, and a 3D solid -- told apart by the formula
+/// (`config::mode::EscapeSide`). Files, scripts and the API know
+/// `RenderMode` alone (docs/projects/easier-start.md, section 2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModeChoice {
+    Flame2d,
+    Flame3d,
+    EscapeTime,
+    Solid,
+    Simulation,
+}
+
+impl ModeChoice {
+    pub const ALL: [ModeChoice; 5] = [ModeChoice::Flame2d, ModeChoice::Flame3d, ModeChoice::EscapeTime, ModeChoice::Solid, ModeChoice::Simulation];
+
+    /// What `config` shows.
+    pub fn of(config: &crate::config::FractalConfig) -> Self {
+        match config.render_mode {
+            RenderMode::TwoD => ModeChoice::Flame2d,
+            RenderMode::ThreeD => ModeChoice::Flame3d,
+            RenderMode::Escape => match EscapeSide::of(&config.escape) {
+                EscapeSide::Flat => ModeChoice::EscapeTime,
+                EscapeSide::Solid => ModeChoice::Solid,
+            },
+            RenderMode::Simulation => ModeChoice::Simulation,
+        }
+    }
+
+    /// The render mode it is drawn in.
+    pub fn render_mode(self) -> RenderMode {
+        match self {
+            ModeChoice::Flame2d => RenderMode::TwoD,
+            ModeChoice::Flame3d => RenderMode::ThreeD,
+            ModeChoice::EscapeTime | ModeChoice::Solid => RenderMode::Escape,
+            ModeChoice::Simulation => RenderMode::Simulation,
+        }
+    }
+
+    /// The i18n key naming it, for a menu row or a button.
+    pub fn label_key(self) -> &'static str {
+        match self {
+            ModeChoice::Flame2d => "mode.two_d",
+            ModeChoice::Flame3d => "mode.three_d",
+            ModeChoice::EscapeTime => "mode.escape",
+            ModeChoice::Solid => "mode.solid",
+            ModeChoice::Simulation => "mode.simulation",
+        }
+    }
+
+    /// The i18n key describing what it renders, for a menu hover.
+    pub fn tip_key(self) -> &'static str {
+        match self {
+            ModeChoice::Flame2d => "mode.two_d_tip",
+            ModeChoice::Flame3d => "mode.three_d_tip",
+            ModeChoice::EscapeTime => "mode.escape_tip",
+            ModeChoice::Solid => "mode.solid_tip",
+            ModeChoice::Simulation => "mode.simulation_tip",
+        }
     }
 }
 
-/// The i18n key naming a mode, for a picker or a menu row.
-pub fn mode_label_key(mode: RenderMode) -> &'static str {
-    match mode {
-        RenderMode::TwoD => "mode.two_d",
-        RenderMode::ThreeD => "mode.three_d",
-        RenderMode::Escape => "mode.escape",
-        RenderMode::Simulation => "mode.simulation",
+/// Change to what a menu row or a banner's button asked for: a mode, or
+/// one side of the escape engine (`ConfigManager::switch_escape`).
+pub fn switch_to(config_manager: &mut ConfigManager, choice: ModeChoice) -> Result<(), ConfigError> {
+    match choice {
+        ModeChoice::EscapeTime => config_manager.switch_escape(EscapeSide::Flat),
+        ModeChoice::Solid => config_manager.switch_escape(EscapeSide::Solid),
+        _ => config_manager.switch_mode(choice.render_mode()),
     }
 }
 
@@ -359,22 +414,40 @@ mod tests {
         }
     }
 
-    /// Every mode names itself, and no two share a key.
+    /// Every pair of choices: the switch lands on what was asked for, and
+    /// asked for again it costs no undo step.
+    #[test]
+    fn every_choice_lands_where_it_was_told() {
+        for from in ModeChoice::ALL {
+            for to in ModeChoice::ALL {
+                let mut m = manager_in(RenderMode::TwoD);
+                switch_to(&mut m, from).expect("there");
+                assert_eq!(ModeChoice::of(m.active_config()), from);
+                switch_to(&mut m, to).expect("switch");
+                assert_eq!(ModeChoice::of(m.active_config()), to, "{from:?} -> {to:?} did not land");
+                let steps = m.history_len();
+                switch_to(&mut m, to).expect("again");
+                assert_eq!(m.history_len(), steps, "{to:?} -> {to:?} touched history");
+            }
+        }
+    }
+
+    /// Every choice names itself, and no two share a key.
     #[test]
     fn every_mode_has_its_own_label_key() {
-        let keys: Vec<&str> = RenderMode::ALL.iter().map(|m| mode_label_key(*m)).collect();
+        let keys: Vec<&str> = ModeChoice::ALL.iter().map(|m| m.label_key()).collect();
         let mut sorted = keys.clone();
         sorted.sort_unstable();
         sorted.dedup();
         assert_eq!(sorted.len(), keys.len(), "duplicate label keys: {keys:?}");
     }
 
-    /// Both keys of every mode resolve to real text. `t!` hands back
+    /// Both keys of every choice resolve to real text. `t!` hands back
     /// the key itself when it is missing, which is how a typo shows.
     #[test]
     fn every_mode_label_and_tip_resolves() {
-        for m in RenderMode::ALL {
-            for key in [mode_label_key(*m), mode_tip_key(*m)] {
+        for m in ModeChoice::ALL {
+            for key in [m.label_key(), m.tip_key()] {
                 let text = t!(key);
                 assert_ne!(text.as_ref(), key, "{m:?}: missing locale key {key}");
             }

@@ -165,6 +165,85 @@ impl Engine {
     }
 }
 
+/// The two sides of the escape engine, which the interface offers as two
+/// things to make: Escape-Time, a flat picture from a formula or a field
+/// (its terrain included), and 3D Solid. One render mode and one engine
+/// (`RenderMode::Escape`); the formula tells them apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EscapeSide {
+    Flat,
+    Solid,
+}
+
+impl EscapeSide {
+    pub fn of(escape: &crate::config::escape::EscapeConfig) -> Self {
+        if crate::escape::ifs::formula_is_solid(&escape.formula) { EscapeSide::Solid } else { EscapeSide::Flat }
+    }
+
+    /// Its key in `FractalConfig::engine_settings`, where the side not
+    /// shown waits: its escape block (`"escape"`) beside its engine-owned
+    /// settings.
+    pub fn key(self) -> &'static str {
+        match self {
+            EscapeSide::Flat => "escape_flat",
+            EscapeSide::Solid => "escape_solid",
+        }
+    }
+}
+
+/// The preset 3D Solid starts from, the first time.
+const FIRST_SOLID: &str = "Mandelbulb";
+
+/// The escape side `config` holds, put in the stash with the settings
+/// `owned` it wore.
+fn stash_side(config: &mut FractalConfig, escape: &crate::config::escape::EscapeConfig, mut owned: serde_json::Map<String, serde_json::Value>) {
+    let Ok(mut block) = serde_json::to_value(escape) else { return };
+    crate::config::precision::normalize_f32_numbers(&mut block);
+    owned.insert("escape".into(), block);
+    config.engine_settings.insert(EscapeSide::of(escape).key().to_string(), owned);
+}
+
+/// `config`'s escape engine turned to `side`: its block and engine-owned
+/// settings as they were left, else -- the first time -- the bundled
+/// Mandelbulb for a solid, the engine's defaults for a flat picture. The
+/// side left waits in the stash.
+fn turn_escape(config: &mut FractalConfig, side: EscapeSide) {
+    let showing = config.render_mode == RenderMode::Escape;
+    // What the side left wore: the config's own while it is shown, the
+    // engine's stash otherwise. Neither: the engine was never entered, and
+    // its block is nobody's work.
+    let worn = if showing { Some(owned_json(config)) } else { config.engine_settings.get(Engine::Escape.key()).cloned() };
+    if let Some(worn) = worn {
+        let left = config.escape.clone();
+        stash_side(config, &left, worn);
+    }
+    let mut to = config.clone();
+    let kept = config.engine_settings.remove(side.key()).and_then(|mut own| {
+        let block = serde_json::from_value(own.remove("escape")?).ok()?;
+        restore_owned(&mut to, &own).then_some(block)
+    });
+    to.escape = kept.unwrap_or_else(|| {
+        first_entry(&mut to, Engine::Escape);
+        let solid = || crate::resources::presets::load_embedded_presets().ok()?.into_iter().find(|p| p.flame.name == FIRST_SOLID);
+        match side {
+            EscapeSide::Flat => Default::default(),
+            EscapeSide::Solid => match solid() {
+                Some(p) => {
+                    copy_owned(&p, &mut to, None);
+                    p.escape
+                }
+                None => crate::config::escape::EscapeConfig { formula: "mandelbulb_solid".into(), ..Default::default() },
+            },
+        }
+    });
+    config.escape = to.escape.clone();
+    if showing {
+        copy_owned(&to, config, None);
+    } else {
+        config.engine_settings.insert(Engine::Escape.key().to_string(), owned_json(&to));
+    }
+}
+
 /// A class of `FractalConfig` fields, listed once: their names, and a
 /// copy between two configs (all of them, or one by name).
 macro_rules! field_class {
@@ -435,8 +514,15 @@ pub fn enter(before: &FractalConfig, after: &mut FractalConfig, mode: RenderMode
         for field in set_by_choice {
             copy_owned(&chosen, after, Some(field));
         }
-    } else if seed {
-        seed_flame(after, false);
+    } else {
+        // A solid picked where a flat formula was, or the other way: what
+        // was left waits for the mode menu's way back.
+        if turns(before, after, mode) {
+            stash_side(after, &before.escape, owned_json(before));
+        }
+        if seed {
+            seed_flame(after, false);
+        }
     }
     after.render_mode = mode;
     // The 3D look on entering a lit view the engine was not showing: in
@@ -454,6 +540,12 @@ pub fn enter(before: &FractalConfig, after: &mut FractalConfig, mode: RenderMode
             let _ = crate::config::apply(after, EditingTarget::Main, &path, value);
         }
     }
+}
+
+/// Whether `after`, in `mode` as `before` is, shows the escape engine's
+/// other side.
+fn turns(before: &FractalConfig, after: &FractalConfig, mode: RenderMode) -> bool {
+    before.render_mode == mode && mode == RenderMode::Escape && EscapeSide::of(&before.escape) != EscapeSide::of(&after.escape)
 }
 
 /// [`enter`] for a choice made as a whole-config snapshot (a layered
@@ -487,16 +579,16 @@ impl ConfigManager {
         for (path, value) in &changes {
             let _ = crate::config::apply(&mut after, EditingTarget::Main, path, value.clone());
         }
-        if before.render_mode == mode && !wants_seed(&after, mode) {
+        if before.render_mode == mode && !wants_seed(&after, mode) && !turns(&before, &after, mode) {
             changes.extend(look_3d(&before, &after));
             if changes.is_empty() {
                 return Ok(UpdateType::None);
             }
             return self.update_batch(changes, description.to_string());
         }
-        // Another mode, or a flame to seed: a whole-config step, so the
-        // engines' settings and the flame move with it through undo and
-        // redo.
+        // Another mode, the escape engine's other side, or a flame to
+        // seed: a whole-config step, so the engines' settings and the
+        // flame move with it through undo and redo.
         enter(&before, &mut after, mode);
         self.apply_config_edit(after, description.to_string())?;
         Ok(UpdateType::IterationReset)
@@ -506,6 +598,24 @@ impl ConfigManager {
     /// shown, nothing (no history entry).
     pub fn switch_mode(&mut self, mode: RenderMode) -> Result<(), ConfigError> {
         self.choose(Vec::new(), "history.param.render_mode", mode).map(|_| ())
+    }
+
+    /// Change to one side of the escape engine, as one undo step: the
+    /// interface's Escape-Time and 3D Solid ([`EscapeSide`]). The picture
+    /// comes back as that side was left; to the side already shown,
+    /// nothing.
+    pub fn switch_escape(&mut self, side: EscapeSide) -> Result<(), ConfigError> {
+        let before = self.active_config().clone();
+        if EscapeSide::of(&before.escape) == side {
+            return self.switch_mode(RenderMode::Escape);
+        }
+        let mut after = before;
+        turn_escape(&mut after, side);
+        // Entered from the turned config, so its look counts as shown: the
+        // side comes back as it was, without the 3D look laid over it.
+        let turned = after.clone();
+        enter(&turned, &mut after, RenderMode::Escape);
+        self.apply_config_edit(after, "history.param.render_mode".to_string())
     }
 }
 
@@ -823,6 +933,59 @@ mod tests {
         assert_eq!(back.engine_settings["flame"]["tonemap_mode"], serde_json::json!("hologram"), "back in the stash");
         assert!(!back.unread.entries.iter().any(|e| e.pointer == "/tonemap_mode"), "and not the escape engine's");
         assert!(back.to_json_value().unwrap().get("tonemap_mode").is_none_or(|v| v != "hologram"));
+    }
+
+    /// The interface's Escape-Time and 3D Solid are one engine's two
+    /// sides: each keeps its own block and look, and a switch back finds
+    /// them, as one undo step each.
+    #[test]
+    fn each_escape_side_keeps_its_own_picture() {
+        let mut m = ConfigManager::new(in_mode(RenderMode::TwoD));
+        m.switch_escape(EscapeSide::Solid).expect("to a solid, from a flame");
+        let c = m.active_config().clone();
+        assert_eq!((c.render_mode, c.escape.formula.as_str()), (RenderMode::Escape, "mandelbulb_solid"));
+        let preset = crate::resources::presets::load_embedded_presets().unwrap().into_iter().find(|p| p.flame.name == FIRST_SOLID).expect("the first solid's preset");
+        assert_eq!(owned_json(&c), owned_json(&preset), "the first time, as the preset looks");
+        assert_eq!(c.escape, preset.escape);
+
+        m.update_param(ConfigPath::Exposure, 3.5f32.into()).expect("exposure");
+        let solid = m.active_config().clone();
+        let steps = m.history_len();
+        m.switch_escape(EscapeSide::Flat).expect("to a flat picture");
+        assert_eq!(m.history_len() - steps, 1, "one undo step");
+        assert_eq!(m.active_config().escape.formula, crate::config::escape::EscapeConfig::default().formula);
+        assert_eq!(owned_json(m.active_config()), first_entry_of(RenderMode::Escape));
+        m.update_param(ConfigPath::EscapeFormula, "burning_ship".to_string().into()).expect("formula");
+
+        // Away to the flame, and to the other side from there.
+        m.switch_mode(RenderMode::TwoD).expect("to the flame");
+        m.switch_escape(EscapeSide::Solid).expect("back to the solid");
+        assert_eq!((&m.active_config().escape, owned_json(m.active_config())), (&solid.escape, owned_json(&solid)), "as it was left");
+        m.switch_escape(EscapeSide::Flat).expect("and the flat picture");
+        assert_eq!(m.active_config().escape.formula, "burning_ship");
+        m.undo().expect("undo");
+        assert_eq!((&m.active_config().escape, owned_json(m.active_config())), (&solid.escape, owned_json(&solid)), "undone whole");
+        let steps = m.history_len();
+        m.switch_escape(EscapeSide::Solid).expect("the side shown");
+        assert_eq!(m.history_len(), steps, "no step to where it is");
+    }
+
+    /// A solid picked in the Escape panel keeps the palette, and the flat
+    /// picture it replaced is the mode menu's way back.
+    #[test]
+    fn a_solid_picked_leaves_the_flat_picture_to_go_back_to() {
+        let mut c = styled(in_mode(RenderMode::Escape), 2.0);
+        c.escape.formula = "burning_ship".into();
+        c.escape.center_re = "-1.75".into();
+        let mut m = ConfigManager::new(c.clone());
+        m.choose(vec![(ConfigPath::EscapeFormula, "mandelbox_solid".to_string().into())], "pick", RenderMode::Escape).expect("pick");
+        assert_eq!(m.active_config().palette, c.palette);
+        assert_eq!(m.active_config().escape.formula, "mandelbox_solid");
+        m.switch_escape(EscapeSide::Flat).expect("back");
+        assert_eq!((&m.active_config().escape, owned_json(m.active_config())), (&c.escape, owned_json(&c)));
+        // None of it is saved.
+        let saved = m.active_config().to_json_value().expect("save");
+        assert!(saved.get("engine_settings").is_none());
     }
 
     /// `for_each_stash` reaches every engine's stash (for a migration arm).

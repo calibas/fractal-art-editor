@@ -19,7 +19,7 @@ const PARAMS = #{
     },
     coupling: #{
         value: 1.0, min: -2.0, max: 2.0, caption: "Coupling (J)",
-        hint: "Positive couples neighbours (ferromagnetic); negative anti-couples them and gives a checkerboard ground state.",
+        hint: "Positive couples neighbors (ferromagnetic); negative anti-couples them and gives a checkerboard ground state.",
     },
 };
 const INFO = #{

@@ -1296,7 +1296,7 @@ mod renamed_param_tests {
         saved["variation_params"] = serde_json::json!({ "w.super": 0.5, "w.super_m": 3.0 });
         let mut t: Transform = serde_json::from_value(saved).unwrap();
         assert_eq!(t.variation_params.get("w.super_shape"), Some(&0.5));
-        assert_eq!(t.variation_params.get("w.super_m"), Some(&3.0), "its neighbours as they were");
+        assert_eq!(t.variation_params.get("w.super_m"), Some(&3.0), "its neighbors as they were");
         assert!(!t.variation_params.contains_key("w.super"));
         t.set_variation_param("w", "super", 0.25);
         assert_eq!((t.get_variation_param("w", "super_shape"), t.get_variation_param("w", "super")), (Some(0.25), Some(0.25)));

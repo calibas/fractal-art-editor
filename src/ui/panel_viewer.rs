@@ -682,10 +682,11 @@ impl<'a> PanelViewer<'a> {
         // editable: what they set is kept for that mode.
         let config = self.context.config_manager.active_config();
         let mode = config.render_mode;
+        let choice = super::render_mode::ModeChoice::of(config);
         let solid = super::visibility::Solid::of(config);
         if let super::visibility::PanelUse::Inactive { reason, enter } = super::visibility::panel(*tab, mode, solid) {
-            if let Some(to) = super::visibility::inactive_banner(ui, mode, reason, enter) {
-                if let Err(e) = super::render_mode::switch_render_mode(self.context.config_manager, to) {
+            if let Some(to) = super::visibility::inactive_banner(ui, choice, reason, enter) {
+                if let Err(e) = super::render_mode::switch_to(self.context.config_manager, to) {
                     log::error!("Failed to switch render mode: {e}");
                 }
             }

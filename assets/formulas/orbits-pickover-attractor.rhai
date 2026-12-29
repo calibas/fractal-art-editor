@@ -19,13 +19,13 @@ const PARAMS = #{
     c: #{ value: -0.65, caption: "c", hint: "The frequency of x in y's sine" },
     d: #{ value: -2.43, caption: "d", hint: "The frequency of y in y's cosine" },
     start_z: #{ value: 0.0, caption: "Start z", hint: "The third coordinate every pixel's orbit starts at" },
-    size: #{ value: 1.0, min: 0.0, caption: "Size", hint: "The length the colouring reads as 1: the orbit, in the map's units, is divided by it before the colouring sees it" },
+    size: #{ value: 1.0, min: 0.0, caption: "Size", hint: "The length the coloring reads as 1: the orbit, in the map's units, is divided by it before the coloring sees it" },
     radius: #{ value: 1000.0, min: 0.0, caption: "Radius", hint: "An orbit that goes this far from the origin stops" },
 };
 
 const INFO = #{
     title: "Pickover Attractor (Orbits)",
-    description: "Pickover Attractor's orbits as an escape-time picture, for orbit trapping: they never escape, so it is seen through an orbit colouring -- the orbit averages, which picking it sets, or Orbit Trap. An escape-time colouring draws it black.",
+    description: "Pickover Attractor's orbits as an escape-time picture, for orbit trapping: they never escape, so it is seen through an orbit coloring -- the orbit averages, which picking it sets, or Orbit Trap. An escape-time coloring draws it black.",
     center: complex(0.0, 0.0), magn: 1.0, maxiter: 200,
     coloring: "orbit_average", coloring_params: #{ scale: 8.0 },
 };

@@ -35,8 +35,8 @@ const PARAMS = #{
         hint: "Upper edge of that window. The gap between it and b₂ is what lets structures persist without filling the plane.",
     },
     alpha_n: #{
-        value: 0.028, min: 0.001, max: 0.3, caption: "Neighbourhood softness (αₙ)",
-        hint: "How sharply the neighbourhood threshold switches. Small values are nearly a hard rule.",
+        value: 0.028, min: 0.001, max: 0.3, caption: "Neighborhood softness (αₙ)",
+        hint: "How sharply the neighborhood threshold switches. Small values are nearly a hard rule.",
     },
     alpha_m: #{
         value: 0.147, min: 0.001, max: 0.3, caption: "Filling softness (αₘ)",
@@ -44,7 +44,7 @@ const PARAMS = #{
     },
     ratio: #{
         value: 3.0, min: 1.5, max: 5.0, caption: "Outer / inner radius",
-        hint: "How much wider the neighbourhood ring reaches than the inner disc. The paper's is 3; other rule sets use 2.3 to 4. The outer radius stops at 30 cells.",
+        hint: "How much wider the neighborhood ring reaches than the inner disc. The paper's is 3; other rule sets use 2.3 to 4. The outer radius stops at 30 cells.",
     },
     stepping: #{
         value: 0, choices: ["Relax", "Increment"], caption: "Time stepping",

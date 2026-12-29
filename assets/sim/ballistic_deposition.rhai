@@ -17,7 +17,7 @@ const PARAMS = #{
     },
     sideways: #{
         value: 1, choices: ["Vertical only", "Lateral (ballistic)"], caption: "Sticking",
-        hint: "Lateral sticking is what makes deposition BALLISTIC: a particle catches on a taller neighbour and leaves a void. Off, the columns never interact and the surface is uncorrelated.",
+        hint: "Lateral sticking is what makes deposition BALLISTIC: a particle catches on a taller neighbor and leaves a void. Off, the columns never interact and the surface is uncorrelated.",
     },
 };
 const INFO = #{

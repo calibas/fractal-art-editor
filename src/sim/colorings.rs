@@ -52,7 +52,7 @@ pub static CHANNEL: SimColoringDef = SimColoringDef {
         ParamDef::new(
             "channel",
             "Channel",
-            "Which state channel to colour. For Gray–Scott: A is 0, B is 1.",
+            "Which state channel to color. For Gray–Scott: A is 0, B is 1.",
             Spec::choice(1, &["A / x", "B / y", "Age / z", "Spare / w"]),
         ),
         ParamDef::new(
@@ -111,18 +111,18 @@ fn sim_color(x: SimSample, p: vec2<i32>) -> vec4<f32> {
 pub static TWO_CHANNEL: SimColoringDef = SimColoringDef {
     name: "two_channel",
     display_name: "Two Channel",
-    description: "First channel picks the palette colour, second scales its brightness.",
+    description: "First channel picks the palette color, second scales its brightness.",
     features: &[],
     parameters: &[
         ParamDef::new(
             "hue_channel",
-            "Colour from",
+            "Color from",
             "Which channel drives the palette lookup.",
             Spec::choice(1, &["A / x", "B / y", "Age / z", "Spare / w"]),
         ),
         ParamDef::new(
             "hue_scale",
-            "Colour scale",
+            "Color scale",
             "Multiplies that channel before the palette lookup.",
             Spec::float(3.0, -20.0, 20.0),
         ),
@@ -236,7 +236,7 @@ pub static LABEL: SimColoringDef = SimColoringDef {
     name: "label",
     display_name: "Label",
     description: "Hashes a cluster label to a palette position, so adjacent clusters get \
-                  unrelated colours instead of a positional gradient.",
+                  unrelated colors instead of a positional gradient.",
     features: &[],
     parameters: &[
         ParamDef::new(
@@ -290,7 +290,7 @@ pub static SCALE_MIX: SimColoringDef = SimColoringDef {
     name: "scale_mix",
     display_name: "Scale Mix",
     description: "Hue from which scale is driving each cell, brightness from the field: \
-                  the multi-scale look, where each nesting level has its own colour.",
+                  the multi-scale look, where each nesting level has its own color.",
     features: &[],
     parameters: &[
         ParamDef::new(
@@ -303,7 +303,7 @@ pub static SCALE_MIX: SimColoringDef = SimColoringDef {
         ParamDef::new(
             "value_scale",
             "Brightness range",
-            "How much the field darkens the colour. 0 shows the scale alone.",
+            "How much the field darkens the color. 0 shows the scale alone.",
             Spec::float(0.5, 0.0, 1.0),
         ),
     ],
@@ -443,7 +443,7 @@ pub static STRUCTURE: SimColoringDef = SimColoringDef {
         ParamDef::new(
             "mode",
             "Draw",
-            "Orientation colours by the direction lines run (half a turn is the \
+            "Orientation colors by the direction lines run (half a turn is the \
                       palette once), bright where the structure is strong. Coherence is how \
                       line-like each place is, 0 to 1. Energy is how much the field varies \
                       there at all.",
@@ -515,12 +515,12 @@ pub static DISTANCE: SimColoringDef = SimColoringDef {
         ParamDef::new(
             "mode",
             "Draw",
-            "The matte draws the figure, so these colour the figure by its distance \
+            "The matte draws the figure, so these color the figure by its distance \
                       from its own edge. Depth is 0 at the edge and rises inward, full at \
                       Scale cells. Outline is brightest on the edge and fades to 0 at Scale \
                       cells in. Signed runs the palette from Scale cells outside to Scale \
                       cells inside, for a soft matte that shows both sides. Invert the matte \
-                      to colour the space AROUND a figure instead — a glow.",
+                      to color the space AROUND a figure instead — a glow.",
             Spec::choice(1, &["Signed", "Depth", "Outline"]),
         ),
         ParamDef::new(
@@ -753,9 +753,9 @@ fn sim_color(x: SimSample, p: vec2<i32>) -> vec4<f32> {
 pub static SCALE_MEMORY: SimColoringDef = SimColoringDef {
     name: "scale_memory",
     display_name: "Scale Memory",
-    description: "Each cell coloured by the scales that have been winning it, blended over \
-                  time: smooth colour regions where scale_mix speckles. Needs the model's \
-                  Colour memory on; without it the picture is black.",
+    description: "Each cell colored by the scales that have been winning it, blended over \
+                  time: smooth color regions where scale_mix speckles. Needs the model's \
+                  Color memory on; without it the picture is black.",
     features: &[ColoringFeature::ReadsMemory],
     parameters: &[
         ParamDef::new(
@@ -769,17 +769,17 @@ pub static SCALE_MEMORY: SimColoringDef = SimColoringDef {
             "value_scale",
             "Brightness range",
             "How much the field sets the brightness. 0 shows the memory alone. At \
-                      1, Multiply is Softology's colour times (f + 1) / 2, and Luminance makes \
-                      (f + 1) / 2 the colour's whole luminance.",
+                      1, Multiply is Softology's color times (f + 1) / 2, and Luminance makes \
+                      (f + 1) / 2 the color's whole luminance.",
             Spec::float(0.5, 0.0, 1.0),
         ),
         ParamDef::new(
             "brightness",
             "Brightness from",
-            "How the field sets the brightness. Multiply darkens the memory's colour \
+            "How the field sets the brightness. Multiply darkens the memory's color \
                       by it, as Softology's does: low regions go black. Luminance (YUV) keeps \
-                      the colour's hue and saturation and sets its luminance from the field, \
-                      as Chau's does: every scale's colour stays visible, light and dark, \
+                      the color's hue and saturation and sets its luminance from the field, \
+                      as Chau's does: every scale's color stays visible, light and dark, \
                       and pale where the field is bright.",
             Spec::choice(0, &["Multiply", "Luminance (YUV)"]),
         ),
@@ -849,8 +849,8 @@ fn sim_color(x: SimSample, p: vec2<i32>) -> vec4<f32> {
 pub static RELIEF: SimColoringDef = SimColoringDef {
     name: "relief",
     display_name: "Relief",
-    description: "One channel as a height, smoothed and lit: grey, centred on mid-grey, for the \
-                  colour stack under Hard light, where it shades whatever is beneath. Add it \
+    description: "One channel as a height, smoothed and lit: gray, centered on mid-gray, for the \
+                  color stack under Hard light, where it shades whatever is beneath. Add it \
                   with Add relief.",
     features: &[ColoringFeature::NeedsRelief],
     parameters: &[

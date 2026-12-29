@@ -44,7 +44,7 @@ pub fn describe(config: &crate::config::FractalConfig) -> String {
     let mode = format!("{:?}", config.render_mode);
     match config.render_mode {
         RenderMode::Escape => format!(
-            "\"{}\" ({mode}, formula {}, colouring {})",
+            "\"{}\" ({mode}, formula {}, coloring {})",
             config.flame.name, config.escape.formula, config.escape.coloring
         ),
         RenderMode::Simulation => format!("\"{}\" ({mode}, model {})", config.flame.name, config.sim.model),

@@ -137,7 +137,7 @@ holds both build scripts to that path. Builds before this fetched
 `assets/palettes/packs/` beside the page, which the live site served
 only from a hand-uploaded `/editor/assets/` copy; that copy is no longer
 read. After a deploy, open a pack other than the embedded starter pack
-in the Palette Library and check that it loads.
+in the Catalog's Palettes and check that it loads.
 
 ## JavaScript API — `WasmApi`
 

@@ -33,7 +33,7 @@ const PARAMS = #{
     wave1_channel: #{
         value: 0, choices: ["Hue", "Saturation", "Brightness"],
         caption: "Wave 1 drives",
-        hint: "Which part of the colour the wave drives. The waves on each are averaged; one with none is 0 (no saturation wave is grey).",
+        hint: "Which part of the color the wave drives. The waves on each are averaged; one with none is 0 (no saturation wave is gray).",
     },
     wave2: #{
         value: 111.0, min: -100.0, max: 100000.0,
@@ -43,7 +43,7 @@ const PARAMS = #{
     wave2_channel: #{
         value: 1, choices: ["Hue", "Saturation", "Brightness"],
         caption: "Wave 2 drives",
-        hint: "Which part of the colour the wave drives. The waves on each are averaged; one with none is 0 (no saturation wave is grey).",
+        hint: "Which part of the color the wave drives. The waves on each are averaged; one with none is 0 (no saturation wave is gray).",
     },
     wave3: #{
         value: 123.0, min: -100.0, max: 100000.0,
@@ -53,7 +53,7 @@ const PARAMS = #{
     wave3_channel: #{
         value: 2, choices: ["Hue", "Saturation", "Brightness"],
         caption: "Wave 3 drives",
-        hint: "Which part of the colour the wave drives. The waves on each are averaged; one with none is 0 (no saturation wave is grey).",
+        hint: "Which part of the color the wave drives. The waves on each are averaged; one with none is 0 (no saturation wave is gray).",
     },
     wave4: #{
         value: 0.0, min: -100.0, max: 100000.0,
@@ -63,7 +63,7 @@ const PARAMS = #{
     wave4_channel: #{
         value: 0, choices: ["Hue", "Saturation", "Brightness"],
         caption: "Wave 4 drives",
-        hint: "Which part of the colour the wave drives. The waves on each are averaged; one with none is 0 (no saturation wave is grey).",
+        hint: "Which part of the color the wave drives. The waves on each are averaged; one with none is 0 (no saturation wave is gray).",
     },
     wave5: #{
         value: 0.0, min: -100.0, max: 100000.0,
@@ -73,7 +73,7 @@ const PARAMS = #{
     wave5_channel: #{
         value: 0, choices: ["Hue", "Saturation", "Brightness"],
         caption: "Wave 5 drives",
-        hint: "Which part of the colour the wave drives. The waves on each are averaged; one with none is 0 (no saturation wave is grey).",
+        hint: "Which part of the color the wave drives. The waves on each are averaged; one with none is 0 (no saturation wave is gray).",
     },
     wave6: #{
         value: 0.0, min: -100.0, max: 100000.0,
@@ -83,11 +83,11 @@ const PARAMS = #{
     wave6_channel: #{
         value: 0, choices: ["Hue", "Saturation", "Brightness"],
         caption: "Wave 6 drives",
-        hint: "Which part of the colour the wave drives. The waves on each are averaged; one with none is 0 (no saturation wave is grey).",
+        hint: "Which part of the color the wave drives. The waves on each are averaged; one with none is 0 (no saturation wave is gray).",
     },
 };
 
-const INFO = #{ title: "Infinite Waves", description: "No palette: sine waves of the iteration value drive the hue, the saturation and the brightness, as Kalles Fraktaler's multi-wave colouring does.", region: "outside" };
+const INFO = #{ title: "Infinite Waves", description: "No palette: sine waves of the iteration value drive the hue, the saturation and the brightness, as Kalles Fraktaler's multi-wave coloring does.", region: "outside" };
 
 // A wave at the iteration value: sin(pi iter / period), its argument
 // reduced to a turn first so a large count keeps its phase in f32.

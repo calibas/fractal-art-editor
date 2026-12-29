@@ -113,7 +113,7 @@ for i in 0..256 {
 
 flame.set_palette_fixed("Procedural · " + preset, slots);
 
-print("colour(t) = a + b * cos(2pi * (c*t + d))");
+print("color(t) = a + b * cos(2pi * (c*t + d))");
 print("  a offset    " + a[0] + ", " + a[1] + ", " + a[2]);
 print("  b amplitude " + b[0] + ", " + b[1] + ", " + b[2]);
 print("  c frequency " + c[0] + ", " + c[1] + ", " + c[2]);

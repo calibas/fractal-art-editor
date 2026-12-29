@@ -22,7 +22,7 @@ const PARAMS = #{
     key_scale: #{
         value: 0.25, min: -2.0, max: 2.0,
         caption: "Key scale",
-        hint: "How strongly the General key weighs log|z| against the angle. Tune until neighbouring basins stop sharing a colour.",
+        hint: "How strongly the General key weighs log|z| against the angle. Tune until neighboring basins stop sharing a color.",
     },
 };
 

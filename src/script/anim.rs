@@ -213,7 +213,7 @@ pub(crate) fn resolve_transform_target(xref: TransformRef, name: &str) -> Result
         (_, "weight" | "color" | "color_speed" | "opacity") => {
             return Err(format!(
                 "`{name}` only exists on normal transforms — {} transforms always run, \
-                 so they carry no weight or colour of their own",
+                 so they carry no weight or color of their own",
                 xref.pool_kind()
             ))
         }

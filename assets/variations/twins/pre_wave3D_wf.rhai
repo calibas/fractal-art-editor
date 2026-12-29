@@ -30,17 +30,17 @@ const PARAMS = #{
     },
     centre_x: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
-        caption: "Centre X",
+        caption: "Center X",
         hint: "X coordinate of the wave center (subtracted from input before the distance calculation).",
     },
     centre_y: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
-        caption: "Centre Y",
+        caption: "Center Y",
         hint: "Y coordinate of the wave center.",
     },
     centre_z: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
-        caption: "Centre Z",
+        caption: "Center Z",
         hint: "Z coordinate of the wave center.",
     },
 };

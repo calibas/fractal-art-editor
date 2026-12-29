@@ -183,8 +183,10 @@ pub fn fractal_category(engine: Option<&str>, dimension: Option<i16>, render_mod
     match (engine, dimension) {
         (Some("flame"), Some(2)) => Some("flame2d"),
         (Some("flame"), Some(3)) => Some("flame3d"),
-        (Some("escape"), Some(2)) => Some("escape2d"),
-        (Some("escape"), Some(3)) => Some("escape3d"),
+        // The server counts an escape-time terrain as three-dimensional
+        // too, and does not say which it is: listed with the solids.
+        (Some("escape"), Some(2)) => Some("escape"),
+        (Some("escape"), Some(3)) => Some("solid"),
         (Some("simulation"), _) => Some("simulation"),
         _ => match render_mode {
             M::TwoD => Some("flame2d"),

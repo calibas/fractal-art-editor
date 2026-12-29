@@ -51,12 +51,12 @@ const PARAMS = #{
     ring_n: #{
         value: 6, min: 2, max: 16,
         caption: "Ring N",
-        hint: "Ring modes: number of spheres around the equator. At Ring Scale 1 neighbours kiss exactly (r = sin(π/N)/(1+sin(π/N))).",
+        hint: "Ring modes: number of spheres around the equator. At Ring Scale 1 neighbors kiss exactly (r = sin(π/N)/(1+sin(π/N))).",
     },
     ring_scale: #{
         value: 1.0, min: 0.3, max: 1.5,
         caption: "Ring Scale",
-        hint: "Ring modes: radius multiplier on the tangent ring size. Each sphere stays kissing the OUTER sphere (it slides outward as it shrinks); < 1 opens dust gaps between neighbours, > 1 overlaps them — different fractal regimes.",
+        hint: "Ring modes: radius multiplier on the tangent ring size. Each sphere stays kissing the OUTER sphere (it slides outward as it shrinks); < 1 opens dust gaps between neighbors, > 1 overlaps them — different fractal regimes.",
     },
     cap_scale: #{
         value: 1.0, min: 0.0, max: 1.5,

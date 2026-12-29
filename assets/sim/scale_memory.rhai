@@ -12,17 +12,17 @@ const PARAMS = #{
     },
     value_scale: #{
         value: 0.5, min: 0.0, max: 1.0, caption: "Brightness range",
-        hint: "How much the field sets the brightness. 0 shows the memory alone. At 1, Multiply is Softology's colour times (f + 1) / 2, and Luminance makes (f + 1) / 2 the colour's whole luminance.",
+        hint: "How much the field sets the brightness. 0 shows the memory alone. At 1, Multiply is Softology's color times (f + 1) / 2, and Luminance makes (f + 1) / 2 the color's whole luminance.",
     },
     brightness: #{
         value: 0, choices: ["Multiply", "Luminance (YUV)"], caption: "Brightness from",
-        hint: "How the field sets the brightness. Multiply darkens the memory's colour by it, as Softology's does: low regions go black. Luminance (YUV) keeps the colour's hue and saturation and sets its luminance from the field, as Chau's does: every scale's colour stays visible, light and dark, and pale where the field is bright.",
+        hint: "How the field sets the brightness. Multiply darkens the memory's color by it, as Softology's does: low regions go black. Luminance (YUV) keeps the color's hue and saturation and sets its luminance from the field, as Chau's does: every scale's color stays visible, light and dark, and pale where the field is bright.",
     },
 };
 const INFO = #{
     title: "Scale Memory",
     id: "scale_memory",
-    description: "Each cell coloured by the scales that have been winning it, blended over time: smooth colour regions where scale_mix speckles. Needs the model's Colour memory on; without it the picture is black.",
+    description: "Each cell colored by the scales that have been winning it, blended over time: smooth color regions where scale_mix speckles. Needs the model's Color memory on; without it the picture is black.",
 };
 
 fn cell_color(cell, p) {

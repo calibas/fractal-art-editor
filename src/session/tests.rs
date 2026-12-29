@@ -71,7 +71,7 @@ fn a_formula_is_picked_as_the_panel_picks_it() {
 
     let g = d.generation();
     let err = d.set("Escape.Coloring", &json!("smooth")).unwrap_err();
-    assert!(err.contains("colours an escape-time formula"), "{err}");
+    assert!(err.contains("colors an escape-time formula"), "{err}");
     assert_eq!(d.generation(), g, "nothing changed");
     assert!(d.set("Escape.Formula", &json!("no_such_formula")).is_err());
 }

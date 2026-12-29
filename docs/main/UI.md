@@ -58,13 +58,13 @@ One workspace serves every mode
 |---|---|---|---|
 | Standard | Transforms, Escape, Simulation | Colors, View, Triangle Editor, Rendering, History | the default |
 | Flames | Transforms | Colors, View, Triangle Editor, Rendering, History | |
-| Escape Time | Escape | Colors, View, Lighting, History | |
+| Escape-Time | Escape | Colors, View, Lighting, History | |
 | Simulation | Simulation | Colors, View, Lighting, History | |
 | Animation | Transforms, Escape, Simulation | Colors, View, Triangle Editor, Rendering, History | Animation docked below the viewport |
 | Scripting | Rhai Editor | Catalog, Fractal Browser | |
 | Compact | — | — | the viewport alone |
 
-**No layout belongs to a mode.** Flames, Escape Time and Simulation are
+**No layout belongs to a mode.** Flames, Escape-Time and Simulation are
 each engine's own arrangement, picked from the menu; a mode change never
 applies one.
 
@@ -72,10 +72,10 @@ applies one.
   `render_mode::main_panel_for` names it (Transforms for 2D and 3D,
   Escape, Simulation), and `Workspace::show_main_panel` brings its tab
   to the front where it is; closed, it opens as a tab beside another
-  mode's editor (in Escape Time, Transforms joins Escape), or floating
+  mode's editor (in Escape-Time, Transforms joins Escape), or floating
   when none is open (Scripting). In Compact a flame mode opens nothing
   and the other two dock their editor.
-- Window ▸ Workspace Layout offers Standard, Flames, Escape Time,
+- Window ▸ Workspace Layout offers Standard, Flames, Escape-Time,
   Simulation, Animation and Scripting. Window ▸ Reset Workspace rebuilds
   the layout that is up; the compact menu's Desktop View builds
   Standard; Window ▸ Mobile View applies Compact. A layout built
@@ -107,11 +107,11 @@ actions by folding them into the frame's `UiResponse`.
 
 | Menu | Holds |
 |---|---|
-| File | New, Open, Save As (a curated item it uses is named, not carried: [CONFIG.md](CONFIG.md), *Writing*), Save As for Offline Use (keeps their sources), Export Flame XML, From Preset Library (the Fractal Browser), Random Flame, Random Batch (the Random Generator), Save Online (the account's), Export PNG (the Export panel), Config Import/Export, Settings (the Settings panel), Quit |
+| File | New, Open, Save As (a curated item it uses is named, not carried: [CONFIG.md](CONFIG.md), *Writing*), Save As for Offline Use (keeps their sources), Export Flame XML, Presets (the Fractal Browser), Random Flame, Random Batch (the Random Generator), Save Online (the account's), Export PNG (the Export panel), Config Import/Export, Settings (the Settings panel), Quit |
 | Edit | Undo, Redo |
 | View | Reset View, Zoom In, Zoom Out — present in every mode (`Control::ViewNavigation`) — then Lighting (the Lighting panel; the compact View submenu has it too) |
 | Rendering | First the viewport's **Render Scale** (100/75/50%), its **Upscaler** (Catmull-Rom, the default, bilinear, nearest, or FSR 1: AMD's edge-adaptive upscale and sharpening, `shaders/upscale_fsr.wgsl`) and **Render at Physical Pixels** (`SystemSettings::render_scale`, `upscaler`, `render_physical_pixels`, saved at once; `app/render_scale.rs`, `renderer::upscale`): the picture renders at that share of the viewport each side and is drawn up to the screen's pixels -- in Simulation too, where it changes only how the grid is shown, the grid being the config's (`Control::RenderScale`). With them **2x Antialiasing at Rest** for flames (`SystemSettings::flame_antialiasing`, off by default; [RENDERER.md](RENDERER.md), *2x antialiasing at rest*). Then the **Quality Governor** in every mode, a submenu of four: **Off** / Gentle / Balanced (the default) / Quick, each choice's tooltip saying how it responds (`SystemSettings::governor`; [RENDERER.md](RENDERER.md), *The frame-time governor*; Off, nothing is governed: the flame's batch, escape-time's antialiasing and render scale, a simulation's steps; a flame's render scale is never the governor's), and the **Target Frame Rate** it holds (`SystemSettings::target_rate`: the display's refresh, the video export's frame rate, or 24/30/60/120; `app/governor.rs`). While any preview is quarantined after a lost device, **Try Stopped Previews Again (N)** (its tooltip names them; *After a lost GPU device*, below). Then Pause/Resume, Reset Accumulation, Iterations per Thread (128 to 4096), **Reset Orbits Each Dispatch** (the flame's `reset_orbits`, also in the Settings panel under Iterations per Thread; disabled and on where a variation needs it, its tooltip naming the variation), the Workgroups a frame dispatches while the governor is off, Reset to Defaults. Those configure the chaos game, so outside the flame modes the menu says so and their rows are disabled; it is always there, so nothing after it moves with the mode |
-| Catalog | A row a family -- Fractals, Palettes, Variations, Escape Time, Simulation, Effects, Scripts -- opening the Catalog there (online or on this device is the panel's Source filter); the compact menu's Catalog submenu draws the same rows (`inventory::catalog_menu_rows`). The Catalog is not a Window row |
+| Catalog | A row a family -- Fractals, Palettes, Variations, Escape-Time, 3D Solid, Simulation, Effects, Scripts -- opening the Catalog there (online or on this device is the panel's Source filter); the compact menu's Catalog submenu draws the same rows (`inventory::catalog_menu_rows`). The Catalog is not a Window row |
 | Window | Reset Workspace, Mobile View, the panel rows, Workspace Layout |
 | Help | Help, Keyboard Shortcuts, Report Bug, About |
 
@@ -209,6 +209,28 @@ round-trips.
 exhaustive match and a length assertion. **Iterate it** rather than
 listing four modes by hand.
 
+### What there is to make
+
+The interface offers **five things**, in the same words everywhere -- the
+mode button, the banners' buttons, the Catalog, the presets' categories:
+**2D Flame**, **3D Flame**, **Escape-Time**, **3D Solid** and
+**Simulation** (`ui::render_mode::ModeChoice`, which names them by the
+`mode.*` locale keys). Escape-Time and 3D Solid are one render mode and
+one engine, told apart by the formula (`config::mode::EscapeSide`: a
+solid's is `escape::ifs::formula_is_solid`; a terrain is its flat
+formula's picture, so Escape-Time). Files, scripts, the API and the code
+below the interface know `RenderMode` alone: a menu iterates
+`ModeChoice::ALL`, anything about the engine `RenderMode::ALL`.
+
+`ConfigManager::switch_escape(side)` changes between the two in one undo
+step. **Each side keeps its own picture**: its escape block and its
+engine-owned settings wait in `engine_settings` (`escape_flat`,
+`escape_solid`; not saved, like the rest of the stash) and come back as
+they were left. The first time, a solid is the bundled Mandelbulb preset
+and a flat picture the engine's defaults. Picking a solid over a flat
+formula in the Escape panel keeps the palette, as any formula does, and
+stashes the flat picture for the menu's way back.
+
 ### Changing the mode
 
 [src/config/mode.rs](../../src/config/mode.rs) is the only place that
@@ -234,8 +256,8 @@ holds only what the picture uses*).
 
 The mode button in the menu bar (desktop and compact), an unused panel's
 Switch button, and the View panel's 2D/3D switch all go through
-`ConfigManager::switch_mode` (`ui::render_mode::switch_render_mode`). A
-script sets the mode in the config it returns, with the tone map an
+`ui::render_mode::switch_to` or `switch_render_mode`, and so
+`ConfigManager::switch_mode` or `switch_escape`. A script sets the mode in the config it returns, with the tone map an
 escape or simulation picture needs (`entry_tone_mapping`) rather than
 the swap, which would undo what it set before (a palette); that config
 loads as a whole.
@@ -273,9 +295,9 @@ Also in that module:
   a mode needs resident (below).
 - `space_runs_the_simulation` — the spacebar drives the simulation's
   transport in Simulation mode and the animation everywhere else.
-- `mode_label_key` / `mode_tip_key` — the `mode.*` locale keys.
+- `ModeChoice`, `switch_to` — what there is to make (above).
 
-The app compares the mode every frame (`last_render_mode`), so a change
+The app compares the choice every frame (`last_mode_choice`), so a change
 from the menu bar, a panel, a load, a script or an **undo** all bring the
 mode's editor forward and release the engine left behind.
 
@@ -287,9 +309,9 @@ panel or a new mode will not compile until someone decides what it
 means.
 
 ```rust
-pub enum PanelUse { Active, Inactive { reason: &'static str, enter: &'static [RenderMode] } }
+pub enum PanelUse { Active, Inactive { reason: &'static str, enter: &'static [ModeChoice] } }
 pub fn panel(p: PanelType, m: RenderMode, solid: Solid) -> PanelUse;
-pub fn inactive_banner(ui, mode, reason, enter) -> Option<RenderMode>;
+pub fn inactive_banner(ui, showing: ModeChoice, reason, enter) -> Option<ModeChoice>;
 pub enum Vis { Show, Grey(&'static str), Hide }
 pub fn control(c: Control, m: RenderMode, tone: ToneMapMode) -> Vis;
 pub fn fly_mode(kind: ViewKind) -> Vis;
@@ -303,8 +325,8 @@ nothing here instead of wondering whether it exists.
 ([one-workspace.md](../archive/projects/one-workspace.md)). `panel` says whether
 it acts on the picture; an `Inactive` one wears a banner at its top
 (`PanelViewer::render_panel` draws `inactive_banner`): "Not used in
-*mode* mode", the reason, and a Switch to *mode* button for each mode
-in `enter`. What its controls set is kept for that mode, and a choice
+*mode* mode", the reason, and a Switch to *mode* button for each of
+`enter`. What its controls set is kept for that mode, and a choice
 in it enters the mode (`render_mode::choose`, above). The Window menus
 show the reason on a row's hover. `Vis::Hide` and `Vis::Grey` are for
 sections and controls inside a panel.
@@ -314,11 +336,11 @@ Panels the modes do not use (every other panel acts in every mode):
 | Panel | Unused in | Its buttons lead to |
 |---|---|---|
 | Xaos Editor, Subflames, Paths | Escape, Simulation | 2D Flame, 3D Flame |
-| Escape | 2D, 3D, Simulation | Escape Time |
+| Escape | 2D, 3D, Simulation | Escape-Time, 3D Solid |
 | Simulation | 2D, 3D, Escape | Simulation |
-| Textures | 2D, 3D, Simulation | Escape Time |
-| Hybrid Designer (Kalles Fraktaler-style hybrid formulas; [ESCAPE.md](ESCAPE.md#the-formula-language)) | 2D, 3D, Simulation | Escape Time |
-| Lighting (follows `Solid::of`, not the mode) | any view with no surface | 3D Flame from 2D; otherwise none (the reason says to pick a solid or turn on a terrain) |
+| Textures | 2D, 3D, Simulation | Escape-Time |
+| Hybrid Designer (Kalles Fraktaler-style hybrid formulas; [ESCAPE.md](ESCAPE.md#the-formula-language)) | 2D, 3D, Simulation | Escape-Time |
+| Lighting (follows `Solid::of`, not the mode) | any view with no surface | 3D Flame and 3D Solid from 2D; 3D Solid from a flat escape-time picture; none from a simulation (the reason says to turn on a terrain) |
 
 - **The transform editors act in every mode.** Escape mode D renders the
   flame's attractor as a distance field, and a simulation uses the

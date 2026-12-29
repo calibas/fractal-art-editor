@@ -12,11 +12,11 @@ const PARAMS = #{
     scale: #{
         value: 1.0, min: 0.01, max: 20.0,
         caption: "Scale",
-        hint: "Palette distance per unit of the normalised value.",
+        hint: "Palette distance per unit of the normalized value.",
     },
 };
 
-const INFO = #{ title: "Gaussian Integer", description: "The distance from each iterate to the nearest Gaussian integer (the lattice point `round(z)`), reduced over the orbit. It colours the interior too." };
+const INFO = #{ title: "Gaussian Integer", description: "The distance from each iterate to the nearest Gaussian integer (the lattice point `round(z)`), reduced over the orbit. It colors the interior too." };
 
 // The smallest distance, their sum, the largest, the angle at the
 // smallest.

@@ -3342,7 +3342,7 @@ impl ReferenceOrbit {
                     orbit.extend(max_iter);
                     return Some(orbit);
                 }
-                _ => log::warn!("custom reference period {p} rejected: the centre's orbit does not close at it"),
+                _ => log::warn!("custom reference period {p} rejected: the center's orbit does not close at it"),
             }
         }
         // The plain reference first, the nucleus search's test riding on its

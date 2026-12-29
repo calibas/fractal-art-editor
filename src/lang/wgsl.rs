@@ -464,7 +464,7 @@ pub struct SimColoringWgsl {
 /// context, hosted by the simulation's colour template.
 pub fn sim_coloring(p: &Program) -> Result<SimColoringWgsl, String> {
     if !p.funcs.is_empty() {
-        return Err("a colouring's function parameters are a later step".into());
+        return Err("a coloring's function parameters are a later step".into());
     }
     let mut g = Gen::new(p, Ctx::Effect, "sc_");
     g.sim = true;
@@ -813,7 +813,7 @@ pub fn inverse_kernel(p: &Program, name: &str) -> Result<String, String> {
         return refuse("reads no running sum (`ctx.accum`)");
     }
     if s.rgb || s.hide || writes(&p.transform, Place::Color) {
-        return refuse("writes no colour and hides nothing");
+        return refuse("writes no color and hides nothing");
     }
     if !s.state.is_empty() {
         return refuse("keeps no state");
@@ -854,7 +854,7 @@ pub fn inverse_kernel3(p: &Program, name: &str) -> Result<String, String> {
         return refuse("reads no running sum (`ctx.accum`)");
     }
     if s.rgb || s.hide || writes(&p.transform, Place::Color) || !s.state.is_empty() {
-        return refuse("writes no colour, hides nothing and keeps no state");
+        return refuse("writes no color, hides nothing and keeps no state");
     }
     let prefix: &'static str = Box::leak(format!("{name}_").into_boxed_str());
     let shape = VariationShape { ids: true, color: true, ..s };
@@ -1478,7 +1478,7 @@ pub fn field(p: &Program) -> Result<String, String> {
 /// brightness it wrote (`effect_r`, `effect_g`).
 pub fn field_coloring(p: &Program) -> Result<String, String> {
     if !p.funcs.is_empty() {
-        return Err("a field colouring's function parameters are a later step".into());
+        return Err("a field coloring's function parameters are a later step".into());
     }
     let mut g = Gen::new(p, Ctx::ColoringFinal, "uffc_");
     g.ret = FIELD_SHADE_RETURN;
@@ -5900,7 +5900,7 @@ pub(crate) mod tests {
         }
         let c = coloring(&p);
         assert!(c.needs_accum);
-        assert!(c.wgsl.contains("ufc_"), "helpers carry the colouring's prefix");
+        assert!(c.wgsl.contains("ufc_"), "helpers carry the coloring's prefix");
         assert!(!c.wgsl.contains("uf_"), "no unprefixed helper is left");
     }
 

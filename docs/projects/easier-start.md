@@ -20,6 +20,12 @@ section 7.
 
 ## 2. Names
 
+**Built 2026-12-29** (branch `names`; the rules are in
+[UI.md](../main/UI.md), *What there is to make*). Two things settled while
+building: an escape-time terrain is Escape-Time, not 3D Solid, being its
+flat formula's picture raised; and Escape-Time and 3D Solid each keep
+their own picture and look, so a switch there and back loses nothing.
+
 What confuses, checked in the app's text:
 
 | Seen | The trouble |

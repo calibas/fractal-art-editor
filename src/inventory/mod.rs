@@ -75,14 +75,17 @@ pub enum Family {
     Palettes,
     Variations,
     Escape,
+    /// 3D solids and their colourings: the escape engine's, but a thing
+    /// of its own to make (`ui::render_mode::ModeChoice`).
+    Solids,
     Simulation,
     Effects,
     Scripts,
 }
 
 impl Family {
-    pub const ALL: [Family; 7] =
-        [Family::Fractals, Family::Palettes, Family::Variations, Family::Escape, Family::Simulation, Family::Effects, Family::Scripts];
+    pub const ALL: [Family; 8] =
+        [Family::Fractals, Family::Palettes, Family::Variations, Family::Escape, Family::Solids, Family::Simulation, Family::Effects, Family::Scripts];
 
     /// Its label's locale key.
     pub fn label_key(self) -> &'static str {
@@ -91,6 +94,7 @@ impl Family {
             Family::Palettes => "inventory.family.palettes",
             Family::Variations => "inventory.family.variations",
             Family::Escape => "inventory.family.escape",
+            Family::Solids => "inventory.family.solids",
             Family::Simulation => "inventory.family.simulation",
             Family::Effects => "inventory.family.effects",
             Family::Scripts => "inventory.family.scripts",
@@ -105,9 +109,8 @@ impl Kind {
             Kind::Fractal | Kind::Animation => Family::Fractals,
             Kind::Variation => Family::Variations,
             Kind::Effect => Family::Effects,
-            Kind::Formula | Kind::Coloring | Kind::Field | Kind::FieldColoring | Kind::Solid | Kind::SolidColoring | Kind::FormulaFile => {
-                Family::Escape
-            }
+            Kind::Formula | Kind::Coloring | Kind::Field | Kind::FieldColoring | Kind::FormulaFile => Family::Escape,
+            Kind::Solid | Kind::SolidColoring => Family::Solids,
             Kind::SimModel | Kind::SimColoring => Family::Simulation,
             Kind::Generator | Kind::Modifier | Kind::ScriptLibrary | Kind::Track | Kind::Unreadable => Family::Scripts,
         }
@@ -187,8 +190,8 @@ pub fn preset_category_key(c: crate::scene::presets::PresetCategory) -> &'static
     match c {
         P::Flame2d => "flame2d",
         P::Flame3d => "flame3d",
-        P::Escape2d => "escape2d",
-        P::Escape3d => "escape3d",
+        P::EscapeTime => "escape",
+        P::Solid => "solid",
         P::Simulation => "simulation",
     }
 }
@@ -249,6 +252,16 @@ pub struct Online<'a> {
 }
 
 impl Entry {
+    /// The catalog it is listed in: its kind's, but for a distance set
+    /// that draws flat (the Flame Shape in 2D), a solid by kind -- it is
+    /// used as one -- and an escape-time picture to whoever looks for it.
+    pub fn family(&self) -> Family {
+        match (&self.key, self.kind) {
+            (EntryKey::Registered(_, name), Kind::Solid) if crate::escape::ifs::get_ifs(name).is_some_and(|d| !d.solid) => Family::Escape,
+            _ => self.kind.family(),
+        }
+    }
+
     /// What a search matches: the title, the registry or file name, the
     /// description and the authors, case-insensitively.
     pub fn matches(&self, query: &str) -> bool {

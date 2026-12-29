@@ -72,7 +72,7 @@ fn keys_are_unique_and_the_order_is_stable() {
     let fixed = |l: &[Entry]| -> Vec<EntryKey> {
         l.iter()
             .filter(|e| match &e.key {
-                EntryKey::Registered(k, _) => k.family() == Family::Escape || k.family() == Family::Simulation,
+                EntryKey::Registered(k, _) => matches!(k.family(), Family::Escape | Family::Solids | Family::Simulation),
                 EntryKey::Preset(_) => true,
                 _ => false,
             })

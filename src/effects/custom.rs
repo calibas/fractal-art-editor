@@ -172,7 +172,7 @@ pub fn compile(source: &str, provenance: Provenance) -> Result<EffectInfo, Strin
     };
 
     // As every kind takes a script's (`ir::Program::param_defs`).
-    let parameters = program.param_defs(lang::ir::ComplexParams::Refuse("an effect's parameters are numbers, bools, choices and colours (`rgba`)"))?;
+    let parameters = program.param_defs(lang::ir::ComplexParams::Refuse("an effect's parameters are numbers, bools, choices and colors (`rgba`)"))?;
     if parameters.len() > MAX_EFFECT_PARAMS {
         return Err(format!("{} parameters: an effect has at most {MAX_EFFECT_PARAMS}", parameters.len()));
     }
@@ -656,7 +656,7 @@ fn effect(c, p, ctx) {
         refused("const INFO = #{ id: \"my_glow\" };\nfn effect(c, p) { c }", "UUID");
         refused(&with("fn effect(c, p) { let r = rand(); c * r }"), "no `rand()`");
         refused(&with("const PARAMS = #{ k: #{ value: complex(1.0, 0.0) } };\nfn effect(c, p) { c }"), "not complex");
-        refused(&with("fn effect(c, p) { quat(1.0, 0.0, 0.0, 0.0) }"), "a colour");
+        refused(&with("fn effect(c, p) { quat(1.0, 0.0, 0.0, 0.0) }"), "a color");
         // An image is an effect's to read.
         let formula = "fn start(pixel, p) { #{ z: complex(0.0, 0.0), c: pixel } }\nfn step(s, p) { let k = input(s.c); s.z = s.z * s.z + s.c; s }\nfn escaped(s, p) { s.z.norm_sqr() > 4.0 }\n";
         let e = lang::rhai::program(formula).expect_err("a formula reads no image");

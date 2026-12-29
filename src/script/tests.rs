@@ -2411,7 +2411,7 @@ fn a_bad_colour_literal_is_rejected() {
             HashMap::new(),
         )
         .unwrap_err();
-    assert!(err.message.contains("not a colour"), "{}", err.message);
+    assert!(err.message.contains("not a color"), "{}", err.message);
     assert!(err.line.is_some(), "should carry a position");
 }
 
@@ -4506,7 +4506,7 @@ fn escape_rejects_names_that_do_not_exist() {
         ),
         (r#"escape.center("not a number", "0");"#, "is not a plain decimal number"),
         (r#"escape.center("1e3", "0");"#, "is not a plain decimal number"),
-        (r#"escape.center("256", "0");"#, "outside the view's range: a centre's size is under 128"),
+        (r#"escape.center("256", "0");"#, "outside the view's range: a center's size is under 128"),
         (r#"escape.center("0.0", "-4294967040.0");"#, "outside the view's range"),
     ] {
         let text = format!("script(\"X\", \"generator\");\n{src}");
@@ -5150,7 +5150,7 @@ fn a_colouring_must_suit_its_formula() {
         1,
     )
     .unwrap_err();
-    assert!(err.message.contains("colours a field") && err.message.contains("escape-time formula"), "{}", err.message);
+    assert!(err.message.contains("colors a field") && err.message.contains("escape-time formula"), "{}", err.message);
     let out = run(
         r#"
         script("Back", "generator");
@@ -5219,5 +5219,5 @@ fn rhai_fields_field_colourings_and_solids_by_source() {
 
     // A field colouring for an escape-time formula is refused.
     let err = run(&format!("script(\"Wrong\", \"generator\");\nescape.formula(\"mandelbrot\");\nescape.custom_coloring({});\n", rhai_literal(shade)), 1).unwrap_err();
-    assert!(err.message.contains("colours a field"), "{}", err.message);
+    assert!(err.message.contains("colors a field"), "{}", err.message);
 }

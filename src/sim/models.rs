@@ -227,7 +227,7 @@ pub static FITZHUGH_NAGUMO: ModelDef = ModelDef {
     name: "fitzhugh_nagumo",
     state: StateKind::Continuous,
     display_name: "FitzHugh–Nagumo",
-    description: "Excitable medium: travelling pulses and rotating spiral waves. \
+    description: "Excitable medium: traveling pulses and rotating spiral waves. \
                   Needs a cut wavefront to nucleate — from noise it relaxes flat.",
     features: &[ModelFeature::NeverStills],
     parameters: &[
@@ -713,7 +713,7 @@ pub static HODGEPODGE: ModelDef = ModelDef {
         ParamDef::new(
             "k1",
             "k₁",
-            "Divides a neighbour count when a healthy cell catches the infection — \
+            "Divides a neighbor count when a healthy cell catches the infection — \
                       the ill count under Gerhardt–Schuster's rule, the infected count under \
                       Dewdney's, which is one of the three places the two differ. Larger \
                       values make infection harder to catch.",
@@ -722,7 +722,7 @@ pub static HODGEPODGE: ModelDef = ModelDef {
         ParamDef::new(
             "k2",
             "k₂",
-            "Divides the other neighbour count — infected under Gerhardt–Schuster, \
+            "Divides the other neighbor count — infected under Gerhardt–Schuster, \
                       ill under Dewdney. With k₁ it sets how readily waves nucleate.",
             Spec::float(3.0, 1.0, 16.0),
         ),
@@ -740,7 +740,7 @@ pub static HODGEPODGE: ModelDef = ModelDef {
                       own: k₁ divides the ill count, and an infected cell averages the \
                       states of the infected cells around it. Dewdney's is the version that \
                       circulated afterwards — the counts swapped, and the average taken over \
-                      every neighbour — and gives coarser, rounder scrolls.",
+                      every neighbor — and gives coarser, rounder scrolls.",
             Spec::choice(0, &["Gerhardt–Schuster", "Dewdney"]),
         ),
     ],
@@ -922,20 +922,20 @@ pub static CYCLIC_CA: ModelDef = ModelDef {
         ParamDef::new(
             "range",
             "Range (R)",
-            "Neighbourhood radius. Cost grows as R²: range 5 is 121 taps a cell.",
+            "Neighborhood radius. Cost grows as R²: range 5 is 121 taps a cell.",
             // Slow: the neighbourhood is read cell by cell, a cost in R².
             Spec::float(1.0, 1.0, 5.0).slow(),
         ),
         ParamDef::new(
             "threshold",
             "Threshold (T)",
-            "How many neighbours must already hold the next state. Written R/T/N \
+            "How many neighbors must already hold the next state. Written R/T/N \
                       in the literature.",
             Spec::float(1.0, 1.0, 25.0),
         ),
         ParamDef::new(
             "neighbourhood",
-            "Neighbourhood",
+            "Neighborhood",
             "Von Neumann counts the diamond (|dx| + |dy| ≤ R) and gives 45° \
                       fronts; Moore counts the square.",
             Spec::choice(0, &["Von Neumann", "Moore"]),
@@ -1081,14 +1081,14 @@ pub static SPATIAL_RPS: ModelDef = ModelDef {
         ParamDef::new(
             "p_select",
             "Predation rate",
-            "Chance a cell is taken over by a neighbour that beats it. Lower \
+            "Chance a cell is taken over by a neighbor that beats it. Lower \
                       values slow the fronts and widen the domains.",
             Spec::float(1.0, 0.0, 1.0),
         ),
         ParamDef::new(
             "p_reproduce",
-            "Colonisation rate",
-            "Chance an empty cell is colonised by a neighbour.",
+            "Colonization rate",
+            "Chance an empty cell is colonized by a neighbor.",
             Spec::float(1.0, 0.0, 1.0),
         ),
     ],
@@ -1210,7 +1210,7 @@ pub static ISING: ModelDef = ModelDef {
         ParamDef::new(
             "coupling",
             "Coupling (J)",
-            "Positive couples neighbours (ferromagnetic); negative anti-couples \
+            "Positive couples neighbors (ferromagnetic); negative anti-couples \
                       them and gives a checkerboard ground state.",
             Spec::float(1.0, -2.0, 2.0),
         ),
@@ -1323,7 +1323,7 @@ pub static EDEN: ModelDef = ModelDef {
     name: "eden",
     state: StateKind::Discrete,
     display_name: "Eden Growth",
-    description: "A cluster grown one site at a time into its neighbourhood. Compact, with \
+    description: "A cluster grown one site at a time into its neighborhood. Compact, with \
                   a rough interface — the growth rings are the subject.",
     features: &[ModelFeature::NeedsRng, ModelFeature::NoTimeStep],
     parameters: &[ParamDef::new(
@@ -1461,7 +1461,7 @@ pub static BALLISTIC_DEPOSITION: ModelDef = ModelDef {
             "sideways",
             "Sticking",
             "Lateral sticking is what makes deposition BALLISTIC: a particle \
-                      catches on a taller neighbour and leaves a void. Off, the columns \
+                      catches on a taller neighbor and leaves a void. Off, the columns \
                       never interact and the surface is uncorrelated.",
             Spec::choice(1, &["Vertical only", "Lateral (ballistic)"]),
         ),
@@ -1722,13 +1722,13 @@ pub static PACKARD_SNOWFLAKE: ModelDef = ModelDef {
     state: StateKind::Discrete,
     display_name: "Packard Snowflake",
     description: "Hexagonal solidification: a vacant cell freezes on a chosen count of \
-                  frozen neighbours. Plates, branches and dendrites.",
+                  frozen neighbors. Plates, branches and dendrites.",
     features: &[ModelFeature::NoTimeStep],
     parameters: &[ParamDef::new(
         "rule_mask",
         "Freeze on",
         "A 6-bit mask: bit n set means a cell freezes when exactly n of its six \
-                  neighbours are frozen. 2 is Packard's rule 1 (one neighbour), 10 is \
+                  neighbors are frozen. 2 is Packard's rule 1 (one neighbor), 10 is \
                   rule 13, 26 is rule 134.",
         Spec::float(2.0, 1.0, 126.0),
     )],
@@ -1882,7 +1882,7 @@ pub static PERCOLATION: ModelDef = ModelDef {
     name: "percolation",
     state: StateKind::Discrete,
     display_name: "Percolation",
-    description: "Random open sites, coloured by which connected cluster they belong to. \
+    description: "Random open sites, colored by which connected cluster they belong to. \
                   At the critical threshold the spanning cluster is fractal.",
     // No `NeedsRng`: the step does not draw, only the seed, as the
     // Brusselator's and the hodgepodge's seeds do (the flag says the step
@@ -2411,7 +2411,7 @@ pub static OREGONATOR: ModelDef = ModelDef {
     state: StateKind::Continuous,
     display_name: "Oregonator",
     description: "The Belousov–Zhabotinskii reaction as chemistry rather than as an \
-                  automaton: an oscillating medium that carries travelling wave trains.",
+                  automaton: an oscillating medium that carries traveling wave trains.",
     features: &[ModelFeature::NeverStills],
     parameters: &[
         ParamDef::new(
@@ -2433,7 +2433,7 @@ pub static OREGONATOR: ModelDef = ModelDef {
             "f",
             "f (stoichiometry)",
             "Selects the regime. Around 1 the medium oscillates on its own and \
-                      fills with travelling wave trains; above about 2.5 it is merely \
+                      fills with traveling wave trains; above about 2.5 it is merely \
                       excitable, so a seed fires one wave and the field goes quiet.",
             Spec::float(1.4, 0.4, 3.5),
         ),
@@ -2865,9 +2865,9 @@ pub static LENIA: ModelDef = ModelDef {
         ),
         ParamDef::new(
             "mu",
-            "μ (growth centre)",
-            "The neighbourhood average a cell is rewarded for having. Higher values \
-                      need a denser neighbourhood to survive.",
+            "μ (growth center)",
+            "The neighborhood average a cell is rewarded for having. Higher values \
+                      need a denser neighborhood to survive.",
             Spec::float(0.15, 0.0, 0.5),
         ),
         ParamDef::new(
@@ -3051,8 +3051,8 @@ pub static SMOOTHLIFE: ModelDef = ModelDef {
         ),
         ParamDef::new(
             "alpha_n",
-            "Neighbourhood softness (αₙ)",
-            "How sharply the neighbourhood threshold switches. Small values are \
+            "Neighborhood softness (αₙ)",
+            "How sharply the neighborhood threshold switches. Small values are \
                       nearly a hard rule.",
             Spec::float(0.028, 0.001, 0.3),
         ),
@@ -3068,7 +3068,7 @@ pub static SMOOTHLIFE: ModelDef = ModelDef {
         ParamDef::new(
             "ratio",
             "Outer / inner radius",
-            "How much wider the neighbourhood ring reaches than the inner disc. \
+            "How much wider the neighborhood ring reaches than the inner disc. \
                       The paper's is 3; other rule sets use 2.3 to 4. The outer radius \
                       stops at 30 cells.",
             Spec::float(3.0, 1.5, 5.0),
@@ -3587,19 +3587,19 @@ pub static MCCABE: ModelDef = ModelDef {
         ParamDef::new(
             "symmetry",
             "Symmetry",
-            "n-fold rotational symmetry about the centre — the paper's own \
+            "n-fold rotational symmetry about the center — the paper's own \
                       contribution. 0 or 1 is none. Costs n times the reads, and a \
-                      periodic field that is rotated about its centre no longer tiles, \
+                      periodic field that is rotated about its center no longer tiles, \
                       so the corners stay asymmetric.",
             Spec::float(0.0, 0.0, 8.0),
         ),
         // Appended, so the parameters above keep their slots.
         ParamDef::new(
             "memory",
-            "Colour memory",
-            "How far each cell's colour moves toward the winning scale's colour per \
-                      step — Softology's colour bump. Small values give smooth blends of the \
-                      scales that have been winning; 1 is the latest winner alone. Colour \
+            "Color memory",
+            "How far each cell's color moves toward the winning scale's color per \
+                      step — Softology's color bump. Small values give smooth blends of the \
+                      scales that have been winning; 1 is the latest winner alone. Color \
                       with Scale Memory. 0 is off. Switching it on or off restarts the run, \
                       and on it keeps two more slices of the field (about 130 MB at a \
                       1080p grid).",
@@ -3642,7 +3642,7 @@ pub static MCCABE: ModelDef = ModelDef {
         ParamDef::new(
             "s0_symmetry",
             "Scale 1 symmetry",
-            "n-fold rotational symmetry of this scale's averages about the centre; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads.",
+            "n-fold rotational symmetry of this scale's averages about the center; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads.",
             Spec::float(0.0, 0.0, 12.0),
         ),
         ParamDef::new(
@@ -3672,7 +3672,7 @@ pub static MCCABE: ModelDef = ModelDef {
         ParamDef::new(
             "s1_symmetry",
             "Scale 2 symmetry",
-            "n-fold rotational symmetry of this scale's averages about the centre; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads.",
+            "n-fold rotational symmetry of this scale's averages about the center; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads.",
             Spec::float(0.0, 0.0, 12.0),
         ),
         ParamDef::new(
@@ -3702,7 +3702,7 @@ pub static MCCABE: ModelDef = ModelDef {
         ParamDef::new(
             "s2_symmetry",
             "Scale 3 symmetry",
-            "n-fold rotational symmetry of this scale's averages about the centre; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads.",
+            "n-fold rotational symmetry of this scale's averages about the center; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads.",
             Spec::float(0.0, 0.0, 12.0),
         ),
         ParamDef::new(
@@ -3732,7 +3732,7 @@ pub static MCCABE: ModelDef = ModelDef {
         ParamDef::new(
             "s3_symmetry",
             "Scale 4 symmetry",
-            "n-fold rotational symmetry of this scale's averages about the centre; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads.",
+            "n-fold rotational symmetry of this scale's averages about the center; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads.",
             Spec::float(0.0, 0.0, 12.0),
         ),
         ParamDef::new(
@@ -3762,7 +3762,7 @@ pub static MCCABE: ModelDef = ModelDef {
         ParamDef::new(
             "s4_symmetry",
             "Scale 5 symmetry",
-            "n-fold rotational symmetry of this scale's averages about the centre; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads.",
+            "n-fold rotational symmetry of this scale's averages about the center; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads.",
             Spec::float(0.0, 0.0, 12.0),
         ),
         ParamDef::new(
@@ -3792,7 +3792,7 @@ pub static MCCABE: ModelDef = ModelDef {
         ParamDef::new(
             "s5_symmetry",
             "Scale 6 symmetry",
-            "n-fold rotational symmetry of this scale's averages about the centre; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads.",
+            "n-fold rotational symmetry of this scale's averages about the center; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads.",
             Spec::float(0.0, 0.0, 12.0),
         ),
         // Slot 38 (mccabe-multiscale plan, section 6). The renderer reads
@@ -3891,7 +3891,7 @@ pub static MCCABE: ModelDef = ModelDef {
         ParamDef::new(
             "variation",
             "Variation radius",
-            "Averages each scale's variation over a disc of this radius, in cells, before the scales are compared: the paper's variation around the pixel, Softology's variation radius. The winner is then decided by its neighbourhood rather than the cell alone, so each scale holds larger, smoother regions with less speckle. 0 is off. While on it costs a pass a step and two more field slices (about 130 MB on a 1080p grid).",
+            "Averages each scale's variation over a disc of this radius, in cells, before the scales are compared: the paper's variation around the pixel, Softology's variation radius. The winner is then decided by its neighborhood rather than the cell alone, so each scale holds larger, smoother regions with less speckle. 0 is off. While on it costs a pass a step and two more field slices (about 130 MB on a 1080p grid).",
             Spec::float(0.0, 0.0, 4.0),
         ),
         // Slots 52-81 (mccabe-multiscale plan, section 10): each scale's
@@ -3900,13 +3900,13 @@ pub static MCCABE: ModelDef = ModelDef {
         ParamDef::new(
             "s0_warp_zoom",
             "Scale 1 warp zoom",
-            "This scale reads its averages through a zoom about the centre each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none.",
+            "This scale reads its averages through a zoom about the center each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none.",
             Spec::float(1.0, 0.9, 1.1),
         ),
         ParamDef::new(
             "s0_warp_rotation",
             "Scale 1 warp rotation",
-            "Radians a step this scale's reading turns about the centre, so its structure turns while the other scales stay. 0 is none.",
+            "Radians a step this scale's reading turns about the center, so its structure turns while the other scales stay. 0 is none.",
             Spec::float(0.0, -0.25, 0.25),
         ),
         ParamDef::new(
@@ -3924,19 +3924,19 @@ pub static MCCABE: ModelDef = ModelDef {
         ParamDef::new(
             "s0_warp_flow",
             "Scale 1 warp swirl",
-            "A swirl of this scale's reading: extra radians a step at the rim, none at the centre. Strong values make a vortex of this scale alone. 0 is none.",
+            "A swirl of this scale's reading: extra radians a step at the rim, none at the center. Strong values make a vortex of this scale alone. 0 is none.",
             Spec::float(0.0, -0.5, 0.5),
         ),
         ParamDef::new(
             "s1_warp_zoom",
             "Scale 2 warp zoom",
-            "This scale reads its averages through a zoom about the centre each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none.",
+            "This scale reads its averages through a zoom about the center each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none.",
             Spec::float(1.0, 0.9, 1.1),
         ),
         ParamDef::new(
             "s1_warp_rotation",
             "Scale 2 warp rotation",
-            "Radians a step this scale's reading turns about the centre, so its structure turns while the other scales stay. 0 is none.",
+            "Radians a step this scale's reading turns about the center, so its structure turns while the other scales stay. 0 is none.",
             Spec::float(0.0, -0.25, 0.25),
         ),
         ParamDef::new(
@@ -3954,19 +3954,19 @@ pub static MCCABE: ModelDef = ModelDef {
         ParamDef::new(
             "s1_warp_flow",
             "Scale 2 warp swirl",
-            "A swirl of this scale's reading: extra radians a step at the rim, none at the centre. Strong values make a vortex of this scale alone. 0 is none.",
+            "A swirl of this scale's reading: extra radians a step at the rim, none at the center. Strong values make a vortex of this scale alone. 0 is none.",
             Spec::float(0.0, -0.5, 0.5),
         ),
         ParamDef::new(
             "s2_warp_zoom",
             "Scale 3 warp zoom",
-            "This scale reads its averages through a zoom about the centre each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none.",
+            "This scale reads its averages through a zoom about the center each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none.",
             Spec::float(1.0, 0.9, 1.1),
         ),
         ParamDef::new(
             "s2_warp_rotation",
             "Scale 3 warp rotation",
-            "Radians a step this scale's reading turns about the centre, so its structure turns while the other scales stay. 0 is none.",
+            "Radians a step this scale's reading turns about the center, so its structure turns while the other scales stay. 0 is none.",
             Spec::float(0.0, -0.25, 0.25),
         ),
         ParamDef::new(
@@ -3984,19 +3984,19 @@ pub static MCCABE: ModelDef = ModelDef {
         ParamDef::new(
             "s2_warp_flow",
             "Scale 3 warp swirl",
-            "A swirl of this scale's reading: extra radians a step at the rim, none at the centre. Strong values make a vortex of this scale alone. 0 is none.",
+            "A swirl of this scale's reading: extra radians a step at the rim, none at the center. Strong values make a vortex of this scale alone. 0 is none.",
             Spec::float(0.0, -0.5, 0.5),
         ),
         ParamDef::new(
             "s3_warp_zoom",
             "Scale 4 warp zoom",
-            "This scale reads its averages through a zoom about the centre each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none.",
+            "This scale reads its averages through a zoom about the center each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none.",
             Spec::float(1.0, 0.9, 1.1),
         ),
         ParamDef::new(
             "s3_warp_rotation",
             "Scale 4 warp rotation",
-            "Radians a step this scale's reading turns about the centre, so its structure turns while the other scales stay. 0 is none.",
+            "Radians a step this scale's reading turns about the center, so its structure turns while the other scales stay. 0 is none.",
             Spec::float(0.0, -0.25, 0.25),
         ),
         ParamDef::new(
@@ -4014,19 +4014,19 @@ pub static MCCABE: ModelDef = ModelDef {
         ParamDef::new(
             "s3_warp_flow",
             "Scale 4 warp swirl",
-            "A swirl of this scale's reading: extra radians a step at the rim, none at the centre. Strong values make a vortex of this scale alone. 0 is none.",
+            "A swirl of this scale's reading: extra radians a step at the rim, none at the center. Strong values make a vortex of this scale alone. 0 is none.",
             Spec::float(0.0, -0.5, 0.5),
         ),
         ParamDef::new(
             "s4_warp_zoom",
             "Scale 5 warp zoom",
-            "This scale reads its averages through a zoom about the centre each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none.",
+            "This scale reads its averages through a zoom about the center each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none.",
             Spec::float(1.0, 0.9, 1.1),
         ),
         ParamDef::new(
             "s4_warp_rotation",
             "Scale 5 warp rotation",
-            "Radians a step this scale's reading turns about the centre, so its structure turns while the other scales stay. 0 is none.",
+            "Radians a step this scale's reading turns about the center, so its structure turns while the other scales stay. 0 is none.",
             Spec::float(0.0, -0.25, 0.25),
         ),
         ParamDef::new(
@@ -4044,19 +4044,19 @@ pub static MCCABE: ModelDef = ModelDef {
         ParamDef::new(
             "s4_warp_flow",
             "Scale 5 warp swirl",
-            "A swirl of this scale's reading: extra radians a step at the rim, none at the centre. Strong values make a vortex of this scale alone. 0 is none.",
+            "A swirl of this scale's reading: extra radians a step at the rim, none at the center. Strong values make a vortex of this scale alone. 0 is none.",
             Spec::float(0.0, -0.5, 0.5),
         ),
         ParamDef::new(
             "s5_warp_zoom",
             "Scale 6 warp zoom",
-            "This scale reads its averages through a zoom about the centre each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none.",
+            "This scale reads its averages through a zoom about the center each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none.",
             Spec::float(1.0, 0.9, 1.1),
         ),
         ParamDef::new(
             "s5_warp_rotation",
             "Scale 6 warp rotation",
-            "Radians a step this scale's reading turns about the centre, so its structure turns while the other scales stay. 0 is none.",
+            "Radians a step this scale's reading turns about the center, so its structure turns while the other scales stay. 0 is none.",
             Spec::float(0.0, -0.25, 0.25),
         ),
         ParamDef::new(
@@ -4074,7 +4074,7 @@ pub static MCCABE: ModelDef = ModelDef {
         ParamDef::new(
             "s5_warp_flow",
             "Scale 6 warp swirl",
-            "A swirl of this scale's reading: extra radians a step at the rim, none at the centre. Strong values make a vortex of this scale alone. 0 is none.",
+            "A swirl of this scale's reading: extra radians a step at the rim, none at the center. Strong values make a vortex of this scale alone. 0 is none.",
             Spec::float(0.0, -0.5, 0.5),
         ),
     ],
@@ -4132,7 +4132,7 @@ pub static MCCABE: ModelDef = ModelDef {
         },
         SimPreset {
             name: "memory",
-            display_name: "Colour memory",
+            display_name: "Color memory",
             // Measured on the GPU (mccabe-multiscale plan, section 2),
             // 256 and 512 grids: the coarse ladder with each cell's
             // colour remembering the scales that won it. Where
@@ -4609,7 +4609,7 @@ pub static PHYSARUM: ModelDef = ModelDef {
     name: "physarum",
     state: StateKind::Agents,
     display_name: "Physarum",
-    description: "Slime mould: thousands of agents lay a chemical trail and follow it, and \
+    description: "Slime mold: thousands of agents lay a chemical trail and follow it, and \
                   the feedback builds a transport network of filaments and junctions.",
     features: &[
         ModelFeature::NeedsRng,
@@ -4667,7 +4667,7 @@ pub static PHYSARUM: ModelDef = ModelDef {
             "Decay (decayT)",
             "How fast the trail fades. The other parameter the paper says matters: \
                       low values let old trails persist into thick networks, high values \
-                      keep only what is currently travelled.",
+                      keep only what is currently traveled.",
             Spec::float(0.1, 0.005, 0.5),
         ),
     ],
@@ -5149,7 +5149,7 @@ pub static SANDPILE: ModelDef = ModelDef {
     name: "sandpile",
     state: StateKind::Discrete,
     display_name: "Abelian Sandpile",
-    description: "Grains dropped on one site and toppled until stable. The four-colour \
+    description: "Grains dropped on one site and toppled until stable. The four-color \
                   height field is a fractal limit shape; the edges are sinks.",
     features: &[ModelFeature::NoTimeStep],
     parameters: &[
@@ -5157,7 +5157,7 @@ pub static SANDPILE: ModelDef = ModelDef {
             "grains_log2",
             "Grains (2ⁿ)",
             "How many grains land on the seed, as a power of two. THE COST IS \
-                      QUADRATIC IN THE PICTURE'S RADIUS: measured, 2¹⁶ stabilises in 12,837 \
+                      QUADRATIC IN THE PICTURE'S RADIUS: measured, 2¹⁶ stabilizes in 12,837 \
                       rounds and 2²⁰ in 190,006, so raising this by one costs roughly twice \
                       the steps and needs a grid √2 wider. Raise Steps with it — a pile that \
                       runs out of steps is simply unfinished. 24 is the ceiling because the \
@@ -5166,13 +5166,13 @@ pub static SANDPILE: ModelDef = ModelDef {
         ),
         ParamDef::new(
             "neighbourhood",
-            "Neighbourhood",
+            "Neighborhood",
             "The graph the pile topples on. Von Neumann is the classic square \
-                      lattice: topple at 4, one grain to each edge neighbour, and stable \
-                      heights are 0–3. Moore is the same rule on the 8-neighbour graph — \
+                      lattice: topple at 4, one grain to each edge neighbor, and stable \
+                      heights are 0–3. Moore is the same rule on the 8-neighbor graph — \
                       topple at 8, stable heights 0–7 — so the same mass settles denser \
                       and over a smaller, rounder shape (measured at 2¹⁶: 133 cells across \
-                      in 4,652 rounds, against 189 in 12,837). Colouring by height wants a \
+                      in 4,652 rounds, against 189 in 12,837). Coloring by height wants a \
                       scale of 1/7 rather than 1/3.",
             Spec::choice(0, &["Von Neumann (4)", "Moore (8)"]),
         ),
@@ -5551,24 +5551,24 @@ pub static SNOWFAKE: ModelDef = ModelDef {
     name: "snowfake",
     state: StateKind::Discrete,
     display_name: "Gravner–Griffeath Snowfake",
-    description: "A planar snow crystal grown from vapour on a hexagonal lattice: diffusion, \
+    description: "A planar snow crystal grown from vapor on a hexagonal lattice: diffusion, \
                   a quasi-liquid boundary layer, and attachment that is harder on a flat face \
                   than in a valley. Plates, stars, dendrites and sectored plates.",
     features: &[ModelFeature::NeedsRng, ModelFeature::NoTimeStep],
     parameters: &[
         ParamDef::new(
             "rho",
-            "Vapour density ρ",
-            "How much vapour the cloud starts with, at every cell that is not the \
+            "Vapor density ρ",
+            "How much vapor the cloud starts with, at every cell that is not the \
                       seed. The paper's crystals use 0.35 to 0.8, and it is the easiest \
-                      parameter to read: more vapour grows faster and pushes the form from \
+                      parameter to read: more vapor grows faster and pushes the form from \
                       plate to sectored plate to dendrite. It is read by the SEED, so a                       change to it shows on the next Reset rather than in the running                       crystal.",
             Spec::float(0.65, 0.10, 1.00),
         ),
         ParamDef::new(
             "beta",
             "Anisotropy β",
-            "How much boundary mass a site with one or two attached neighbours needs \
+            "How much boundary mass a site with one or two attached neighbors needs \
                       before it joins — a tip or a flat face, where attachment is hard. A \
                       valley's threshold is 1, so it is the EXCESS OVER 1 that makes the \
                       crystal faceted. Raising it delays the first instability, grows the \
@@ -5580,18 +5580,18 @@ pub static SNOWFAKE: ModelDef = ModelDef {
             "alpha",
             "Knife-edge mass α",
             "The reduced boundary-mass threshold a concave site may attach at once \
-                      the vapour around it has run out — the knife-edge instability, by which \
-                      a very thin plate spreads on almost no vapour. It is what fills the \
+                      the vapor around it has run out — the knife-edge instability, by which \
+                      a very thin plate spreads on almost no vapor. It is what fills the \
                       regions between the six main branches long after they have passed. \
                       Below the valley threshold of 1, and the paper's figures use 0 to 0.6.",
             Spec::float(0.2, 0.0, 1.0),
         ),
         ParamDef::new(
             "theta",
-            "Knife-edge vapour θ",
-            "How depleted the vapour in a site's neighbourhood must be before that \
+            "Knife-edge vapor θ",
+            "How depleted the vapor in a site's neighborhood must be before that \
                       reduced threshold applies. It is compared against the SUM over the site \
-                      and its six neighbours, which far from the crystal is about 7ρ, so the \
+                      and its six neighbors, which far from the crystal is about 7ρ, so the \
                       paper's values of 0.003 to 0.11 mean 'almost nothing left'. Set it too \
                       high and the crystal fills into a featureless plate, because every \
                       concavity qualifies as soon as it forms.",
@@ -5600,7 +5600,7 @@ pub static SNOWFAKE: ModelDef = ModelDef {
         ParamDef::new(
             "kappa",
             "Freezing κ",
-            "The proportion of vapour arriving at the boundary that freezes straight \
+            "The proportion of vapor arriving at the boundary that freezes straight \
                       to ice; the rest becomes quasi-liquid and is what attachment weighs. \
                       Ice deposited this way waits rather than attaching, so raising κ starves \
                       the fastest tips of boundary mass and — up to a point — encourages side \
@@ -5610,7 +5610,7 @@ pub static SNOWFAKE: ModelDef = ModelDef {
         ParamDef::new(
             "mu",
             "Melting μ",
-            "The proportion of boundary mass that returns to vapour each step. It \
+            "The proportion of boundary mass that returns to vapor each step. It \
                       opposes freezing, and raising it promotes faceting: the paper's sequence \
                       from 0.04 to 0.09 turns a stellar dendrite with parabolic tips into a \
                       stellar plate with hexagonal ones.",
@@ -5619,7 +5619,7 @@ pub static SNOWFAKE: ModelDef = ModelDef {
         ParamDef::new(
             "gamma",
             "Sublimation γ",
-            "The proportion of unattached ICE at the boundary that returns to vapour \
+            "The proportion of unattached ICE at the boundary that returns to vapor \
                       each step. It acts like melting but is typically far smaller — the \
                       paper's figures use 0.000001 to 0.01 — and it is included for \
                       completeness rather than for its effect.",
@@ -5627,8 +5627,8 @@ pub static SNOWFAKE: ModelDef = ModelDef {
         ),
         ParamDef::new(
             "sigma",
-            "Vapour noise σ",
-            "Multiplies the vapour at every site by 1 ± σ each step, each sign \
+            "Vapor noise σ",
+            "Multiplies the vapor at every site by 1 ± σ each step, each sign \
                       equally likely. The paper's own parameter studies are deterministic \
                       (σ = 0) and complex without it; a little noise is how it studies how \
                       much of a real snowflake's asymmetry chance accounts for.",
@@ -6036,7 +6036,7 @@ pub static DBM: ModelDef = ModelDef {
             "Far electrode",
             "Where the potential is held at 1. Radial is the paper's figure 2 — a \
                       circle at large enough distance, with the discharge starting from a \
-                      point at the centre. Channel is one plate along an edge, for a \
+                      point at the center. Channel is one plate along an edge, for a \
                       discharge from a line — seed it with one.",
             Spec::choice(0, &["Radial", "Channel"]),
         ),
@@ -6350,7 +6350,7 @@ pub static FINGERING: ModelDef = ModelDef {
     display_name: "Viscous Fingering",
     description: "A thin fluid pushed into a thick one in a porous slab: the front is \
                   unstable and breaks into fingers that race ahead and shield their \
-                  neighbours. Saffman–Taylor's instability, as a miscible displacement.",
+                  neighbors. Saffman–Taylor's instability, as a miscible displacement.",
     features: &[ModelFeature::NeedsMinMax, ModelFeature::NoTimeStep],
     parameters: &[
         ParamDef::new(
@@ -7395,7 +7395,7 @@ pub static ROSSLER: ModelDef = ModelDef {
             "D_u = D_v",
             "Diffusion of u and v, in the paper's units (domain length 10). Its \
                       Fig. 3 runs 0.003 to 0.048; above the Fig. 1(a) threshold the lattice \
-                      synchronises and there is no pattern.",
+                      synchronizes and there is no pattern.",
             Spec::float(0.017, 0.0, 0.1),
         ),
         ParamDef::new(

@@ -20,7 +20,7 @@ const PARAMS = #{
 const INFO = #{
     title: "Percolation",
     id: "percolation",
-    description: "Random open sites, coloured by which connected cluster they belong to. At the critical threshold the spanning cluster is fractal.",
+    description: "Random open sites, colored by which connected cluster they belong to. At the critical threshold the spanning cluster is fractal.",
     dt: 1.0,
     max_dt: 1.0,
     steps: 400,

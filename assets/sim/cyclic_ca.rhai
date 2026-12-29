@@ -16,14 +16,14 @@ const PARAMS = #{
     },
     range: #{
         value: 1.0, min: 1.0, max: 5.0, caption: "Range (R)",
-        hint: "Neighbourhood radius. Cost grows as R²: range 5 is 121 taps a cell.",
+        hint: "Neighborhood radius. Cost grows as R²: range 5 is 121 taps a cell.",
     },
     threshold: #{
         value: 1.0, min: 1.0, max: 25.0, caption: "Threshold (T)",
-        hint: "How many neighbours must already hold the next state. Written R/T/N in the literature.",
+        hint: "How many neighbors must already hold the next state. Written R/T/N in the literature.",
     },
     neighbourhood: #{
-        value: 0, choices: ["Von Neumann", "Moore"], caption: "Neighbourhood",
+        value: 0, choices: ["Von Neumann", "Moore"], caption: "Neighborhood",
         hint: "Von Neumann counts the diamond (|dx| + |dy| ≤ R) and gives 45° fronts; Moore counts the square.",
     },
 };

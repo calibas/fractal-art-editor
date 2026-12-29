@@ -93,7 +93,7 @@ pub static ORBIT_TRAP: ColoringDef = ColoringDef {
             "shape",
             "Trap shape",
             "The shape the orbit is measured against, at the trap's \
-                      centre and rotation: a point, the axes' cross, the unit circle, \
+                      center and rotation: a point, the axes' cross, the unit circle, \
                       a logarithmic spiral (golden by default), or a ring, box, line \
                       or diamond of the given radius.",
             Spec::choice(0, &[
@@ -124,26 +124,26 @@ pub static ORBIT_TRAP: ColoringDef = ColoringDef {
         ),
         ParamDef::new(
             "center_re",
-            "Centre (re)",
+            "Center (re)",
             "Where the trap sits in the plane.",
             Spec::float(0.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "center_im",
-            "Centre (im)",
+            "Center (im)",
             "Where the trap sits in the plane.",
             Spec::float(0.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "rotation",
             "Rotation",
-            "The trap's rotation in degrees, about its centre.",
+            "The trap's rotation in degrees, about its center.",
             Spec::float(0.0, -180.0, 180.0),
         ),
         ParamDef::new(
             "mode",
             "Reduction",
-            "Which of the orbit's distances colours the pixel: the \
+            "Which of the orbit's distances colors the pixel: the \
                       closest approach, the farthest, their mean, or the first \
                       that came within the threshold (the closest if none did).",
             Spec::choice(0, &["Closest", "Farthest", "Average", "First within threshold"]),
@@ -159,7 +159,7 @@ pub static ORBIT_TRAP: ColoringDef = ColoringDef {
             "radius",
             "Radius",
             "The size of the ring, box and diamond, and the line's offset \
-                      from the centre.",
+                      from the center.",
             Spec::float(1.0, 0.001, 4.0),
         ),
     ],
@@ -263,7 +263,7 @@ pub static ORBIT_AVERAGE: ColoringDef = ColoringDef {
             "deband",
             "Deband",
             "Blends the mean with and without the orbit's last term by how \
-                      far through its last step the orbit escaped, so the colour \
+                      far through its last step the orbit escaped, so the color \
                       moves smoothly across an iteration boundary instead of \
                       stepping (Ultra Fractal's smoothing of its Triangle \
                       Inequality Average). Works with the escape radius: the \
@@ -313,7 +313,7 @@ pub static STRIPE_AVERAGE: ColoringDef = ColoringDef {
             "deband",
             "Deband",
             "Blends the mean with and without the orbit's last term by how \
-                      far through its last step the orbit escaped, so the colour \
+                      far through its last step the orbit escaped, so the color \
                       moves smoothly across an iteration boundary instead of \
                       stepping (Ultra Fractal's smoothing of its Triangle \
                       Inequality Average). Works with the escape radius: the \
@@ -376,7 +376,7 @@ pub static MAGNITUDE_AVERAGE: ColoringDef = ColoringDef {
             "deband",
             "Deband",
             "Blends the mean with and without the orbit's last term by how \
-                      far through its last step the orbit escaped, so the colour \
+                      far through its last step the orbit escaped, so the color \
                       moves smoothly across an iteration boundary instead of \
                       stepping (Ultra Fractal's smoothing of its Triangle \
                       Inequality Average). Works with the escape radius: the \
@@ -431,7 +431,7 @@ pub static ROOT_BASIN: ColoringDef = ColoringDef {
         ParamDef::new(
             "key_scale",
             "Key scale",
-            "How strongly the General key weighs log|z| against the angle. Tune until neighbouring basins stop sharing a colour.",
+            "How strongly the General key weighs log|z| against the angle. Tune until neighboring basins stop sharing a color.",
             Spec::float(0.25, -2.0, 2.0),
         ),
     ],
@@ -507,7 +507,7 @@ pub static TRIANGLE_INEQUALITY: ColoringDef = ColoringDef {
             "deband",
             "Deband",
             "Blends the mean with and without the orbit's last term by how \
-                      far through its last step the orbit escaped, so the colour \
+                      far through its last step the orbit escaped, so the color \
                       moves smoothly across an iteration boundary instead of \
                       stepping (Ultra Fractal's smoothing of its Triangle \
                       Inequality Average). Works with the escape radius: the \
@@ -619,7 +619,7 @@ pub static DISTANCE_ESTIMATE: ColoringDef = ColoringDef {
             "mapping",
             "Mapping",
             "How the distance becomes a palette position (Kalles \
-                      Fraktaler's distance colourings): Log, equal steps per \
+                      Fraktaler's distance colorings): Log, equal steps per \
                       doubling; Linear, the distance itself; Square root, between \
                       the two.",
             Spec::choice(0, &["Log", "Linear", "Square root"]),
@@ -629,7 +629,7 @@ pub static DISTANCE_ESTIMATE: ColoringDef = ColoringDef {
             "Units",
             "Measure the distance in the plane, or in pixels. In pixels \
                       the boundary is always about one pixel away, so the \
-                      colours hold still as you zoom (as Fraktaler 3 and Kalles \
+                      colors hold still as you zoom (as Fraktaler 3 and Kalles \
                       Fraktaler draw it).",
             Spec::choice(0, &["Plane", "Pixels"]),
         ),
@@ -842,14 +842,14 @@ pub static POSITION_MAP: ColoringDef = ColoringDef {
         ParamDef::new(
             "freq_x",
             "Frequency X",
-            "Horizontal frequency of the projected colour source, in \
+            "Horizontal frequency of the projected color source, in \
                       cycles per unit of the folded plane.",
             Spec::float(3.0, 0.05, 64.0),
         ),
         ParamDef::new(
             "freq_y",
             "Frequency Y",
-            "Vertical frequency of the projected colour source.",
+            "Vertical frequency of the projected color source.",
             Spec::float(2.0, 0.05, 64.0),
         ),
         ParamDef::new(
@@ -1030,7 +1030,7 @@ pub static POSITION_AVERAGE: ColoringDef = ColoringDef {
             "deband",
             "Deband",
             "Blends the mean with and without the orbit's last term by how \
-                      far through its last step the orbit escaped, so the colour \
+                      far through its last step the orbit escaped, so the color \
                       moves smoothly across an iteration boundary instead of \
                       stepping (Ultra Fractal's smoothing of its Triangle \
                       Inequality Average). Works with the escape radius: the \
@@ -1090,7 +1090,7 @@ pub static CURVATURE_AVERAGE: ColoringDef = ColoringDef {
             "deband",
             "Deband",
             "Blends the mean with and without the orbit's last term by how \
-                      far through its last step the orbit escaped, so the colour \
+                      far through its last step the orbit escaped, so the color \
                       moves smoothly across an iteration boundary instead of \
                       stepping.",
             Spec::choice(0, &["Off", "On"]),
@@ -1154,7 +1154,7 @@ pub static VELOCITY: ColoringDef = ColoringDef {
             "deband",
             "Deband",
             "Blends the mean with and without the orbit's last term by how \
-                      far through its last step the orbit escaped, so the colour \
+                      far through its last step the orbit escaped, so the color \
                       moves smoothly across an iteration boundary instead of \
                       stepping.",
             Spec::choice(0, &["Off", "On"]),
@@ -1203,7 +1203,7 @@ pub static THREADS: ColoringDef = ColoringDef {
             "deband",
             "Deband",
             "Blends the mean with and without the orbit's last term by how \
-                      far through its last step the orbit escaped, so the colour \
+                      far through its last step the orbit escaped, so the color \
                       moves smoothly across an iteration boundary instead of \
                       stepping.",
             Spec::choice(0, &["Off", "On"]),
@@ -1385,7 +1385,7 @@ pub static GAUSSIAN_INTEGER: ColoringDef = ColoringDef {
         ParamDef::new(
             "scale",
             "Scale",
-            "Palette distance per unit of the normalised value.",
+            "Palette distance per unit of the normalized value.",
             Spec::float(1.0, 0.01, 20.0),
         ),
     ],
@@ -1494,7 +1494,7 @@ pub static RAINBOW_FRINGE: ColoringDef = ColoringDef {
     parameters: &[ParamDef::new(
         "gamma",
         "Gamma",
-        "The colour is raised to 1/gamma: higher lifts the fringe's \
+        "The color is raised to 1/gamma: higher lifts the fringe's \
                   dark side toward the white. Fraktaler 3's example uses 2.",
         Spec::float(2.0, 0.1, 10.0),
     )],
@@ -1694,9 +1694,9 @@ const fn wave_channel(i: usize, default: f32) -> ParamDef {
     ParamDef::new(
         NAMES[i],
         LABELS[i],
-        "Which part of the colour the wave drives. The waves on \
+        "Which part of the color the wave drives. The waves on \
                   each are averaged; one with none is 0 (no saturation \
-                  wave is grey).",
+                  wave is gray).",
         Spec::choice((default) as usize, &["Hue", "Saturation", "Brightness"]),
     )
 }
@@ -1858,7 +1858,7 @@ pub static VOC_TRAPS: ColoringDef = ColoringDef {
         ParamDef::new(
             "trap_x",
             "Trap X",
-            "The trap's centre, as Visions of Chaos names it. Circles \
+            "The trap's center, as Visions of Chaos names it. Circles \
                       and rings read it with X and Y swapped, as the original \
                       does, so the default puts them at (0.5, 0) and squares at \
                       (0, 0.5). Crosses and stalks do not use it.",
@@ -1867,13 +1867,13 @@ pub static VOC_TRAPS: ColoringDef = ColoringDef {
         ParamDef::new(
             "trap_y",
             "Trap Y",
-            "The trap's centre, as Visions of Chaos names it (see Trap X).",
+            "The trap's center, as Visions of Chaos names it (see Trap X).",
             Spec::float(0.5, -4.0, 4.0),
         ),
         ParamDef::new(
             "circle_size",
             "Circle radius",
-            "Circles: how far from the centre an iterate is caught.",
+            "Circles: how far from the center an iterate is caught.",
             Spec::float(0.5, 0.001, 4.0),
         ),
         ParamDef::new(
@@ -2096,7 +2096,7 @@ pub static DIRECT_TRAPS: ColoringDef = ColoringDef {
         ParamDef::new(
             "blend",
             "Blend",
-            "How each sample merges with the colour so far: Screen \
+            "How each sample merges with the color so far: Screen \
                       brightens (start from black), Multiply darkens (start from \
                       white), Overlay does both, Min clamps, Add lifts by the same \
                       amount everywhere, Normal replaces.",
@@ -2112,7 +2112,7 @@ pub static DIRECT_TRAPS: ColoringDef = ColoringDef {
         ParamDef::new(
             "start",
             "Start",
-            "The colour the samples land on, where no near miss paints.",
+            "The color the samples land on, where no near miss paints.",
             Spec::choice(0, &["Black", "White"]),
         ),
         ParamDef::new(
@@ -2291,13 +2291,13 @@ pub static IMAGE_TRAP: ColoringDef = ColoringDef {
         ParamDef::new(
             "trap_re",
             "Trap center (re)",
-            "Where the image sits in the complex plane: its centre.",
+            "Where the image sits in the complex plane: its center.",
             Spec::float(0.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "trap_im",
             "Trap center (im)",
-            "Where the image sits in the complex plane: its centre.",
+            "Where the image sits in the complex plane: its center.",
             Spec::float(0.0, -4.0, 4.0),
         ),
         ParamDef::new(
@@ -2333,23 +2333,23 @@ pub static IMAGE_TRAP: ColoringDef = ColoringDef {
         ParamDef::new(
             "opacity",
             "Trap merge opacity",
-            "How strongly each iterate's colour merges. Low values stack \
+            "How strongly each iterate's color merges. Low values stack \
                       many translucent copies; 1 lets one copy cover the rest.",
             Spec::float(0.2, 0.0, 1.0),
         ),
         ParamDef::new(
             "order",
             "Trap merge order",
-            "Bottom-up merges each new iterate's colour on top of the \
+            "Bottom-up merges each new iterate's color on top of the \
                       ones before; top-down merges it underneath, so the earliest \
-                      stays on top. Top-down leaves the colour partly transparent \
+                      stays on top. Top-down leaves the color partly transparent \
                       where iterates miss the image, and the background shows.",
             Spec::choice(0, &["Bottom-up", "Top-down"]),
         ),
         ParamDef::new(
             "merge",
             "Trap color merge",
-            "How an iterate's colour combines with the colour so far, as \
+            "How an iterate's color combines with the color so far, as \
                       Ultra Fractal's layer merge modes do.",
             Spec::choice(0, &[
                 "Normal",
@@ -2368,19 +2368,19 @@ pub static IMAGE_TRAP: ColoringDef = ColoringDef {
         ParamDef::new(
             "base_r",
             "Base color red",
-            "The colour the iterates' colours merge onto.",
+            "The color the iterates' colors merge onto.",
             Spec::float(0.0, 0.0, 1.0),
         ),
         ParamDef::new(
             "base_g",
             "Base color green",
-            "The colour the iterates' colours merge onto.",
+            "The color the iterates' colors merge onto.",
             Spec::float(0.0, 0.0, 1.0),
         ),
         ParamDef::new(
             "base_b",
             "Base color blue",
-            "The colour the iterates' colours merge onto.",
+            "The color the iterates' colors merge onto.",
             Spec::float(0.0, 0.0, 1.0),
         ),
     ],

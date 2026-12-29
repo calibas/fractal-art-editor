@@ -22,7 +22,7 @@ const PARAMS = #{
     },
     f: #{
         value: 1.4, min: 0.4, max: 3.5, caption: "f (stoichiometry)",
-        hint: "Selects the regime. Around 1 the medium oscillates on its own and fills with travelling wave trains; above about 2.5 it is merely excitable, so a seed fires one wave and the field goes quiet.",
+        hint: "Selects the regime. Around 1 the medium oscillates on its own and fills with traveling wave trains; above about 2.5 it is merely excitable, so a seed fires one wave and the field goes quiet.",
     },
     diffusion_u: #{
         value: 1.0, min: 0.1, max: 2.0, caption: "Diffusion u",
@@ -36,7 +36,7 @@ const PARAMS = #{
 const INFO = #{
     title: "Oregonator",
     id: "oregonator",
-    description: "The Belousov–Zhabotinskii reaction as chemistry rather than as an automaton: an oscillating medium that carries travelling wave trains.",
+    description: "The Belousov–Zhabotinskii reaction as chemistry rather than as an automaton: an oscillating medium that carries traveling wave trains.",
     dt: 0.0001,
     max_dt: 0.01,
     steps: 15000,

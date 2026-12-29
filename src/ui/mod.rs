@@ -1686,6 +1686,7 @@ impl EguiLayer {
             target_fps_now: self.governor_fps,
             export_fps: self.animation_export_settings.fps,
             render_mode: config_manager.config().render_mode,
+            choice: render_mode::ModeChoice::of(config_manager.config()),
             fly_available: crate::ui::visibility::fly_mode(crate::camera::gesture::view_kind(config_manager.config())).is_show(),
             tonemap_mode: config_manager.config().tonemap_mode,
             solid: crate::ui::visibility::Solid::of(config_manager.config()),
@@ -2536,8 +2537,8 @@ impl EguiLayer {
         // Every mode change goes through the one helper, so the
         // tone-map rescue is not a property of WHICH control you used
         // (ui-render-modes plan, section 3.1).
-        if let Some(mode) = menu_actions.set_mode {
-            if let Err(e) = render_mode::switch_render_mode(config_manager, mode) {
+        if let Some(choice) = menu_actions.set_mode {
+            if let Err(e) = render_mode::switch_to(config_manager, choice) {
                 log::error!("Failed to switch render mode: {e}");
             }
         }

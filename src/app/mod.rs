@@ -744,6 +744,8 @@ pub struct App {
     /// Mode menu, a panel, a script or an undo -- brings the workspace
     /// with it.
     last_render_mode: crate::scene::transforms::RenderMode,
+    /// What it showed, as the mode button names it.
+    last_mode_choice: crate::ui::render_mode::ModeChoice,
 
     // Audio system
     pub(super) audio_manager: crate::audio::AudioManager,
@@ -1051,6 +1053,7 @@ impl App {
             // not fight the layout the user left the app in.
             last_load_generation: initial_load_generation,
             last_render_mode: initial_config.render_mode,
+            last_mode_choice: crate::ui::render_mode::ModeChoice::of(&initial_config),
             window_fullscreen: false,
             ui_hidden: false,
             fly_mode: false,
@@ -2101,13 +2104,17 @@ impl App {
         // the whole frame -- changing its tree mid-draw would move the
         // tabs the caller is still walking.
         let mode_now = self.config_manager.active_config().render_mode;
+        // Escape-Time to 3D Solid is a change of mode to the user, though
+        // the engine is the same.
+        let choice_now = crate::ui::render_mode::ModeChoice::of(self.config_manager.active_config());
         let new_layout = self.workspace.take_needs_main_panel();
+        if self.last_mode_choice != choice_now || new_layout {
+            self.last_mode_choice = choice_now;
+            self.show_mode_panel();
+        }
         if self.last_render_mode != mode_now {
             self.last_render_mode = mode_now;
-            self.show_mode_panel();
             self.release_inactive_engines(mode_now);
-        } else if new_layout {
-            self.show_mode_panel();
         }
 
         // Consume fly-mode responses produced by the UI this frame: a

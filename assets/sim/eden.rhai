@@ -17,7 +17,7 @@ const PARAMS = #{
 const INFO = #{
     title: "Eden Growth",
     id: "eden",
-    description: "A cluster grown one site at a time into its neighbourhood. Compact, with a rough interface — the growth rings are the subject.",
+    description: "A cluster grown one site at a time into its neighborhood. Compact, with a rough interface — the growth rings are the subject.",
     dt: 1.0,
     max_dt: 1.0,
     steps: 250,

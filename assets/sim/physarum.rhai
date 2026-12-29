@@ -41,13 +41,13 @@ const PARAMS = #{
     },
     decay: #{
         value: 0.1, min: 0.005, max: 0.5, caption: "Decay (decayT)",
-        hint: "How fast the trail fades. The other parameter the paper says matters: low values let old trails persist into thick networks, high values keep only what is currently travelled.",
+        hint: "How fast the trail fades. The other parameter the paper says matters: low values let old trails persist into thick networks, high values keep only what is currently traveled.",
     },
 };
 const INFO = #{
     title: "Physarum",
     id: "physarum",
-    description: "Slime mould: thousands of agents lay a chemical trail and follow it, and the feedback builds a transport network of filaments and junctions.",
+    description: "Slime mold: thousands of agents lay a chemical trail and follow it, and the feedback builds a transport network of filaments and junctions.",
     dt: 1.0,
     max_dt: 1.0,
     steps: 600,

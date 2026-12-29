@@ -62,17 +62,17 @@ const PARAMS = #{
     line_color_shift: #{
         value: 0.1, min: -10.0, max: 10.0, free: true,
         caption: "Line Color Shift",
-        hint: "Dead in JWildfire — the loop's `color += line_color_shift` is overwritten by the pre-loop colour snapshot. Kept for round-trip; no effect.",
+        hint: "Dead in JWildfire — the loop's `color += line_color_shift` is overwritten by the pre-loop color snapshot. Kept for round-trip; no effect.",
     },
     mag_color: #{
         value: true,
         caption: "Mag Color",
-        hint: "When on, adds `tanh(|output|·mag_color_scale/6)` to the colour register, tinting by point magnitude.",
+        hint: "When on, adds `tanh(|output|·mag_color_scale/6)` to the color register, tinting by point magnitude.",
     },
     mag_color_scale: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Mag Color Scale",
-        hint: "Scales the magnitude before the `tanh` colour term.",
+        hint: "Scales the magnitude before the `tanh` color term.",
     },
     iterations: #{
         value: 1, min: 0, max: 24,

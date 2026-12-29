@@ -1,5 +1,5 @@
 ; Colouring examples, in Ultra Fractal's language.
-; Pick an entry in the Formula Editor and press "Use as colouring".
+; Pick an entry in the Formula Editor and press "Use as Coloring".
 ; `final:` writes #index, the palette position (it wraps), or sets
 ; #solid to leave the pixel to the background.
 

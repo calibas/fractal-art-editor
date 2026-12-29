@@ -3170,7 +3170,7 @@ mod gpu_tests {
         assert!(
             rescued >= 3,
             "auto exposure rescued {rescued} of the deep zooms -- either the views are no \
-             longer being dimmed by the iteration-count normalisation, or the measured \
+             longer being dimmed by the iteration-count normalization, or the measured \
              coverage is not reaching the tone map"
         );
     }
@@ -3454,8 +3454,8 @@ mod gpu_tests {
             );
             assert!(
                 frac > 0.85,
-                "zoom {zoom:e}: only {:.1}% of lit pixels have a lit neighbour. That is a \\
-                 quantisation lattice, not fractal structure -- the forced prefix is being \\
+                "zoom {zoom:e}: only {:.1}% of lit pixels have a lit neighbor. That is a \\
+                 quantization lattice, not fractal structure -- the forced prefix is being \\
                  computed in absolute coordinates again",
                 frac * 100.0
             );
@@ -5430,7 +5430,7 @@ mod gpu_tests {
                 planar.is_ok(),
                 deep,
                 detail,
-                if finals { "  [has finals: centres before them]" } else { "" }
+                if finals { "  [has finals: centers before them]" } else { "" }
             );
             cells.entry((escape, deep)).or_default().push(format!("{name} ({detail})"));
             *planar_cells.entry((planar.is_ok(), deep)).or_default() += 1;

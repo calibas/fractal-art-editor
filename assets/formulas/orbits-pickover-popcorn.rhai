@@ -13,13 +13,13 @@
 const PARAMS = #{
     h: #{ value: 0.05, caption: "Step", hint: "The step h each pass takes (Fractint's real step size)" },
     c: #{ value: 3.0, caption: "Constant", hint: "The frequency inside the tangent (Fractint's real constant C)" },
-    size: #{ value: 4.5, min: 0.0, caption: "Size", hint: "The length the colouring reads as 1: the orbit, in the map's units, is divided by it before the colouring sees it" },
+    size: #{ value: 4.5, min: 0.0, caption: "Size", hint: "The length the coloring reads as 1: the orbit, in the map's units, is divided by it before the coloring sees it" },
     radius: #{ value: 1000.0, min: 0.0, caption: "Radius", hint: "An orbit that goes this far from the origin stops" },
 };
 
 const INFO = #{
     title: "Pickover Popcorn (Orbits)",
-    description: "Pickover Popcorn's orbits as an escape-time picture, for orbit trapping: they never escape, so it is seen through an orbit colouring -- Orbit Trap, which picking it sets, or the orbit averages. An escape-time colouring draws it black.",
+    description: "Pickover Popcorn's orbits as an escape-time picture, for orbit trapping: they never escape, so it is seen through an orbit coloring -- Orbit Trap, which picking it sets, or the orbit averages. An escape-time coloring draws it black.",
     center: complex(0.0, 0.0), magn: 0.8888888888888888, maxiter: 200,
     coloring: "orbit_trap", coloring_params: #{ scale: 5.0 },
 };

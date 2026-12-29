@@ -244,7 +244,8 @@ pub fn render_escape_content(
     let formula = (field.is_none() && ifs_def.is_none()).then(|| crate::escape::get_formula(&esc.formula));
     let selected_label = formula_display_name(&esc.formula);
     ui.horizontal(|ui| {
-        ui.label(t!("escape_panel.formula"));
+        let solid = ifs_def.is_some_and(|d| d.solid);
+        ui.label(if solid { t!("escape_panel.solid") } else { t!("escape_panel.formula") });
         // The Catalog's escape kinds (docs/archive/projects/catalog.md, *The
         // picker*; docs/archive/projects/one-list.md): the iterated formulas, the
         // fields, the solids (mode D: `ifs_flame` reads the LOADED FLAME, so

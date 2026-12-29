@@ -104,7 +104,7 @@ pub fn compile(source: &str, name: &str) -> Result<SimColoringDef, String> {
             .unwrap_or_else(|| "it does not compile".to_string())
     };
     if lang::rhai::kind_of(source) != Some(EntryKind::SimColoring) {
-        return Err("a simulation colouring has `fn cell_color(cell, p)`".to_string());
+        return Err("a simulation coloring has `fn cell_color(cell, p)`".to_string());
     }
     let program = lang::rhai::sim_coloring(source).map_err(|d| first(&d))?;
     let parameters = sim_params(&program)?;
@@ -160,7 +160,7 @@ pub fn register_as(source: &str, name: &str) -> Result<(), String> {
     // grid's fill and warning run on the CPU, a model's alone for now.
     let layout = lang::rhai::param_layout(source)?;
     if layout.as_ref().is_some_and(|l| l.grids.iter().any(|g| g.fill.is_some() || g.warn.is_some())) {
-        return Err("a colouring's grid has no `fill` or `warn`: they run on the CPU, a model's".to_string());
+        return Err("a coloring's grid has no `fill` or `warn`: they run on the CPU, a model's".to_string());
     }
     let layout = layout.map(|l| Arc::new(bind_layout(name, def.parameters, l)));
     if let Ok(mut r) = registry().write() {
@@ -674,7 +674,7 @@ fn presets_of(source: &str, params: &[ParamDef], default_steps: u32) -> Result<V
                 "matte" => preset.matte = Some(serde_json::from_value(v.clone()).map_err(|_| typed(v, "matte"))?),
                 "warp" => preset.warp = Some(serde_json::from_value(v.clone()).map_err(|_| typed(v, "warp"))?),
                 "coloring" => {
-                    let c = v.as_str().ok_or("a preset's `coloring` names a colouring")?;
+                    let c = v.as_str().ok_or("a preset's `coloring` names a coloring")?;
                     let def = super::COLORINGS.iter().find(|d| d.name == c).ok_or_else(|| format!("a preset's `coloring` is a built-in's name, not `{c}`"))?;
                     preset.coloring = Some(def.name);
                 }
