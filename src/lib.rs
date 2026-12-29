@@ -315,7 +315,7 @@ async fn export_async(input: &str, output: &str, width: Option<u32>, height: Opt
         let output_file = if flame_files.len() == 1 && output_path.extension().is_some() {
             output_path.to_path_buf()
         } else {
-            let stem = flame_name.to_lowercase().replace(" ", "_");
+            let stem = crate::config::file_stem(flame_name);
             let n = used_names.entry(stem.clone()).or_insert(0);
             *n += 1;
             let ext = if raw || records { "npy" } else { "png" };
