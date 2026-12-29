@@ -23,6 +23,12 @@ pub const DEFAULT_GAMMA: f32 = 4.0; // Was 1.0 — same recalibration
 /// calibrated for log density, and escape output is Linear.
 pub const ESCAPE_EXPOSURE: f32 = 2.0;
 pub const ESCAPE_GAMMA: f32 = 1.0;
+/// A simulation's, the first time a config enters the engine
+/// (`config::mode`): what every shipped simulation preset uses. With the
+/// flame's gamma of 4 the Linear tone map washed a palette out, navy to
+/// lavender.
+pub const SIM_EXPOSURE: f32 = 1.0;
+pub const SIM_GAMMA: f32 = 1.0;
 pub const DEFAULT_BRIGHTNESS: f32 = 4.0;
 pub const DEFAULT_SATURATION: f32 = 1.0; // 1.0 = no change, >1.0 = more saturated
 pub const DEFAULT_HUE_SHIFT: f32 = 0.0; // 0.0 = no shift, range -180.0 to 180.0 degrees
@@ -110,7 +116,9 @@ pub const DEFAULT_DENSITY_SCALE: f32 = 1.0;
 /// calibration -- `(exposure, gamma)`; None keeps the config's. A
 /// script's `escape` / `sim` handles use it; the app's Mode menu gives
 /// each engine its own settings instead (`config::mode`), whose first
-/// entry into escape-time or a simulation is this same calibration.
+/// entry into escape-time is this same calibration. A simulation's is not:
+/// it starts at `SIM_GAMMA`, where a script's keeps the flame's gamma, which
+/// published scripts were made with.
 pub fn entry_tone_mapping(
     config: &crate::config::FractalConfig,
     mode: crate::scene::transforms::RenderMode,

@@ -319,7 +319,8 @@ growth. **Touching `sim` at all switches the config to simulation
 rendering** — and, as a mode switch does, a Log-calibrated tone map
 becomes Linear at the flame defaults (exposure 1, gamma 4), for the
 same reason `escape` does: flame presets carry Log-calibrated values
-under which a unit-range field renders black.
+under which a unit-range field renders black. Gamma 4 also washes the
+palette out: the app's own simulations use 1, and a script should set it.
 
 Two things behave unlike the rest of this API, and both are the point
 of the mode rather than quirks:

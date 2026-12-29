@@ -128,7 +128,12 @@ eight packs below, 149 on in all. What was settled while building:
 - **Seamless** is what a cyclic palette is called: a mark in the lists, a
   Category in the Catalog, first in the escape-time and simulation pickers.
 - **Escape-time starts with Cobalt and Amber.** 3D Solid already starts as
-  the Mandelbulb preset, with its palette. Simulations keep Fire.
+  the Mandelbulb preset, with its palette. Simulations keep Fire, at gamma
+  1: they started at the flames' 4, which washed every palette out.
+- **The Catalog's pictures have palettes of their own**, not Fire (the user,
+  2026-12-29): escape-time Cobalt and Amber, solids Teal and Orange,
+  simulations Harbor Night. Not a seamless one there: a model that colors
+  by a value from 0 to 1 would have one color at both ends.
 - The Apophysis packs are eight by colour. A name used again there is
   numbered (`gogh-2`), as it is online.
 

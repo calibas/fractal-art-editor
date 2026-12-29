@@ -77,17 +77,18 @@ const SIM_STEPS: u32 = 25_000;
 const SIM_GRID: u32 = 512;
 
 /// The models that sum a wide disc round every cell: a step costs 2 to 22 ms
-/// on [`SIM_GRID`] (the rest, 0.04 to 1), so a preset of theirs took 10 to
-/// 45 s to preview. Their bands are formed after a few hundred steps, and
+/// on [`SIM_GRID`] (the rest, 0.04 to 3), so previewing one took 4 to 45 s.
+/// Their bands are formed after a few hundred steps, and
 /// show the better for a smaller grid.
 const WIDE_MODELS: [&str; 2] = ["lattice4", "turing"];
-/// A preset of theirs: the steps and the grid. At most 3 s.
+/// Their steps and grid. At most 3 s.
 const WIDE_STEPS: u32 = 500;
 const WIDE_GRID: u32 = 256;
 
-/// A preset of more steps than this has no preview: at [`SIM_STEPS`] it is
+/// A simulation of more steps than this has no preview: at [`SIM_STEPS`] it is
 /// still a flat field (the Rössler lattice's two million).
 const SIM_TOO_LONG: u32 = 1_000_000;
+
 /// A variation's preview's zoom: the frame about 4.4 units wide, so the
 /// square it starts from fills half of it and most variations land within
 /// it (the far-flung ones show their core).
@@ -178,9 +179,55 @@ fn plane(name: &str, three_d: bool, ctx: &egui::Context) -> Option<FractalConfig
     Some(cm.active_config().clone())
 }
 
-/// The previews' palette (where the entry does not choose its own): Fire
-/// without its black end, which on the black background hid whatever was
-/// drawn at that end -- dark red, orange, yellow, cream, evenly spaced.
+/// The palette of the previews of formulas, solids, simulations and their
+/// colorings. Fire suited none of them: red slabs, and a hard line where an
+/// escape-time picture runs through it again.
+///
+/// - Escape-time: what choosing a formula gives.
+/// - A lit 3D surface: Teal and Orange (the Duotone pack's), whose dark end
+///   is light enough to show the shape on black.
+/// - A simulation: Harbor Night (the Perceptual pack's), dark to light. Not
+///   a seamless one: many models color by a value from 0 to 1, whose two
+///   ends would be one color (Rule 90 and Ising came out blank).
+///
+/// By their colors, not looked up in the packs, so that a preview's key is
+/// the same on every machine, whatever packs are on.
+fn engine_palette(config: &FractalConfig) -> crate::scene::palette::Palette {
+    use crate::scene::palette::{ColorStop, Palette};
+    let made = |stops: &[(f32, [u8; 3])]| {
+        Palette::new("Catalog preview", stops.iter().map(|&(position, c)| ColorStop { position, color: c.map(|v| v as f32 / 255.0) }).collect())
+    };
+    if config.render_mode == crate::scene::transforms::RenderMode::Simulation {
+        made(&[
+            (0.0, [0x08, 0x05, 0x1c]),
+            (0.125, [0x1f, 0x1b, 0x4d]),
+            (0.25, [0x38, 0x35, 0x85]),
+            (0.375, [0x23, 0x59, 0x9d]),
+            (0.5, [0x00, 0x7c, 0xa7]),
+            (0.625, [0x00, 0xa0, 0xb1]),
+            (0.75, [0x04, 0xc5, 0xb5]),
+            (0.875, [0x85, 0xe0, 0x92]),
+            (1.0, [0xeb, 0xed, 0x6d]),
+        ])
+    } else if crate::config::mode::surface_3d(config) {
+        made(&[
+            (0.0, [0x06, 0x30, 0x3a]),
+            (0.2, [0x1a, 0x8a, 0x94]),
+            (0.38, [0x9f, 0xd4, 0xcc]),
+            (0.5, [0xff, 0xe2, 0xb8]),
+            (0.68, [0xff, 0x8a, 0x2a]),
+            (0.86, [0x7a, 0x2e, 0x10]),
+            (1.0, [0x06, 0x30, 0x3a]),
+        ])
+    } else {
+        Palette::escape_default()
+    }
+}
+
+/// The variations' palette: Fire without its black end, which on the black
+/// background hid whatever was drawn at that end -- dark red, orange,
+/// yellow, cream, evenly spaced, one a quarter of the square (the ends of a
+/// seamless palette would make two quarters one color).
 fn plane_palette() -> crate::scene::palette::Palette {
     let mut fire = crate::scene::palette::Palette::fire();
     fire.stops.retain(|s| s.color.iter().any(|c| *c > 0.05));
@@ -332,21 +379,17 @@ fn configs(e: &Entry, ctx: &egui::Context, palettes: &[crate::scene::palette::Pa
             let mut config = cm.active_config().clone();
             if config.render_mode == crate::scene::transforms::RenderMode::Simulation {
                 let sim = &config.sim;
-                let preset = e.kind == Kind::SimPreset;
-                if preset && sim.steps > SIM_TOO_LONG {
+                if sim.steps > SIM_TOO_LONG {
                     return None;
                 }
-                let wide = preset && (WIDE_MODELS.contains(&sim.model.as_str()) || sim.layers.iter().any(|l| WIDE_MODELS.contains(&l.model.as_str())));
+                let wide = WIDE_MODELS.contains(&sim.model.as_str()) || sim.layers.iter().any(|l| WIDE_MODELS.contains(&l.model.as_str()));
                 // The grid the presets were measured at the scale of: on
                 // the preview's own 256 cells SmoothLife's gliders die.
                 let (steps, grid) = if wide { (WIDE_STEPS, WIDE_GRID) } else { (SIM_STEPS, SIM_GRID) };
                 config.sim.steps = config.sim.steps.min(steps);
                 config.sim.grid = crate::config::sim::SimGrid { width: grid, height: grid };
             }
-            // The default palette's black end on the black background hid
-            // whatever an entry draws at index 0 (an orbit trap near the
-            // origin, a formula's first bands).
-            config.palette = plane_palette();
+            config.palette = engine_palette(&config);
             Some(vec![config])
         }
         Kind::Generator | Kind::Modifier => {
@@ -838,14 +881,19 @@ mod tests {
         let p = preview(&entry(Kind::Formula, "mandelbrot"), &ctx, &[]).expect("a formula's preview");
         assert_eq!(p.configs[0].render_mode, crate::scene::transforms::RenderMode::Escape);
         assert_eq!(p.configs[0].escape.formula, "mandelbrot");
+        assert!(p.configs[0].palette.is_seamless(), "it runs through the palette many times");
 
         // A model at its first preset; a colouring on the preset that
         // names it.
         for m in crate::sim::MODELS {
             let Some(pre) = m.presets.first() else { continue };
-            let p = preview(&entry(Kind::SimModel, m.name), &ctx, &[]).expect("a model's preview");
+            let p = preview(&entry(Kind::SimModel, m.name), &ctx, &[]);
+            assert_eq!(p.is_none(), pre.steps > SIM_TOO_LONG, "{}: a preview, unless its picture takes too long", m.name);
+            let Some(p) = p else { continue };
             let c = &p.configs[0];
-            assert_eq!(c.sim.steps, pre.steps.min(SIM_STEPS), "{}: its preset's steps, capped", m.name);
+            let cap = if WIDE_MODELS.contains(&m.name) { WIDE_STEPS } else { SIM_STEPS };
+            assert_eq!(c.sim.steps, pre.steps.min(cap), "{}: its preset's steps, capped", m.name);
+            assert!(!c.palette.is_seamless(), "{}: the ends of its range told apart", m.name);
             assert_eq!(c.sim.boundary, pre.boundary, "{}: its preset's boundary", m.name);
             if let Some(col) = pre.coloring {
                 assert_eq!(c.sim.coloring, col, "{}: its preset's coloring", m.name);

@@ -356,9 +356,9 @@ fn restore_owned(config: &mut FractalConfig, owned: &serde_json::Map<String, ser
 /// An engine's settings the first time a config enters it: the defaults,
 /// with the tone map the engine's picture needs -- an escape-time or
 /// simulation image is unit-range linear light, which a flame's Log
-/// mapping renders black; escape-time has its own calibration.
+/// mapping renders black, each at a calibration of its own.
 fn first_entry(config: &mut FractalConfig, engine: Engine) {
-    use crate::config::defaults::{DEFAULT_EXPOSURE, DEFAULT_GAMMA, ESCAPE_EXPOSURE, ESCAPE_GAMMA};
+    use crate::config::defaults::{ESCAPE_EXPOSURE, ESCAPE_GAMMA, SIM_EXPOSURE, SIM_GAMMA};
     let mut defaults = FractalConfig::default();
     match engine {
         Engine::Flame => {}
@@ -370,8 +370,8 @@ fn first_entry(config: &mut FractalConfig, engine: Engine) {
         }
         Engine::Simulation => {
             defaults.tonemap_mode = crate::scene::tonemap::ToneMapMode::Linear;
-            defaults.exposure = DEFAULT_EXPOSURE;
-            defaults.gamma = DEFAULT_GAMMA;
+            defaults.exposure = SIM_EXPOSURE;
+            defaults.gamma = SIM_GAMMA;
         }
     }
     copy_owned(&defaults, config, None);

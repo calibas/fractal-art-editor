@@ -509,8 +509,8 @@ What each kind renders:
 | Effect | a reference fractal (the first 2D preset) before and after |
 | Formula, field, solid | its default view |
 | Colouring (escape, field, solid) | the default formula drawn with it |
-| Simulation model | the first layer's model at its **first preset** -- its parameters, time step, boundary, initial field, steps and colouring (`sim_panel::apply_first_layer_preset`) -- on a 512-cell grid (on the preview's own 256, SmoothLife's gliders die), 25,000 steps at most (desktop previews render on the UI's thread: the heaviest, Lattice4 and Turing, take about 4 s the first time; the Rössler lattice's presets need 2,000,000 steps, so its preview is undeveloped) |
-| Preset of a formula, a field or a model | what its Use gives, a simulation's steps capped as a model's; Lattice4's and Turing's, whose steps are the dearest, 500 steps at most on 256 cells (3 s at worst); none for a preset of over 1,000,000 steps (the Rössler lattice's), which would show a flat field |
+| Simulation model | the first layer's model at its **first preset** -- its parameters, time step, boundary, initial field, steps and colouring (`sim_panel::apply_first_layer_preset`) -- on a 512-cell grid (on the preview's own 256, SmoothLife's gliders die), 25,000 steps at most (desktop previews render on the UI's thread); Lattice4 and Turing, whose steps are the dearest, 500 at most on 256 cells (3 s at worst); none for a run of over 1,000,000 steps (the Rössler lattice's), which would show a flat field |
+| Preset of a formula, a field or a model | what its Use gives, a simulation's steps capped as a model's |
 | Simulation colouring | on the model and preset that name it (`sim_panel::preset_for_coloring`: a preset names the colouring it is to be seen through); Distance on the first preset with a matte, Occupancy on the first agent model; any other on the default model |
 | Generator | its run at seed 1; a modifier: the reference fractal, modified at seed 1 |
 | A Rhai file of a list's kind | as its kind |
@@ -520,9 +520,13 @@ What each kind renders:
 A Rhai file of a kind a list uses -- an example, a file of yours, an
 adopted one -- previews through what compiling it makes
 (`inventory::plugin_of`, the same record the pickers use). A library, a
-track and an unreadable file have none. Previews
-that take the default palette use Fire without its black end, which on
-the black background hid whatever was drawn at index 0; a colouring
+track and an unreadable file have none. A
+variation is drawn in Fire without its black end, which on
+the black background hid whatever was drawn at index 0. The other
+engines' previews have palettes of their own (`engine_palette`):
+escape-time Cobalt and Amber, a lit solid Teal and Orange, a simulation
+Harbor Night, which is not seamless, as many models color by a value from
+0 to 1 whose ends must differ. A colouring
 starts from its own parameters, not the formula preset's. A preset's
 preview is the preset rendered, cached under the key the presets'
 gallery used (`ThumbnailCache::config_hash`). The info pane shows the
