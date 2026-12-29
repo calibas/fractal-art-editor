@@ -42,8 +42,8 @@ const PARAMS = #{
     // The template's Colour Depth, declared to keep the built-in's hint.
     colour_depth: #{
         value: 3.0, min: 1.0, max: 12.0,
-        caption: "Colour Depth",
-        hint: "How many of the first iterations the colourings read: the orbit trap's closest approach, the level's stretch and the address. The surface is drawn a pixel from the set, and past a few iterations that pixel decides the orbit, so deeper colours change with the camera. Raise it when zoomed in.",
+        caption: "Color Depth",
+        hint: "How many of the first iterations the colorings read: the orbit trap's closest approach, the level's stretch and the address. The surface is drawn a pixel from the set, and past a few iterations that pixel decides the orbit, so deeper colors change with the camera. Raise it when zoomed in.",
     },
 };
 

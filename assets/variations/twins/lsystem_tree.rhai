@@ -563,7 +563,7 @@ const PARAMS = #{
     offset_x: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Offset X",
-        hint: "Move the whole plant along x, in its own units. The script sets this to centre the plant on the origin, which rotation and zoom orbit around.",
+        hint: "Move the whole plant along x, in its own units. The script sets this to center the plant on the origin, which rotation and zoom orbit around.",
     },
     offset_y: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,

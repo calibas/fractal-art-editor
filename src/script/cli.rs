@@ -90,7 +90,7 @@ pub fn generate_mode(
             let key = &p.name;
             match &p.kind {
                 ParamKind::Color { default } => println!(
-                    "  {key}: colour = {}",
+                    "  {key}: color = {}",
                     crate::script::color::ScriptColor::from_rgb(*default).to_hex()
                 ),
                 ParamKind::Float { default, min, max, .. } => {

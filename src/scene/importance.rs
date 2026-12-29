@@ -517,7 +517,7 @@ mod gpu_tests {
         // The control has teeth.
         assert!(
             err(uncorrected) > 0.05,
-            "the uncorrected bias moved the mean colour by only {:.4}, so this fixture cannot \
+            "the uncorrected bias moved the mean color by only {:.4}, so this fixture cannot \
              tell a correction from its absence",
             err(uncorrected)
         );

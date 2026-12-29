@@ -9,11 +9,11 @@
 
 const PARAMS = #{
     hue_channel: #{
-        value: 1, choices: ["A / x", "B / y", "Age / z", "Spare / w"], caption: "Colour from",
+        value: 1, choices: ["A / x", "B / y", "Age / z", "Spare / w"], caption: "Color from",
         hint: "Which channel drives the palette lookup.",
     },
     hue_scale: #{
-        value: 3.0, min: -20.0, max: 20.0, caption: "Colour scale",
+        value: 3.0, min: -20.0, max: 20.0, caption: "Color scale",
         hint: "Multiplies that channel before the palette lookup.",
     },
     value_channel: #{
@@ -32,7 +32,7 @@ const PARAMS = #{
 const INFO = #{
     title: "Two Channel",
     id: "two_channel",
-    description: "First channel picks the palette colour, second scales its brightness.",
+    description: "First channel picks the palette color, second scales its brightness.",
 };
 
 fn pick(s, i) {

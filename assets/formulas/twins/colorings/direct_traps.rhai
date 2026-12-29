@@ -29,7 +29,7 @@ const PARAMS = #{
     blend: #{
         value: 2, choices: ["Normal", "Multiply", "Screen", "Overlay", "Min", "Add"],
         caption: "Blend",
-        hint: "How each sample merges with the colour so far: Screen brightens (start from black), Multiply darkens (start from white), Overlay does both, Min clamps, Add lifts by the same amount everywhere, Normal replaces.",
+        hint: "How each sample merges with the color so far: Screen brightens (start from black), Multiply darkens (start from white), Overlay does both, Min clamps, Add lifts by the same amount everywhere, Normal replaces.",
     },
     order: #{
         value: 0, choices: ["Bottom up", "Top down"],
@@ -39,7 +39,7 @@ const PARAMS = #{
     start: #{
         value: 0, choices: ["Black", "White"],
         caption: "Start",
-        hint: "The colour the samples land on, where no near miss paints.",
+        hint: "The color the samples land on, where no near miss paints.",
     },
     transform: #{
         value: 0, choices: ["Linear", "Square root", "Log", "S-curve"],

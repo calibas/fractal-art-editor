@@ -12,13 +12,13 @@ const PARAMS = #{
     },
     value_scale: #{
         value: 0.5, min: 0.0, max: 1.0, caption: "Brightness range",
-        hint: "How much the field darkens the colour. 0 shows the scale alone.",
+        hint: "How much the field darkens the color. 0 shows the scale alone.",
     },
 };
 const INFO = #{
     title: "Scale Mix",
     id: "scale_mix",
-    description: "Hue from which scale is driving each cell, brightness from the field: the multi-scale look, where each nesting level has its own colour.",
+    description: "Hue from which scale is driving each cell, brightness from the field: the multi-scale look, where each nesting level has its own color.",
 };
 
 fn cell_color(cell, p) {

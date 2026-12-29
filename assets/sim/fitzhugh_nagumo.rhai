@@ -39,7 +39,7 @@ const PARAMS = #{
 const INFO = #{
     title: "FitzHugh–Nagumo",
     id: "fitzhugh_nagumo",
-    description: "Excitable medium: travelling pulses and rotating spiral waves. Needs a cut wavefront to nucleate — from noise it relaxes flat.",
+    description: "Excitable medium: traveling pulses and rotating spiral waves. Needs a cut wavefront to nucleate — from noise it relaxes flat.",
     dt: 0.1,
     max_dt: 0.75,
     steps: 4000,

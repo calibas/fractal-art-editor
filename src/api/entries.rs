@@ -27,7 +27,7 @@ pub fn refusal(file: &str, source: &str) -> Option<String> {
     }
     let kind = library::rhai_kind(source);
     if kind.wire().is_none() {
-        return Some("this file is not a formula, colouring, solid, field, variation, effect, simulation or track".into());
+        return Some("this file is not a formula, coloring, solid, field, variation, effect, simulation or track".into());
     }
     if let Some(e) = compile_error(kind, source) {
         return Some(format!("it does not compile, so it cannot be published: {e}"));

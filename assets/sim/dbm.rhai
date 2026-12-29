@@ -39,7 +39,7 @@ const PARAMS = #{
     },
     electrode: #{
         value: 0, choices: ["Radial", "Channel"], caption: "Far electrode",
-        hint: "Where the potential is held at 1. Radial is the paper's figure 2 — a circle at large enough distance, with the discharge starting from a point at the centre. Channel is one plate along an edge, for a discharge from a line — seed it with one.",
+        hint: "Where the potential is held at 1. Radial is the paper's figure 2 — a circle at large enough distance, with the discharge starting from a point at the center. Channel is one plate along an edge, for a discharge from a line — seed it with one.",
     },
 };
 const INFO = #{

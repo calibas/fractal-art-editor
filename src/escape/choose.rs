@@ -82,7 +82,7 @@ pub fn coloring_family(name: &str) -> Option<Family> {
 pub fn family_mismatch(cfg: &FractalConfig, name: &str, family: Family) -> Option<String> {
     match formula_family(&cfg.escape.formula) {
         Some(f) if f != family => Some(format!(
-            "`{name}` colours {}, and the formula `{}` is {} - see escape.colorings()",
+            "`{name}` colors {}, and the formula `{}` is {} - see escape.colorings()",
             family.noun(),
             cfg.escape.formula,
             f.noun()

@@ -274,8 +274,8 @@ pub fn check_entry(kind: EntryKind, src: &CustomSource) -> Result<ir::Program, V
         EntryKind::Coloring | EntryKind::Transform => lang::check::check(entry, kind, dialect(src.dialect)),
         EntryKind::Solid => return Err(vec![Diag::error(lang::Span::default(), "a solid is written in Rhai")]),
         EntryKind::Effect => return Err(vec![Diag::error(lang::Span::default(), "an effect is written in Rhai")]),
-        EntryKind::SimColoring | EntryKind::SimModel => return Err(vec![Diag::error(lang::Span::default(), "a simulation's colouring or model is written in Rhai")]),
-        EntryKind::Field | EntryKind::FieldColoring => return Err(vec![Diag::error(lang::Span::default(), "a field and its colouring are written in Rhai")]),
+        EntryKind::SimColoring | EntryKind::SimModel => return Err(vec![Diag::error(lang::Span::default(), "a simulation's coloring or model is written in Rhai")]),
+        EntryKind::Field | EntryKind::FieldColoring => return Err(vec![Diag::error(lang::Span::default(), "a field and its coloring are written in Rhai")]),
     };
     diags.extend(d);
     match program {
@@ -317,8 +317,8 @@ pub fn convert_to_rhai(text: &str, entry: &str, kind: EntryKind, from: CustomDia
         EntryKind::Coloring | EntryKind::Transform => lang::check::check(e, kind, d),
         EntryKind::Solid => return Err("a solid is written in Rhai".to_string()),
         EntryKind::Effect => return Err("an effect is written in Rhai".to_string()),
-        EntryKind::SimColoring | EntryKind::SimModel => return Err("a simulation's colouring or model is written in Rhai".to_string()),
-        EntryKind::Field | EntryKind::FieldColoring => return Err("a field and its colouring are written in Rhai".to_string()),
+        EntryKind::SimColoring | EntryKind::SimModel => return Err("a simulation's coloring or model is written in Rhai".to_string()),
+        EntryKind::Field | EntryKind::FieldColoring => return Err("a field and its coloring are written in Rhai".to_string()),
     };
     let program = match program {
         Some(p) if !lang::has_errors(&diags) => p,
@@ -585,7 +585,7 @@ pub(crate) fn solid_layout(p: &ir::Program, source: &str) -> Result<SolidLayout,
             places.push(Place::Template(i));
         } else if name == "colour_depth" {
             if n != 1 {
-                return Err("`colour_depth` is a number: how many of the first iterations the colourings read".into());
+                return Err("`colour_depth` is a number: how many of the first iterations the colorings read".into());
             }
             depth = Some(mine[0].clone());
             places.push(Place::Depth);
@@ -693,8 +693,8 @@ pub fn compile_solid(src: &CustomSource, name: &str) -> Result<&'static super::i
     parameters.push(layout.depth.clone().unwrap_or_else(|| {
         ParamDef::owned(
             "colour_depth",
-            "Colour Depth",
-            "How many of the first iterations the colourings read: the orbit trap's closest approach, the level's \
+            "Color Depth",
+            "How many of the first iterations the colorings read: the orbit trap's closest approach, the level's \
              running derivative and the address. Raise it when zoomed in.",
             float_kind(depth, (1.0, 12.0), false),
         )
@@ -1494,7 +1494,7 @@ fn resolve_coloring_sizes(escape: &EscapeConfig) -> Option<EscapeConfig> {
     let name = format!("{PREFIX}{:016x}", (base.rotate_left(29) ^ h) ^ bake_hash(&bake).rotate_left(41));
     if coloring(&name).is_none() {
         let settings = sized.as_ref().map(|(_, s)| s);
-        compile_once(&name, "colouring at its array sizes or structural parameters", src, settings, || compile_coloring_baked(src, &name, &bake));
+        compile_once(&name, "coloring at its array sizes or structural parameters", src, settings, || compile_coloring_baked(src, &name, &bake));
     }
     if sized.is_some() {
         note_sizes(&escape.coloring, Some(&name));
@@ -1855,7 +1855,7 @@ pub fn compile_as(kind: EntryKind, src: &CustomSource, name: &str) -> Result<(),
         EntryKind::FieldColoring => compile_field_coloring(src, name).map(|_| ()),
         EntryKind::Solid => compile_solid(src, name).map(|_| ()),
         EntryKind::Transform | EntryKind::Effect | EntryKind::SimColoring | EntryKind::SimModel => {
-            Err(vec![Diag::error(lang::Span::default(), "not a formula's or a colouring's kind")])
+            Err(vec![Diag::error(lang::Span::default(), "not a formula's or a coloring's kind")])
         }
     }
 }
@@ -3163,7 +3163,7 @@ fn escaped(s, p) {
                         let errors: Vec<&Diag> = d.iter().filter(|x| x.severity == lang::Severity::Error).collect();
                         let cap: Vec<usize> = errors
                             .iter()
-                            .filter_map(|x| x.message.strip_prefix("this colouring keeps "))
+                            .filter_map(|x| x.message.strip_prefix("this coloring keeps "))
                             .filter_map(|m| m.split_whitespace().next()?.parse().ok())
                             .collect();
                         for x in &errors {

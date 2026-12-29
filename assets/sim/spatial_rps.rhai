@@ -20,11 +20,11 @@ const PARAMS = #{
     },
     p_select: #{
         value: 1.0, min: 0.0, max: 1.0, caption: "Predation rate",
-        hint: "Chance a cell is taken over by a neighbour that beats it. Lower values slow the fronts and widen the domains.",
+        hint: "Chance a cell is taken over by a neighbor that beats it. Lower values slow the fronts and widen the domains.",
     },
     p_reproduce: #{
-        value: 1.0, min: 0.0, max: 1.0, caption: "Colonisation rate",
-        hint: "Chance an empty cell is colonised by a neighbour.",
+        value: 1.0, min: 0.0, max: 1.0, caption: "Colonization rate",
+        hint: "Chance an empty cell is colonized by a neighbor.",
     },
 };
 const INFO = #{

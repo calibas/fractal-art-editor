@@ -41,7 +41,7 @@ const PARAMS = #{
     },
     decay: #{
         value: 0.1, min: 0.005, max: 0.5, caption: "Decay (decayT)",
-        hint: "How fast the trail fades. The other parameter the paper says matters: low values let old trails persist into thick networks, high values keep only what is currently travelled.",
+        hint: "How fast the trail fades. The other parameter the paper says matters: low values let old trails persist into thick networks, high values keep only what is currently traveled.",
     },
 };
 const INFO = #{

@@ -121,7 +121,7 @@ fn points(set: &[(&str, f64)], n: usize) -> Vec<(C64, f64)> {
     (0..n)
         .map(|_| {
             let (z, colour) = run.call(C64::new(0.0, 0.0), C64::new(0.0, 0.0), 1.0);
-            (C64::new(z.re, 1.0 - z.im), colour.expect("a colour"))
+            (C64::new(z.re, 1.0 - z.im), colour.expect("a color"))
         })
         .collect()
 }
@@ -134,7 +134,7 @@ fn every_set_is_drawn_in_the_unit_square() {
         let pts = points(&[("coarse", set), ("fine", set)], 3000);
         let (mut lo, mut hi) = ((f64::MAX, f64::MAX), (f64::MIN, f64::MIN));
         for (z, colour) in &pts {
-            assert!((0.0..=1.0).contains(colour), "set {set}: colour {colour}");
+            assert!((0.0..=1.0).contains(colour), "set {set}: color {colour}");
             lo = (lo.0.min(z.re), lo.1.min(z.im));
             hi = (hi.0.max(z.re), hi.1.max(z.im));
         }
@@ -189,7 +189,7 @@ fn the_levels_compose_coarsest_outermost() {
         let pts = points(&[("coarse", t), ("fine", c), ("schedule", schedule), ("split", split), ("depth", 12.0)], 400);
         for (z, colour) in &pts {
             let first = (colour * 3.0).floor() as usize;
-            assert!(peels(triangle_inverse(first, *z), &levels[1..]), "schedule {schedule}: {z:?} (colour {colour}) does not peel as {levels:?}");
+            assert!(peels(triangle_inverse(first, *z), &levels[1..]), "schedule {schedule}: {z:?} (color {colour}) does not peel as {levels:?}");
         }
         if schedule == SPLIT {
             let reversed = [c, c, c, t, t];

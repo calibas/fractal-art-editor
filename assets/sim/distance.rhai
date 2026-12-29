@@ -8,7 +8,7 @@
 const PARAMS = #{
     mode: #{
         value: 1, choices: ["Signed", "Depth", "Outline"], caption: "Draw",
-        hint: "The matte draws the figure, so these colour the figure by its distance from its own edge. Depth is 0 at the edge and rises inward, full at Scale cells. Outline is brightest on the edge and fades to 0 at Scale cells in. Signed runs the palette from Scale cells outside to Scale cells inside, for a soft matte that shows both sides. Invert the matte to colour the space AROUND a figure instead — a glow.",
+        hint: "The matte draws the figure, so these color the figure by its distance from its own edge. Depth is 0 at the edge and rises inward, full at Scale cells. Outline is brightest on the edge and fades to 0 at Scale cells in. Signed runs the palette from Scale cells outside to Scale cells inside, for a soft matte that shows both sides. Invert the matte to color the space AROUND a figure instead — a glow.",
     },
     scale: #{
         value: 8.0, min: 0.5, max: 256.0, caption: "Scale (cells)",

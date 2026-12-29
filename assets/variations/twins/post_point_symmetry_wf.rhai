@@ -8,12 +8,12 @@
 const PARAMS = #{
     centre_x: #{
         value: 0.25, min: -10.0, max: 10.0, free: true,
-        caption: "Centre X",
+        caption: "Center X",
         hint: "X center of the rotational symmetry.",
     },
     centre_y: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
-        caption: "Centre Y",
+        caption: "Center Y",
         hint: "Y center of the rotational symmetry.",
     },
     order: #{

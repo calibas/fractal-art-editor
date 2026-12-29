@@ -54,10 +54,10 @@ pub static SUNFLOWER: VariationDef = VariationDef {
     parameters: &[
         param!("nPoints", "Points", int, 500.0, 10.0, 1000.0, "Number of polygons (florets) on the spiral. More points fill the disc more densely."),
         param!("shape", "Shape", int, 10.0, 3.0, 20.0, "Number of sides on each floret polygon (3 = triangle, 4 = square, …)."),
-        param!("scale", "Scale", unlimited_float, 0.02, 0.0, 100.0, "Base size of each floret. Multiplied by the per-floret distance factor `sc`, so florets shrink toward the rim (or centre, when inverted)."),
+        param!("scale", "Scale", unlimited_float, 0.02, 0.0, 100.0, "Base size of each floret. Multiplied by the per-floret distance factor `sc`, so florets shrink toward the rim (or center, when inverted)."),
         param!("angle", "Angle", unlimited_float, 180.0, 0.0, 360.0, "Phyllotaxis angle seed. Multiplied by the golden-angle factor `(3 − √5)`; near 180 gives the classic sunflower packing."),
-        param!("color", "Color", unlimited_float, 0.0, 0.0, 1.0, "Unused — JWildfire overwrites the colour with the per-floret distance factor. Kept for `.flame` round-trip parity."),
-        param!("invert", "Invert", bool, false, "When on, florets grow toward the rim instead of the centre (`sc = r/rmax` instead of `1 − r/rmax`); also flips the colour gradient."),
+        param!("color", "Color", unlimited_float, 0.0, 0.0, 1.0, "Unused — JWildfire overwrites the color with the per-floret distance factor. Kept for `.flame` round-trip parity."),
+        param!("invert", "Invert", bool, false, "When on, florets grow toward the rim instead of the center (`sc = r/rmax` instead of `1 − r/rmax`); also flips the color gradient."),
     ],
     init_param_count: 0,
     wgsl_init: None,

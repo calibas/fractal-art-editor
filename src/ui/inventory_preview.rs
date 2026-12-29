@@ -828,11 +828,11 @@ mod tests {
             assert_eq!(c.sim.steps, pre.steps.min(SIM_STEPS), "{}: its preset's steps, capped", m.name);
             assert_eq!(c.sim.boundary, pre.boundary, "{}: its preset's boundary", m.name);
             if let Some(col) = pre.coloring {
-                assert_eq!(c.sim.coloring, col, "{}: its preset's colouring", m.name);
+                assert_eq!(c.sim.coloring, col, "{}: its preset's coloring", m.name);
             }
         }
         let (m, _) = super::super::sim_panel::preset_for_coloring("age").expect("a preset names age");
-        let p = preview(&entry(Kind::SimColoring, "age"), &ctx, &[]).expect("a colouring's preview");
+        let p = preview(&entry(Kind::SimColoring, "age"), &ctx, &[]).expect("a coloring's preview");
         assert_eq!((p.configs[0].sim.model.as_str(), p.configs[0].sim.coloring.as_str()), (m.name, "age"));
     }
 }

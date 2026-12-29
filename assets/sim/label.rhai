@@ -20,7 +20,7 @@ const PARAMS = #{
 const INFO = #{
     title: "Label",
     id: "label",
-    description: "Hashes a cluster label to a palette position, so adjacent clusters get unrelated colours instead of a positional gradient.",
+    description: "Hashes a cluster label to a palette position, so adjacent clusters get unrelated colors instead of a positional gradient.",
 };
 
 fn pick(s, i) {

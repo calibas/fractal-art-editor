@@ -1622,13 +1622,13 @@ impl<'s> Lowerer<'s> {
             }
         }
         let what = if self.coloring {
-            "a colouring"
+            "a coloring"
         } else if self.transform {
             "a transformation"
         } else if self.effect {
             "an effect"
         } else if self.sim_coloring {
-            "a simulation colouring"
+            "a simulation coloring"
         } else if self.sim_model {
             "a simulation model"
         } else if kind == EntryKind::Solid {
@@ -1636,7 +1636,7 @@ impl<'s> Lowerer<'s> {
         } else if kind == EntryKind::Field {
             "a field"
         } else if kind == EntryKind::FieldColoring {
-            "a field colouring"
+            "a field coloring"
         } else {
             "a formula"
         };
@@ -1668,13 +1668,13 @@ impl<'s> Lowerer<'s> {
             self.param(name, v, *p, &mut default)?;
         }
         let mut title = if self.coloring {
-            "Colouring"
+            "Coloring"
         } else if self.transform {
             "Variation"
         } else if self.effect {
             "Effect"
         } else if self.sim_coloring {
-            "Colouring"
+            "Coloring"
         } else if self.sim_model {
             "Model"
         } else if kind == EntryKind::Solid {
@@ -1682,7 +1682,7 @@ impl<'s> Lowerer<'s> {
         } else if kind == EntryKind::Field {
             "Field"
         } else if kind == EntryKind::FieldColoring {
-            "Field Colouring"
+            "Field Coloring"
         } else {
             "Formula"
         }
@@ -1805,7 +1805,7 @@ impl<'s> Lowerer<'s> {
                 o if self.effect => {
                     return self.err(*p, format!("an effect's `INFO` has `title`, `id`, `name`, `description`, `author`, `authors`, `category`, `passes`, `buffers` and `warmup`, not `{o}`"))
                 }
-                o if self.sim_coloring => return self.err(*p, format!("a simulation colouring's `INFO` has `title`, `id`, `name`, `description`, `author` and `authors`, not `{o}`")),
+                o if self.sim_coloring => return self.err(*p, format!("a simulation coloring's `INFO` has `title`, `id`, `name`, `description`, `author` and `authors`, not `{o}`")),
                 // A model's working values (`sim::custom` reads them apart):
                 // its dt and the largest it is stable at, a still's step
                 // count, its diffusion rates' parameter names, how a live
@@ -1882,7 +1882,7 @@ impl<'s> Lowerer<'s> {
                 // Its colour depth's default (`info_number`).
                 "depth" if kind == EntryKind::Solid => match v {
                     Expr::IntegerConstant(n, _) if (1..=12).contains(n) => {}
-                    _ => return self.err(*p, "`depth` is a whole number from 1 to 12: how many iterations the colourings read"),
+                    _ => return self.err(*p, "`depth` is a whole number from 1 to 12: how many iterations the colorings read"),
                 },
                 // How it is marched (`info_string`; `IfsDef::march_inside`).
                 "march" if kind == EntryKind::Solid => match v {
@@ -1936,7 +1936,7 @@ impl<'s> Lowerer<'s> {
                     Expr::StringConstant(s, _) if crate::escape::fields::FIELD_COLORINGS.iter().any(|c| c.name == s.as_str()) => {}
                     _ => {
                         let all: Vec<String> = crate::escape::fields::FIELD_COLORINGS.iter().map(|c| format!("\"{}\"", c.name)).collect();
-                        return self.err(*p, format!("`coloring` is one of the field colourings: {}", all.join(", ")));
+                        return self.err(*p, format!("`coloring` is one of the field colorings: {}", all.join(", ")));
                     }
                 },
                 o if matches!(kind, EntryKind::Field | EntryKind::FieldColoring) => {
@@ -1972,11 +1972,11 @@ impl<'s> Lowerer<'s> {
                 // draws black in the default escape-time colouring.
                 "coloring" if !self.coloring && kind == EntryKind::Formula => match v {
                     Expr::StringConstant(s, _) if crate::escape::COLORINGS.iter().any(|c| c.name == s.as_str()) => {}
-                    _ => return self.err(*p, "`coloring` is a built-in escape-time colouring's name: the colouring a fresh pick of the formula takes"),
+                    _ => return self.err(*p, "`coloring` is a built-in escape-time coloring's name: the coloring a fresh pick of the formula takes"),
                 },
                 "coloring_params" if !self.coloring && kind == EntryKind::Formula => {
                     let Expr::Map(m, _) = v else {
-                        return self.err(*p, "`coloring_params` is a map of the colouring's parameters to values, `#{ scale: 5.0 }`");
+                        return self.err(*p, "`coloring_params` is a map of the coloring's parameters to values, `#{ scale: 5.0 }`");
                     };
                     for (k, x) in &m.0 {
                         let number = |e: &Expr| matches!(e, Expr::FloatConstant(..) | Expr::IntegerConstant(..) | Expr::BoolConstant(..));
@@ -2010,11 +2010,11 @@ impl<'s> Lowerer<'s> {
                 "bailout" if self.coloring => match v {
                     Expr::FloatConstant(f, _) if **f > 0.0 => {}
                     Expr::IntegerConstant(i, _) if *i > 0 => {}
-                    _ => return self.err(*p, "`bailout` is a positive number: the squared bailout the colouring is best drawn at, which picking it sets"),
+                    _ => return self.err(*p, "`bailout` is a positive number: the squared bailout the coloring is best drawn at, which picking it sets"),
                 },
                 "pick" if self.coloring => {
                     let Expr::Map(m, _) = v else {
-                        return self.err(*p, "`pick` is a map of parameter to value, `#{ deband: 1 }`: what a fresh pick of the colouring sets");
+                        return self.err(*p, "`pick` is a map of parameter to value, `#{ deband: 1 }`: what a fresh pick of the coloring sets");
                     };
                     for (k, x) in &m.0 {
                         if !params.iter().any(|(n, _, _)| n.as_str() == k.name.as_str()) {
@@ -2030,7 +2030,7 @@ impl<'s> Lowerer<'s> {
                 o if self.coloring => {
                     return self.err(
                         *p,
-                        format!("a colouring's `INFO` has `title`, `id`, `name`, `description`, `author`, `authors`, `region`, `bounded`, `skips_escaping`, `bailout` and `pick`, not `{o}`"),
+                        format!("a coloring's `INFO` has `title`, `id`, `name`, `description`, `author`, `authors`, `region`, `bounded`, `skips_escaping`, `bailout` and `pick`, not `{o}`"),
                     )
                 }
                 o => return self.err(
@@ -2053,7 +2053,7 @@ impl<'s> Lowerer<'s> {
         }
         if self.sim_coloring && self.fns.contains_key("prepare") {
             let f = &self.fns["prepare"];
-            return self.err(f.body.position(), "a simulation colouring has no `prepare`: its values are computed in `cell_color`");
+            return self.err(f.body.position(), "a simulation coloring has no `prepare`: its values are computed in `cell_color`");
         }
         if self.sim_model && self.fns.contains_key("prepare") {
             let f = &self.fns["prepare"];
@@ -2223,7 +2223,7 @@ impl<'s> Lowerer<'s> {
     /// `#{ color, coverage }`.
     fn sim_coloring_section(&mut self, span: Span) -> R<Section> {
         let Some(f) = self.fns.get("cell_color").cloned() else {
-            return self.err(Position::NONE, "a simulation colouring has `fn cell_color(cell, p)`");
+            return self.err(Position::NONE, "a simulation coloring has `fn cell_color(cell, p)`");
         };
         if f.params.is_empty() || f.params.len() > 3 {
             return self.err(f.body.position(), "`cell_color(cell)`, `cell_color(cell, p)` or `cell_color(cell, p, ctx)`");
@@ -2292,7 +2292,7 @@ impl<'s> Lowerer<'s> {
     /// int); its last value the palette position, or `#{ t, lum }`.
     fn field_coloring_sections(&mut self, span: Span) -> R<Vec<Section>> {
         let Some(f) = self.fns.get("shade").cloned() else {
-            return self.err(Position::NONE, "a field colouring has `fn shade(sum, grad, n, p)`");
+            return self.err(Position::NONE, "a field coloring has `fn shade(sum, grad, n, p)`");
         };
         if f.params.len() < 3 || f.params.len() > 4 {
             return self.err(f.body.position(), "`shade(sum, grad, n)` or `shade(sum, grad, n, p)`");
@@ -2329,7 +2329,7 @@ impl<'s> Lowerer<'s> {
             if let Some(p) = c.params.get(3) {
                 scope.bind(p, Binding::Params);
             }
-            const COLOR: &str = "`color` ends with the colour: a `vec3` in linear light, or an `rgba`, its `a` the coverage";
+            const COLOR: &str = "`color` ends with the color: a `vec3` in linear light, or an `rgba`, its `a` the coverage";
             let stmts = c.body.statements();
             let Some((last, rest)) = stmts.split_last() else { return self.err(c.body.position(), COLOR) };
             let mut body = Vec::new();
@@ -2561,7 +2561,7 @@ impl<'s> Lowerer<'s> {
             "rgb" => {
                 let c = self.vexpr(v, scope)?;
                 if c.kind != vec::Kind::Vec3 {
-                    return self.err(v.position(), "`rgb` is a colour, `vec3(r, g, b)`");
+                    return self.err(v.position(), "`rgb` is a color, `vec3(r, g, b)`");
                 }
                 Ok(["vrgb_r", "vrgb_g", "vrgb_b"].into_iter().zip(c.parts).collect())
             }
@@ -2676,7 +2676,7 @@ impl<'s> Lowerer<'s> {
                         }
                         match color {
                             Some(c) => c,
-                            None => return self.err(*mp, "the result needs `color`, the effect's colour"),
+                            None => return self.err(*mp, "the result needs `color`, the effect's color"),
                         }
                     }
                     f => self.final_vec(f, scope)?,
@@ -2688,7 +2688,7 @@ impl<'s> Lowerer<'s> {
                         parts.push(mk(ExprKind::Name(alpha.clone()), at));
                         parts
                     }
-                    vec::Kind::Quat => return self.err(p, "an effect's output is a colour: an `rgba`, or a `vec3`"),
+                    vec::Kind::Quat => return self.err(p, "an effect's output is a color: an `rgba`, or a `vec3`"),
                 };
                 extra.push(("effect_blend", blend.unwrap_or_else(|| mk(ExprKind::Int(-1), at))));
                 extra.push(("effect_amount", amount.unwrap_or_else(|| mk(ExprKind::Float(1.0), at))));
@@ -2703,12 +2703,12 @@ impl<'s> Lowerer<'s> {
                             match k.name.as_str() {
                                 "color" => color = Some(self.vexpr(v, scope)?),
                                 "coverage" => coverage = Some(self.expr(v, scope)?),
-                                o => return self.err(k.pos, format!("a colouring's result has `color` and `coverage`, not `{o}`")),
+                                o => return self.err(k.pos, format!("a coloring's result has `color` and `coverage`, not `{o}`")),
                             }
                         }
                         match color {
                             Some(c) => c,
-                            None => return self.err(*mp, "the result needs `color`, the cell's colour"),
+                            None => return self.err(*mp, "the result needs `color`, the cell's color"),
                         }
                     }
                     f => self.final_vec(f, scope)?,
@@ -2720,7 +2720,7 @@ impl<'s> Lowerer<'s> {
                         parts.push(mk(ExprKind::Float(1.0), at));
                         parts
                     }
-                    vec::Kind::Quat => return self.err(p, "a colouring's output is a colour: an `rgba`, or a `vec3`"),
+                    vec::Kind::Quat => return self.err(p, "a coloring's output is a color: an `rgba`, or a `vec3`"),
                 };
                 if let Some(c) = coverage {
                     parts[3] = c;
@@ -2732,7 +2732,7 @@ impl<'s> Lowerer<'s> {
             Returns::Color => {
                 let color = self.final_vec(f, scope)?;
                 if color.kind == vec::Kind::Quat {
-                    return self.err(p, "`color` ends with the colour: a `vec3` in linear light, or an `rgba`, its `a` the coverage");
+                    return self.err(p, "`color` ends with the color: a `vec3` in linear light, or an `rgba`, its `a` the coverage");
                 }
                 color.parts
             }
@@ -2752,7 +2752,7 @@ impl<'s> Lowerer<'s> {
                             match k.name.as_str() {
                                 "t" => t = Some(self.expr(v, scope)?),
                                 "lum" => lum = Some(self.expr(v, scope)?),
-                                o => return self.err(k.pos, format!("a field colouring's result has `t` and `lum`, not `{o}`")),
+                                o => return self.err(k.pos, format!("a field coloring's result has `t` and `lum`, not `{o}`")),
                             }
                         }
                         match t {
@@ -2920,7 +2920,7 @@ impl<'s> Lowerer<'s> {
             Some(Final::Expr(x)) => {
                 let (v, color) = self.point2(x, &mut scope)?;
                 if !color.is_empty() {
-                    return self.err(last.position(), "an inverse gives a point, not a colour");
+                    return self.err(last.position(), "an inverse gives a point, not a color");
                 }
                 v
             }
@@ -3123,14 +3123,14 @@ impl<'s> Lowerer<'s> {
     fn coloring_sections(&mut self, span: Span) -> R<Vec<Section>> {
         let get = |l: &Self, name: &str| l.fns.get(name).cloned();
         let Some(finish) = get(self, "finish") else {
-            return Err(Diag::error(Span::default(), "a colouring needs `fn finish`"));
+            return Err(Diag::error(Span::default(), "a coloring needs `fn finish`"));
         };
         let mut sections = Vec::new();
         let mut fields = Vec::new();
         if let Some(start) = get(self, "start") {
             let mut scope = Scope::new(Fn3::Start, Vec::new());
             if start.params.len() < 2 || start.params.len() > 3 {
-                return self.err(start.body.position(), "a colouring's `start(z, p)` or `start(z, p, ctx)`");
+                return self.err(start.body.position(), "a coloring's `start(z, p)` or `start(z, p, ctx)`");
             }
             for (name, role) in start.params.iter().zip([Binding::Z, Binding::Params, Binding::Ctx]) {
                 scope.bind(name, role);
@@ -3143,7 +3143,7 @@ impl<'s> Lowerer<'s> {
         if let Some(step) = get(self, "step") {
             let mut scope = Scope::new(Fn3::Step, fields.clone());
             if step.params.len() < 3 || step.params.len() > 4 {
-                return self.err(step.body.position(), "a colouring's `step(s, z, p)` or `step(s, z, p, ctx)`");
+                return self.err(step.body.position(), "a coloring's `step(s, z, p)` or `step(s, z, p, ctx)`");
             }
             for (name, role) in step.params.iter().zip([Binding::State, Binding::Z, Binding::Params, Binding::Ctx]) {
                 scope.bind(name, role);
@@ -3173,7 +3173,7 @@ impl<'s> Lowerer<'s> {
             for (name, role) in color.params.iter().zip([Binding::State, Binding::Z, Binding::Params, Binding::Ctx]) {
                 scope.bind(name, role);
             }
-            const RESULT: &str = "`color` ends with the colour: a `vec3`, in linear light";
+            const RESULT: &str = "`color` ends with the color: a `vec3`, in linear light";
             let stmts = color.body.statements();
             let Some((last, rest)) = stmts.split_last() else { return self.err(color.body.position(), RESULT) };
             let mut body = Vec::new();
@@ -4616,7 +4616,7 @@ impl<'s> Lowerer<'s> {
                         "width" | "height" => Ok(mk(ExprKind::Predef(name.into()), span)),
                         // The step the run is at, and the seed (P4 step 5).
                         "step" | "seed_lo" | "seed_hi" => Ok(host_int(name, span)),
-                        o => self.err(*p, format!("a simulation colouring's context has `cell`, `width`, `height`, `step`, `seed_lo` and `seed_hi`; not `{o}`")),
+                        o => self.err(*p, format!("a simulation coloring's context has `cell`, `width`, `height`, `step`, `seed_lo` and `seed_hi`; not `{o}`")),
                     },
                     // An effect's (P2): the pixel's position, the image's
                     // size and density.
@@ -4680,7 +4680,7 @@ impl<'s> Lowerer<'s> {
                         "angle" => Ok(mk(ExprKind::Call { name: "real".into(), args: vec![mk(ExprKind::Name("rotskew".into()), span)], user: false }, span)),
                         // A colouring runs after the formula's pass and
                         // counts its own.
-                        "pass" if self.coloring => self.err(*p, "a colouring counts its own passes, in its state"),
+                        "pass" if self.coloring => self.err(*p, "a coloring counts its own passes, in its state"),
                         o => match CTX_FIELDS.iter().find(|(_, r)| *r == o) {
                             Some((uf, _)) => Ok(mk(ExprKind::Predef((*uf).into()), span)),
                             None => {
@@ -4774,7 +4774,7 @@ impl<'s> Lowerer<'s> {
                 return self.err(p, what);
             }
             if self.sim_coloring {
-                return self.err(p, "a simulation colouring has no `rand()`: a picture is the same every frame -- hash the cell and the run's seed (`pcg`, `ctx.seed_lo`)");
+                return self.err(p, "a simulation coloring has no `rand()`: a picture is the same every frame -- hash the cell and the run's seed (`pcg`, `ctx.seed_lo`)");
             }
             if self.effect {
                 return self.err(p, "an effect has no `rand()`: a picture is the same every frame -- hash the pixel's position and a seed parameter");
@@ -5058,7 +5058,7 @@ impl<'s> Lowerer<'s> {
             // The texture's size, (width, height) in texels (batch 6).
             "texture_size" => {
                 if !self.coloring {
-                    return self.err(p, "`texture_size()` is a texture's: an escape colouring's, in `start` and `step`");
+                    return self.err(p, "`texture_size()` is a texture's: an escape coloring's, in `start` and `step`");
                 }
                 match args.as_slice() {
                     [] => {}
@@ -5071,7 +5071,7 @@ impl<'s> Lowerer<'s> {
             // The palette mapping's curve (an escape colouring's, batch 5).
             "palette_curve" => {
                 if !self.coloring {
-                    return self.err(p, "`palette_curve(t)` is an escape colouring's");
+                    return self.err(p, "`palette_curve(t)` is an escape coloring's");
                 }
                 let a = one(&mut args, self)?;
                 mk(ExprKind::Call { name: "__esc_palette_curve".into(), args: vec![a], user: false }, span)
@@ -7000,7 +7000,7 @@ fn escaped(s, p) { s.z.norm_sqr() > 4.0 }
         );
         refused(
             "fn start(pixel, p, ctx) { #{ z: pixel, k: ctx.aux0 } }\nfn step(s, p) { s.z = s.z * s.z; s }\nfn escaped(s, p) { s.z.norm_sqr() > 4.0 }\n",
-            "colouring's",
+            "coloring's",
         );
     }
 
@@ -7148,7 +7148,7 @@ fn escaped(s, p) { false }";
             ("s.z = \"x\"; s", "a string is metadata"),
             ("s.z = s.z + 1.0;", "ends with the state"),
             ("s.z = q; s", "`q` is not declared"),
-            ("s.z = s.z * to_float(ctx.numiter); s", "`ctx.numiter` is a colouring's"),
+            ("s.z = s.z * to_float(ctx.numiter); s", "`ctx.numiter` is a coloring's"),
         ] {
             let src = base(step);
             let err = program(&src).err().unwrap_or_else(|| panic!("{step}: compiled"));

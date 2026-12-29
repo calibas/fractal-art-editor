@@ -15,11 +15,11 @@ const PARAMS = #{
     deband: #{
         value: 0, choices: ["Off", "On"],
         caption: "Deband",
-        hint: "Blends the mean with and without the orbit's last term by how far through its last step the orbit escaped, so the colour moves smoothly across an iteration boundary instead of stepping (Ultra Fractal's smoothing of its Triangle Inequality Average). Works with the escape radius: the larger the bailout, the more terms there are to blend.",
+        hint: "Blends the mean with and without the orbit's last term by how far through its last step the orbit escaped, so the color moves smoothly across an iteration boundary instead of stepping (Ultra Fractal's smoothing of its Triangle Inequality Average). Works with the escape radius: the larger the bailout, the more terms there are to blend.",
     },
 };
 
-const INFO = #{ title: "Magnitude Average", description: "The mean of `|z|` over the orbit, less an offset: the Ducks colouring.", pick: #{ deband: 1 } };
+const INFO = #{ title: "Magnitude Average", description: "The mean of `|z|` over the orbit, less an offset: the Ducks coloring.", pick: #{ deband: 1 } };
 
 // The mean of the terms, or with Deband the template's debanded mean:
 // the mean without the last term and with it, blended by how far through

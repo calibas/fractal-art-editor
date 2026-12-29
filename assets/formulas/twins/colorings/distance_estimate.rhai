@@ -12,12 +12,12 @@ const PARAMS = #{
     mapping: #{
         value: 0, choices: ["Log", "Linear", "Square root"],
         caption: "Mapping",
-        hint: "How the distance becomes a palette position (Kalles Fraktaler's distance colourings): Log, equal steps per doubling; Linear, the distance itself; Square root, between the two.",
+        hint: "How the distance becomes a palette position (Kalles Fraktaler's distance colorings): Log, equal steps per doubling; Linear, the distance itself; Square root, between the two.",
     },
     units: #{
         value: 0, choices: ["Plane", "Pixels"],
         caption: "Units",
-        hint: "Measure the distance in the plane, or in pixels. In pixels the boundary is always about one pixel away, so the colours hold still as you zoom (as Fraktaler 3 and Kalles Fraktaler draw it).",
+        hint: "Measure the distance in the plane, or in pixels. In pixels the boundary is always about one pixel away, so the colors hold still as you zoom (as Fraktaler 3 and Kalles Fraktaler draw it).",
     },
 };
 

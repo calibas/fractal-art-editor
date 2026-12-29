@@ -151,8 +151,8 @@ pub const CONTROLS: &[Control] = &[
     // range a slider's least movement was thousands of doublings, a depth
     // whose reference orbit froze a browser tab. Its floor is the
     // setter's, 2^-8.
-    Control { key: "Escape.CenterRe", label: "Centre (real)", group: "view", kind: ControlKind::Decimal, engines: ESCAPE },
-    Control { key: "Escape.CenterIm", label: "Centre (imaginary)", group: "view", kind: ControlKind::Decimal, engines: ESCAPE },
+    Control { key: "Escape.CenterRe", label: "Center (real)", group: "view", kind: ControlKind::Decimal, engines: ESCAPE },
+    Control { key: "Escape.CenterIm", label: "Center (imaginary)", group: "view", kind: ControlKind::Decimal, engines: ESCAPE },
     Control {
         key: "Escape.ZoomLog10",
         label: "Zoom (log10)",
@@ -164,10 +164,10 @@ pub const CONTROLS: &[Control] = &[
     // What the escape panel offers; the setter takes any count.
     Control { key: "Escape.MaxIter", label: "Iterations", group: "iterations", kind: ControlKind::Int { min: Some(1), max: Some(100_000_000) }, engines: ESCAPE },
     Control { key: "Escape.Formula", label: "Formula", group: "formula", kind: ControlKind::Choice(escape_formulas), engines: ESCAPE },
-    Control { key: "Escape.Coloring", label: "Colouring", group: "coloring", kind: ControlKind::Choice(escape_colorings), engines: ESCAPE },
+    Control { key: "Escape.Coloring", label: "Coloring", group: "coloring", kind: ControlKind::Choice(escape_colorings), engines: ESCAPE },
     // The simulation's view and run.
-    Control { key: "Sim.View.CenterX", label: "Centre X", group: "view", kind: float(-1.0e6, 1.0e6), engines: SIM },
-    Control { key: "Sim.View.CenterY", label: "Centre Y", group: "view", kind: float(-1.0e6, 1.0e6), engines: SIM },
+    Control { key: "Sim.View.CenterX", label: "Center X", group: "view", kind: float(-1.0e6, 1.0e6), engines: SIM },
+    Control { key: "Sim.View.CenterY", label: "Center Y", group: "view", kind: float(-1.0e6, 1.0e6), engines: SIM },
     Control { key: "Sim.View.Zoom", label: "Zoom", group: "view", kind: ControlKind::Float { min: Some(1.0e-3), max: Some(1.0e4), log: true, radians: false }, engines: SIM },
     Control {
         key: "Sim.View.Rotation",
@@ -177,7 +177,7 @@ pub const CONTROLS: &[Control] = &[
         engines: SIM,
     },
     Control { key: "Sim.Model", label: "Model", group: "model", kind: ControlKind::Choice(sim_models), engines: SIM },
-    Control { key: "Sim.Coloring", label: "Colouring", group: "coloring", kind: ControlKind::Choice(sim_colorings), engines: SIM },
+    Control { key: "Sim.Coloring", label: "Coloring", group: "coloring", kind: ControlKind::Choice(sim_colorings), engines: SIM },
     Control { key: "Sim.Steps", label: "Steps", group: "run", kind: ControlKind::Int { min: Some(0), max: None }, engines: SIM },
     Control { key: "Sim.StepsPerFrame", label: "Steps a frame", group: "run", kind: ControlKind::Int { min: Some(1), max: Some(4096) }, engines: SIM },
     Control { key: "Sim.Seed", label: "Seed", group: "run", kind: ControlKind::Int { min: Some(0), max: None }, engines: SIM },

@@ -156,7 +156,7 @@ pub static LSYSTEM_TREE: VariationDef = VariationDef {
         param!("s7_y2", "S7 Y2", unlimited_float, 0.0, -4.0, 4.0, "Stem segment 7: end y, in the plant's unit-displacement frame. Normally written by the L-System Plant script, not by hand."),
         param!("thickness", "Thickness", float, 0.0, 0.0, 0.2, "Half-width of the drawn stroke at the trunk, in the plant's own units. Twigs thin down automatically with their scale. The same samples spread over more area, so a thick stroke is dimmer - raise Brightness to match."),
         param!("soft", "Soft Edges", bool, false, "Gaussian falloff across the width instead of a flat stroke. Flat reads as a drawn line; soft reads as a glow."),
-        param!("offset_x", "Offset X", unlimited_float, 0.0, -2.0, 2.0, "Move the whole plant along x, in its own units. The script sets this to centre the plant on the origin, which rotation and zoom orbit around."),
+        param!("offset_x", "Offset X", unlimited_float, 0.0, -2.0, 2.0, "Move the whole plant along x, in its own units. The script sets this to center the plant on the origin, which rotation and zoom orbit around."),
         param!("offset_y", "Offset Y", unlimited_float, 0.0, -2.0, 2.0, "Move the whole plant along y."),
     ],
     wgsl_2d: WGSL_2D,

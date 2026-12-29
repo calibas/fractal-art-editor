@@ -14,13 +14,13 @@
 const PARAMS = #{
     rule_mask: #{
         value: 2.0, min: 1.0, max: 126.0, caption: "Freeze on",
-        hint: "A 6-bit mask: bit n set means a cell freezes when exactly n of its six neighbours are frozen. 2 is Packard's rule 1 (one neighbour), 10 is rule 13, 26 is rule 134.",
+        hint: "A 6-bit mask: bit n set means a cell freezes when exactly n of its six neighbors are frozen. 2 is Packard's rule 1 (one neighbor), 10 is rule 13, 26 is rule 134.",
     },
 };
 const INFO = #{
     title: "Packard Snowflake",
     id: "packard_snowflake",
-    description: "Hexagonal solidification: a vacant cell freezes on a chosen count of frozen neighbours. Plates, branches and dendrites.",
+    description: "Hexagonal solidification: a vacant cell freezes on a chosen count of frozen neighbors. Plates, branches and dendrites.",
     dt: 1.0,
     max_dt: 1.0,
     steps: 125,

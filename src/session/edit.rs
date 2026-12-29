@@ -370,7 +370,7 @@ impl Doc {
             }
             Some(ConfigPath::EscapeColoring) => {
                 let name = named(value)?;
-                let family = choose::coloring_family(&name).ok_or_else(|| format!("no escape colouring `{name}`"))?;
+                let family = choose::coloring_family(&name).ok_or_else(|| format!("no escape coloring `{name}`"))?;
                 if let Some(why) = choose::family_mismatch(&next, &name, family) {
                     return Err(why);
                 }

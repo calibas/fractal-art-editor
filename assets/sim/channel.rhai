@@ -7,7 +7,7 @@
 const PARAMS = #{
     channel: #{
         value: 1, caption: "Channel",
-        hint: "Which state channel to colour. For Gray–Scott: A is 0, B is 1.",
+        hint: "Which state channel to color. For Gray–Scott: A is 0, B is 1.",
         choices: ["A / x", "B / y", "Age / z", "Spare / w"],
     },
     scale: #{

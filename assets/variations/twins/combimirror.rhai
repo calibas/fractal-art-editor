@@ -60,22 +60,22 @@ const PARAMS = #{
     vcolorshift: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "V Color Shift",
-        hint: "Colour-register shift applied when the vertical mirror fires. Visible colour requires the transform's Direct Color slider > 0.",
+        hint: "Color-register shift applied when the vertical mirror fires. Visible color requires the transform's Direct Color slider > 0.",
     },
     hcolorshift: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "H Color Shift",
-        hint: "Colour-register shift applied when the horizontal mirror fires.",
+        hint: "Color-register shift applied when the horizontal mirror fires.",
     },
     zcolorshift: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "Z Color Shift",
-        hint: "Colour-register shift applied when the Z mirror fires.",
+        hint: "Color-register shift applied when the Z mirror fires.",
     },
     pcolorshift: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "P Color Shift",
-        hint: "Colour-register shift applied when the point mirror fires.",
+        hint: "Color-register shift applied when the point mirror fires.",
     },
 };
 

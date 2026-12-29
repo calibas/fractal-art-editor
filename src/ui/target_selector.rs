@@ -416,9 +416,9 @@ fn get_escape_items(config: &FractalConfig) -> Vec<TargetItem> {
     // An f64 on a track: about 16 digits, where a deep zoom's centre needs
     // more, so the tip says what a moving centre can and cannot do.
     if !ifs.is_some_and(|d| d.solid) {
-        const CENTRE_TIP: &str = "The view's centre, as a number with about 16 significant digits. \
-             A centre that moves is only that precise: past a zoom of about 10^13 its steps \
-             show. A centre the track holds still keeps its exact value at any depth.";
+        const CENTRE_TIP: &str = "The view's center, as a number with about 16 significant digits. \
+             A center that moves is only that precise: past a zoom of about 10^13 its steps \
+             show. A center the track holds still keeps its exact value at any depth.";
         items.extend([
             TargetItem::new(ConfigPath::EscapeCenterRe, "Center Re").with_tip(CENTRE_TIP),
             TargetItem::new(ConfigPath::EscapeCenterIm, "Center Im").with_tip(CENTRE_TIP),
@@ -799,20 +799,20 @@ fn get_sim_items(config: &FractalConfig) -> Vec<TargetItem> {
                 }
                 items.push(TargetItem::new(
                     ConfigPath::SimColorLayerParam { index: k, param: p.name.to_string() },
-                    &format!("Colour {} {}: {}", k + 1, coloring.display_name, p.label),
+                    &format!("Color {} {}: {}", k + 1, coloring.display_name, p.label),
                 ));
             }
             items.push(TargetItem::new(
                 ConfigPath::SimColorLayerOpacity { index: k },
-                &format!("Colour {}: opacity", k + 1),
+                &format!("Color {}: opacity", k + 1),
             ));
             items.push(TargetItem::new(
                 ConfigPath::SimColorLayerMatteCutoff { index: k },
-                &format!("Colour {} matte: cutoff", k + 1),
+                &format!("Color {} matte: cutoff", k + 1),
             ));
             items.push(TargetItem::new(
                 ConfigPath::SimColorLayerMatteSoftness { index: k },
-                &format!("Colour {} matte: softness", k + 1),
+                &format!("Color {} matte: softness", k + 1),
             ));
         }
     }

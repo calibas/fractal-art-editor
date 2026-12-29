@@ -39,7 +39,7 @@ const PARAMS = #{
 const INFO = #{
     title: "Viscous Fingering",
     id: "fingering",
-    description: "A thin fluid pushed into a thick one in a porous slab: the front is unstable and breaks into fingers that race ahead and shield their neighbours. Saffman–Taylor's instability, as a miscible displacement.",
+    description: "A thin fluid pushed into a thick one in a porous slab: the front is unstable and breaks into fingers that race ahead and shield their neighbors. Saffman–Taylor's instability, as a miscible displacement.",
     dt: 1.0,
     max_dt: 1.0,
     steps: 800,

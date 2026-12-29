@@ -112,7 +112,7 @@ impl Carried {
             return Err("it is the inverse walk's".into());
         }
         if Cylinders::carries_colour(flame, registry) {
-            return Err("its variations write the colour".into());
+            return Err("its variations write the color".into());
         }
         let mut ids: std::collections::HashMap<u32, String> = Default::default();
         let mut maps = Vec::with_capacity(flame.transforms.len());
@@ -168,7 +168,7 @@ impl Carried {
             }
             let v = Derived::cached(&name).ok_or_else(|| format!("{name}'s difference does not derive"))?;
             if !v.carried {
-                return Err(format!("{name}'s twin draws, reads the colour, or is a hash of its point"));
+                return Err(format!("{name}'s twin draws, reads the color, or is a hash of its point"));
             }
             let slots: Vec<f32> = info.parameters.iter().map(|p| t.get_variation_param_or_default(&name, &p.name, registry)).collect();
             let params = v.params(&slots);

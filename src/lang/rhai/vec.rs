@@ -86,7 +86,7 @@ impl Kind {
         match self {
             Kind::Vec3 => "a vector",
             Kind::Quat => "a quaternion",
-            Kind::Rgba => "a colour",
+            Kind::Rgba => "a color",
         }
     }
 
@@ -94,7 +94,7 @@ impl Kind {
         match self {
             Kind::Vec3 => "a vector's parts are `.x`, `.y` and `.z`",
             Kind::Quat => "a quaternion's parts are `.w`, `.x`, `.y` and `.z`, and `.v` its vector part",
-            Kind::Rgba => "a colour's parts are `.r`, `.g`, `.b` and `.a`, and `.rgb` its colour without the alpha",
+            Kind::Rgba => "a color's parts are `.r`, `.g`, `.b` and `.a`, and `.rgb` its color without the alpha",
         }
     }
 }
@@ -979,7 +979,7 @@ impl Lowerer<'_> {
                     parts.push(a);
                     V(Vector::new(Kind::Rgba, parts))
                 }
-                _ => return self.err(p, "`rgba(v, a)`: the colour, a vector, and the alpha, a number"),
+                _ => return self.err(p, "`rgba(v, a)`: the color, a vector, and the alpha, a number"),
             },
             ("rgba", 1) => match args.pop() {
                 Some(S(s)) => {
@@ -995,12 +995,12 @@ impl Lowerer<'_> {
                 return self.err(p, "an agent is at no cell: `read_at(x, y)` reads the field at the cell (x, y)");
             }
             ("read", 2) if !(self.sim_coloring || (self.sim_model && self.sim_fn.cell_step())) => {
-                return self.err(p, "`read(dx, dy)` reads the field around the cell: in a simulation model's step or a colouring");
+                return self.err(p, "`read(dx, dy)` reads the field around the cell: in a simulation model's step or a coloring");
             }
             // The field at the cell (x, y) (P4 step 9d): an agent's read,
             // and a step's.
             ("read_at", 2) if !(self.sim_coloring || (self.sim_model && self.sim_fn != super::SimFn::Seed)) => {
-                return self.err(p, "`read_at(x, y)` reads the field at a cell: in a simulation model's step, an agent's move or a colouring");
+                return self.err(p, "`read_at(x, y)` reads the field at a cell: in a simulation model's step, an agent's move or a coloring");
             }
             ("read_at", 2) => match (args.remove(0), args.remove(0)) {
                 (S(x), S(y)) => {
@@ -1022,7 +1022,7 @@ impl Lowerer<'_> {
                     let at = if whole { at } else { self.hold(at, "offset") };
                     V(Vector::new(Kind::Rgba, ["x", "y", "z", "w"].iter().map(|c| call1(&format!("__nbr_{c}"), at.clone(), span)).collect()))
                 }
-                _ => return self.err(p, "`read(dx, dy)`: the neighbour's offset, two whole numbers"),
+                _ => return self.err(p, "`read(dx, dy)`: the neighbor's offset, two whole numbers"),
             },
             // A simulation model's drive (P4 step 9b): the Signal couplings
             // aimed at its layer, a vector of four.
@@ -1085,14 +1085,14 @@ impl Lowerer<'_> {
                 V(_) => return self.err(p, format!("`{name}(t)` takes a number")),
             },
             ("palette_srgb" | "palette_table", 1) => {
-                return self.err(p, format!("`{name}(t)` is an escape colouring's"));
+                return self.err(p, format!("`{name}(t)` is an escape coloring's"));
             }
             // A texture (batch 6): at a point in 0..1, bilinear, or the
             // texel at whole coordinates, read once into the call site's
             // slot where statements may go. A last argument picks which
             // texture, 0 by default ([`texture_index`]).
             ("texture", 1 | 2) | ("texel", 2 | 3) if !self.coloring => {
-                return self.err(p, format!("`{name}` reads a texture where the template binds one: an escape colouring's `start` and `step`"));
+                return self.err(p, format!("`{name}` reads a texture where the template binds one: an escape coloring's `start` and `step`"));
             }
             ("texture", 1 | 2) | ("texel", 2 | 3) => {
                 if args.len() == if name == "texture" { 2 } else { 3 } {
@@ -1124,7 +1124,7 @@ impl Lowerer<'_> {
             }
             // A simulation colouring's palette (P4): the shared one at `t`.
             ("palette", 1) if !self.sim_coloring => {
-                return self.err(p, "`palette(t)` is a simulation colouring's: in `fn cell_color` alone, or an escape colouring's");
+                return self.err(p, "`palette(t)` is a simulation coloring's: in `fn cell_color` alone, or an escape coloring's");
             }
             ("palette", 1) => match args.remove(0) {
                 S(t) => {
@@ -1195,7 +1195,7 @@ impl Lowerer<'_> {
                         .collect();
                     V(Vector::new(kind, parts))
                 }
-                _ => return self.err(p, "`mix(a, b, t)` of two vectors (or colours) of a kind, and a number"),
+                _ => return self.err(p, "`mix(a, b, t)` of two vectors (or colors) of a kind, and a number"),
             },
             ("quat", 4) => {
                 let mut parts = Vec::new();
@@ -1684,7 +1684,7 @@ impl Lowerer<'_> {
                 match kind {
                     Kind::Vec3 => "a vector parameter's value is `vec3(x, y, z)` of numbers",
                     Kind::Quat => "a quaternion parameter's value is `quat(w, x, y, z)` of numbers",
-                    Kind::Rgba => "a colour parameter's value is `rgba(r, g, b, a)` of numbers",
+                    Kind::Rgba => "a color parameter's value is `rgba(r, g, b, a)` of numbers",
                 },
             ));
         }

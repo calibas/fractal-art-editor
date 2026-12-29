@@ -23,7 +23,7 @@ const PARAMS = #{
     scale: #{
         value: 0.02, min: 0.0, max: 100.0, free: true,
         caption: "Scale",
-        hint: "Base size of each floret. Multiplied by the per-floret distance factor `sc`, so florets shrink toward the rim (or centre, when inverted).",
+        hint: "Base size of each floret. Multiplied by the per-floret distance factor `sc`, so florets shrink toward the rim (or center, when inverted).",
     },
     angle: #{
         value: 180.0, min: 0.0, max: 360.0, free: true,
@@ -33,12 +33,12 @@ const PARAMS = #{
     color: #{
         value: 0.0, min: 0.0, max: 1.0, free: true,
         caption: "Color",
-        hint: "Unused — JWildfire overwrites the colour with the per-floret distance factor. Kept for `.flame` round-trip parity.",
+        hint: "Unused — JWildfire overwrites the color with the per-floret distance factor. Kept for `.flame` round-trip parity.",
     },
     invert: #{
         value: false,
         caption: "Invert",
-        hint: "When on, florets grow toward the rim instead of the centre (`sc = r/rmax` instead of `1 − r/rmax`); also flips the colour gradient.",
+        hint: "When on, florets grow toward the rim instead of the center (`sc = r/rmax` instead of `1 − r/rmax`); also flips the color gradient.",
     },
 };
 

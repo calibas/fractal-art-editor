@@ -396,7 +396,7 @@ pub fn compile_file(file: &str, shipped: bool, version: &str, source: impl FnOnc
 pub fn prepare_plugin(file: &str, source: &str) -> Result<Plugin, String> {
     let entry = formula_entry(file, source, Origin::Local, Link::default());
     if !entry.kind.can_be_plugin() {
-        return Err("only a Rhai variation, effect, formula, colouring, solid or track can be used from a list".to_string());
+        return Err("only a Rhai variation, effect, formula, coloring, solid or track can be used from a list".to_string());
     }
     let (key, carried) = register_kind(entry.kind, &entry.title, source)?;
     Ok(Plugin { kind: entry.kind, file: file.to_string(), shipped: false, title: entry.title, key, carried })
@@ -759,7 +759,7 @@ pub fn check_with(source: &str, expected: Option<Kind>, scripts: Option<ScriptCh
             return refuse(
                 kind,
                 title,
-                "not a Rhai entry this build knows: a formula has `fn step`, a colouring `fn finish`, a variation `fn variation` ...".to_string(),
+                "not a Rhai entry this build knows: a formula has `fn step`, a coloring `fn finish`, a variation `fn variation` ...".to_string(),
             );
         }
     };

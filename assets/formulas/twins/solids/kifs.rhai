@@ -51,13 +51,13 @@ const PARAMS = #{
     rot2_z: #{ value: 0.0, min: -180.0, max: 180.0, caption: "Post-Fold Rotation Z", hint: "Degrees about z after each fold." },
     colour_depth: #{
         value: 3.0, min: 1.0, max: 12.0,
-        caption: "Colour Depth",
-        hint: "How many of the first iterations the colourings read: the orbit trap's closest approach and the level's bands. The surface is drawn a pixel from the set, and past a few iterations that pixel decides the orbit, so deeper colours change with the camera. Raise it when zoomed in.",
+        caption: "Color Depth",
+        hint: "How many of the first iterations the colorings read: the orbit trap's closest approach and the level's bands. The surface is drawn a pixel from the set, and past a few iterations that pixel decides the orbit, so deeper colors change with the camera. Raise it when zoomed in.",
     },
     address_symmetry: #{
         value: 1,
         caption: "Address Symmetry",
-        hint: "Which folds the branch address starts from. Mirror images share their orbit after the first fold, so starting after it colours every mirror copy alike; after the second, each piece's copies too.",
+        hint: "Which folds the branch address starts from. Mirror images share their orbit after the first fold, so starting after it colors every mirror copy alike; after the second, each piece's copies too.",
         choices: ["Off", "Whole object", "Each piece"],
     },
 };

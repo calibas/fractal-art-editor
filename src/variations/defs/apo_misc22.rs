@@ -145,8 +145,8 @@ pub static POST_POINT_SYMMETRY_WF: VariationDef = VariationDef {
     phase: VariationPhase::Post,
     features: &[Feature::NeedsRng, Feature::NeedsTransform, Feature::WritesColor],
     parameters: &[
-        param!("centre_x", "Centre X", unlimited_float, 0.25, -10.0, 10.0, "X center of the rotational symmetry."),
-        param!("centre_y", "Centre Y", unlimited_float, 0.5, -10.0, 10.0, "Y center of the rotational symmetry."),
+        param!("centre_x", "Center X", unlimited_float, 0.25, -10.0, 10.0, "X center of the rotational symmetry."),
+        param!("centre_y", "Center Y", unlimited_float, 0.5, -10.0, 10.0, "Y center of the rotational symmetry."),
         param!("order", "Order", int, 3.0, 1.0, 16.0, "Number of rotational-symmetry orders (≥ 1). 3 = 3-fold rotation, 4 = 4-fold, etc."),
         param!("colorshift", "Color Shift", unlimited_float, 0.0, -1.0, 1.0, "Color-register shift per symmetry copy: `color = fmod(color + idx·colorshift, 1)` where `idx` is the randomly chosen rotation index. Visible color requires the transform's Direct Color slider > 0."),
     ],

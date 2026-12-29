@@ -507,7 +507,7 @@ fn register_meta(engine: &mut Engine, state: Rc<RefCell<ScriptState>>) {
             let decl = ParamDef::owned(key.to_string(), humanize(key), "", ParamKind::Color { default: fallback.to_rgb() });
             match s.borrow_mut().declare(decl).map_err(err)? {
                 ParamValue::Color(rgb) => Ok(ScriptColor::from_rgb(rgb)),
-                other => Err(err(format!("param `{key}`: expected a colour, got {other:?}"))),
+                other => Err(err(format!("param `{key}`: expected a color, got {other:?}"))),
             }
         },
     );
@@ -1650,7 +1650,7 @@ fn register_sim(engine: &mut Engine) {
         Ok(())
     });
     engine.register_fn("custom_coloring", |e: &mut SimHandle, source: &str| -> Result<(), Box<EvalAltResult>> {
-        let name = crate::sim::custom::register(source).map_err(|e| err(format!("the simulation colouring does not compile:\n{e}")))?;
+        let name = crate::sim::custom::register(source).map_err(|e| err(format!("the simulation coloring does not compile:\n{e}")))?;
         pick_coloring(&mut e.cfg.borrow_mut(), &name, Some(crate::sim::custom::carried(source)));
         Ok(())
     });
@@ -2114,9 +2114,9 @@ fn register_escape(engine: &mut Engine) {
                     let plain = !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit() || c == '.') && digits.matches('.').count() <= 1 && digits != ".";
                     let limit = 1u32 << (crate::escape::fixedpoint::INT_BITS - 1);
                     return Err(err(if plain {
-                        format!("centre {label} `{v}` is outside the view's range: a centre's size is under {limit}, which deep zoom's fixed point holds")
+                        format!("center {label} `{v}` is outside the view's range: a center's size is under {limit}, which deep zoom's fixed point holds")
                     } else {
-                        format!("centre {label} `{v}` is not a plain decimal number (digits, a sign and a point; no exponent)")
+                        format!("center {label} `{v}` is not a plain decimal number (digits, a sign and a point; no exponent)")
                     }));
                 }
             }
@@ -2920,7 +2920,7 @@ fn register_palette_slots(engine: &mut Engine) {
 /// fill and none would silently blank the flame.
 fn colors_from_array(colors: &Array) -> Result<Vec<ScriptColor>, Box<EvalAltResult>> {
     if colors.len() < 2 {
-        return Err(err("a palette needs at least two colours"));
+        return Err(err("a palette needs at least two colors"));
     }
     colors
         .iter()
@@ -3841,11 +3841,11 @@ fn register_builtins(engine: &mut Engine) {
         "set_inversion",
         |t: &mut TransformHandle, centre: Array, radius: Dynamic| -> Result<(), Box<EvalAltResult>> {
             if centre.len() != 2 && centre.len() != 3 {
-                return Err(err("set_inversion centre must be [x, y] or [x, y, z]"));
+                return Err(err("set_inversion center must be [x, y] or [x, y, z]"));
             }
-            let cx = num(&centre[0], "centre x")?;
-            let cy = num(&centre[1], "centre y")?;
-            let cz = if centre.len() == 3 { num(&centre[2], "centre z")? } else { 0.0 };
+            let cx = num(&centre[0], "center x")?;
+            let cy = num(&centre[1], "center y")?;
+            let cz = if centre.len() == 3 { num(&centre[2], "center z")? } else { 0.0 };
             let r = num(&radius, "radius")?;
             if r <= 0.0 {
                 return Err(err("set_inversion radius must be positive"));

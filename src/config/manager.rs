@@ -3325,7 +3325,7 @@ impl ConfigManager {
         // Record GPU update action (need to restore visual state)
         self.record_action(UpdateType::IterationReset);
 
-        log::debug!("Cancelled modify session for {:?}", session.xref);
+        log::debug!("Canceled modify session for {:?}", session.xref);
         Ok(())
     }
 

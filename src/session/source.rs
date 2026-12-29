@@ -99,10 +99,10 @@ fn kind_noun(kind: EntryKind) -> &'static str {
         EntryKind::Formula => "an escape formula",
         EntryKind::Field => "a field",
         EntryKind::Solid => "a solid",
-        EntryKind::Coloring => "a colouring",
-        EntryKind::FieldColoring => "a field colouring",
+        EntryKind::Coloring => "a coloring",
+        EntryKind::FieldColoring => "a field coloring",
         EntryKind::SimModel => "a simulation model",
-        EntryKind::SimColoring => "a simulation colouring",
+        EntryKind::SimColoring => "a simulation coloring",
         EntryKind::Transform => "a variation",
         EntryKind::Effect => "an effect",
     }

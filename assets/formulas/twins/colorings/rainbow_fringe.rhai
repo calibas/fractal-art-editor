@@ -9,7 +9,7 @@ const PARAMS = #{
     gamma: #{
         value: 2.0, min: 0.1, max: 10.0,
         caption: "Gamma",
-        hint: "The colour is raised to 1/gamma: higher lifts the fringe's dark side toward the white. Fraktaler 3's example uses 2.",
+        hint: "The color is raised to 1/gamma: higher lifts the fringe's dark side toward the white. Fraktaler 3's example uses 2.",
     },
 };
 

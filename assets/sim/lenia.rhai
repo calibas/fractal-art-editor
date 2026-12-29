@@ -19,8 +19,8 @@ const PARAMS = #{
         hint: "Half-width of the ring, in cells — it sets the size of everything the rule builds. Cost grows as R²: 729 taps a cell at 13, 4,225 at 32.",
     },
     mu: #{
-        value: 0.15, min: 0.0, max: 0.5, caption: "μ (growth centre)",
-        hint: "The neighbourhood average a cell is rewarded for having. Higher values need a denser neighbourhood to survive.",
+        value: 0.15, min: 0.0, max: 0.5, caption: "μ (growth center)",
+        hint: "The neighborhood average a cell is rewarded for having. Higher values need a denser neighborhood to survive.",
     },
     sigma: #{
         value: 0.015, min: 0.001, max: 0.1, caption: "σ (growth width)",

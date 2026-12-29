@@ -33,12 +33,12 @@ const PARAMS = #{
     color_scale: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Color Scale",
-        hint: "Multiplier on the Voronoi distance `L` for the colour index. Visible colour requires the transform's Direct Color slider > 0.",
+        hint: "Multiplier on the Voronoi distance `L` for the color index. Visible color requires the transform's Direct Color slider > 0.",
     },
     color_offset: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Color Offset",
-        hint: "Offset added to `L·color_scale` before clamping the colour index to [0, 1].",
+        hint: "Offset added to `L·color_scale` before clamping the color index to [0, 1].",
     },
 };
 

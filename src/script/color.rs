@@ -128,7 +128,7 @@ impl ScriptColor {
         let byte = |i: usize| -> Result<f32, String> {
             u8::from_str_radix(&hex[i..i + 2], 16)
                 .map(|v| v as f32 / 255.0)
-                .map_err(|_| format!("`{text}` is not a colour — expected something like \"#ff8800\""))
+                .map_err(|_| format!("`{text}` is not a color — expected something like \"#ff8800\""))
         };
         match hex.len() {
             6 => Ok(Self::new(byte(0)?, byte(2)?, byte(4)?)),
@@ -137,13 +137,13 @@ impl ScriptColor {
                     u8::from_str_radix(&hex[i..i + 1], 16)
                         .map(|v| (v * 17) as f32 / 255.0)
                         .map_err(|_| {
-                            format!("`{text}` is not a colour — expected something like \"#ff8800\"")
+                            format!("`{text}` is not a color — expected something like \"#ff8800\"")
                         })
                 };
                 Ok(Self::new(nib(0)?, nib(1)?, nib(2)?))
             }
             _ => Err(format!(
-                "`{text}` is not a colour — expected \"#ff8800\" or \"#f80\""
+                "`{text}` is not a color — expected \"#ff8800\" or \"#f80\""
             )),
         }
     }

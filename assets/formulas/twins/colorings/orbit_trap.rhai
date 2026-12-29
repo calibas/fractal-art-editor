@@ -10,7 +10,7 @@ const PARAMS = #{
         value: 0,
         choices: ["Point", "Cross (axes)", "Unit circle", "Logarithmic spiral", "Ring", "Box", "Line", "Diamond"],
         caption: "Trap shape",
-        hint: "The shape the orbit is measured against, at the trap's centre and rotation: a point, the axes' cross, the unit circle, a logarithmic spiral (golden by default), or a ring, box, line or diamond of the given radius.",
+        hint: "The shape the orbit is measured against, at the trap's center and rotation: a point, the axes' cross, the unit circle, a logarithmic spiral (golden by default), or a ring, box, line or diamond of the given radius.",
     },
     scale: #{
         value: 1.0, min: 0.01, max: 20.0,
@@ -24,23 +24,23 @@ const PARAMS = #{
     },
     center_re: #{
         value: 0.0, min: -4.0, max: 4.0,
-        caption: "Centre (re)",
+        caption: "Center (re)",
         hint: "Where the trap sits in the plane.",
     },
     center_im: #{
         value: 0.0, min: -4.0, max: 4.0,
-        caption: "Centre (im)",
+        caption: "Center (im)",
         hint: "Where the trap sits in the plane.",
     },
     rotation: #{
         value: 0.0, min: -180.0, max: 180.0,
         caption: "Rotation",
-        hint: "The trap's rotation in degrees, about its centre.",
+        hint: "The trap's rotation in degrees, about its center.",
     },
     mode: #{
         value: 0, choices: ["Closest", "Farthest", "Average", "First within threshold"],
         caption: "Reduction",
-        hint: "Which of the orbit's distances colours the pixel: the closest approach, the farthest, their mean, or the first that came within the threshold (the closest if none did).",
+        hint: "Which of the orbit's distances colors the pixel: the closest approach, the farthest, their mean, or the first that came within the threshold (the closest if none did).",
     },
     threshold: #{
         value: 0.1, min: 0.0001, max: 4.0,
@@ -50,7 +50,7 @@ const PARAMS = #{
     radius: #{
         value: 1.0, min: 0.001, max: 4.0,
         caption: "Radius",
-        hint: "The size of the ring, box and diamond, and the line's offset from the centre.",
+        hint: "The size of the ring, box and diamond, and the line's offset from the center.",
     },
 };
 

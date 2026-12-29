@@ -696,7 +696,7 @@ impl std::fmt::Display for AnimationExportError {
         match self {
             AnimationExportError::GpuError(msg) => write!(f, "GPU error: {}", msg),
             AnimationExportError::IoError(e) => write!(f, "IO error: {}", e),
-            AnimationExportError::Cancelled => write!(f, "Export cancelled"),
+            AnimationExportError::Cancelled => write!(f, "Export canceled"),
             AnimationExportError::NoAnimation => write!(f, "No animation loaded"),
             AnimationExportError::InvalidConfig(msg) => write!(f, "Invalid config: {}", msg),
             AnimationExportError::FfmpegNotFound => write!(f, "FFmpeg not found. Please install FFmpeg and ensure it's in your PATH."),
