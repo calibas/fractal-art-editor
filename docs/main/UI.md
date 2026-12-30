@@ -453,10 +453,8 @@ in [ANIMATION.md](ANIMATION.md).
 
 `PanelType::Help` ([start.rs](../../src/ui/start.rs)), Help ▸ Start: the
 app's first page, open at start unless **Show at start** is off
-(`SystemSettings::show_help_on_startup`) -- the first tab beside Colors
-(`Workspace::open_start_panel`), where it covers none of the picture and
-stays in front when a picture brings its mode's editor forward on the left;
-floating in a layout without Colors, and a phone's first sheet.
+(`SystemSettings::show_help_on_startup`) -- a window over the picture's
+lower left (`Workspace::open_start_panel`), and a phone's first sheet.
 
 - **Another random flame**, **Random anything** (a random flame; or a preset
   or a built-in's entry, often in another palette, a simulation from another

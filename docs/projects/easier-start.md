@@ -185,7 +185,8 @@ settled while building:
 
 - **The random flame has its own switch** in Settings (the user), apart from
   the panel's.
-- **It is a tab beside Colors**, not a window: a window covered the picture.
+- **It floats over the picture** (the user), rather than docked beside Colors:
+  covering some of the picture is fine.
 - **The pictures are bundled**, one sheet of sixteen: a preset has no picture
   on the server.
 - **Dive and Turn are animations**, not controls moved once: they show the

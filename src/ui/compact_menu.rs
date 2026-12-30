@@ -328,7 +328,7 @@ fn render_compact_menu_items(
 
     // --- Help ---
     if ui.button(t!("menu.start_panel")).clicked() {
-        workspace.open_start_panel(ctx);
+        workspace.open_start_panel(ctx.content_rect().size(), ctx);
         ui.close();
     }
 

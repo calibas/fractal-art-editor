@@ -1194,10 +1194,13 @@ impl App {
             }
         }
 
-        // The Start panel, unless the user turned it off: a tab beside
-        // Colors, or on a phone the sheet under the picture.
+        // The Start panel, unless the user turned it off: a window over the
+        // picture, or on a phone the sheet under it.
         if app.config_manager.system_settings().show_help_on_startup {
-            app.workspace.open_start_panel(&app.egui_layer.ctx);
+            // Before the first frame egui knows no screen.
+            let scale = window.scale_factor() as f32;
+            let screen = egui::vec2(app.gpu.size.width as f32, app.gpu.size.height as f32) / scale;
+            app.workspace.open_start_panel(screen, &app.egui_layer.ctx);
         }
 
         // Trigger initial API health check if a token exists (desktop: Bearer token, WASM: cookie)

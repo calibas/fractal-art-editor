@@ -485,7 +485,7 @@ pub fn render_menu_bar(
                 rows_do_not_wrap(ui);
                 let help_open = workspace.panel_exists(super::workspace::PanelType::Help);
                 if ui.selectable_label(help_open, t!("menu.start_panel").as_ref()).clicked() {
-                    workspace.open_start_panel(ctx);
+                    workspace.open_start_panel(ctx.content_rect().size(), ctx);
                 }
 
                 let shortcuts_open = workspace.panel_exists(super::workspace::PanelType::KeyboardShortcuts);

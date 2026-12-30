@@ -290,14 +290,14 @@ impl Workspace {
 
     /// Apply a predefined layout
     pub fn apply_layout(&mut self, layout: WorkspaceLayout) {
-        let help_was_open = self.panel_exists(PanelType::Help);
+        let start = self.start_rect();
         self.dock_state = match layout {
             WorkspaceLayout::Standard => Self::create_standard_layout(),
-            WorkspaceLayout::Flames => Self::with_help(Self::side_docks(vec![PanelType::Transforms], FLAME_RIGHT.to_vec()), help_was_open),
-            WorkspaceLayout::EscapeTime => Self::with_help(Self::side_docks(vec![PanelType::Escape], ENGINE_RIGHT.to_vec()), help_was_open),
-            WorkspaceLayout::Simulation => Self::with_help(Self::side_docks(vec![PanelType::Simulation], ENGINE_RIGHT.to_vec()), help_was_open),
-            WorkspaceLayout::Animation => Self::create_animation_layout(help_was_open),
-            WorkspaceLayout::Scripting => Self::create_scripting_layout(help_was_open),
+            WorkspaceLayout::Flames => Self::with_help(Self::side_docks(vec![PanelType::Transforms], FLAME_RIGHT.to_vec()), start),
+            WorkspaceLayout::EscapeTime => Self::with_help(Self::side_docks(vec![PanelType::Escape], ENGINE_RIGHT.to_vec()), start),
+            WorkspaceLayout::Simulation => Self::with_help(Self::side_docks(vec![PanelType::Simulation], ENGINE_RIGHT.to_vec()), start),
+            WorkspaceLayout::Animation => Self::create_animation_layout(start),
+            WorkspaceLayout::Scripting => Self::create_scripting_layout(start),
             WorkspaceLayout::Compact => Self::create_compact_layout(),
         };
         self.current_layout = layout;
@@ -501,29 +501,40 @@ impl Workspace {
         }
     }
 
-    /// Open the Start panel, or bring it to the front: the first tab beside
-    /// Colors, so it covers none of the picture it changes and stays when
-    /// a picture brings its mode's editor forward on the left. Floating
-    /// where there is no Colors beside the viewport.
-    pub fn open_start_panel(&mut self, ctx: &egui::Context) {
+    /// Open the Start panel, or bring it to the front: a window over the
+    /// picture's lower left on a `screen` this size, clear of the left dock.
+    pub fn open_start_panel(&mut self, screen: egui::Vec2, ctx: &egui::Context) {
         if self.is_compact() {
             return self.open_compact_panel(PanelType::Help, ctx);
         }
-        if self.panel_exists(PanelType::Help) || !Self::dock_start(&mut self.dock_state) {
-            self.open_floating_panel(PanelType::Help, ctx);
+        if self.panel_exists(PanelType::Help) {
+            return self.open_floating_panel(PanelType::Help, ctx);
+        }
+        let size = START_SIZE.min(screen * 0.9);
+        // The docks take a quarter of the width a side (`side_docks`).
+        let left = (screen.x * 0.25 + 12.0).min(screen.x - size.x).max(0.0);
+        let top = (screen.y - size.y - 36.0).max(0.0);
+        Self::float_start(&mut self.dock_state, egui::Rect::from_min_size(egui::pos2(left, top), size));
+    }
+
+    /// The Start panel as a window at `at`; where egui likes, if that is no
+    /// place (`Rect::NOTHING`: it was docked, or never drawn).
+    fn float_start(state: &mut DockState<PanelType>, at: egui::Rect) {
+        let surface = state.add_window(vec![PanelType::Help]);
+        if let Some(window) = state.get_window_state_mut(surface) {
+            if at.is_positive() {
+                window.set_position(at.min);
+                window.set_size(at.size());
+            } else {
+                window.set_size(START_SIZE);
+            }
         }
     }
 
-    /// The Start panel as the first tab of the dock that holds Colors, in
-    /// front; false where there is none.
-    fn dock_start(state: &mut DockState<PanelType>) -> bool {
-        match state.find_tab(&PanelType::Colors) {
-            Some(at) if at.surface.is_main() => {
-                state[at.surface][at.node].insert_tab(egui_dock::TabIndex(0), PanelType::Help);
-                true
-            }
-            _ => false,
-        }
+    /// Where the Start panel is, if it is open (`Rect::NOTHING` docked).
+    fn start_rect(&mut self) -> Option<egui::Rect> {
+        let (surface, ..) = self.find_tab(PanelType::Help)?;
+        Some(self.dock_state.get_window_state_mut(surface).map_or(egui::Rect::NOTHING, |w| w.rect()))
     }
 
     /// Activate (focus) a panel tab if it exists, or open it as floating if not
@@ -574,10 +585,10 @@ impl Workspace {
         state
     }
 
-    /// `state`, with the Start panel again if it was open.
-    fn with_help(mut state: DockState<PanelType>, preserve_help: bool) -> DockState<PanelType> {
-        if preserve_help && !Self::dock_start(&mut state) {
-            state.add_window(vec![PanelType::Help]);
+    /// `state`, with the Start panel again where it was, if it was open.
+    fn with_help(mut state: DockState<PanelType>, start: Option<egui::Rect>) -> DockState<PanelType> {
+        if let Some(at) = start {
+            Self::float_start(&mut state, at);
         }
         state
     }
@@ -588,7 +599,7 @@ impl Workspace {
     }
 
     /// Create Animation layout: Standard layout with Animation panel at bottom center
-    fn create_animation_layout(preserve_help: bool) -> DockState<PanelType> {
+    fn create_animation_layout(start: Option<egui::Rect>) -> DockState<PanelType> {
         // Start with FractalViewport in the center
         let mut state = DockState::new(vec![PanelType::FractalViewport]);
 
@@ -613,14 +624,14 @@ impl Workspace {
             vec![PanelType::Colors, PanelType::View, PanelType::TriangleEditor, PanelType::Rendering, PanelType::History],
         );
 
-        Self::with_help(state, preserve_help)
+        Self::with_help(state, start)
     }
 
     /// Create Scripting layout: the Rhai Editor in the left dock, the
     /// Catalog (where scripts are chosen and run) and the Fractal Browser
     /// in the right -- the write-run-browse loop side by side with the
     /// viewport showing the current result.
-    fn create_scripting_layout(preserve_help: bool) -> DockState<PanelType> {
+    fn create_scripting_layout(start: Option<egui::Rect>) -> DockState<PanelType> {
         let mut state = DockState::new(vec![PanelType::FractalViewport]);
 
         // The editor wants real width (the source, a script's settings)
@@ -639,7 +650,7 @@ impl Workspace {
             vec![PanelType::Inventory, PanelType::FractalBrowser],
         );
 
-        Self::with_help(state, preserve_help)
+        Self::with_help(state, start)
     }
 
 }
@@ -654,22 +665,22 @@ impl Default for Workspace {
 mod layout_tests {
     use super::*;
 
-    /// Start opens in front beside Colors, covering no picture, and is
-    /// still there, once, after a layout that has Colors and one without.
+    /// Start opens as one window over the picture, on the screen, and is
+    /// still one after a layout is applied.
     #[test]
-    fn the_start_panel_docks_beside_colors() {
+    fn the_start_panel_floats() {
         let ctx = egui::Context::default();
-        let mut w = Workspace::new();
-        w.open_start_panel(&ctx);
-        w.open_start_panel(&ctx);
-        let docked = |w: &Workspace| w.find_tab(PanelType::Help).unwrap().0.is_main();
-        assert!(docked(&w));
-        let (s, n, _) = w.find_tab(PanelType::Colors).unwrap();
-        assert_eq!(w.find_tab(PanelType::Help).map(|t| (t.0, t.1)), Some((s, n)));
-        for (layout, beside) in [(WorkspaceLayout::Animation, true), (WorkspaceLayout::Scripting, false), (WorkspaceLayout::EscapeTime, true)] {
-            w.apply_layout(layout);
-            assert_eq!(docked(&w), beside, "{layout:?}");
-            assert_eq!(w.dock_state.iter_all_tabs().filter(|(_, t)| **t == PanelType::Help).count(), 1);
+        for screen in [egui::vec2(1920.0, 1080.0), egui::vec2(700.0, 420.0)] {
+            let mut w = Workspace::new();
+            w.open_start_panel(screen, &ctx);
+            w.open_start_panel(screen, &ctx);
+            for layout in [None, Some(WorkspaceLayout::Animation), Some(WorkspaceLayout::Scripting), Some(WorkspaceLayout::EscapeTime)] {
+                if let Some(layout) = layout {
+                    w.apply_layout(layout);
+                }
+                assert!(!w.find_tab(PanelType::Help).unwrap().0.is_main(), "{layout:?}");
+                assert_eq!(w.dock_state.iter_all_tabs().filter(|(_, t)| **t == PanelType::Help).count(), 1);
+            }
         }
     }
 
