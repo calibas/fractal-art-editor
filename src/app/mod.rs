@@ -727,7 +727,7 @@ pub struct App {
     // Surface recovery: set on surface error, handled at top of next RedrawRequested
     pub(super) needs_surface_recreate: bool,
     /// The pending rebuild is for a lost DEVICE (not a surface): once it
-    /// succeeds, `loss_policy` decides what is quarantined or held
+    /// succeeds, `loss_policy` decides what is counted or held
     /// (`gpu::recovery`, crash-safe-rendering.md).
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) loss_rebuild: bool,
@@ -937,11 +937,11 @@ impl App {
 
         // ConfigManager loads SystemSettings automatically
         let config_manager = ConfigManager::new(initial_config.clone());
-        // A preview the last run was drawing when it went down: never
-        // drawn again on its own (crash-safe-rendering.md).
+        // A preview the last run was drawing when it went down: counted,
+        // and drawn after the others (`gpu::recovery`).
         crate::gpu::recovery::adopt_left_over();
         #[cfg(target_arch = "wasm32")]
-        crate::gpu::recovery::forget_preview_on_page_hide();
+        crate::gpu::recovery::forget_previews_on_page_hide();
         // Open in the language the user last chose (recorded after each
         // frame's UI, below). A locale whose script needs a font this
         // platform cannot load stays in English, as the globe menu does.

@@ -374,20 +374,17 @@ const DEEP: f64 = 40.0;
 async fn work(device: &wgpu::Device, queue: &wgpu::Queue, task: Task) -> Done {
     use crate::gpu::recovery;
     let (Task::Settle(config, _) | Task::Julia(config) | Task::Dive(config)) = &task;
-    // In flight while it renders, and quarantined if the device is lost
-    // under it, as a preview is.
-    let key = recovery::preview_key(config);
-    let stopped = recovery::is_quarantined(&key);
-    if !stopped {
-        recovery::begin_preview(&key, &config.flame.name);
-    }
+    // In flight while it renders, and counted if the device is lost under
+    // it, as a preview is.
+    let flight = recovery::start_preview(config);
+    let stopped = flight.is_none();
     let done = match task {
         Task::Settle(config, view) => Done::Settled(if stopped { None } else { Some(settle(device, queue, config, view).await) }),
         Task::Julia(config) => Done::Julia(julia(device, queue, &config, !stopped).await),
         Task::Dive(config) => Done::Dive(place_to_dive(device, queue, &config, !stopped).await),
     };
-    if !stopped && !crate::gpu::device::lost_pending() {
-        recovery::end_preview();
+    if let Some(flight) = flight {
+        flight.finish(true);
     }
     done
 }

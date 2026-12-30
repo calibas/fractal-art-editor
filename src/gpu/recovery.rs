@@ -1,17 +1,21 @@
 //! **Crash-safe rendering** (docs/archive/projects/crash-safe-rendering.md): what
 //! the app does after a lost GPU device, so it does not walk back into it.
 //!
-//! - **Previews are quarantined.** Before a preview renders, its config's
-//!   key is written down ([`begin_preview`], a file in the data directory,
-//!   so an abnormal exit leaves it too). If the device is lost while it is
-//!   there -- the frame catches the panic and rebuilds, or the process went
-//!   down and [`adopt_left_over`] finds it at the next start -- the preview
-//!   is quarantined: never rendered again on its own ([`guarded_preview`]
-//!   gives a placeholder, which the galleries show but do not cache), until
-//!   the user tries it again ([`release`], [`release_all`]). Persisted, so a
-//!   restart does not undo it. A preview used to be tried again every time
-//!   its row was drawn, and one that crashed made the Catalog unusable (the
-//!   user, 2026-12-11).
+//! - **A stopped preview is drawn again by itself, a few times.** While a
+//!   preview renders, its config's key is written down ([`start_preview`],
+//!   a file in the data directory, so an abnormal exit leaves it too). If
+//!   the device is lost while it is there -- the frame catches the panic
+//!   and rebuilds, or the process or the page went down and
+//!   [`adopt_left_over`] finds it at the next start -- that is counted
+//!   against it, and it is tried again after the others ([`Standing::Again`]),
+//!   under the GPU budgets the loss lowered; in the same run not before
+//!   [`LOSS_WINDOW`] is over. After [`MAX_LOSSES`] it is left alone, as is
+//!   one that took longer than a preview may
+//!   (`renderer::PREVIEW_BUDGET`): a placeholder, which the galleries show
+//!   but do not cache, until the user asks ([`release`]) or another build
+//!   of the app runs, which may have fixed it. Counted on disk: a preview
+//!   used to be tried again every time its row was drawn, and one that
+//!   crashed made the Catalog unusable (the user, 2026-12-11).
 //! - **The viewport is held.** A loss with no preview in flight was the
 //!   viewport's: it draws nothing until the user chooses Render again or
 //!   Undo ([`Hold::Viewport`]).
@@ -27,10 +31,13 @@ use crate::config::FractalConfig;
 /// A second loss this soon after the last stops automatic rendering.
 pub const LOSS_WINDOW: std::time::Duration = std::time::Duration::from_secs(120);
 
-/// The preview in flight, written before it renders.
+/// The previews in flight, written before they render.
 const INFLIGHT_FILE: &str = "gpu_inflight.json";
-/// The quarantined previews: `[[key, label], ...]`.
-const QUARANTINE_FILE: &str = "gpu_quarantine.json";
+/// The previews that did not finish ([`TroubleFile`]).
+const TROUBLE_FILE: &str = "gpu_quarantine.json";
+/// Lost devices, or runs that went down, while a preview drew, after which
+/// it is not tried again on its own.
+pub const MAX_LOSSES: u32 = 3;
 
 /// What is held after a lost device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,146 +131,221 @@ fn store_write(name: &str, text: Option<&str>) {
     }
 }
 
-fn quarantine_list() -> &'static Mutex<Vec<(String, String)>> {
-    static Q: OnceLock<Mutex<Vec<(String, String)>>> = OnceLock::new();
-    Q.get_or_init(|| {
-        let list = store_read(QUARANTINE_FILE)
-            .and_then(|t| serde_json::from_str::<Vec<(String, String)>>(&t).ok())
-            .unwrap_or_default();
-        Mutex::new(list)
-    })
+/// Where a preview stands: whether to draw it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Standing {
+    /// Nothing against it.
+    Clear,
+    /// Drawing when the GPU stopped or the app went down: to be drawn
+    /// again, after the others.
+    Again,
+    /// As [`Standing::Again`], but not yet: the loss was in this run and
+    /// another within [`LOSS_WINDOW`] would hold everything.
+    Later,
+    /// Took longer than a preview may. Not drawn on its own.
+    TooSlow,
+    /// Drawing at [`MAX_LOSSES`] losses. Not drawn on its own.
+    GaveUp,
 }
 
-fn save_quarantine(list: &[(String, String)]) {
-    if list.is_empty() {
-        store_write(QUARANTINE_FILE, None);
-    } else if let Ok(text) = serde_json::to_string(list) {
-        store_write(QUARANTINE_FILE, Some(&text));
+impl Standing {
+    /// Not drawn again until the user asks.
+    pub fn is_stopped(self) -> bool {
+        matches!(self, Standing::TooSlow | Standing::GaveUp)
     }
 }
 
-/// Whether a preview is quarantined.
-pub fn is_quarantined(key: &str) -> bool {
-    quarantine_list().lock().is_ok_and(|q| q.iter().any(|(k, _)| k == key))
+/// A preview that did not finish.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Trouble {
+    key: String,
+    label: String,
+    #[serde(default)]
+    losses: u32,
+    #[serde(default)]
+    slow: bool,
+    /// In this run: when it may be tried again.
+    #[serde(skip)]
+    again_at: Option<web_time::Instant>,
 }
 
-/// Quarantine a preview (its key, and a name to show).
-pub fn quarantine(key: &str, label: &str) {
-    if let Ok(mut q) = quarantine_list().lock() {
-        if !q.iter().any(|(k, _)| k == key) {
-            log::warn!("GPU: the preview of `{label}` was rendering when the device was lost; it will not be rendered again on its own");
-            q.push((key.to_string(), label.to_string()));
-            save_quarantine(&q);
+impl Trouble {
+    fn standing(&self) -> Standing {
+        if self.slow {
+            Standing::TooSlow
+        } else if self.losses >= MAX_LOSSES {
+            Standing::GaveUp
+        } else if self.again_at.is_some_and(|t| web_time::Instant::now() < t) {
+            Standing::Later
+        } else {
+            Standing::Again
         }
     }
 }
 
-/// The quarantined previews, (key, name).
-pub fn quarantined() -> Vec<(String, String)> {
-    quarantine_list().lock().map(|q| q.clone()).unwrap_or_default()
+/// [`TROUBLE_FILE`], and the build that wrote it: another build's is not
+/// read, so a fixed fault does not leave its previews stopped.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct TroubleFile {
+    build: String,
+    previews: Vec<Trouble>,
+}
+
+fn this_build() -> String {
+    let v = crate::version::get_version_info();
+    format!("{} {}", v.version, v.git_hash)
+}
+
+fn read_troubles() -> Vec<Trouble> {
+    store_read(TROUBLE_FILE)
+        .and_then(|t| serde_json::from_str::<TroubleFile>(&t).ok())
+        .filter(|f| f.build == this_build())
+        .map(|f| f.previews)
+        .unwrap_or_default()
+}
+
+fn troubles() -> &'static Mutex<Vec<Trouble>> {
+    static T: OnceLock<Mutex<Vec<Trouble>>> = OnceLock::new();
+    T.get_or_init(|| Mutex::new(read_troubles()))
+}
+
+/// Change the list and keep it.
+fn change_troubles(change: impl FnOnce(&mut Vec<Trouble>)) {
+    let Ok(mut list) = troubles().lock() else { return };
+    change(&mut list);
+    if list.is_empty() {
+        store_write(TROUBLE_FILE, None);
+    } else if let Ok(text) = serde_json::to_string(&TroubleFile { build: this_build(), previews: list.clone() }) {
+        store_write(TROUBLE_FILE, Some(&text));
+    }
+}
+
+fn trouble<'a>(list: &'a mut Vec<Trouble>, key: &str, label: &str) -> &'a mut Trouble {
+    let i = list.iter().position(|t| t.key == key).unwrap_or_else(|| {
+        list.push(Trouble { key: key.to_string(), label: label.to_string(), losses: 0, slow: false, again_at: None });
+        list.len() - 1
+    });
+    &mut list[i]
+}
+
+/// The device was lost, or the app went down, while this preview drew.
+fn note_loss(key: &str, label: &str, again_at: Option<web_time::Instant>) {
+    change_troubles(|list| {
+        let t = trouble(list, key, label);
+        t.losses += 1;
+        t.again_at = again_at;
+        log::warn!("GPU: the preview of `{label}` was rendering when the device was lost or the app went down ({} of {MAX_LOSSES})", t.losses);
+    });
+}
+
+/// Where the preview of `config` stands.
+pub fn standing(config: &FractalConfig) -> Standing {
+    // The key is the whole config's text hashed: not for nothing.
+    if troubles().lock().map_or(true, |t| t.is_empty()) {
+        return Standing::Clear;
+    }
+    standing_of(&preview_key(config))
+}
+
+fn standing_of(key: &str) -> Standing {
+    troubles().lock().ok().and_then(|l| l.iter().find(|t| t.key == key).map(Trouble::standing)).unwrap_or(Standing::Clear)
 }
 
 static RELEASES: AtomicU32 = AtomicU32::new(0);
 
-/// How many times previews were let out of quarantine: a gallery showing
-/// placeholders drops them when this moves, so they are made again.
+/// How many times the user asked for a stopped preview again: a gallery
+/// showing placeholders drops them when this moves, so they are made again.
 pub fn releases() -> u32 {
     RELEASES.load(Ordering::Acquire)
 }
 
-/// Try a quarantined preview again.
-pub fn release(key: &str) {
-    if let Ok(mut q) = quarantine_list().lock() {
-        q.retain(|(k, _)| k != key);
-        save_quarantine(&q);
-    }
+/// The user asks for a stopped preview again: nothing against it.
+pub fn release(config: &FractalConfig) {
+    let key = preview_key(config);
+    change_troubles(|list| list.retain(|t| t.key != key));
     RELEASES.fetch_add(1, Ordering::AcqRel);
 }
 
-/// Try every quarantined preview again.
-pub fn release_all() {
-    if let Ok(mut q) = quarantine_list().lock() {
-        q.clear();
-        save_quarantine(&q);
-    }
-    RELEASES.fetch_add(1, Ordering::AcqRel);
+/// The previews rendering now, (key, name): on the web the Catalog's, the
+/// Fractal Browser's and the Start panel's can overlap.
+fn inflight() -> &'static Mutex<Vec<(String, String)>> {
+    static I: OnceLock<Mutex<Vec<(String, String)>>> = OnceLock::new();
+    I.get_or_init(Default::default)
 }
 
-fn inflight() -> &'static Mutex<Option<(String, String)>> {
-    static I: OnceLock<Mutex<Option<(String, String)>>> = OnceLock::new();
-    I.get_or_init(|| Mutex::new(None))
+fn change_inflight(change: impl FnOnce(&mut Vec<(String, String)>)) {
+    let Ok(mut list) = inflight().lock() else { return };
+    change(&mut list);
+    let text = if list.is_empty() { None } else { serde_json::to_string(&*list).ok() };
+    store_write(INFLIGHT_FILE, text.as_deref());
 }
 
-/// A preview is about to render: written down, here and on disk.
-pub fn begin_preview(key: &str, label: &str) {
-    if let Ok(mut i) = inflight().lock() {
-        *i = Some((key.to_string(), label.to_string()));
-    }
-    if let Ok(text) = serde_json::to_string(&(key, label)) {
-        store_write(INFLIGHT_FILE, Some(&text));
-    }
+/// A preview rendering: written down, here and on disk, until it is
+/// finished. Not when dropped -- a loss unwinds through it, and the
+/// recovery has to find it.
+#[must_use]
+pub struct InFlight {
+    key: String,
+    label: String,
 }
 
-/// The preview finished: nothing in flight.
-pub fn end_preview() {
-    if let Ok(mut i) = inflight().lock() {
-        *i = None;
+/// The preview of `config` is about to render; `None` where it is not to
+/// ([`Standing::Later`], or stopped).
+pub fn start_preview(config: &FractalConfig) -> Option<InFlight> {
+    let key = preview_key(config);
+    let standing = standing_of(&key);
+    if standing == Standing::Later || standing.is_stopped() {
+        return None;
     }
-    store_write(INFLIGHT_FILE, None);
+    let label = if config.flame.name.is_empty() { key.clone() } else { config.flame.name.clone() };
+    change_inflight(|list| list.push((key.clone(), label.clone())));
+    Some(InFlight { key, label })
+}
+
+impl InFlight {
+    /// It rendered (`in_time`), or ran out of its time.
+    pub fn finish(self, in_time: bool) {
+        // The device lost under it without a panic (the callback fired in
+        // a poll that returned): what it drew is nothing, and it stays in
+        // flight for the recovery, or the next start, to count.
+        if crate::gpu::device::lost_pending() {
+            return;
+        }
+        change_inflight(|list| list.retain(|(k, _)| *k != self.key));
+        if !in_time {
+            log::warn!("The preview of `{}` took too long and was stopped", self.label);
+            change_troubles(|list| trouble(list, &self.key, &self.label).slow = true);
+        } else if standing_of(&self.key) != Standing::Clear {
+            change_troubles(|list| list.retain(|t| t.key != self.key));
+        }
+    }
 }
 
 /// The page is closed or reloaded with a preview in flight: not the
-/// preview's doing. A tab that hung on it runs no events, so that one is
-/// still found at the next start.
+/// preview's doing, unless the GPU is gone. A tab that hung on it runs no
+/// events, so that one is still found at the next start.
 #[cfg(target_arch = "wasm32")]
-pub fn forget_preview_on_page_hide() {
+pub fn forget_previews_on_page_hide() {
     use wasm_bindgen::JsCast;
     let Some(window) = web_sys::window() else { return };
-    let hide = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(end_preview);
+    let hide = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(|| {
+        if !crate::gpu::device::lost_pending() {
+            change_inflight(Vec::clear);
+        }
+    });
     let _ = window.add_event_listener_with_callback("pagehide", hide.as_ref().unchecked_ref());
     hide.forget();
 }
 
-/// The preview in flight, if one is.
-pub fn preview_in_flight() -> Option<(String, String)> {
-    inflight().lock().ok().and_then(|i| i.clone())
-}
-
-/// At startup: a preview left in flight by the last run (it ended while
-/// the preview rendered) is quarantined. Whether one was.
-pub fn adopt_left_over() -> bool {
-    let left = store_read(INFLIGHT_FILE).and_then(|t| serde_json::from_str::<(String, String)>(&t).ok());
+/// At startup: the previews left in flight by the last run (it went down
+/// while they rendered) are counted against. How many.
+pub fn adopt_left_over() -> usize {
+    let left = store_read(INFLIGHT_FILE).and_then(|t| serde_json::from_str::<Vec<(String, String)>>(&t).ok()).unwrap_or_default();
     store_write(INFLIGHT_FILE, None);
-    match left {
-        Some((key, label)) => {
-            quarantine(&key, &label);
-            true
-        }
-        None => false,
+    for (key, label) in &left {
+        note_loss(key, label, None);
     }
-}
-
-/// A preview of `config` through `render`, unless it is quarantined:
-/// `Some` the picture, `None` for a quarantined one (the caller shows
-/// [`placeholder`] and does not cache it). In flight while `render` runs,
-/// so a loss inside it -- caught by the frame or not -- names it.
-pub fn guarded_preview(config: &FractalConfig, render: impl FnOnce(&FractalConfig) -> image::RgbaImage) -> Option<image::RgbaImage> {
-    let key = preview_key(config);
-    if is_quarantined(&key) {
-        return None;
-    }
-    let label = if config.flame.name.is_empty() { key.clone() } else { config.flame.name.clone() };
-    begin_preview(&key, &label);
-    simulate_loss_at("preview");
-    let image = render(config);
-    // The device lost under it without a panic (the callback fired in a
-    // poll that returned): the picture is nothing, and the preview stays
-    // in flight for the recovery to quarantine.
-    if crate::gpu::device::lost_pending() {
-        return None;
-    }
-    end_preview();
-    Some(image)
+    left.len()
 }
 
 /// Whether a panic's message is wgpu's lost device: `Device::poll` raises
@@ -312,7 +394,7 @@ pub fn simulate_loss_at(point: &str) {
 #[cfg(target_arch = "wasm32")]
 pub fn simulate_loss_at(_point: &str) {}
 
-/// What a quarantined preview shows: a dark tile crossed by a diagonal
+/// What a stopped preview shows: a dark tile crossed by a diagonal
 /// band, `size` square.
 pub fn placeholder(size: u32) -> image::RgbaImage {
     let mut img = image::RgbaImage::from_pixel(size, size, image::Rgba([28, 28, 32, 255]));
@@ -330,14 +412,14 @@ pub fn placeholder(size: u32) -> image::RgbaImage {
 /// What happened, as [`LossPolicy::on_recovered_loss`] decided.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Outcome {
-    /// The preview quarantined, (key, name).
-    pub quarantined: Option<(String, String)>,
+    /// The names of the previews that were drawing.
+    pub previews: Vec<String>,
     pub hold: Option<Hold>,
 }
 
-/// The decision after a lost device the app recovered from: what was
-/// rendering is quarantined or held, and a second loss within
-/// [`LOSS_WINDOW`] holds everything.
+/// The decision after a lost device the app recovered from: a preview that
+/// was rendering is counted against, or the viewport held, and a second
+/// loss within [`LOSS_WINDOW`] holds everything.
 #[derive(Default)]
 pub struct LossPolicy {
     last: Option<web_time::Instant>,
@@ -345,19 +427,20 @@ pub struct LossPolicy {
 
 impl LossPolicy {
     /// The device was lost and the GPU context rebuilt, at `now`. The
-    /// preview in flight (if any) is quarantined; with none the viewport
-    /// is held; a loss within [`LOSS_WINDOW`] of the last holds all.
+    /// previews in flight are counted against, to be drawn again after
+    /// [`LOSS_WINDOW`]; with none the viewport is held; a loss within
+    /// [`LOSS_WINDOW`] of the last holds all.
     pub fn on_recovered_loss(&mut self, now: web_time::Instant) -> Outcome {
         let again = self.last.is_some_and(|t| now.duration_since(t) < LOSS_WINDOW);
         self.last = Some(now);
-        let preview = preview_in_flight();
-        if let Some((key, label)) = &preview {
-            quarantine(key, label);
+        let previews = inflight().lock().map(|l| l.clone()).unwrap_or_default();
+        for (key, label) in &previews {
+            note_loss(key, label, Some(now + LOSS_WINDOW));
         }
-        end_preview();
+        change_inflight(Vec::clear);
         let hold = if again {
             Some(Hold::All)
-        } else if preview.is_some() {
+        } else if !previews.is_empty() {
             None
         } else {
             Some(Hold::Viewport)
@@ -369,7 +452,7 @@ impl LossPolicy {
             (None, h) => h,
         };
         set_hold(hold);
-        Outcome { quarantined: preview, hold }
+        Outcome { previews: previews.into_iter().map(|(_, label)| label).collect(), hold }
     }
 }
 
@@ -402,73 +485,86 @@ mod tests {
     }
 
     /// The whole policy in one test (its state is process-wide): a loss
-    /// with a preview in flight quarantines it, persisted and released by
-    /// Try again; a loss with none holds the viewport; a second within the
-    /// window holds everything, and a later one does not loosen it; a
-    /// breadcrumb left by a run that went down quarantines at the start.
+    /// with a preview in flight counts against it, and it waits, is drawn
+    /// again, and is left alone after [`MAX_LOSSES`]; one drawn in time is
+    /// clear and one too slow is stopped, until the user asks or another
+    /// build runs; a loss with none in flight holds the viewport, a second
+    /// within the window everything.
     #[test]
-    fn the_loss_policy_quarantines_holds_and_budgets() {
+    fn the_loss_policy_retries_stops_and_holds() {
+        use std::time::Duration;
         resume();
-        release_all();
-        let t0 = web_time::Instant::now();
+        change_troubles(Vec::clear);
+        change_inflight(Vec::clear);
+        let named = |name: &str| {
+            let mut c = FractalConfig::default();
+            c.flame.name = name.into();
+            c
+        };
+        let ago = |s: u64| web_time::Instant::now().checked_sub(Duration::from_secs(s)).expect("the machine has been up this long");
         let mut policy = LossPolicy::default();
 
-        // A preview whose render panics as wgpu's fatal poll does: the
-        // panic goes on to the frame's catch, and the preview stays in
-        // flight, on disk too.
-        let mut config = FractalConfig::default();
-        config.flame.name = "crasher".into();
-        let key = preview_key(&config);
-        let caught = std::panic::catch_unwind(|| {
-            guarded_preview(&config, |_| panic!("Error in Device::poll: Parent device is lost (a test)"))
-        });
-        let payload = caught.expect_err("the panic reaches the frame");
-        assert!(panic_message(payload.as_ref()).is_some_and(message_is_lost_device));
-        assert_eq!(preview_in_flight(), Some((key.clone(), "crasher".to_string())));
-        assert!(store_read(INFLIGHT_FILE).is_some(), "the breadcrumb is on disk");
-
-        // The recovery quarantines it, and holds nothing.
-        let out = policy.on_recovered_loss(t0);
-        assert_eq!(out.quarantined.as_ref().map(|q| q.0.as_str()), Some(key.as_str()));
-        assert_eq!(out.hold, None);
-        assert!(is_quarantined(&key));
-        assert!(store_read(QUARANTINE_FILE).is_some_and(|t| t.contains(&key)), "persisted");
+        // Lost just now: later, and not before.
+        let crasher = named("crasher");
+        let _ = start_preview(&crasher).expect("nothing against it");
+        assert!(store_read(INFLIGHT_FILE).is_some_and(|t| t.contains("crasher")), "the breadcrumb is on disk");
+        let out = policy.on_recovered_loss(web_time::Instant::now());
+        assert_eq!((out.previews.as_slice(), out.hold), (["crasher".to_string()].as_slice(), None));
         assert!(store_read(INFLIGHT_FILE).is_none());
-        assert!(guarded_preview(&config, |_| panic!("a quarantined preview must not render")).is_none());
+        assert_eq!(standing(&crasher), Standing::Later);
+        assert!(start_preview(&crasher).is_none());
+        // The window over: again. Drawn, nothing against it.
+        change_troubles(|l| l[0].again_at = None);
+        assert_eq!(standing(&crasher), Standing::Again);
+        start_preview(&crasher).expect("tried again").finish(true);
+        assert_eq!(standing(&crasher), Standing::Clear);
+        assert!(store_read(TROUBLE_FILE).is_none());
 
-        // Try again: rendered once more, and the galleries told.
+        // Down at every start: tried again until it has had its tries.
+        for n in 1..=MAX_LOSSES {
+            assert!(!standing(&crasher).is_stopped(), "before loss {n}");
+            let _ = start_preview(&crasher).expect("tried");
+            inflight().lock().unwrap().clear(); // the process is gone; the file is not
+            assert_eq!(adopt_left_over(), 1);
+            assert_eq!(adopt_left_over(), 0, "adopted once");
+        }
+        assert_eq!(standing(&crasher), Standing::GaveUp);
+        assert!(start_preview(&crasher).is_none());
+
+        // Too slow, beside one that is not.
+        let (slow, fine) = (named("slow"), named("fine"));
+        let (a, b) = (start_preview(&slow).unwrap(), start_preview(&fine).unwrap());
+        b.finish(true);
+        assert!(store_read(INFLIGHT_FILE).is_some_and(|t| t.contains("slow") && !t.contains("fine")));
+        a.finish(false);
+        assert_eq!((standing(&slow), standing(&fine)), (Standing::TooSlow, Standing::Clear));
+        // Kept for this build, and not for another.
+        let kept = store_read(TROUBLE_FILE).unwrap();
+        assert_eq!(read_troubles().len(), 2);
+        store_write(TROUBLE_FILE, Some(&kept.replace(&this_build(), "0.0.1 abc")));
+        assert!(read_troubles().is_empty());
+        store_write(TROUBLE_FILE, Some("[[\"k\",\"the list an older app kept\"]]"));
+        assert!(read_troubles().is_empty());
+        // The user asks: the galleries are told.
         let before = releases();
-        release(&key);
-        assert!(!is_quarantined(&key));
+        release(&slow);
+        release(&crasher);
         assert!(releases() > before);
-        assert!(store_read(QUARANTINE_FILE).is_none());
+        assert_eq!((standing(&slow), standing(&crasher)), (Standing::Clear, Standing::Clear));
 
-        // Three minutes on, no preview in flight: the viewport's.
-        let t1 = t0 + std::time::Duration::from_secs(180);
-        let out = policy.on_recovered_loss(t1);
-        assert_eq!((out.quarantined, out.hold), (None, Some(Hold::Viewport)));
+        // No preview in flight, long after the last loss: the viewport's.
+        let mut policy = LossPolicy::default();
+        let out = policy.on_recovered_loss(ago(30));
+        assert_eq!((out.previews.len(), out.hold), (0, Some(Hold::Viewport)));
         assert!(viewport_held() && !previews_held());
-
-        // Another within two minutes: everything.
-        let out = policy.on_recovered_loss(t1 + std::time::Duration::from_secs(30));
-        assert_eq!(out.hold, Some(Hold::All));
+        // Another within two minutes: everything, and a later preview's
+        // loss does not loosen it.
+        assert_eq!(policy.on_recovered_loss(web_time::Instant::now()).hold, Some(Hold::All));
         assert!(previews_held());
-
-        // Long after, a preview's loss does not loosen it.
-        begin_preview("k2", "second");
-        let out = policy.on_recovered_loss(t1 + std::time::Duration::from_secs(600));
-        assert_eq!(out.hold, Some(Hold::All));
+        let _ = start_preview(&fine).unwrap();
+        assert_eq!(policy.on_recovered_loss(web_time::Instant::now() + 2 * LOSS_WINDOW).hold, Some(Hold::All));
         resume();
         assert_eq!(hold(), None);
-
-        // A run that went down with a preview in flight.
-        release_all();
-        begin_preview("k3", "left over");
-        inflight().lock().unwrap().take(); // the process is gone; the file is not
-        assert!(adopt_left_over());
-        assert!(is_quarantined("k3"));
-        assert!(!adopt_left_over(), "adopted once");
-        release_all();
-        assert!(quarantined().is_empty());
+        change_troubles(Vec::clear);
     }
 }

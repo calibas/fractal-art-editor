@@ -110,7 +110,7 @@ actions by folding them into the frame's `UiResponse`.
 | File | New, Open, Save As (a curated item it uses is named, not carried: [CONFIG.md](CONFIG.md), *Writing*), Save As for Offline Use (keeps their sources), Export Flame XML, Presets (the Fractal Browser), Random Flame, Random Batch (the Random Generator), Save Online (the account's), Export PNG (the Export panel), Config Import/Export, Settings (the Settings panel), Quit |
 | Edit | Undo, Redo |
 | View | Reset View, Zoom In, Zoom Out — present in every mode (`Control::ViewNavigation`) — then Lighting (the Lighting panel; the compact View submenu has it too) |
-| Rendering | First the viewport's **Render Scale** (100/75/50%), its **Upscaler** (Catmull-Rom, the default, bilinear, nearest, or FSR 1: AMD's edge-adaptive upscale and sharpening, `shaders/upscale_fsr.wgsl`) and **Render at Physical Pixels** (`SystemSettings::render_scale`, `upscaler`, `render_physical_pixels`, saved at once; `app/render_scale.rs`, `renderer::upscale`): the picture renders at that share of the viewport each side and is drawn up to the screen's pixels -- in Simulation too, where it changes only how the grid is shown, the grid being the config's (`Control::RenderScale`). With them **2x Antialiasing at Rest** for flames (`SystemSettings::flame_antialiasing`, off by default; [RENDERER.md](RENDERER.md), *2x antialiasing at rest*). Then the **Quality Governor** in every mode, a submenu of four: **Off** / Gentle / Balanced (the default) / Quick, each choice's tooltip saying how it responds (`SystemSettings::governor`; [RENDERER.md](RENDERER.md), *The frame-time governor*; Off, nothing is governed: the flame's batch, escape-time's antialiasing and render scale, a simulation's steps; a flame's render scale is never the governor's), and the **Target Frame Rate** it holds (`SystemSettings::target_rate`: the display's refresh, the video export's frame rate, or 24/30/60/120; `app/governor.rs`). While any preview is quarantined after a lost device, **Try Stopped Previews Again (N)** (its tooltip names them; *After a lost GPU device*, below). Then Pause/Resume, Reset Accumulation, Iterations per Thread (128 to 4096), **Reset Orbits Each Dispatch** (the flame's `reset_orbits`, also in the Settings panel under Iterations per Thread; disabled and on where a variation needs it, its tooltip naming the variation), the Workgroups a frame dispatches while the governor is off, Reset to Defaults. Those configure the chaos game, so outside the flame modes the menu says so and their rows are disabled; it is always there, so nothing after it moves with the mode |
+| Rendering | First the viewport's **Render Scale** (100/75/50%), its **Upscaler** (Catmull-Rom, the default, bilinear, nearest, or FSR 1: AMD's edge-adaptive upscale and sharpening, `shaders/upscale_fsr.wgsl`) and **Render at Physical Pixels** (`SystemSettings::render_scale`, `upscaler`, `render_physical_pixels`, saved at once; `app/render_scale.rs`, `renderer::upscale`): the picture renders at that share of the viewport each side and is drawn up to the screen's pixels -- in Simulation too, where it changes only how the grid is shown, the grid being the config's (`Control::RenderScale`). With them **2x Antialiasing at Rest** for flames (`SystemSettings::flame_antialiasing`, off by default; [RENDERER.md](RENDERER.md), *2x antialiasing at rest*). Then the **Quality Governor** in every mode, a submenu of four: **Off** / Gentle / Balanced (the default) / Quick, each choice's tooltip saying how it responds (`SystemSettings::governor`; [RENDERER.md](RENDERER.md), *The frame-time governor*; Off, nothing is governed: the flame's batch, escape-time's antialiasing and render scale, a simulation's steps; a flame's render scale is never the governor's), and the **Target Frame Rate** it holds (`SystemSettings::target_rate`: the display's refresh, the video export's frame rate, or 24/30/60/120; `app/governor.rs`). Then Pause/Resume, Reset Accumulation, Iterations per Thread (128 to 4096), **Reset Orbits Each Dispatch** (the flame's `reset_orbits`, also in the Settings panel under Iterations per Thread; disabled and on where a variation needs it, its tooltip naming the variation), the Workgroups a frame dispatches while the governor is off, Reset to Defaults. Those configure the chaos game, so outside the flame modes the menu says so and their rows are disabled; it is always there, so nothing after it moves with the mode |
 | Catalog | A row a family -- Fractals, Palettes, Variations, Escape-Time, 3D Solid, Simulation, Effects, Scripts -- opening the Catalog there (online or on this device is the panel's Source filter); the compact menu's Catalog submenu draws the same rows (`inventory::catalog_menu_rows`). The Catalog is not a Window row |
 | Window | Reset Workspace, Mobile View, the panel rows, Workspace Layout |
 | Help | Start, Keyboard Shortcuts, Report Bug, About |
@@ -189,12 +189,16 @@ straight back into it ([crash-safe-rendering.md](../archive/projects/crash-safe-
   viewport, previews, the animation -- and the banner's button is
   **Resume**.
 - **A preview that was drawing** (the Catalog's, the Fractal Browser's) is
-  quarantined instead: its tile is a dark square crossed in red, kept
-  across restarts, never drawn on its own. So is one that hung the browser
-  tab; closing or reloading the page while a preview draws is not held
-  against it (`forget_preview_on_page_hide`). The Catalog's info pane says
-  why under it, with **Try Again**; the Rendering menu's **Try Stopped
-  Previews Again** lets them all out.
+  drawn again by itself, after the others: at the next start if the app or
+  the browser tab went down with it, else once two minutes have passed
+  (`recovery::Standing`). Closing or reloading the page while one draws is
+  not held against it (`forget_previews_on_page_hide`).
+- **Two things stop a preview for good**: taking longer than two minutes
+  (`renderer::PREVIEW_BUDGET`; a wait counts for ten seconds at most, so a
+  computer's sleep is not slowness) and a third lost device
+  (`recovery::MAX_LOSSES`). Its tile is a dark square crossed in red, and the
+  Catalog's info pane says why under it, with **Try Again**. Another build of
+  the app forgets both.
 
 ---
 
