@@ -68,8 +68,8 @@ Each blocks the items it names; most carry a recommendation in their doc.
     [online-assets.md](../experimental/online-assets.md) §"Still open".
 13. **Camera lens everywhere**: three decisions before starting.
     [camera-lens-everywhere.md](../experimental/camera-lens-everywhere.md) §"5".
-14. **Preview slicing**: budget, pause while dragging, renderer reuse,
-    scope. [preview-slicing.md](../experimental/preview-slicing.md) §"Decisions to make".
+14. **Previews off the window's thread**: in hand, nothing to decide.
+    [preview-thread.md](preview-thread.md).
 15. **Web app loading on demand**: is splitting off the language module
     and audio worth 1.7 of 6.5 MB gzip, or are variations-as-data
     enough; serve built-in variation files from `pkg/assets/` or the
@@ -583,7 +583,7 @@ tracker's P9 has the table).
   past the 25,000 a preview runs); a preview blocks the desktop UI while
   it renders, 3 s for the heaviest simulations and as long as it takes for
   a formula of your own (52 s for a four-body one of 20,000 iterations):
-  [preview-slicing.md](../experimental/preview-slicing.md); offline,
+  [preview-thread.md](preview-thread.md); offline,
   a list with Source All or Online shows the network error under it;
   Refresh does not rescan the palette packs folder; an adopted curated
   script may read Owner Others; whether the Variations catalog shows one
@@ -619,9 +619,6 @@ back to `docs/projects/` when work starts.
 - [terrain-speed.md](../experimental/terrain-speed.md) -- a deep escape
   terrain's section renders (100-360 ms steps) out of the governor's
   reach; measure first.
-- [preview-slicing.md](../experimental/preview-slicing.md) -- the
-  Fractal Browser's previews as a job advanced a few ms a frame
-  (decision 14).
 - [camera-lens-everywhere.md](../experimental/camera-lens-everywhere.md)
   -- the camera lens in every mode (decision 13).
 - [slow-frame-slider-hold.md](../experimental/slow-frame-slider-hold.md)
