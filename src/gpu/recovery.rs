@@ -212,6 +212,18 @@ pub fn end_preview() {
     store_write(INFLIGHT_FILE, None);
 }
 
+/// The page is closed or reloaded with a preview in flight: not the
+/// preview's doing. A tab that hung on it runs no events, so that one is
+/// still found at the next start.
+#[cfg(target_arch = "wasm32")]
+pub fn forget_preview_on_page_hide() {
+    use wasm_bindgen::JsCast;
+    let Some(window) = web_sys::window() else { return };
+    let hide = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(end_preview);
+    let _ = window.add_event_listener_with_callback("pagehide", hide.as_ref().unchecked_ref());
+    hide.forget();
+}
+
 /// The preview in flight, if one is.
 pub fn preview_in_flight() -> Option<(String, String)> {
     inflight().lock().ok().and_then(|i| i.clone())

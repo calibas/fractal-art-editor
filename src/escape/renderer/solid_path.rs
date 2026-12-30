@@ -512,27 +512,34 @@ impl EscapeRenderer {
     }
 
     /// The export's picture: `samples` path-traced samples of the solid,
-    /// in bands of the full budget, `wait` called between them (a
-    /// blocking poll on the desktop). Shown once done.
-    pub fn render_solid_still(
+    /// in bands of the full budget, the GPU awaited between them
+    /// (`gpu::settled`: a browser's page runs on meanwhile). Shown once
+    /// done, or where `cancelled` stopped it.
+    pub async fn render_solid_still(
         &mut self,
         device: &Device,
         queue: &Queue,
         config: &FractalConfig,
         palette_view: &TextureView,
         samples: u32,
-        mut wait: impl FnMut() -> bool,
+        cancelled: impl Fn() -> bool,
     ) {
         self.reset_solid_path();
-        // False from `wait` stops it where it is (a cancelled export).
         while self.trace_solid(device, queue, config, palette_view, samples.max(1), EXPORT_FRAME_MS) {
-            if !wait() {
+            crate::gpu::settled(device, queue).await;
+            if cancelled() {
                 break;
             }
         }
-        wait();
+        crate::gpu::settled(device, queue).await;
         let any = self.solid_path_samples() > 0;
         self.show_solid_path(any);
+    }
+
+    /// [`Self::render_solid_still`], waited for.
+    #[cfg(test)]
+    pub fn render_solid_still_now(&mut self, device: &Device, queue: &Queue, config: &FractalConfig, palette_view: &TextureView, samples: u32) {
+        pollster::block_on(self.render_solid_still(device, queue, config, palette_view, samples, || false));
     }
 
     /// About `frame_ms` of the solid's path tracer on the GPU: bands of
@@ -1293,7 +1300,7 @@ mod tests {
         let mut r = renderer_for(&device, &c, w, h);
         let mut picture = |samples: u32, denoise: bool| {
             c.escape.path.denoise = denoise;
-            r.render_solid_still(&device, &queue, &c, &palette, samples, || { wait(&device); true });
+            r.render_solid_still_now(&device, &queue, &c, &palette, samples);
             read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h)
         };
         let reference = picture(256, false);
@@ -1364,7 +1371,7 @@ mod tests {
                 }
             }
             let lit = read_texture(&device, &queue, &r.output_texture, w, h);
-            r.render_solid_still(&device, &queue, &c, &palette, 16, || { wait(&device); true });
+            r.render_solid_still_now(&device, &queue, &c, &palette, 16);
             let path = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
             // The sky's pixels: no surface within a pixel of them, lit -- a
             // jittered sample can reach a solid the centre's ray misses.
@@ -1463,7 +1470,7 @@ mod tests {
             c.background_color = bg;
             c.escape.path.bounces = bounces;
             let mut r = renderer_for(&device, &c, w, h);
-            r.render_solid_still(&device, &queue, &c, &palette, 64, || { wait(&device); true });
+            r.render_solid_still_now(&device, &queue, &c, &palette, 64);
             assert_eq!(r.solid_path_samples(), 64);
             let out = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
             let hit: Vec<&[f32; 4]> = out.iter().filter(|p| p[3] > 0.0).collect();
@@ -1509,7 +1516,7 @@ mod tests {
             }
         }
         let lit = read_texture(&device, &queue, &r.output_texture, w, h);
-        r.render_solid_still(&device, &queue, &c, &palette, 4, || { wait(&device); true });
+        r.render_solid_still_now(&device, &queue, &c, &palette, 4);
         let path = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
         // A face's inside: lit there and alike to all eight neighbours --
         // a jittered sample anywhere in the pixel is on the same face, and
@@ -1577,7 +1584,7 @@ mod tests {
             }
         }
         let lit = read_texture(&device, &queue, &r.output_texture, w, h);
-        r.render_solid_still(&device, &queue, &c, &palette, 16, || { wait(&device); true });
+        r.render_solid_still_now(&device, &queue, &c, &palette, 16);
         let path = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
         let mean = |img: &[[f32; 4]]| img.iter().map(|p| p[3] as f64).sum::<f64>() / img.len() as f64;
         let at = |x: u32, y: u32| lit[(y * w + x) as usize][3];
@@ -1821,7 +1828,7 @@ mod tests {
         let lit = lit_picture(&device, &queue, &c, &palette, w, h);
         c.escape.solid_tier = RenderTier::PathTraced;
         let mut r = renderer_for(&device, &c, w, h);
-        r.render_solid_still(&device, &queue, &c, &palette, 16, || { wait(&device); true });
+        r.render_solid_still_now(&device, &queue, &c, &palette, 16);
         let path = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
         r.destroy();
         let (mut n, mut sum_lit, mut sum_path) = (0usize, 0.0f64, 0.0f64);
@@ -1870,7 +1877,7 @@ mod tests {
             let lit = lit_picture(&device, &queue, &c, &palette, w, h);
             c.escape.solid_tier = RenderTier::PathTraced;
             let mut r = renderer_for(&device, &c, w, h);
-            r.render_solid_still(&device, &queue, &c, &palette, 16, || { wait(&device); true });
+            r.render_solid_still_now(&device, &queue, &c, &palette, 16);
             let path = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
             r.destroy();
             let (mut n, mut sum_lit, mut sum_path) = (0usize, 0.0f64, 0.0f64);
@@ -1921,7 +1928,7 @@ mod tests {
                 let lit = lit_picture(&device, &queue, &c, &palette, w, h);
                 c.escape.solid_tier = RenderTier::PathTraced;
                 let mut r = renderer_for(&device, &c, w, h);
-                r.render_solid_still(&device, &queue, &c, &palette, 64, || { wait(&device); true });
+                r.render_solid_still_now(&device, &queue, &c, &palette, 64);
                 let path = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
                 r.destroy();
                 let (mut n, mut sum_lit, mut sum_path) = (0usize, 0.0f64, 0.0f64);
@@ -2013,7 +2020,7 @@ mod tests {
                 c.escape.solid_tier = RenderTier::PathTraced;
                 let mut r = renderer_for(&device, &c, w, h);
                 r.set_environment_map_for_test(&device, &queue, &map, set);
-                r.render_solid_still(&device, &queue, &c, &palette, 64, || { wait(&device); true });
+                r.render_solid_still_now(&device, &queue, &c, &palette, 64);
                 let path = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
                 r.destroy();
                 let (mut n, mut sum_lit, mut sum_path) = (0usize, 0.0f64, 0.0f64);
@@ -2188,7 +2195,7 @@ mod tests {
         let set = crate::escape::path_core::environment_settings(&p.escape.path, &p).expect("bundled");
         let mut r = renderer_for(&device, &p, 192, 128);
         r.set_environment(&device, &queue, Some(set));
-        r.render_solid_still(&device, &queue, &p, &palette, 16, || { wait(&device); true });
+        r.render_solid_still_now(&device, &queue, &p, &palette, 16);
         let traced = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), 192, 128);
         r.destroy();
         let lit_pt = traced.iter().filter(|q| q[3] >= 0.999 && q[0] + q[1] + q[2] > 0.1).count();
@@ -2232,7 +2239,7 @@ mod tests {
                 r.path_no_mis = !mis;
                 r.path_no_clamp = true;
                 r.path_seed_offset = seed;
-                r.render_solid_still(&device, &queue, &c, &palette, samples, || { wait(&device); true });
+                r.render_solid_still_now(&device, &queue, &c, &palette, samples);
                 let px = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
                 r.destroy();
                 px
@@ -2303,6 +2310,8 @@ mod tests {
             .expect("the presets parse")
             .into_iter()
             .filter_map(|v| FractalConfig::from_json(&v.to_string()).ok())
+            // A solid in Rhai is one once its source is registered.
+            .inspect(|c| crate::escape::custom::ensure(&c.escape))
             .filter(|c| c.render_mode == RenderMode::Escape && crate::escape::ifs::formula_is_solid(&c.escape.formula))
             .collect();
         assert!(presets.len() >= 15, "{} solid presets", presets.len());
@@ -2794,10 +2803,10 @@ mod tests {
                 r.path_source_patch = patch;
             }
             // Compiled and warm before the clock starts.
-            r.render_solid_still(&device, &queue, &c, &palette, 1, || { wait(&device); true });
+            r.render_solid_still_now(&device, &queue, &c, &palette, 1);
             r.reset_solid_path();
             let t = std::time::Instant::now();
-            r.render_solid_still(&device, &queue, &c, &palette, samples, || { wait(&device); true });
+            r.render_solid_still_now(&device, &queue, &c, &palette, samples);
             let ms = t.elapsed().as_secs_f64() * 1000.0 / samples as f64;
             let out = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
             r.destroy();
@@ -2887,7 +2896,7 @@ mod tests {
                     let mut r = solid_renderer_for(&device, &c, w, h);
                     r.path_seed_offset = seed;
                     r.path_no_clamp = no_clamp;
-                    r.render_solid_still(&device, &queue, &c, &palette, samples, || { wait(&device); true });
+                    r.render_solid_still_now(&device, &queue, &c, &palette, samples);
                     let out = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
                     r.destroy();
                     out
@@ -2969,7 +2978,7 @@ mod tests {
             c.escape.path.denoise = true;
             let mut r = solid_renderer_for(&device, &c, w, h);
             r.path_source_patch = Some(patch);
-            r.render_solid_still(&device, &queue, &c, &palette, 1, || { wait(&device); true });
+            r.render_solid_still_now(&device, &queue, &c, &palette, 1);
             let (sum, guide) = r.solid_path_buffers_for_test().expect("traced");
             let px = (w * h) as usize;
             let a: Vec<[f32; 4]> = bytemuck::cast_slice(&crate::escape::terrain::gpu_tests::read_buffer(&device, &queue, sum, px as u64 * 16)).to_vec();
@@ -3107,7 +3116,7 @@ mod tests {
                 let render = |seed: u32| {
                     let mut r = solid_renderer_for(&device, &c, w, h);
                     r.path_seed_offset = seed;
-                    r.render_solid_still(&device, &queue, &c, &palette, samples, || { wait(&device); true });
+                    r.render_solid_still_now(&device, &queue, &c, &palette, samples);
                     let (sum, guide) = r.solid_path_buffers_for_test().expect("traced");
                     let a: Vec<[f32; 4]> = bytemuck::cast_slice(&crate::escape::terrain::gpu_tests::read_buffer(&device, &queue, sum, px as u64 * 16)).to_vec();
                     let g: Vec<[f32; 4]> = bytemuck::cast_slice(&crate::escape::terrain::gpu_tests::read_buffer(&device, &queue, guide, px as u64 * path_core::GUIDE_BYTES)).to_vec();
@@ -3213,10 +3222,10 @@ mod tests {
                     r.path_adapt = Some((min, halves));
                     // Compiled and warm before the clock starts: the check's
                     // passes too.
-                    r.render_solid_still(&device, &queue, c, &palette, if adaptive { min } else { 1 }, || { wait(&device); true });
+                    r.render_solid_still_now(&device, &queue, c, &palette, if adaptive { min } else { 1 });
                     r.reset_solid_path();
                     let t = std::time::Instant::now();
-                    r.render_solid_still(&device, &queue, c, &palette, samples, || { wait(&device); true });
+                    r.render_solid_still_now(&device, &queue, c, &palette, samples);
                     let ms = t.elapsed().as_secs_f64() * 1000.0;
                     let out = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
                     let mean_n = if adaptive {
@@ -3334,7 +3343,7 @@ mod tests {
                 }
             }
             let walked = read_texture(&device, &queue, r.output_texture_for_test(), w, h);
-            r.render_solid_still(&device, &queue, &c, &palette, 2, || { wait(&device); true });
+            r.render_solid_still_now(&device, &queue, &c, &palette, 2);
             let traced = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
             assert_eq!(r.pipelines.keys().filter(|k| k.contains("listed") || k.ends_with("|true")).count(), if all { 0 } else { 2 });
             r.destroy();
@@ -3460,7 +3469,7 @@ mod tests {
         c.escape.path.denoise = true;
         c.background_color = [0.55, 0.62, 0.72];
         let mut r = renderer_for(&device, &c, w, h);
-        r.render_solid_still(&device, &queue, &c, &palette, 2, || { wait(&device); true });
+        r.render_solid_still_now(&device, &queue, &c, &palette, 2);
         assert_eq!(r.solid_path_samples(), 2);
         assert!(!r.solid_path.as_ref().unwrap().sum.guided(), "the guides do not fit");
         r.destroy();
@@ -3631,7 +3640,7 @@ mod tests {
         plain.escape.path.noise_threshold = 0.0;
         for &k in &counts {
             let mut r = solid_renderer_for(&device, &plain, w, h);
-            r.render_solid_still(&device, &queue, &plain, &palette, k, || { wait(&device); true });
+            r.render_solid_still_now(&device, &queue, &plain, &palette, k);
             let u: Vec<[f32; 4]> = bytemuck::cast_slice(&read_buffer(&device, &queue, r.solid_path_sum_for_test().expect("traced"), (px * 16) as u64)).to_vec();
             r.destroy();
             for i in (0..px).filter(|&i| n[i] == k) {
@@ -4009,7 +4018,7 @@ mod tests {
             c.escape.path.denoise = denoise;
             let mut r = solid_renderer_for(&device, &c, w, h);
             r.path_seed_offset = seed;
-            r.render_solid_still(&device, &queue, &c, &palette, samples, || { wait(&device); true });
+            r.render_solid_still_now(&device, &queue, &c, &palette, samples);
             let out = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
             r.destroy();
             out
@@ -4065,7 +4074,7 @@ mod tests {
             let mut r = solid_renderer_for(&device, &c, w, h);
             r.set_environment_map_for_test(&device, &queue, &map, set);
             r.path_seed_offset = seed;
-            r.render_solid_still(&device, &queue, &c, &palette, samples, || { wait(&device); true });
+            r.render_solid_still_now(&device, &queue, &c, &palette, samples);
             let out = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
             r.destroy();
             out
@@ -4138,7 +4147,7 @@ mod tests {
                 let mut r = solid_renderer_for(&device, &c, w, h);
                 r.set_environment_map_for_test(&device, &queue, &map, set);
                 r.path_seed_offset = seed;
-                r.render_solid_still(&device, &queue, &c, &palette, samples, || { wait(&device); true });
+                r.render_solid_still_now(&device, &queue, &c, &palette, samples);
                 let out = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
                 r.destroy();
                 out
@@ -4218,7 +4227,7 @@ mod tests {
         c.solid_shading.lights[0].enabled = true;
         let mut r = renderer_for(&device, &c, w, h);
         // The whole frame's first sample, for reference.
-        r.render_solid_still(&device, &queue, &c, &palette, 1, || { wait(&device); true });
+        r.render_solid_still_now(&device, &queue, &c, &palette, 1);
         let whole = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
         // The same sample three tiles in: every call one.
         let mut p = SolidPath::new(&device, w, h);
@@ -4324,7 +4333,7 @@ mod tests {
             }
         }
         let lit = read_texture(&device, &queue, &r.output_texture, w, h);
-        r.render_solid_still(&device, &queue, &c, &palette, 4, || { wait(&device); true });
+        r.render_solid_still_now(&device, &queue, &c, &palette, 4);
         let path = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
         let at = |x: u32, y: u32| lit[(y * w + x) as usize];
         let (mut n, mut worst) = (0, 0.0f32);
@@ -4359,7 +4368,7 @@ mod tests {
         let mut r = renderer_for(&device, &c, w, h);
         let mut light = |a: f32| {
             c.solid_shading.ambient = a;
-            r.render_solid_still(&device, &queue, &c, &palette, 16, || { wait(&device); true });
+            r.render_solid_still_now(&device, &queue, &c, &palette, 16);
             let img = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
             img.iter().map(|p| (p[0] + p[1] + p[2]) as f64).sum::<f64>() / img.len() as f64
         };
@@ -4528,7 +4537,7 @@ mod tests {
         let lit = lit_picture(&device, &queue, &c, &palette, w, h);
         c.escape.solid_tier = RenderTier::PathTraced;
         let mut r = renderer_for(&device, &c, w, h);
-        r.render_solid_still(&device, &queue, &c, &palette, 16, || { wait(&device); true });
+        r.render_solid_still_now(&device, &queue, &c, &palette, 16);
         let path = read_texture(&device, &queue, r.solid_path_texture_for_test().expect("traced"), w, h);
         r.destroy();
         let at = |x: u32, y: u32| lit[(y * w + x) as usize];

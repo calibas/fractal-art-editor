@@ -940,6 +940,8 @@ impl App {
         // A preview the last run was drawing when it went down: never
         // drawn again on its own (crash-safe-rendering.md).
         crate::gpu::recovery::adopt_left_over();
+        #[cfg(target_arch = "wasm32")]
+        crate::gpu::recovery::forget_preview_on_page_hide();
         // Open in the language the user last chose (recorded after each
         // frame's UI, below). A locale whose script needs a font this
         // platform cannot load stays in English, as the globe menu does.

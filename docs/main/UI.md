@@ -190,7 +190,9 @@ straight back into it ([crash-safe-rendering.md](../archive/projects/crash-safe-
   **Resume**.
 - **A preview that was drawing** (the Catalog's, the Fractal Browser's) is
   quarantined instead: its tile is a dark square crossed in red, kept
-  across restarts, never drawn on its own. The Catalog's info pane says
+  across restarts, never drawn on its own. So is one that hung the browser
+  tab; closing or reloading the page while a preview draws is not held
+  against it (`forget_preview_on_page_hide`). The Catalog's info pane says
   why under it, with **Try Again**; the Rendering menu's **Try Stopped
   Previews Again** lets them all out.
 
