@@ -4,10 +4,10 @@
 // or as it settles.
 
 const PARAMS = #{
-    power: #{ value: 3.0, min: 2.0, max: 12.0, caption: "Power", hint: "Power of the underlying z^p - 1." },
-    relax_re: #{ value: 1.0, min: -3.0, max: 3.0, caption: "Relaxation (re)", hint: "Complex relaxation R multiplying the Newton step." },
-    relax_im: #{ value: 0.0, min: -3.0, max: 3.0, caption: "Relaxation (im)", hint: "Imaginary part of the relaxation." },
-    bailout: #{ value: 10000.0, min: 1.0, caption: "Bailout", hint: "The squared radius past which a pixel has escaped" },
+    power: #{ value: 3.0, min: 2.0, max: 12.0, caption: "Power", hint: "How many roots there are." },
+    relax_re: #{ value: 1.0, min: -3.0, max: 3.0, caption: "Relaxation (re)", hint: "How large each step is, real part. 1 is the plain method; move away from it for new shapes." },
+    relax_im: #{ value: 0.0, min: -3.0, max: 3.0, caption: "Relaxation (im)", hint: "How large each step is, imaginary part. Move it from 0 to twist the picture." },
+    bailout: #{ value: 10000.0, min: 1.0, caption: "Bailout", hint: "How far a point may go before it has escaped. Raise it for smoother colors." },
 };
 
 const INFO = #{ title: "Nova", description: "Newton's step for `z^p - 1`, plus c, with a complex relaxation. On the parameter plane the orbit starts at the critical point 1; an orbit ends as it escapes or settles.", center: complex(-0.3, 0.0), maxiter: 128 };

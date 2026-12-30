@@ -15,103 +15,103 @@
 const PARAMS = #{
     kaa: #{
         value: 1.0, min: -3.0, max: 3.0, caption: "A ← A",
-        hint: "How much field A follows its own Turing signal (activator minus inhibitor). Positive follows it, negative pushes against it. The diagonal at 1 is a plain Turing pattern; following the previous field and opposing the next, all the way round, is the ring that cycles.",
+        hint: "How strongly field A follows its own pattern. Around 1 it makes spots and stripes by itself.",
     },
     kab: #{
         value: -1.5, min: -3.0, max: 3.0, caption: "A ← B",
-        hint: "How much field A follows the next field's Turing signal (activator minus inhibitor). Positive follows it, negative pushes against it. The diagonal at 1 is a plain Turing pattern; following the previous field and opposing the next, all the way round, is the ring that cycles.",
+        hint: "How field A reacts to field B: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
     },
     kac: #{
         value: 0.0, min: -3.0, max: 3.0, caption: "A ← C",
-        hint: "How much field A follows the opposite field's Turing signal (activator minus inhibitor). Positive follows it, negative pushes against it. The diagonal at 1 is a plain Turing pattern; following the previous field and opposing the next, all the way round, is the ring that cycles.",
+        hint: "How field A reacts to field C: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
     },
     kad: #{
         value: 1.5, min: -3.0, max: 3.0, caption: "A ← D",
-        hint: "How much field A follows the previous field's Turing signal (activator minus inhibitor). Positive follows it, negative pushes against it. The diagonal at 1 is a plain Turing pattern; following the previous field and opposing the next, all the way round, is the ring that cycles.",
+        hint: "How field A reacts to field D: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
     },
     kba: #{
         value: 1.5, min: -3.0, max: 3.0, caption: "B ← A",
-        hint: "How much field B follows the previous field's Turing signal (activator minus inhibitor). Positive follows it, negative pushes against it. The diagonal at 1 is a plain Turing pattern; following the previous field and opposing the next, all the way round, is the ring that cycles.",
+        hint: "How field B reacts to field A: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
     },
     kbb: #{
         value: 1.0, min: -3.0, max: 3.0, caption: "B ← B",
-        hint: "How much field B follows its own Turing signal (activator minus inhibitor). Positive follows it, negative pushes against it. The diagonal at 1 is a plain Turing pattern; following the previous field and opposing the next, all the way round, is the ring that cycles.",
+        hint: "How strongly field B follows its own pattern. Around 1 it makes spots and stripes by itself.",
     },
     kbc: #{
         value: -1.5, min: -3.0, max: 3.0, caption: "B ← C",
-        hint: "How much field B follows the next field's Turing signal (activator minus inhibitor). Positive follows it, negative pushes against it. The diagonal at 1 is a plain Turing pattern; following the previous field and opposing the next, all the way round, is the ring that cycles.",
+        hint: "How field B reacts to field C: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
     },
     kbd: #{
         value: 0.0, min: -3.0, max: 3.0, caption: "B ← D",
-        hint: "How much field B follows the opposite field's Turing signal (activator minus inhibitor). Positive follows it, negative pushes against it. The diagonal at 1 is a plain Turing pattern; following the previous field and opposing the next, all the way round, is the ring that cycles.",
+        hint: "How field B reacts to field D: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
     },
     kca: #{
         value: 0.0, min: -3.0, max: 3.0, caption: "C ← A",
-        hint: "How much field C follows the opposite field's Turing signal (activator minus inhibitor). Positive follows it, negative pushes against it. The diagonal at 1 is a plain Turing pattern; following the previous field and opposing the next, all the way round, is the ring that cycles.",
+        hint: "How field C reacts to field A: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
     },
     kcb: #{
         value: 1.5, min: -3.0, max: 3.0, caption: "C ← B",
-        hint: "How much field C follows the previous field's Turing signal (activator minus inhibitor). Positive follows it, negative pushes against it. The diagonal at 1 is a plain Turing pattern; following the previous field and opposing the next, all the way round, is the ring that cycles.",
+        hint: "How field C reacts to field B: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
     },
     kcc: #{
         value: 1.0, min: -3.0, max: 3.0, caption: "C ← C",
-        hint: "How much field C follows its own Turing signal (activator minus inhibitor). Positive follows it, negative pushes against it. The diagonal at 1 is a plain Turing pattern; following the previous field and opposing the next, all the way round, is the ring that cycles.",
+        hint: "How strongly field C follows its own pattern. Around 1 it makes spots and stripes by itself.",
     },
     kcd: #{
         value: -1.5, min: -3.0, max: 3.0, caption: "C ← D",
-        hint: "How much field C follows the next field's Turing signal (activator minus inhibitor). Positive follows it, negative pushes against it. The diagonal at 1 is a plain Turing pattern; following the previous field and opposing the next, all the way round, is the ring that cycles.",
+        hint: "How field C reacts to field D: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
     },
     kda: #{
         value: -1.5, min: -3.0, max: 3.0, caption: "D ← A",
-        hint: "How much field D follows the next field's Turing signal (activator minus inhibitor). Positive follows it, negative pushes against it. The diagonal at 1 is a plain Turing pattern; following the previous field and opposing the next, all the way round, is the ring that cycles.",
+        hint: "How field D reacts to field A: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
     },
     kdb: #{
         value: 0.0, min: -3.0, max: 3.0, caption: "D ← B",
-        hint: "How much field D follows the opposite field's Turing signal (activator minus inhibitor). Positive follows it, negative pushes against it. The diagonal at 1 is a plain Turing pattern; following the previous field and opposing the next, all the way round, is the ring that cycles.",
+        hint: "How field D reacts to field B: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
     },
     kdc: #{
         value: 1.5, min: -3.0, max: 3.0, caption: "D ← C",
-        hint: "How much field D follows the previous field's Turing signal (activator minus inhibitor). Positive follows it, negative pushes against it. The diagonal at 1 is a plain Turing pattern; following the previous field and opposing the next, all the way round, is the ring that cycles.",
+        hint: "How field D reacts to field C: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
     },
     kdd: #{
         value: 1.0, min: -3.0, max: 3.0, caption: "D ← D",
-        hint: "How much field D follows its own Turing signal (activator minus inhibitor). Positive follows it, negative pushes against it. The diagonal at 1 is a plain Turing pattern; following the previous field and opposing the next, all the way round, is the ring that cycles.",
+        hint: "How strongly field D follows its own pattern. Around 1 it makes spots and stripes by itself.",
     },
     radius: #{
         value: 4.0, min: 1.0, max: 15.0, caption: "Activator radius",
-        hint: "The averaging radius of every field's activator, in cells: the size of the pattern. Under inflation it must stay well above the edge's per-step displacement, or the resample blurs the pattern away.",
+        hint: "The size of the pattern, in cells. With inflation on, keep it large or the pattern blurs away.",
     },
     ratio: #{
         value: 2.0, min: 1.2, max: 4.0, caption: "Inhibitor ratio",
-        hint: "Inhibitor radius over activator radius. McCabe's 2.",
+        hint: "How far the inhibitor reaches compared with the activator. 2 is the classic.",
     },
     amount: #{
         value: 0.05, min: 0.001, max: 0.5, caption: "Step",
-        hint: "How far a field moves per step, in a range of 2. Larger is faster and coarser-grained in time.",
+        hint: "How far a field moves in each step. Larger is faster and coarser.",
     },
     noise: #{
         value: 0.01, min: 0.0, max: 0.5, caption: "Fluctuations",
-        hint: "Random perturbation of every field every step — the microscopic fluctuations. Under inflation these are what grow into structure.",
+        hint: "Small random changes every step. With inflation on, they grow into new structure.",
     },
     gain: #{
         value: 4.0, min: 0.5, max: 50.0, caption: "Gain",
-        hint: "Multiplies the coupled Turing signal before it saturates. High gain is McCabe's all-or-nothing step and a hard-edged picture; low gain is graded, with amplitude falling to nothing where activator and inhibitor cancel — the membranes.",
+        hint: "How sharp the pattern is. High gives hard edges; low gives soft shades with thin membranes between.",
     },
     decay: #{
         value: 1.0, min: 0.0, max: 2.0, caption: "Decay",
-        hint: "Pulls every field back toward zero each step, as a fraction of the step amount. With decay the amplitude settles where the drive balances it; without it every field saturates at its bounds.",
+        hint: "Pulls every field back toward zero, so it settles at a level of its own. At 0 fields fill up to their limits.",
     },
     quadratic: #{
         value: 0.0, min: -2.0, max: 2.0, caption: "Quadratic",
-        hint: "An even term in the saturation, x + q·x². Turing theory: an odd nonlinearity selects stripes, an even one selects spots. Which sign gives spots rather than holes depends on the palette's reading of a lead.",
+        hint: "Turns stripes into spots. Positive and negative give spots and holes.",
     },
     memory: #{
         value: 0, choices: ["Turing pattern", "Memory"], caption: "Field D is",
-        hint: "A fourth Turing pattern, or a MEMORY: a moving average of what the patterns did — row D weights their values, and D ← D weights their amplitude, which is the geometry and does not average away as a cycling field does — so under inflation it holds old, magnified structure. Column D is how it biases each pattern, place by place: different dynamics in different areas.",
+        hint: "What the fourth field does.\nTuring pattern: Makes a pattern of its own.\nMemory: Remembers what the others did, keeping old structure as it grows and changing how different areas behave.",
     },
     leak: #{
         value: 0.05, min: 0.0, max: 1.0, caption: "Memory leak",
-        hint: "How fast the memory fades, as a fraction of the step amount: at 0.05 and step 0.05 it remembers about 400 steps.",
+        hint: "How fast the memory fades. Lower remembers longer.",
     },
 };
 const INFO = #{

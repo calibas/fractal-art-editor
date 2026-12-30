@@ -16,37 +16,37 @@ const PARAMS = #{
     exponent1: #{
         value: 1.0, min: -1.0, max: 3.0, free: true,
         caption: "Exponent 1",
-        hint: "Lp-norm exponent at the left edge of each cell.",
+        hint: "How round the arcs are at the left. 2 gives circles, lower gives corners.",
     },
     exponent2: #{
         value: 2.0, min: -1.0, max: 3.0, free: true,
         caption: "Exponent 2",
-        hint: "Lp-norm exponent at the right edge.",
+        hint: "How round the arcs are at the right. 2 gives circles, lower gives corners.",
     },
     width1: #{
         value: 0.5, min: -1.0, max: 2.0, free: true,
         caption: "Width 1",
-        hint: "Arc width at the left edge of each cell.",
+        hint: "How thick the arcs are at the left.",
     },
     width2: #{
         value: 0.5, min: -1.0, max: 2.0, free: true,
         caption: "Width 2",
-        hint: "Arc width at the right edge.",
+        hint: "How thick the arcs are at the right.",
     },
     scale: #{
         value: 10.0, min: -100.0, max: 100.0, free: true,
         caption: "Scale",
-        hint: "Input pre-scale for the per-cell X-position calculation.",
+        hint: "How small the tiles are.",
     },
     seed: #{
         value: 50.0, min: -1000.0, max: 1000.0, free: true,
         caption: "Seed",
-        hint: "Hash seed for the per-cell tile-type selection.",
+        hint: "Another number gives another pattern.",
     },
     inverse: #{
         value: false,
         caption: "Inverse",
-        hint: "When on, output the complement (cells outside the arc test). When off, standard output.",
+        hint: "Draws the space between the arcs instead.",
     },
 };
 

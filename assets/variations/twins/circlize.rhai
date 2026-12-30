@@ -12,7 +12,7 @@ const PARAMS = #{
     hole: #{
         value: 0.4, min: -10.0, max: 10.0, free: true,
         caption: "Hole",
-        hint: "Center-hole radial offset. Larger values produce a bigger central gap.",
+        hint: "Opens a hole in the middle.",
     },
 };
 

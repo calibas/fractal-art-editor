@@ -3,8 +3,8 @@
 // any other power takes its polar form. Deep zoom follows both.
 
 const PARAMS = #{
-    power: #{ value: 2.0, min: 2.0, max: 12.0, caption: "Power", hint: "Exponent p in conj(z)^p + c. 2 is the Tricorn; higher powers are the multicorns." },
-    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "The squared radius past which a pixel has escaped" },
+    power: #{ value: 2.0, min: 2.0, max: 12.0, caption: "Power", hint: "The power in the formula. 2 is the Tricorn; higher powers have more corners." },
+    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "How far a point may go before it has escaped. Raise it for smoother colors." },
 };
 
 const INFO = #{ title: "Tricorn", description: "`z -> conj(z)^p + c`: the Mandelbrot step on the complex conjugate, three-cornered at power 2.", center: complex(-0.3, 0.0), maxiter: 256 };

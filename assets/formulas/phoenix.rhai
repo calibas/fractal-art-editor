@@ -2,7 +2,7 @@
 // carries the previous iterate, `prev`, beside z.
 
 const PARAMS = #{
-    p: #{ value: complex(-0.5, 0.0), caption: "Feedback", hint: "How much of the previous z each pass adds" },
+    p: #{ value: complex(-0.5, 0.0), caption: "Feedback", hint: "How much of the previous step is added to each one." },
     bailout: #{ value: 4.0, min: 1.0, caption: "Bailout" },
 };
 

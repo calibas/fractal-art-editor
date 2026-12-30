@@ -15,67 +15,67 @@ const PARAMS = #{
     vmirror: #{
         value: 1.0, min: 0.0, max: 2.0, free: true,
         caption: "V Mirror",
-        hint: "Vertical-mirror probability (fires when a random < vmirror/2). Negates X about `vmove`.",
+        hint: "How seldom points flip left to right: 0 is always, 2 is never.",
     },
     vmove: #{
         value: 0.05, min: -10.0, max: 10.0, free: true,
         caption: "V Move",
-        hint: "X offset added after the vertical mirror: `x → -x + vmove`.",
+        hint: "Moves the points that flipped left to right.",
     },
     hmirror: #{
         value: 0.5, min: 0.0, max: 2.0, free: true,
         caption: "H Mirror",
-        hint: "Horizontal-mirror probability (fires when a random < hmirror/2). Negates Y about `hmove`.",
+        hint: "How seldom points flip top to bottom: 0 is always, 2 is never.",
     },
     hmove: #{
         value: 0.35, min: -10.0, max: 10.0, free: true,
         caption: "H Move",
-        hint: "Y offset added after the horizontal mirror: `y → -y + hmove`.",
+        hint: "Moves the points that flipped top to bottom.",
     },
     zmirror: #{
         value: 0.0, min: 0.0, max: 2.0, free: true,
         caption: "Z Mirror",
-        hint: "Z-mirror probability (fires when a random < zmirror/2). Negates Z about `zmove`. 3D only.",
+        hint: "How seldom points flip front to back: 0 is always, 2 is never. 3D only.",
     },
     zmove: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Z Move",
-        hint: "Z offset added after the Z mirror: `z → -z + zmove`.",
+        hint: "Moves the points that flipped front to back.",
     },
     pmirror: #{
         value: 0.0, min: 0.0, max: 2.0, free: true,
         caption: "P Mirror",
-        hint: "Point-mirror probability — note this branch fires when a random > pmirror/2 (so 0 = always, 2 = never). Negates X and Y about (pmovex, pmovey).",
+        hint: "How seldom points flip through a center: 0 is always, 2 is never.",
     },
     pmovex: #{
         value: 0.05, min: -10.0, max: 10.0, free: true,
         caption: "P Move X",
-        hint: "X offset added after the point mirror: `x → -x + pmovex`.",
+        hint: "Moves the points that flipped through the center, along X.",
     },
     pmovey: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "P Move Y",
-        hint: "Y offset added after the point mirror: `y → -y + pmovey`.",
+        hint: "Moves the points that flipped through the center, along Y.",
     },
     vcolorshift: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "V Color Shift",
-        hint: "Color-register shift applied when the vertical mirror fires. Visible color requires the transform's Direct Color slider > 0.",
+        hint: "Moves the color of points flipped left to right. Needs the transform's Direct Color above 0.",
     },
     hcolorshift: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "H Color Shift",
-        hint: "Color-register shift applied when the horizontal mirror fires.",
+        hint: "Moves the color of points flipped top to bottom. Needs the transform's Direct Color above 0.",
     },
     zcolorshift: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "Z Color Shift",
-        hint: "Color-register shift applied when the Z mirror fires.",
+        hint: "Moves the color of points flipped front to back. Needs the transform's Direct Color above 0.",
     },
     pcolorshift: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "P Color Shift",
-        hint: "Color-register shift applied when the point mirror fires.",
+        hint: "Moves the color of points flipped through the center. Needs the transform's Direct Color above 0.",
     },
 };
 

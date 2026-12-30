@@ -14,32 +14,32 @@ const PARAMS = #{
     density_pixels: #{
         value: 1000000, min: 100, max: 10000000, free: true,
         caption: "Density Pixels",
-        hint: "Discrete grid resolution.",
+        hint: "How fine the picture is. Lower shows square pixels.",
     },
     seed: #{
         value: 10000, min: 0, max: 10000, free: true,
         caption: "Seed",
-        hint: "JWildfire CPU-only — set `time` directly.",
+        hint: "Does nothing here. Set Time instead. Kept so JWildfire flames load.",
     },
     time: #{
         value: 0.0, min: -10000.0, max: 10000.0, free: true,
         caption: "Time",
-        hint: "Animation parameter. Drives the global rotation and the per-layer phase.",
+        hint: "Turns the pattern and moves its layers.",
     },
     z_distance: #{
         value: 2.0, min: 0.1, max: 10.0, free: true,
         caption: "Z Distance",
-        hint: "Layer perspective distance. Used in the layer-local `f = fract(uv·5)·z - 1` mapping; lower = closer (larger stars).",
+        hint: "How far away the stars are. Lower is closer and larger.",
     },
     glow: #{
         value: 2.0, min: 0.0, max: 10.0, free: true,
         caption: "Glow",
-        hint: "Brightness of the per-pixel hash glow added on top of all layers.",
+        hint: "How bright the haze between the stars is.",
     },
     gradient: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Gradient",
-        hint: "JWildfire color output mode. **Only mode 0 honored.**",
+        hint: "Does nothing here. Kept so JWildfire flames load.",
     },
 };
 

@@ -9,22 +9,22 @@ const PARAMS = #{
     mode: #{
         value: 1, choices: ["Affine Input", "Random Point"],
         caption: "Mode",
-        hint: "Affine Input samples the incoming point; Random Point samples a fresh uniform point each call (the usual stencil mode).",
+        hint: "What the pattern is cut from.\nAffine Input: The incoming points.\nRandom Point: Points spread evenly, to show the pattern itself.",
     },
     zoom: #{
         value: 2.0, min: 0.1, max: 50.0,
         caption: "Zoom",
-        hint: "Pattern scale: `uv = point·zoom`.",
+        hint: "How small the pattern is. Larger repeats it more.",
     },
     invert: #{
         value: false,
         caption: "Invert",
-        hint: "Invert the cut — keep what would be hidden and vice versa.",
+        hint: "Keeps what would be hidden and hides the rest.",
     },
     power: #{
         value: 2.0, min: 0.0, max: 2.0,
         caption: "Power",
-        hint: "Superellipse exponent: 2 = circle, →0 pinches toward a plus/asterisk.",
+        hint: "The shape of the cells: 2 is a circle, larger is squarer, smaller is pinched into a star.",
     },
 };
 

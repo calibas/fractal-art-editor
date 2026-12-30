@@ -10,12 +10,12 @@ const PARAMS = #{
     a: #{
         value: 0.8, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Radial scale of the surface (controls XY radius and Z magnitude).",
+        hint: "How wide the surface is.",
     },
     b: #{
         value: 0.2, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "Helical twist coefficient — multiplies the input U to add a linear helical Z offset.",
+        hint: "How fast the surface climbs along its length.",
     },
 };
 

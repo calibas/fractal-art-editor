@@ -5,12 +5,12 @@ const PARAMS = #{
     part: #{
         value: 0, choices: ["Real", "Imaginary", "Sum"],
         caption: "Part",
-        hint: "Which part of the escaped z: its real part, its imaginary part, or their sum.",
+        hint: "Which part of the escaped point is colored.",
     },
     scale: #{
         value: 1.0, min: 0.01, max: 20.0,
         caption: "Scale",
-        hint: "Palette distance per unit of 0.05 (4 + v).",
+        hint: "How fast the palette moves.",
     },
 };
 

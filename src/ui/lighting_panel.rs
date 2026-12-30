@@ -179,14 +179,14 @@ fn lights(ui: &mut egui::Ui, config_manager: &mut ConfigManager, config: &Fracta
         let light = shading.lights[li];
         ui.horizontal(|ui| {
             let mut enabled = light.enabled;
-            if ui.checkbox(&mut enabled, format!("{} {}", t!("view.solid_light"), li + 1)).changed() {
+            if ui.checkbox(&mut enabled, format!("{} {}", t!("view.solid_light"), li + 1)).on_hover_text(t!("view.solid_light_tip")).changed() {
                 rig.set(config_manager, ConfigPath::SolidLightEnabled { index: li }, enabled.into());
             }
             if !rig.flame && light.enabled {
                 light_kind_picker(ui, config_manager, rig, li, &light, view, eye);
             }
             let mut col = light.color;
-            if ui.color_edit_button_rgb(&mut col).changed() {
+            if ui.color_edit_button_rgb(&mut col).on_hover_text(t!("view.light_color_tip")).changed() {
                 rig.set_many(
                     config_manager,
                     vec![
@@ -532,6 +532,15 @@ fn at_camera(li: usize, eye: ([f64; 3], f64)) -> Vec<(ConfigPath, ConfigValue)> 
 /// A light's kind (lights-in-the-fractal, L6): each the view offers, and
 /// the ones it does not, greyed with the reason. A light first made a
 /// point is placed at the camera, so it lights where you are.
+fn light_kind_tip(kind: crate::config::LightKind) -> std::borrow::Cow<'static, str> {
+    use crate::config::LightKind;
+    match kind {
+        LightKind::Directional => t!("view.light_kind_directional_tip"),
+        LightKind::Point => t!("view.light_kind_point_tip"),
+        LightKind::Headlamp => t!("view.light_kind_headlamp_tip"),
+    }
+}
+
 fn light_kind_picker(
     ui: &mut egui::Ui,
     config_manager: &mut ConfigManager,
@@ -551,7 +560,7 @@ fn light_kind_picker(
                 let r = ui.add_enabled(vis.is_show(), egui::Button::selectable(light.kind == kind, light_kind_label(kind)));
                 let r = match vis {
                     super::visibility::Vis::Grey(why) => r.on_disabled_hover_text(t!(why)),
-                    _ => r,
+                    _ => r.on_hover_text(light_kind_tip(kind)),
                 };
                 if r.clicked() && light.kind != kind {
                     pick = Some(kind);

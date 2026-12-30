@@ -45,10 +45,10 @@ pub static OCTAPOL: VariationDef = VariationDef {
     phase: VariationPhase::Normal,
     features: &[Feature::NeedsAccum, Feature::AlwaysZ],
     parameters: &[
-        param!("polarweight", "Polar Weight", unlimited_float, 0.0, -5.0, 5.0, "Blend toward polar coordinates inside the center circle. 0 = pass-through; larger magnitudes warp circle content onto the (φ, r) plane, scaled by log((r/rad)²) so the effect strengthens toward the center."),
-        param!("radius", "Radius", unlimited_float, 1.0, -3.0, 3.0, "Center-circle size factor. Effective radius is 0.7071 · s · |radius|; 0 disables the polar core entirely."),
-        param!("s", "S", unlimited_float, 0.5, -2.0, 2.0, "Octagon edge size — half the length of the axis-aligned edges, and the scale of the corner triangles."),
-        param!("t", "T", unlimited_float, 0.5, -2.0, 2.0, "Octagon extent — how far the diagonal edges reach beyond the inner square. The bounding half-size is s/2 + t."),
+        param!("polarweight", "Polar Weight", unlimited_float, 0.0, -5.0, 5.0, "How strongly the middle circle is warped. 0 leaves it alone."),
+        param!("radius", "Radius", unlimited_float, 1.0, -3.0, 3.0, "The size of the middle circle. 0 removes it."),
+        param!("s", "S", unlimited_float, 0.5, -2.0, 2.0, "The length of the octagon's straight sides, and the size of its corner triangles."),
+        param!("t", "T", unlimited_float, 0.5, -2.0, 2.0, "How far the octagon reaches past its inner square."),
     ],
     // 2 derived values at slots 4..6:
     //   4: a    (s·0.5 + t — bounding-square half size)

@@ -8,7 +8,7 @@ const PARAMS = #{
     waves: #{
         value: 4.0, min: -50.0, max: 50.0, free: true,
         caption: "Waves",
-        hint: "Number of petals (frequency of the cosine denominator).",
+        hint: "How many petals there are.",
     },
 };
 

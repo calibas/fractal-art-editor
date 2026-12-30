@@ -7,10 +7,10 @@
 // and sqr; the switch compares |z|^2, as the program's cmplx_mod does.
 
 const PARAMS = #{
-    constant: #{ value: complex(0.0, 0.0), caption: "Constant", hint: "c, the constant added" },
-    shift: #{ value: 8.0, caption: "Shift", hint: "The squared size of z at which fn1 gives way to fn2" },
-    fn1: #{ function: "sin", caption: "fn1", hint: "The function while |z|^2 is under the Shift (the program's default, sin)" },
-    fn2: #{ function: "sqr", caption: "fn2", hint: "The function from the Shift on (the program's default, sqr)" },
+    constant: #{ value: complex(0.0, 0.0), caption: "Constant", hint: "Reshapes the picture: the number added in each step." },
+    shift: #{ value: 8.0, caption: "Shift", hint: "Where the first function gives way to the second." },
+    fn1: #{ function: "sin", caption: "fn1", hint: "The function used inside the circle set by Shift. sin is the original's." },
+    fn2: #{ function: "sqr", caption: "fn2", hint: "The function used outside the circle set by Shift. sqr is the original's." },
 };
 
 const INFO = #{ title: "julia(fn||fn)", center: complex(0.0, 0.0), magn: 1.0, maxiter: 150 };

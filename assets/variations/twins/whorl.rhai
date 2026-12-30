@@ -13,12 +13,12 @@ const PARAMS = #{
     inside: #{
         value: 0.1, min: -10.0, max: 10.0, free: true,
         caption: "Inside",
-        hint: "Angular-shift coefficient applied where `r < w`.",
+        hint: "How far points inside the circle turn.",
     },
     outside: #{
         value: 0.2, min: -10.0, max: 10.0, free: true,
         caption: "Outside",
-        hint: "Angular-shift coefficient applied where `r ≥ w`.",
+        hint: "How far points outside the circle turn.",
     },
 };
 

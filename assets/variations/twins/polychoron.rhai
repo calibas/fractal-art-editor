@@ -11,52 +11,52 @@ const PARAMS = #{
     shape: #{
         value: 2, choices: ["5-Cell", "8-Cell (Tesseract)", "16-Cell", "24-Cell", "120-Cell", "600-Cell"],
         caption: "Shape",
-        hint: "Which regular 4-polytope's vertices to play the chaos game on. 16-Cell is the hyper-octahedron, 120-Cell the hyper-dodecahedron (600 vertices), 600-Cell the hyper-icosahedron (120 vertices); the 24-Cell is unique to 4D.",
+        hint: "Which four-dimensional solid the points jump between. The 5-Cell is the simplest; the 120-Cell has 600 corners.",
     },
     contraction: #{
         value: 0.3333, min: 0.05, max: 0.9,
         caption: "Contraction",
-        hint: "Scale factor per chaos-game round: q' = contraction·q + (1−contraction)·vertex. 1/3 gives the classic gasket; larger values fill toward the solid hull (useful for the vertex-rich 120-Cell), smaller ones scatter toward vertex dust.",
+        hint: "How large the small copies are. A third gives the classic pattern with gaps; larger fills them, smaller leaves dust.",
     },
     size: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Size",
-        hint: "Circumradius of the polytope.",
+        hint: "The size of the shape.",
     },
     steps: #{
         value: 2, min: 1, max: 4,
         caption: "Steps",
-        hint: "Chaos-game rounds per call — sharper attractor for the same iteration budget.",
+        hint: "How many steps each point takes at once. More makes the shape sharper.",
     },
     rot_xw: #{
         value: 20.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Rotate XW",
-        hint: "Rotation in the x–w plane, degrees. Rotates the entire 4D gasket before its shadow is taken — without any 4D rotation, axis-aligned shapes cast degenerate shadows.",
+        hint: "Turns the shape through the fourth dimension. Without a turn like this, some shapes look flat.",
     },
     rot_yw: #{
         value: 12.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Rotate YW",
-        hint: "Rotation in the y–w plane, degrees.",
+        hint: "Turns the shape through the fourth dimension, with Y.",
     },
     rot_zw: #{
         value: 7.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Rotate ZW",
-        hint: "Rotation in the z–w plane, degrees.",
+        hint: "Turns the shape through the fourth dimension, with Z.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Cell", "W"],
         caption: "Color Mode",
-        hint: "Direct-color source (needs the transform's Direct Color > 0). Cell: every vertex acts like a transform with its own palette position — a persistent per-thread color register blends toward each pick's color at Color Speed, exactly the engine's own color evolution (Color Speed 1 = hard per-vertex assignment). W: color by the 4th coordinate — depth strata of the 4D shadow.",
+        hint: "What colors the shape. Needs the transform's Direct Color above 0.\nCell: Every corner has its own color, mixed at Color Speed.\nW: The position in the fourth dimension.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 8.0,
         caption: "Color Scale",
-        hint: "Palette-index multiplier for the color modes (wrapped with fract).",
+        hint: "How far apart the colors are.",
     },
     color_speed: #{
         value: 0.5, min: 0.0, max: 1.0,
         caption: "Color Speed",
-        hint: "Cell color mode: how hard each internal pick pulls the running color register toward its own palette position — the engine's per-transform color speed, contained in the variation. Low values = long smooth blends of trajectory history, 1 = hard per-pick assignment (the classic patchwork).",
+        hint: "How fast the colors change. Low gives long, smooth blends; 1 gives clear patches.",
     },
 };
 

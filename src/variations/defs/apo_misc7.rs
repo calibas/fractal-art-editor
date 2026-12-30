@@ -70,7 +70,7 @@ pub static ASTERIA: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::NeedsTransform],
     parameters: &[
-        param!("alpha", "Alpha", unlimited_float, 0.0, -10.0, 10.0, "Rotation angle (× π) applied before and inverted after the asteria branch's square-root bend."),
+        param!("alpha", "Alpha", unlimited_float, 0.0, -10.0, 10.0, "Turns the star, in half turns."),
     ],
     // 2 derived values at slots 1..3:
     //   1: sina = sin(π · alpha)
@@ -250,14 +250,14 @@ pub static FDISC: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("ashift", "A shift", unlimited_float, 1.0, -10.0, 10.0, "Radial denominator offset added to `sqrt(x² + y²)`."),
-        param!("rshift", "R shift", unlimited_float, 1.0, -10.0, 10.0, "Angular offset added to `atan2(y, x) / π`."),
-        param!("xshift", "X shift", unlimited_radians, 0.0, -10.0, 10.0, "Phase offset on the X cosine wave."),
-        param!("yshift", "Y shift", unlimited_radians, 0.0, -10.0, 10.0, "Phase offset on the Y sine wave."),
-        param!("term1", "Term 1", unlimited_float, 1.0, -10.0, 10.0, "Weight on the pure `prx`/`pry` (radius × axis-wave) contribution."),
-        param!("term2", "Term 2", unlimited_float, 0.0, -10.0, 10.0, "Weight on the input-scaled `x·prx`/`y·pry` contribution."),
-        param!("term3", "Term 3", unlimited_float, 0.0, -10.0, 10.0, "Weight on the `x·pr`/`y·pr` (input-scaled radius) contribution."),
-        param!("term4", "Term 4", unlimited_float, 0.0, -10.0, 10.0, "Weight on the pass-through `x`/`y` contribution."),
+        param!("ashift", "A shift", unlimited_float, 1.0, -10.0, 10.0, "Opens or closes the middle."),
+        param!("rshift", "R shift", unlimited_float, 1.0, -10.0, 10.0, "Turns the pattern."),
+        param!("xshift", "X shift", unlimited_radians, 0.0, -10.0, 10.0, "Shifts the waves along X."),
+        param!("yshift", "Y shift", unlimited_radians, 0.0, -10.0, 10.0, "Shifts the waves along Y."),
+        param!("term1", "Term 1", unlimited_float, 1.0, -10.0, 10.0, "How much the plain waves count."),
+        param!("term2", "Term 2", unlimited_float, 0.0, -10.0, 10.0, "How much the waves count when they also grow with X and Y."),
+        param!("term3", "Term 3", unlimited_float, 0.0, -10.0, 10.0, "How much the distance from the center counts."),
+        param!("term4", "Term 4", unlimited_float, 0.0, -10.0, 10.0, "How much of the original picture comes through."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -344,10 +344,10 @@ pub static BTRANSFORM: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("rotate", "Rotate", unlimited_radians, 0.0, -10.0, 10.0, "Additive rotation on the bipolar σ coordinate."),
-        param!("power", "Power", int, 1.0, 1.0, 100.0, "Number of angular branches (≥ 1)."),
-        param!("move", "Move", unlimited_float, 0.0, -10.0, 10.0, "Additive offset on τ."),
-        param!("split", "Split", unlimited_float, 0.0, -10.0, 10.0, "Asymmetric τ offset: added when x ≥ 0, subtracted when x < 0."),
+        param!("rotate", "Rotate", unlimited_radians, 0.0, -10.0, 10.0, "Turns the pattern."),
+        param!("power", "Power", int, 1.0, 1.0, 100.0, "How many arms there are."),
+        param!("move", "Move", unlimited_float, 0.0, -10.0, 10.0, "Moves the pattern between its two centers."),
+        param!("split", "Split", unlimited_float, 0.0, -10.0, 10.0, "Pushes the left and right halves apart."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -452,8 +452,8 @@ pub static NPOLAR: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::NeedsTransform],
     parameters: &[
-        param!("parity", "Parity", int, 0.0, -100.0, 100.0, "Parity selector. `|parity| mod 2` chooses the branch (even = log-polar mid-step, odd = cartesian); the value itself also flips the sign of the even-branch's radial magnitude."),
-        param!("n", "N", int, 1.0, -100.0, 100.0, "Angular branch count. 0 is forced to 1 internally; negative values use `|n|` branches."),
+        param!("parity", "Parity", int, 0.0, -100.0, 100.0, "Switches between two shapes: even numbers use angle and distance, odd ones X and Y. Its sign flips the even shape."),
+        param!("n", "N", int, 1.0, -100.0, 100.0, "How many arms there are. 0 counts as 1."),
     ],
     // 4 derived values at slots 2..6:
     //   2: nnz   (n==0 ? 1 : n)

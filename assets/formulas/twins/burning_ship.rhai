@@ -7,10 +7,10 @@ const PARAMS = #{
     variant: #{
         value: 0,
         caption: "Variant",
-        hint: "0 Burning Ship, 1 Perpendicular Mandelbrot, 2 Perpendicular Ship, 3 Celtic, 4 Buffalo, 5 Perpendicular Celtic.",
+        hint: "Which fold is used. Each gives another ship-like fractal.",
         choices: ["Burning Ship", "Perpendicular Mandelbrot", "Perpendicular Ship", "Celtic", "Buffalo", "Perpendicular Celtic"],
     },
-    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "The squared radius past which a pixel has escaped" },
+    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "How far a point may go before it has escaped. Raise it for smoother colors." },
 };
 
 const INFO = #{ title: "Burning Ship", description: "The quadratic step with absolute values taken around it, `z -> (|Re z| + i |Im z|)^2 + c`, and a family of variants that place the absolute values differently.", center: complex(-0.5, 0.5), maxiter: 256 };

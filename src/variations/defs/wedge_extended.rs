@@ -48,10 +48,10 @@ pub static WEDGE_JULIA: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("power", "Power", unlimited_float, 7.0, -20.0, 20.0, "Number of Julia branches. Higher = more arms."),
-        param!("dist", "Distance", unlimited_float, 0.2, -10.0, 10.0, "Radial distance scaling — pushes arms inward or outward."),
-        param!("count", "Count", unlimited_float, 2.0, -10.0, 10.0, "Number of wedge sectors around the center."),
-        param!("angle", "Angle", unlimited_radians, 0.3, -10.0, 10.0, "Wedge sector rotation."),
+        param!("power", "Power", unlimited_float, 7.0, -20.0, 20.0, "How many arms there are."),
+        param!("dist", "Distance", unlimited_float, 0.2, -10.0, 10.0, "Pushes the wedges outward or inward."),
+        param!("count", "Count", unlimited_float, 2.0, -10.0, 10.0, "How many slices there are."),
+        param!("angle", "Angle", unlimited_radians, 0.3, -10.0, 10.0, "How wide the gaps between the slices are."),
     ],
     // 3 derived values at slots 4..7:
     //   4: cf  (1 − angle · count / (2π))
@@ -145,10 +145,10 @@ pub static WEDGE_SPH: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("angle", "Angle", unlimited_radians, 0.2, -10.0, 10.0, "Wedge sector rotation."),
-        param!("hole", "Hole", unlimited_float, 0.2, -10.0, 10.0, "Radial offset added after the inversion. Positive opens a hole at the center; negative compresses inward."),
-        param!("count", "Count", unlimited_float, 2.0, -10.0, 10.0, "Number of wedge sectors around the center."),
-        param!("swirl", "Swirl", unlimited_float, 0.3, -10.0, 10.0, "Extra rotation that grows toward the center (as 1/r) — gives the wedges a spiral."),
+        param!("angle", "Angle", unlimited_radians, 0.2, -10.0, 10.0, "How wide the gaps between the slices are."),
+        param!("hole", "Hole", unlimited_float, 0.2, -10.0, 10.0, "Opens a hole in the middle. Negative values squeeze it shut."),
+        param!("count", "Count", unlimited_float, 2.0, -10.0, 10.0, "How many slices there are."),
+        param!("swirl", "Swirl", unlimited_float, 0.3, -10.0, 10.0, "Turns the wedges into a spiral, most strongly near the center."),
     ],
     // 1 derived value at slot 4:
     //   4: cf  (1 − angle · count / (2π))

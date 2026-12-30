@@ -8,11 +8,11 @@
 const PARAMS = #{
     scale: #{
         value: 0.2, min: 0.001, max: 2.0, caption: "Scale",
-        hint: "Multiplies the density before the palette lookup.",
+        hint: "How fast the palette moves with the density.",
     },
     soften: #{
         value: 1.0, min: 0.0, max: 1.0, caption: "Soften",
-        hint: "Compresses the bright end, so a cell that happened to take several agents does not wash out the ones that took one. At 0 the mapping is linear.",
+        hint: "Tones down the brightest cells so the rest stay visible. 0 leaves them alone.",
     },
 };
 const INFO = #{

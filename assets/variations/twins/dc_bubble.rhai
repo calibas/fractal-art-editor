@@ -13,17 +13,17 @@ const PARAMS = #{
     centerx: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Center X",
-        hint: "X coordinate of the radial color center.",
+        hint: "Moves the center of the colors along X.",
     },
     centery: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Center Y",
-        hint: "Y coordinate of the radial color center.",
+        hint: "Moves the center of the colors along Y.",
     },
     scale: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Scaling factor on the squared distance — larger compresses the color gradient, smaller stretches it.",
+        hint: "How tightly the colors are packed. Larger squeezes the gradient, smaller stretches it.",
     },
 };
 

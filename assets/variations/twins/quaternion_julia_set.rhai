@@ -11,77 +11,77 @@ const PARAMS = #{
     cx: #{
         value: 0.2, min: -2.0, max: 2.0,
         caption: "Constant X",
-        hint: "Vector-i component of the Julia constant c.",
+        hint: "Reshapes the solid: the x part of its number c.",
     },
     cy: #{
         value: 0.0, min: -2.0, max: 2.0,
         caption: "Constant Y",
-        hint: "Vector-j component of c. 3D only.",
+        hint: "Reshapes the solid: the y part of its number c. 3D only.",
     },
     cz: #{
         value: 0.0, min: -2.0, max: 2.0,
         caption: "Constant Z",
-        hint: "Vector-k component of c. 3D only.",
+        hint: "Reshapes the Julia set: the z part of its number c. 3D only.",
     },
     cw: #{
         value: -1.0, min: -2.0, max: 2.0,
         caption: "Constant W",
-        hint: "Scalar (real) component of c. Bourke writes c scalar-first, so his c=(-1,0.2,0,0) is cw=-1, cx=0.2. 2D mode ignores this (uses cx+i*cy).",
+        hint: "Reshapes the solid: the plain part of its number c. −1 with Constant X at 0.2 is a classic. 3D only.",
     },
     power: #{
         value: 2, min: 2, max: 8,
         caption: "Power (N)",
-        hint: "The Julia power n in q^n + c. 2 = the classic quadratic set; 3+ = higher-order. n=2 uses the exact Hamilton product.",
+        hint: "The power in the formula. 2 is the classic.",
     },
     escape_iters: #{
         value: 16, min: 2, max: 64,
         caption: "Escape Iterations",
-        hint: "Membership-test depth: how many times to apply q -> q^n + c before declaring a sample interior. Higher = sharper boundary (fewer false-interior points) but thinner surviving interior and slower.",
+        hint: "How sharply the solid's surface is found. Higher is sharper and slower.",
     },
     bailout: #{
         value: 2.0, min: 1.0, max: 8.0,
         caption: "Bailout",
-        hint: "Escape radius: a sample escapes (and is hidden) once |q| exceeds this. ~2 is standard for |c|~1.",
+        hint: "How far a point may go before it counts as outside. 2 suits most shapes.",
     },
     sample_range: #{
         value: 2.0, min: 0.2, max: 4.0,
         caption: "Sample Range",
-        hint: "Radius of the BALL the samples are drawn from (a ball, not a cube — so no box-face clipping). The whole set lies within |q| <= bailout, so leaving this at the bailout radius (2) guarantees the entire cross-section is covered. Shrink it ONLY to trade coverage for density on a set you know is smaller — too small clips (now as a sphere, not a cube).",
+        hint: "How far out points are tried. 2 covers the whole solid; smaller cuts it off but fills it faster.",
     },
     w_slice: #{
         value: 0.0, min: -2.0, max: 2.0,
         caption: "Slice Value",
-        hint: "Position of the cutting hyperplane along the Slice Axis (3D only). Sweep it (e.g. -0.6..0.6) to walk Bourke's slice series through the 4D solid.",
+        hint: "Which slice of the four-dimensional solid is shown. Sweep it to move through the shape. 3D only.",
     },
     surface: #{
         value: 0.03, min: 0.0, max: 0.5,
         caption: "Surface Shell",
-        hint: "0 = fill the SOLID interior (shows the object's form). >0 = plot only the boundary SHELL of this WORLD-SPACE thickness, found with a distance estimator (the exterior points within `surface` of the set), hiding the interior and deep exterior. This reveals Bourke's fractal surface detail at uniform density; ~0.02-0.05 is a crisp skin, larger = thicker/fuzzier.",
+        hint: "Draws only a skin this thick, which shows the fine surface detail. 0 fills the whole solid; 0.02 to 0.05 is crisp.",
     },
     w_color: #{
         value: 2.0, min: 0.0, max: 8.0, free: true,
         caption: "Color Scale",
-        hint: "0 = off. >0 = write a palette index per Color Mode: escape-time bands (mode 0, scale = band frequency) or depth-into-shell (mode 1, scale = contrast exponent). Needs the transform's direct_color > 0. (Crawl + mode 0 colors by radius instead — the escape count isn't retained across rejected steps.)",
+        hint: "How strong the coloring is. 0 is off. Needs the transform's Direct Color above 0.",
     },
     crawl: #{
         value: false,
         caption: "Surface Crawl",
-        hint: "OFF = uniform Monte-Carlo sampling (simple, but ~97% of samples miss a thin surface shell). ON = a per-thread walk that stays pinned to the boundary via the distance estimator, so nearly every step plots a useful surface point — a big speedup for SURFACE renders. Needs Surface Shell > 0 (uses 0.02 if left at 0). Leave OFF for solid fill (uniform is already efficient there).",
+        hint: "Follows the surface instead of trying points at random, so thin skins fill in much faster. For Surface Shell; leave it off for solids.",
     },
     crawl_step: #{
         value: 0.04, min: 0.005, max: 0.3,
         caption: "Crawl Step",
-        hint: "Crawl mode only: size of each random step along the surface. Smaller = hugs the surface tighter but traverses slower; larger = faster coverage but looser. ~0.02-0.06 works well; scale it down for finer detail.",
+        hint: "How far each step along the surface goes. Smaller shows finer detail, larger covers faster. 0.02 to 0.06 works well.",
     },
     slice_axis: #{
         value: 2, min: 0, max: 3, free: true,
         caption: "Slice Axis",
-        hint: "Which quaternion component the cutting hyperplane pins to Slice Value: 0 = x/i, 1 = y/j, 2 = z/k, 3 = w/real. Default 2 (k): for a complex c (cy=cz=0, e.g. the default -1+0.2i) that slice CONTAINS the complex plane, giving the classic detailed Bourke solid. The real-axis slice (3) of a complex c is ALWAYS a smooth featureless ball of revolution — only useful for fully general constants. For vector-axis slices the real axis is plotted as screen Y so the Julia detail faces the camera.",
+        hint: "Which of the four axes the solid is sliced along. 2 shows the classic solid; 3 is usually a plain ball.",
     },
     color_mode: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Color Mode",
-        hint: "What Color Scale writes to the palette index. 0 = escape-time bands: fract(escape_fraction * scale) — wraps, so the palette needs black at position 0 to keep the outer shell dark. 1 = depth-into-shell: (1 - DE/surface)^scale — monotone, true surface at the palette's TOP end, shell edge at 0, no wrapping; any dark-at-0 palette just works, and Color Scale acts as a contrast exponent (>1 concentrates brightness at the surface). Shell mode only (solid interiors keep the base color).",
+        hint: "0 colors in repeating bands. 1 colors by depth: the surface at the palette's end, fading toward its start. For Surface Shell.",
     },
 };
 

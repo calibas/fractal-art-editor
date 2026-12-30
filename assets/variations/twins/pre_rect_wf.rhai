@@ -8,22 +8,22 @@ const PARAMS = #{
     x0: #{
         value: -0.5, min: -10.0, max: 10.0, free: true,
         caption: "X0",
-        hint: "Left edge of the sampling rectangle.",
+        hint: "The left edge of the area.",
     },
     x1: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "X1",
-        hint: "Right edge of the sampling rectangle.",
+        hint: "The right edge of the area.",
     },
     y0: #{
         value: -0.5, min: -10.0, max: 10.0, free: true,
         caption: "Y0",
-        hint: "Bottom edge of the sampling rectangle.",
+        hint: "The bottom edge of the area.",
     },
     y1: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Y1",
-        hint: "Top edge of the sampling rectangle.",
+        hint: "The top edge of the area.",
     },
 };
 

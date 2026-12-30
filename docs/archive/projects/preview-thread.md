@@ -1,6 +1,6 @@
 # Previews off the window's thread
 
-**Status:** built 2026-12-29 on branch `preview-thread` (the user: "let's
+**Status:** done, merged 2026-12-29 (PR #211; the user: "let's
 do preview slicing"); what it measured is at the end. It replaces the plan of 2026-11-04, which would have
 drawn a preview a few milliseconds a frame on the window's own thread; that
 plan is in git (`docs/experimental/preview-slicing.md`).

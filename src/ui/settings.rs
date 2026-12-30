@@ -34,11 +34,11 @@ pub fn render_settings_content(
         // Pause/Reset buttons
         ui.horizontal(|ui| {
             let button_text = if *paused { t!("settings.resume") } else { t!("settings.pause") };
-            if ui.button(button_text.as_ref()).clicked() {
+            if ui.button(button_text.as_ref()).on_hover_text(t!("settings.pause_tip")).clicked() {
                 *paused = !*paused;
             }
 
-            if ui.button(t!("settings.reset_accumulation").as_ref()).clicked() {
+            if ui.button(t!("settings.reset_accumulation").as_ref()).on_hover_text(t!("settings.reset_accumulation_tip")).clicked() {
                 config_manager.request_reset();
             }
         });
@@ -243,7 +243,7 @@ pub fn render_settings_content(
             ui.horizontal(|ui| {
                 ui.label(t!("settings.target_fps"));
                 let mut target_fps = config_manager.system_settings().target_fps;
-                if ui.add(super::VkbSlider::new(&mut target_fps, 10.0..=1000.0).suffix(" FPS")).changed() {
+                if ui.add(super::VkbSlider::new(&mut target_fps, 10.0..=1000.0).suffix(" FPS")).on_hover_text(t!("settings.target_fps_tip")).changed() {
                     let _ = config_manager.update_system_setting(
                         crate::config::ConfigPath::SystemTargetFps,
                         target_fps.into()
@@ -263,7 +263,7 @@ pub fn render_settings_content(
     ui.separator();
 
     // Reset to Defaults button
-    if ui.button(t!("settings.reset_to_defaults").as_ref()).clicked() {
+    if ui.button(t!("settings.reset_to_defaults").as_ref()).on_hover_text(t!("settings.reset_to_defaults_tip")).clicked() {
         super::reset_rendering_to_defaults(config_manager);
         *paused = false; // Resume rendering after reset
     }

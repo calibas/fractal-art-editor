@@ -11,17 +11,17 @@ const PARAMS = #{
     x: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X",
-        hint: "X-axis displacement strength.",
+        hint: "How far points are moved along X.",
     },
     y: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Y",
-        hint: "Y-axis displacement strength.",
+        hint: "How far points are moved along Y.",
     },
     c: #{
         value: 1.5, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "Frequency of the tan-sine wave that drives the displacement on both axes.",
+        hint: "How closely the waves are packed.",
     },
 };
 

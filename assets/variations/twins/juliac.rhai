@@ -10,17 +10,17 @@ const PARAMS = #{
     re: #{
         value: 3.0, min: -10.0, max: 10.0, free: true,
         caption: "Re",
-        hint: "Real part of the complex power.",
+        hint: "How strongly the picture is stretched outward.",
     },
     im: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Im",
-        hint: "Imaginary part of the complex power.",
+        hint: "How strongly the picture spirals.",
     },
     dist: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Dist",
-        hint: "Distance scaling on the log-of-radius term — affects how rapidly the spiral grows outward.",
+        hint: "How fast the spiral grows outward.",
     },
 };
 

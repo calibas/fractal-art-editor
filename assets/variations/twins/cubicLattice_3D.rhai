@@ -18,12 +18,12 @@ const PARAMS = #{
     xpand: #{
         value: 0.2, min: -10.0, max: 10.0, free: true,
         caption: "Xpand",
-        hint: "How aggressively each step is pulled toward a cube vertex. Linear (`fill = xpand × 0.5`) up through ±1, `sqrt` past that.",
+        hint: "How far each step is pulled toward a cube corner. Past 1 the pull grows more slowly.",
     },
     style: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Style",
-        hint: "Two-stage switch on the angular weights. `|style| ≥ 2` enables per-axis `cos(atan2(x, z))` / `sin(atan2(y, z))` warps that bias the lattice toward Z; anything below that pins the angular weights at 1 (pure cube).",
+        hint: "2 or more, either way, stretches the lattice toward Z. Anything smaller gives a plain cube.",
     },
 };
 

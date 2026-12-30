@@ -11,32 +11,32 @@ const PARAMS = #{
     freqx: #{
         value: 2.0, min: 0.0, max: 20.0, free: true,
         caption: "Freq X",
-        hint: "Horizontal ripple frequency. More = tighter waves across the X axis.",
+        hint: "How closely the ripples are packed sideways.",
     },
     scalex: #{
         value: 1.0, min: -2.0, max: 2.0, free: true,
         caption: "Scale X",
-        hint: "Horizontal ripple amplitude. How far points get pushed sideways.",
+        hint: "How far points are pushed sideways.",
     },
     freqy: #{
         value: 2.0, min: 0.0, max: 20.0, free: true,
         caption: "Freq Y",
-        hint: "Vertical ripple frequency.",
+        hint: "How closely the ripples are packed up and down.",
     },
     scaley: #{
         value: 1.0, min: -2.0, max: 2.0, free: true,
         caption: "Scale Y",
-        hint: "Vertical ripple amplitude.",
+        hint: "How far points are pushed up and down.",
     },
     freqz: #{
         value: 0.0, min: 0.0, max: 20.0, free: true,
         caption: "Freq Z",
-        hint: "Depth ripple frequency (3D mode only).",
+        hint: "How closely the ripples are packed in depth. 3D only.",
     },
     scalez: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Scale Z",
-        hint: "Depth ripple amplitude (3D mode only).",
+        hint: "How far points are pushed in depth. 3D only.",
     },
 };
 

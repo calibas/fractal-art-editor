@@ -6,11 +6,11 @@ const PARAMS = #{
     azimuth: #{
         value: 315.0, min: 0.0, max: 360.0,
         caption: "Light Azimuth",
-        hint: "Light direction, degrees clockwise from north (the cartography convention; 315 = upper-left).",
+        hint: "Where the light comes from, clockwise from the top. 315° is the upper left.",
     },
-    elevation: #{ value: 45.0, min: 5.0, max: 90.0, caption: "Light Elevation", hint: "Light height above the horizon, degrees." },
-    relief: #{ value: 1.0, min: 0.01, max: 20.0, caption: "Relief", hint: "Vertical exaggeration of the surface before lighting." },
-    scale: #{ value: 1.0, min: 0.01, max: 20.0, caption: "Palette Scale", hint: "Palette cycles per unit of field value." },
+    elevation: #{ value: 45.0, min: 5.0, max: 90.0, caption: "Light Elevation", hint: "How high the light is." },
+    relief: #{ value: 1.0, min: 0.01, max: 20.0, caption: "Relief", hint: "How strong the relief is." },
+    scale: #{ value: 1.0, min: 0.01, max: 20.0, caption: "Palette Scale", hint: "How many times the palette repeats." },
 };
 
 const INFO = #{ title: "Hillshade", description: "The field's value for the palette, its gradient a surface lit by a directional light." };

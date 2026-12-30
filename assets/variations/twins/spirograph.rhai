@@ -8,47 +8,47 @@ const PARAMS = #{
     a: #{
         value: 3.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Outer-wheel radius.",
+        hint: "The size of the outer wheel.",
     },
     b: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "Inner-wheel radius.",
+        hint: "The size of the inner wheel.",
     },
     d: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "D",
-        hint: "Pen-arm length added to the output.",
+        hint: "How far the pen is from the wheel's center.",
     },
     c1: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "C1",
-        hint: "X-axis amplitude of the inner-wheel cosine term.",
+        hint: "How far the loops reach along X.",
     },
     c2: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "C2",
-        hint: "Y-axis amplitude of the inner-wheel sine term.",
+        hint: "How far the loops reach along Y.",
     },
     tmin: #{
         value: -1.0, min: -100.0, max: 100.0, free: true,
         caption: "T Min",
-        hint: "Minimum value of the random parameter `t`.",
+        hint: "Where the curve starts.",
     },
     tmax: #{
         value: 1.0, min: -100.0, max: 100.0, free: true,
         caption: "T Max",
-        hint: "Maximum value of the random parameter `t`.",
+        hint: "Where the curve ends.",
     },
     ymin: #{
         value: -1.0, min: -100.0, max: 100.0, free: true,
         caption: "Y Min",
-        hint: "Minimum random Y offset added to both output coordinates.",
+        hint: "Where the band's lower edge is.",
     },
     ymax: #{
         value: 1.0, min: -100.0, max: 100.0, free: true,
         caption: "Y Max",
-        hint: "Maximum random Y offset added to both output coordinates.",
+        hint: "Where the band's upper edge is.",
     },
 };
 

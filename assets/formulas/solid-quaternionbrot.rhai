@@ -24,11 +24,11 @@
 // the product n times over).
 
 const PARAMS = #{
-    power: #{ value: 2.0, min: 2.0, max: 8.0, caption: "Power", hint: "The n of q^n + c: Bristor's are 2 and 3" },
-    julia: #{ value: 0, caption: "Variant", choices: ["Mandelbrot", "Julia"], hint: "The Mandelbrot set (c the point) or a Julia set (c the constant below)" },
-    c: #{ value: quat(-0.2, 0.65, 0.0, 0.0), caption: "Julia C", hint: "The Julia set's constant, scalar part first. Bristor's for q^2 + c is (-0.2, 0.65, 0, 0), for q^3 + c (0.35, 0.62, 0, 0)" },
-    roll: #{ value: 0.0, min: -180.0, max: 180.0, caption: "Section Roll", hint: "Degrees: the 3D window into the 4D iteration turns from j toward k" },
-    w: #{ value: 0.0, min: -2.0, max: 2.0, caption: "Section Offset", hint: "How far the window sits along the axis it hides: 0 is the plane's set turned about its real axis" },
+    power: #{ value: 2.0, min: 2.0, max: 8.0, caption: "Power", hint: "The power in the formula. 2 and 3 are the originals." },
+    julia: #{ value: 0, caption: "Variant", choices: ["Mandelbrot", "Julia"], hint: "Which solid to draw. Julia uses the numbers below." },
+    c: #{ value: quat(-0.2, 0.65, 0.0, 0.0), caption: "Julia C", hint: "Reshapes the Julia solid. Bristor's are (-0.2, 0.65, 0, 0) for power 2 and (0.35, 0.62, 0, 0) for power 3." },
+    roll: #{ value: 0.0, min: -180.0, max: 180.0, caption: "Section Roll", hint: "Turns the view into the fourth dimension." },
+    w: #{ value: 0.0, min: -2.0, max: 2.0, caption: "Section Offset", hint: "Which slice of the four-dimensional solid is shown. 0 is the plane's own set, turned around its axis." },
 };
 
 const INFO = #{ title: "Quaternionbrot (Rhai)", radius: 2.5 };

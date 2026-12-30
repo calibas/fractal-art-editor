@@ -11,7 +11,7 @@ const PARAMS = #{
     radius: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Radius",
-        hint: "Radial scale on the spiral magnitude.",
+        hint: "How large the spiral is.",
     },
 };
 

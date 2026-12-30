@@ -16,27 +16,27 @@ const PARAMS = #{
     radius: #{
         value: 1.0, min: 0.0, max: 10.0, free: true,
         caption: "Radius",
-        hint: "Outer radius of the shell in world units.",
+        hint: "The size of the ball.",
     },
     thickness: #{
         value: 0.1, min: 0.0, max: 1.0,
         caption: "Thickness",
-        hint: "Shell depth as a fraction of the radius: samples land volumetrically uniform between radius·(1−thickness) and radius. 0 = infinitely thin surface, 1 = solid ball.",
+        hint: "How deep the ball is filled. 0 is a thin surface, 1 a solid ball.",
     },
     cx: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "Center X",
-        hint: "World-space X of the sphere center.",
+        hint: "Moves the ball along X.",
     },
     cy: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "Center Y",
-        hint: "World-space Y of the sphere center.",
+        hint: "Moves the ball along Y.",
     },
     cz: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "Center Z",
-        hint: "World-space Z of the sphere center.",
+        hint: "Moves the ball along Z.",
     },
 };
 

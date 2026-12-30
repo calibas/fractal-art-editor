@@ -12,12 +12,12 @@ const PARAMS = #{
     a: #{
         value: 0.2, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Per-sector angular offset — the parity-based mirror is shifted by ±a.",
+        hint: "How far neighboring slices are turned apart.",
     },
     num: #{
         value: 1, min: 1, max: 50,
         caption: "N",
-        hint: "Number of angular sectors. Higher = finer kaleidoscope.",
+        hint: "How many slices there are.",
     },
 };
 

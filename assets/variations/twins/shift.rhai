@@ -12,17 +12,17 @@ const PARAMS = #{
     shift_x: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Shift X",
-        hint: "X-axis shift amount (in the rotated frame).",
+        hint: "How far points are moved along X, after the turn.",
     },
     shift_y: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Shift Y",
-        hint: "Y-axis shift amount (in the rotated frame).",
+        hint: "How far points are moved along Y, after the turn.",
     },
     angle: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Angle (deg)",
-        hint: "Rotation angle of the shift vector, in degrees.",
+        hint: "Which way points are moved.",
     },
 };
 

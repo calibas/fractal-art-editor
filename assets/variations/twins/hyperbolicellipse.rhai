@@ -8,7 +8,7 @@ const PARAMS = #{
     a: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Frequency multiplier on Y in the cos/sin arguments.",
+        hint: "How closely the waves are packed along Y.",
     },
 };
 

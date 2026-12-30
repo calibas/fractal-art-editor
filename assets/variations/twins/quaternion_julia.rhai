@@ -10,57 +10,57 @@ const PARAMS = #{
     cx: #{
         value: -0.2, min: -2.0, max: 2.0,
         caption: "Constant X",
-        hint: "Vector-i component of the Julia constant quaternion c.",
+        hint: "Reshapes the Julia set: the x part of its number c.",
     },
     cy: #{
         value: 0.4, min: -2.0, max: 2.0,
         caption: "Constant Y",
-        hint: "Vector-j component of c.",
+        hint: "Reshapes the Julia set: the y part of its number c.",
     },
     cz: #{
         value: 0.0, min: -2.0, max: 2.0,
         caption: "Constant Z",
-        hint: "Vector-k component of c. 3D only.",
+        hint: "Reshapes the Julia set: the z part of its number c. 3D only.",
     },
     cw: #{
         value: 0.0, min: -2.0, max: 2.0,
         caption: "Constant W",
-        hint: "Scalar component of c (drives the 4th dimension). 3D only.",
+        hint: "Reshapes the Julia set in the fourth dimension: the plain part of its number c. 3D only.",
     },
     power: #{
         value: 2, min: -16, max: 16,
         caption: "Power (N)",
-        hint: "The Julia power n: q^n + c forward, or the n-branch root (q-c)^(1/n) inverse. n=2 quadratic (rabbit), n=3 cubic, etc. |n| sets the number of inverse root branches.",
+        hint: "The power in the formula: 2 is the classic. It also sets how many arms the shape has.",
     },
     dist: #{
         value: 1.0, min: -4.0, max: 4.0, free: true,
         caption: "Distance",
-        hint: "Radial exponent multiplier for the inverse root: magnitude = |q-c|^(dist/n). 1.0 = the true n-th root (real Julia set); other values distort radially (the flam3 `julian` effect). No effect on the forward map.",
+        hint: "How the distance from the center is stretched. 1 is the true Julia set. For Inverse only.",
     },
     projection: #{
         value: 0, min: 0, max: 2, free: true,
         caption: "Projection",
-        hint: "How the 4D result maps to the plotted 3D point (3D only). 0 = Vector (drop w), 1 = Depth (surface w as z; z and w swap), 2 = Perspective (divide xyz by 1-w). The return both plots AND feeds forward, so each mode is effectively a different attractor.",
+        hint: "How four dimensions become three: 0 leaves W out, 1 shows it as Z, 2 as perspective. Each gives a different shape.",
     },
     inverse: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Inverse (Julia set)",
-        hint: "0 = forward q^n + c (an IFS attractor, NOT a Julia set under the chaos game). 1 = inverse (q - c)^(1/n) with a random branch: the Inverse Iteration Method, which converges to the actual Julia set. Use inverse=1 with an identity affine and weight 1.0.",
+        hint: "1 draws the true Julia set; use it with a plain transform of weight 1. 0 runs the formula forward, which gives another shape.",
     },
     w_color: #{
         value: 0.0, min: 0.0, max: 8.0,
         caption: "Color by W",
-        hint: "0 = off. >0 = write a palette index from the 4th coordinate (3D: fract(w * scale); 2D: fract(|z| * scale)), revealing the hidden dimension as COLOR without altering the attractor. Needs the transform's direct_color > 0.",
+        hint: "Colors by the fourth dimension. 0 is off. Needs the transform's Direct Color above 0.",
     },
     w_bright: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Brightness by W",
-        hint: "0 = off. Scales the sample's palette color by (1 + w_bright*w): positive = high-w structure glows brighter (feeds the Glow post-effect nicely), negative = it dims. Hue-preserving; 3D only. Needs the transform's direct_color > 0.",
+        hint: "Brightens or darkens by the fourth dimension. 0 is off. 3D only. Needs the transform's Direct Color above 0.",
     },
     w_sat: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Saturation by W",
-        hint: "0 = off. Shifts the sample's color saturation by (1 + w_sat*w) around its luminance: negative w_sat washes high-w structure toward gray, >1 total over-saturates. Hue-preserving; 3D only. Needs the transform's direct_color > 0.",
+        hint: "Makes colors stronger or grayer by the fourth dimension. 0 is off. 3D only. Needs the transform's Direct Color above 0.",
     },
 };
 

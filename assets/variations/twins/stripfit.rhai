@@ -12,7 +12,7 @@ const PARAMS = #{
     dx: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "DX",
-        hint: "Per-strip horizontal shift amount (scaled by `-0.5` internally).",
+        hint: "How far each strip is moved sideways.",
     },
 };
 

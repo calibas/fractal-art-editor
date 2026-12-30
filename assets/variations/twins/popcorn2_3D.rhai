@@ -14,22 +14,22 @@ const PARAMS = #{
     popcorn2_3D_x: #{
         value: 0.1, min: -10.0, max: 10.0, free: true,
         caption: "X",
-        hint: "X-axis sine amplitude (multiplies `sin(tan(c · y))` in the X output).",
+        hint: "How strong the waves are along X.",
     },
     popcorn2_3D_y: #{
         value: 0.1, min: -10.0, max: 10.0, free: true,
         caption: "Y",
-        hint: "Y-axis sine amplitude (multiplies `sin(tan(c · x))` in the Y output).",
+        hint: "How strong the waves are along Y.",
     },
     popcorn2_3D_z: #{
         value: 0.1, min: -10.0, max: 10.0, free: true,
         caption: "Z",
-        hint: "Z-axis amplitude on the secondary `sin(tan(c)) · temp_tz` term.",
+        hint: "How strong the waves are along Z.",
     },
     popcorn2_3D_c: #{
         value: 3.0, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "Frequency multiplier inside `tan(c · coord)` for the XY modulators and `tan(c)` for the Z term.",
+        hint: "How closely the waves are packed.",
     },
 };
 

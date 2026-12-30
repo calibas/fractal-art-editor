@@ -19,14 +19,14 @@
 // (1 - t)^(n - k), so no array holds the orbit.
 
 const PARAMS = #{
-    step: #{ value: 0, caption: "Step", choices: ["Z^n + C", "sin Z + C sin Z", "cos Z + C cos Z", "exp(Z^2) + C", "inv(sinh Z) + C inv(sinh Z)", "C inv(sinh Z) cosh Z"], hint: "Which of Halayka's steps the orbits take" },
-    c: #{ value: quat(0.3, 0.5, 0.4, 0.2), caption: "C", hint: "The constant, scalar part first: Halayka's (0.3, 0.5, 0.4, 0.2)" },
-    power: #{ value: 2.0, min: 2.0, max: 8.0, caption: "Power", hint: "The n of Z^n + C (the paper's figures 1 to 4 are 2 to 5)" },
-    threshold: #{ value: 4.0, min: 1.0, max: 16.0, caption: "Threshold", hint: "An orbit whose |Z| passes it escapes, and draws no path" },
-    iterations: #{ value: 8, min: 1, max: 16, caption: "Iterations", hint: "How many steps each orbit takes: its path's control points, one more" },
-    box: #{ value: 1.5, min: 0.1, max: 4.0, caption: "Box", hint: "The half-width of the box the paths start in (Halayka's -1.5 to 1.5)" },
-    spacing: #{ value: 0.05, min: 0.0, max: 0.5, caption: "Lattice", hint: "The spacing of the paths' starting points: Halayka's lattice. 0 starts them anywhere, a haze rather than fibers" },
-    length: #{ value: 0.2, min: 0.01, max: 0.95, caption: "Path Length", hint: "How much of each path is drawn, from its start (Halayka's 0.2)" },
+    step: #{ value: 0, caption: "Step", choices: ["Z^n + C", "sin Z + C sin Z", "cos Z + C cos Z", "exp(Z^2) + C", "inv(sinh Z) + C inv(sinh Z)", "C inv(sinh Z) cosh Z"], hint: "Which formula the paths follow." },
+    c: #{ value: quat(0.3, 0.5, 0.4, 0.2), caption: "C", hint: "Reshapes the solid. The original is (0.3, 0.5, 0.4, 0.2)." },
+    power: #{ value: 2.0, min: 2.0, max: 8.0, caption: "Power", hint: "The power in the formula. For Z^n + C." },
+    threshold: #{ value: 4.0, min: 1.0, max: 16.0, caption: "Threshold", hint: "How far a point may go before its path is left out." },
+    iterations: #{ value: 8, min: 1, max: 16, caption: "Iterations", hint: "How many steps each path has. More makes longer, more winding paths." },
+    box: #{ value: 1.5, min: 0.1, max: 4.0, caption: "Box", hint: "The size of the box the paths start in, from its center to its side." },
+    spacing: #{ value: 0.05, min: 0.0, max: 0.5, caption: "Lattice", hint: "How far apart the paths start. 0 starts them anywhere, for a haze instead of threads." },
+    length: #{ value: 0.2, min: 0.01, max: 0.95, caption: "Path Length", hint: "How much of each path is drawn, from its start." },
 };
 
 const INFO = #{ title: "Escape Paths (Rhai)", name: "rhai_escape_paths" };

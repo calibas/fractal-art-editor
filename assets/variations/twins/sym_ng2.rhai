@@ -9,12 +9,12 @@ const PARAMS = #{
     stepx: #{
         value: 2.0, min: -100.0, max: 100.0, free: true,
         caption: "stepx",
-        hint: "Network-symmetry parameter (see JWildfire SymNetG2).",
+        hint: "How far apart the copies are, along X.",
     },
     stepy: #{
         value: 2.0, min: -100.0, max: 100.0, free: true,
         caption: "stepy",
-        hint: "Network-symmetry parameter (see JWildfire SymNetG2).",
+        hint: "How far apart the copies are, along Y.",
     },
 };
 

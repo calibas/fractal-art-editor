@@ -14,77 +14,77 @@ const PARAMS = #{
     translateX: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Translate X",
-        hint: "X-axis translation (added to the final output).",
+        hint: "Moves the result along X.",
     },
     translateY: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Translate Y",
-        hint: "Y-axis translation.",
+        hint: "Moves the picture along Y.",
     },
     translateZ: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Translate Z",
-        hint: "Z-axis translation (3D only).",
+        hint: "Moves the picture along Z. 3D only.",
     },
     scaleX: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale X",
-        hint: "X-axis scale (multiplies x before rotation).",
+        hint: "Stretches the picture along X.",
     },
     scaleY: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale Y",
-        hint: "Y-axis scale.",
+        hint: "Stretches the picture along Y.",
     },
     scaleZ: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale Z",
-        hint: "Z-axis scale.",
+        hint: "Stretches the picture along Z.",
     },
     rotateX: #{
         value: 0.0, min: -360.0, max: 360.0, free: true, type: "angle",
         caption: "Rotate X",
-        hint: "Rotation around the X axis (pitch), in degrees.",
+        hint: "Turns the picture around the X axis.",
     },
     rotateY: #{
         value: 0.0, min: -360.0, max: 360.0, free: true, type: "angle",
         caption: "Rotate Y",
-        hint: "Rotation around the Y axis (yaw), in degrees.",
+        hint: "Turns the picture around the Y axis.",
     },
     rotateZ: #{
         value: 0.0, min: -360.0, max: 360.0, free: true, type: "angle",
         caption: "Rotate Z",
-        hint: "Rotation around the Z axis (roll), in degrees.",
+        hint: "Turns the picture around the Z axis.",
     },
     shearXY: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Shear XY",
-        hint: "Shear factor applied to Y in the X output.",
+        hint: "Slants X by Y.",
     },
     shearXZ: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Shear XZ",
-        hint: "Shear factor applied to Z in the X output.",
+        hint: "Slants X by Z.",
     },
     shearYX: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Shear YX",
-        hint: "Shear factor applied to X in the Y output.",
+        hint: "Slants Y by X.",
     },
     shearYZ: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Shear YZ",
-        hint: "Shear factor applied to Z in the Y output.",
+        hint: "Slants Y by Z.",
     },
     shearZX: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Shear ZX",
-        hint: "Shear factor applied to X in the Z output.",
+        hint: "Slants Z by X.",
     },
     shearZY: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Shear ZY",
-        hint: "Shear factor applied to Y in the Z output.",
+        hint: "Slants Z by Y.",
     },
 };
 

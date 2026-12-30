@@ -18,12 +18,12 @@ const PARAMS = #{
     xpand: #{
         value: 0.25, min: -10.0, max: 10.0, free: true,
         caption: "Xpand",
-        hint: "How aggressively each step is pulled toward a cube vertex. Up through ±1 the response is linear (`fill = xpand × 0.5`); past that it follows `sqrt(xpand) × 0.5` so the lattice doesn't blow out at large values.",
+        hint: "How far each step is pulled toward a cube corner. Past 1 the pull grows more slowly.",
     },
     style: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Style",
-        hint: "Angular warp on the per-axis weights derived from `cos(atan2(x, z))` and `sin(atan2(y, z))`. 0 disables the warp (per-axis weights are exactly 1); positive values soften the lattice along Z. `|style| > 1` introduces a secondary compression on the average XY/Z response.",
+        hint: "Bends the lattice. 0 is off; positive values soften it along Z, and past 1 it is squeezed as well.",
     },
 };
 

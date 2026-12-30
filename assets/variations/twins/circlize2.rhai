@@ -12,7 +12,7 @@ const PARAMS = #{
     hole: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Hole",
-        hint: "Center-hole radial offset (folded into the weighted radius).",
+        hint: "Opens a hole in the middle.",
     },
 };
 

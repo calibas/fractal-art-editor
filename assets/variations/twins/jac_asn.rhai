@@ -15,17 +15,17 @@ const PARAMS = #{
     jac_asn_kr: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Modulus Real",
-        hint: "Real part of the elliptic modulus k. Together with `jac_asn_ki` defines the complex modulus used by the Jacobi inverse.",
+        hint: "Reshapes the pattern: the real part of its number k.",
     },
     jac_asn_ki: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Modulus Imag",
-        hint: "Imaginary part of the elliptic modulus k.",
+        hint: "Reshapes the pattern: the imaginary part of its number k.",
     },
     jac_asn_type: #{
         value: 1, choices: ["Inverse DN", "Inverse SN", "Inverse CN", "Inverse SC", "Inverse DN (swap)", "Inverse SN (swap)", "Inverse CN (swap)", "Inverse SC (swap)"],
         caption: "Type",
-        hint: "Which inverse Jacobi function to compute. The `(swap)` variants additionally swap the modulus and phi after the initial branch — same function-kind axis, different parameter roles.",
+        hint: "Which of the inverse elliptic functions is used. The ones marked (swap) trade the roles of its two inputs, for other shapes.",
     },
 };
 

@@ -11,12 +11,12 @@ const PARAMS = #{
     frequency: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Frequency",
-        hint: "How many full turns the helix makes per unit of Z.",
+        hint: "How many turns the helix makes for its height.",
     },
     width: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Width",
-        hint: "Radius of the helical winding around the Z axis.",
+        hint: "How wide the helix is.",
     },
 };
 

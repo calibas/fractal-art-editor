@@ -7,27 +7,27 @@ const PARAMS = #{
     cellsize: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Cell Size",
-        hint: "Width of each grid cell — the plane is divided into cells of this size, each becoming a bubble.",
+        hint: "How large each cell is. Every cell becomes a bubble.",
     },
     space: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "Space",
-        hint: "Gap between cells. 0 = no gap; positive values push the bubbles apart.",
+        hint: "How much space is left between the bubbles.",
     },
     gain: #{
         value: 1.0, min: -5.0, max: 5.0, free: true,
         caption: "Gain",
-        hint: "How strongly each bubble wraps its contents inward.",
+        hint: "How strongly each bubble bulges.",
     },
     inner_twist: #{
         value: 0.0, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Inner Twist",
-        hint: "Rotation applied at the center of each bubble.",
+        hint: "How far each bubble is twisted in its middle.",
     },
     outer_twist: #{
         value: 0.0, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Outer Twist",
-        hint: "Rotation applied at the edge of each bubble.",
+        hint: "How far each bubble is twisted at its edge.",
     },
 };
 

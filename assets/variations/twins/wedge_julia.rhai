@@ -10,22 +10,22 @@ const PARAMS = #{
     power: #{
         value: 7.0, min: -20.0, max: 20.0, free: true,
         caption: "Power",
-        hint: "Number of Julia branches. Higher = more arms.",
+        hint: "How many arms there are.",
     },
     dist: #{
         value: 0.2, min: -10.0, max: 10.0, free: true,
         caption: "Distance",
-        hint: "Radial distance scaling — pushes arms inward or outward.",
+        hint: "Pushes the wedges outward or inward.",
     },
     count: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "Count",
-        hint: "Number of wedge sectors around the center.",
+        hint: "How many slices there are.",
     },
     angle: #{
         value: 0.3, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Angle",
-        hint: "Wedge sector rotation.",
+        hint: "How wide the gaps between the slices are.",
     },
 };
 

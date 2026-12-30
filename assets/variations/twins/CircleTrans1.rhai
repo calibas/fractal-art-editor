@@ -11,27 +11,27 @@ const PARAMS = #{
     Sc: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Cell size — each cell occupies a `2·Sc × 2·Sc` region.",
+        hint: "The cell's size, from its middle to its side.",
     },
     Dens: #{
         value: 0.5, min: 0.0, max: 1.0, free: true,
         caption: "Density",
-        hint: "Per-cell density threshold (probability that a cell is 'active' and triggers resampling).",
+        hint: "How many of the cells have a circle.",
     },
     X: #{
         value: 10.0, min: -100.0, max: 100.0, free: true,
         caption: "X",
-        hint: "X coordinate of the halfway-translate target point. Also bounds the resample rectangle (`|X|`).",
+        hint: "The point that points are drawn halfway toward: its X. It also sets how wide the filled area is.",
     },
     Y: #{
         value: 10.0, min: -100.0, max: 100.0, free: true,
         caption: "Y",
-        hint: "Y coordinate of the halfway-translate target point. Also bounds the resample rectangle.",
+        hint: "The point that points are drawn halfway toward: its Y. It also sets how tall the filled area is.",
     },
     Seed: #{
         value: 0, min: -1000, max: 1000,
         caption: "Seed",
-        hint: "Hash seed for the per-cell deterministic noise.",
+        hint: "Another number gives another pattern.",
     },
 };
 

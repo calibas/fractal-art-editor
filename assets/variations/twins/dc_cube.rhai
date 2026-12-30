@@ -14,47 +14,47 @@ const PARAMS = #{
     x: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X Scale",
-        hint: "X-axis output scale.",
+        hint: "How wide the picture is.",
     },
     y: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y Scale",
-        hint: "Y-axis output scale.",
+        hint: "How tall the picture is.",
     },
     z: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Z Scale",
-        hint: "Z-axis output scale (3D only).",
+        hint: "How deep the picture is. 3D only.",
     },
     c1: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Color +X",
-        hint: "Color (clamped to [0, 1]) written when the +X face is picked.",
+        hint: "The palette position of the side facing +X.",
     },
     c2: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Color -X",
-        hint: "Color (clamped to [0, 1]) written when the -X face is picked.",
+        hint: "The palette position of the side facing −X.",
     },
     c3: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Color +Y",
-        hint: "Color (clamped to [0, 1]) written when the +Y face is picked.",
+        hint: "The palette position of the side facing +Y.",
     },
     c4: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Color -Y",
-        hint: "Color (clamped to [0, 1]) written when the -Y face is picked.",
+        hint: "The palette position of the side facing −Y.",
     },
     c5: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Color +Z",
-        hint: "Color (clamped to [0, 1]) written when the +Z face is picked.",
+        hint: "The palette position of the side facing +Z.",
     },
     c6: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Color -Z",
-        hint: "Color (clamped to [0, 1]) written when the -Z face is picked.",
+        hint: "The palette position of the side facing −Z.",
     },
 };
 

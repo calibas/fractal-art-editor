@@ -22,52 +22,52 @@ const PARAMS = #{
     density_pixels: #{
         value: 1000000, min: 100, max: 10000000, free: true,
         caption: "Density Pixels",
-        hint: "Discrete grid resolution.",
+        hint: "How fine the picture is. Lower shows square pixels.",
     },
     time: #{
         value: 0.0, min: -10000.0, max: 10000.0, free: true,
         caption: "Time",
-        hint: "Animation parameter. Drives the per-iteration rotation matrices and the circuit phase.",
+        hint: "Moves the pattern.",
     },
     rate: #{
         value: 0.8, min: 0.0, max: 5.0, free: true,
         caption: "Rate",
-        hint: "Time scaling. Multiplies `time · 0.01` to derive the inner phase N.",
+        hint: "How fast the pattern moves with Time.",
     },
     intensity: #{
         value: 0.9, min: 0.0, max: 5.0, free: true,
         caption: "Intensity",
-        hint: "Brightness scalar applied to the per-formula color mix.",
+        hint: "How bright the pattern is.",
     },
     focus: #{
         value: 0.6, min: 0.0, max: 5.0, free: true,
         caption: "Focus",
-        hint: "Depth-of-field-like blur. Multiplies the per-sample pixel offset; higher = more visible per-pixel jitter.",
+        hint: "How blurred the picture is.",
     },
     pulse: #{
         value: 1.5, min: 0.0, max: 10.0, free: true,
         caption: "Pulse",
-        hint: "Color cycle rate. Multiplies the time term in the per-iteration color mod.",
+        hint: "How fast the colors change with Time.",
     },
     glow: #{
         value: 0.0, min: 0.0, max: 5.0, free: true,
         caption: "Glow",
-        hint: "Initial value of the local `S` accumulator (`S₀ = (101 + glow) · intensity`).",
+        hint: "How bright the glow is.",
     },
     loops: #{
         value: 1, min: 1, max: 10, free: true,
         caption: "Loops",
-        hint: "Outer (anti-alias) loop count. **GPU-clamped to ≤ 10.** Inner `formula` loop count also follows: each AA sample re-runs the 11-iter formula with K = floor(loops/4 + floor(5·zoom)) inner iters.",
+        hint: "How smooth the picture is. Higher is slower. Above 10 acts as 10.",
     },
     zoom: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "Zoom",
-        hint: "Zoom factor. Also gates the inner formula loop count (`K = floor(loops/4 + floor(5·zoom))`).",
+        hint: "Zooms the pattern. Higher also adds detail.",
     },
     gradient: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Gradient",
-        hint: "JWildfire color output mode. **Only mode 0 honored.**",
+        hint: "Does nothing here. Kept so JWildfire flames load.",
     },
 };
 

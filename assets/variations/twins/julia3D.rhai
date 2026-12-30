@@ -10,7 +10,7 @@ const PARAMS = #{
     power: #{
         value: 2, min: -10, max: 10, free: true,
         caption: "Power",
-        hint: "Number of branches in the 3D Julia output. Higher = more arms; negative values flip the rotation.",
+        hint: "How many arms there are. Negative values turn them the other way.",
     },
 };
 

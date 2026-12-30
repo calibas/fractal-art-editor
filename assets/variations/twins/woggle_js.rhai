@@ -12,7 +12,7 @@ const PARAMS = #{
     m: #{
         value: 2, min: 2, max: 12,
         caption: "M",
-        hint: "Number of tiles (2-12). Each iteration samples one of `m` evenly-spaced angles.",
+        hint: "How many tiles go around, from 2 to 12.",
     },
 };
 

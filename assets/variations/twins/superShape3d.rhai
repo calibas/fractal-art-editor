@@ -17,82 +17,82 @@ const PARAMS = #{
     rho: #{
         value: 9.9, min: -100.0, max: 100.0, free: true,
         caption: "Rho",
-        hint: "Range for uniform random sampling of the ρ angle, which runs over `[0, rho · 2/π]` radians. Larger values sweep through more of the shape per iteration.",
+        hint: "How much of the shape is drawn, along its first angle.",
     },
     phi: #{
         value: 2.5, min: -100.0, max: 100.0, free: true,
         caption: "Phi",
-        hint: "Range for the φ angle, sampled in `[-phi, phi] · 2/π` radians.",
+        hint: "How much of the shape is drawn, along its second angle.",
     },
     m1: #{
         value: 6.0, min: -50.0, max: 50.0, free: true,
         caption: "M1",
-        hint: "Petal count for the ρ-axis Gielis shape — controls rotational symmetry. Higher values produce more spokes.",
+        hint: "How many lobes the shape has around its first angle.",
     },
     m2: #{
         value: 3.0, min: -50.0, max: 50.0, free: true,
         caption: "M2",
-        hint: "Petal count for the φ-axis Gielis shape.",
+        hint: "How many lobes the shape has around its second angle.",
     },
     a1: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A1",
-        hint: "Cosine-term width scaling for the ρ-axis shape. Smaller values pinch the cos-side petals narrower.",
+        hint: "Stretches one side of each lobe, around the first angle.",
     },
     a2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A2",
-        hint: "Cosine-term width scaling for the φ-axis shape.",
+        hint: "Stretches one side of each lobe, around the second angle.",
     },
     b1: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "B1",
-        hint: "Sine-term width scaling for the ρ-axis shape.",
+        hint: "Stretches the other side of each lobe, around the first angle.",
     },
     b2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "B2",
-        hint: "Sine-term width scaling for the φ-axis shape.",
+        hint: "Stretches the other side of each lobe, around the second angle.",
     },
     n1_1: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "N1.1",
-        hint: "Outer exponent for the ρ-axis shape: final radius is `pr^(-1/n1_1)`. Controls overall radial blow-up — small values produce sharp spikes, larger values rounder shapes.",
+        hint: "How puffy or sharp the shape is around its first angle. Small gives spikes, large is rounder.",
     },
     n1_2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "N1.2",
-        hint: "Outer exponent for the φ-axis shape.",
+        hint: "How puffy or sharp the shape is around its second angle.",
     },
     n2_1: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "N2.1",
-        hint: "Cosine-term exponent for the ρ-axis shape — controls petal sharpness on the cos side.",
+        hint: "Changes one side of each lobe, around the first angle.",
     },
     n2_2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "N2.2",
-        hint: "Cosine-term exponent for the φ-axis shape.",
+        hint: "Changes one side of each lobe, around the second angle.",
     },
     n3_1: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "N3.1",
-        hint: "Sine-term exponent for the ρ-axis shape — controls petal sharpness on the sin side.",
+        hint: "Changes the other side of each lobe, around the first angle.",
     },
     n3_2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "N3.2",
-        hint: "Sine-term exponent for the φ-axis shape.",
+        hint: "Changes the other side of each lobe, around the second angle.",
     },
     spiral: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Spiral",
-        hint: "Spiral phase advance: `r1` is incremented by `spiral · ρ`, producing a linear radial growth with angle. 0 disables.",
+        hint: "Winds the shape outward into a spiral. 0 is off.",
     },
     toroidmap: #{
         value: false,
         caption: "Toroidal",
-        hint: "When on, toroidal projection (`cos·(r1 + r2·cos)`, etc.). When off, spherical product (`r1·r2·cos·cos`, etc.). Both modes use `r2·sin(φ)` for Z.",
+        hint: "Bends the shape into a ring. Off, it is a ball.",
     },
 };
 

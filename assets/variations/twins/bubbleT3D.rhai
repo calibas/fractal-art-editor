@@ -17,32 +17,32 @@ const PARAMS = #{
     number_of_stripes: #{
         value: 0, min: -50, max: 50,
         caption: "Number of Stripes",
-        hint: "Number of angular stripe sectors around the XY plane. 0 disables stripes entirely. Negative value inverts the stripe pattern (swap drawn vs blanked sectors).",
+        hint: "How many stripes go around. 0 is none; a negative number swaps stripes and gaps.",
     },
     ratio_of_stripes: #{
         value: 1.0, min: 0.01, max: 1.99, free: true,
         caption: "Ratio of Stripes",
-        hint: "Width fraction of the drawn stripe within each sector, clamped to [0.01, 1.99]. 1.0 = stripes and gaps are equal width.",
+        hint: "How wide the stripes are. At 1, stripes and gaps are the same.",
     },
     angle_of_hole: #{
         value: 0.0, min: -180.0, max: 180.0, free: true, type: "angle",
         caption: "Angle of Hole",
-        hint: "Full opening angle of the Z-axis hole (half of it either side of the axis). Negative value inverts which side of the hole is drawn vs blanked.",
+        hint: "How wide the hole along the Z axis is. A negative value keeps the hole and removes the rest.",
     },
     exponent_z: #{
         value: 1.0, min: 0.1, max: 10.0, free: true,
         caption: "Exponent Z",
-        hint: "Z-axis bubble shape exponent. 1.0 = standard inversion; smaller values flatten the bubble, larger values elongate it.",
+        hint: "How tall the bubble is. 1 is round, less is flatter, more is longer.",
     },
     symmetry_z: #{
         value: false,
         caption: "Symmetry Z",
-        hint: "When on, mirror the Z hole symmetrically across the XY plane (clamps `|angle_of_hole|` to < 180°). When off, apply the hole to only one Z-pole.",
+        hint: "Cuts the hole at both ends of the bubble. Off, at one end only.",
     },
     modus_blur: #{
         value: false,
         caption: "Modus Blur",
-        hint: "When on, smooth-blend the stripe/hole interior via angular rotation. When off, hard-cutout (zero out). Only effective on the Z hole when `exponent_z == 1`; otherwise falls back to hard cutout regardless.",
+        hint: "Blurs the hole's inside instead of cutting it out. For the Z hole, it needs a Z exponent of 1.",
     },
 };
 

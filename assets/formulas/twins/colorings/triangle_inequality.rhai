@@ -6,12 +6,12 @@ const PARAMS = #{
     scale: #{
         value: 1.0, min: 0.01, max: 20.0,
         caption: "Scale",
-        hint: "Palette distance per unit of averaged TIA value.",
+        hint: "How fast the palette moves with the average.",
     },
     deband: #{
         value: 0, choices: ["Off", "On"],
         caption: "Deband",
-        hint: "Blends the mean with and without the orbit's last term by how far through its last step the orbit escaped, so the color moves smoothly across an iteration boundary instead of stepping (Ultra Fractal's smoothing of its Triangle Inequality Average). Works with the escape radius: the larger the bailout, the more terms there are to blend.",
+        hint: "Smooths the steps between iteration bands. A larger escape radius makes it smoother still.",
     },
 };
 

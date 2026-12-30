@@ -12,12 +12,12 @@ const PARAMS = #{
     angle: #{
         value: 0.62, min: -10.0, max: 10.0, free: true,
         caption: "Angle",
-        hint: "Tilt of the projection plane (in units of π/2). 0 = parallel (no perspective); 1 = perpendicular.",
+        hint: "How far the picture is tilted away from you, in quarter turns. 0 is flat.",
     },
     dist: #{
         value: 2.2, min: -10.0, max: 10.0, free: true,
         caption: "Dist",
-        hint: "Viewing distance from the projection plane. Larger = milder perspective effect.",
+        hint: "How far away the picture is seen from. Farther gives a milder perspective.",
     },
 };
 

@@ -14,19 +14,19 @@
 const PARAMS = #{
     feed: #{
         value: 0.0545, min: 0.0, max: 0.11, caption: "Feed (F)",
-        hint: "Rate at which A is replenished. With kill, selects the pattern class: the interesting band is roughly 0.01–0.07.",
+        hint: "How fast A is added. With Kill, it picks the pattern: 0.01 to 0.07 is the interesting range.",
     },
     kill: #{
         value: 0.062, min: 0.0, max: 0.073, caption: "Kill (k)",
-        hint: "Rate at which B is removed. Small changes cross between spots, worms and mazes; most of the plane outside 0.04–0.07 decays to empty.",
+        hint: "How fast B is removed. Small changes turn spots into worms and mazes; outside 0.04 to 0.07 most pictures go empty.",
     },
     diffusion_a: #{
         value: 1.0, min: 0.0, max: 1.0, caption: "Diffusion A",
-        hint: "How fast A spreads. 1.0 is the standard scheme; the explicit solver is unstable above it at dt = 1.",
+        hint: "How fast A spreads. 1 is the classic and the highest that works at a time step of 1.",
     },
     diffusion_b: #{
         value: 0.5, min: 0.0, max: 1.0, caption: "Diffusion B",
-        hint: "How fast B spreads. The A:B ratio sets the feature size; equal rates give no pattern at all.",
+        hint: "How fast B spreads. Half of A's is the classic; if they are equal, no pattern forms.",
     },
 };
 const INFO = #{

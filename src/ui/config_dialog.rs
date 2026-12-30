@@ -15,11 +15,11 @@ pub fn render_config_dialog_content(
     ui.separator();
 
     ui.horizontal(|ui| {
-        if ui.button(t!("config_dialog.export_clipboard")).clicked() {
+        if ui.button(t!("config_dialog.export_clipboard")).on_hover_text(t!("config_dialog.export_clipboard_tip")).clicked() {
             *config_export_json = Some(String::new()); // Will be filled in app.rs
         }
 
-        if ui.button(t!("config_dialog.save_as_fflame")).clicked() {
+        if ui.button(t!("config_dialog.save_as_fflame")).on_hover_text(t!("config_dialog.save_as_fflame_tip")).clicked() {
             *config_save_file = true;
         }
     });
@@ -37,7 +37,7 @@ pub fn render_config_dialog_content(
         });
 
     ui.horizontal(|ui| {
-        if ui.button(t!("config_dialog.import")).clicked() && !config_json_buffer.is_empty() {
+        if ui.button(t!("config_dialog.import")).on_hover_text(t!("config_dialog.import_tip")).clicked() && !config_json_buffer.is_empty() {
             *config_import_json = Some(config_json_buffer.clone());
         }
 
@@ -45,7 +45,7 @@ pub fn render_config_dialog_content(
             config_json_buffer.clear();
         }
 
-        if ui.button(t!("config_dialog.load_fflame")).clicked() {
+        if ui.button(t!("config_dialog.load_fflame")).on_hover_text(t!("config_dialog.load_fflame_tip")).clicked() {
             *config_load_file = true;
         }
     });
@@ -53,10 +53,10 @@ pub fn render_config_dialog_content(
     ui.separator();
     ui.label(t!("config_dialog.import_flame_xml_heading"));
     ui.horizontal(|ui| {
-        if ui.button(t!("config_dialog.load_flame_xml")).clicked() {
+        if ui.button(t!("config_dialog.load_flame_xml")).on_hover_text(t!("config_dialog.load_flame_xml_tip")).clicked() {
             *flame_xml_import_file = true;
         }
-        if ui.button(t!("config_dialog.save_flame_xml")).clicked() {
+        if ui.button(t!("config_dialog.save_flame_xml")).on_hover_text(t!("config_dialog.save_flame_xml_tip")).clicked() {
             *flame_xml_export_file = true;
         }
         ui.label(t!("config_dialog.flame_xml_format_hint"));

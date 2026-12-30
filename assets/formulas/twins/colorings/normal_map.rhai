@@ -7,17 +7,17 @@ const PARAMS = #{
     angle: #{
         value: 0.125, min: 0.0, max: 1.0,
         caption: "Light angle",
-        hint: "Direction the light comes from, in TURNS (0.125 = 45°), measured counter-clockwise from the +x axis.",
+        hint: "The direction the light comes from, counter-clockwise from the right.",
     },
     height: #{
         value: 1.5, min: 0.0, max: 8.0,
         caption: "Light height",
-        hint: "How high the light sits above the plane. Low values rake across the surface and exaggerate relief; high values flatten it toward even illumination.",
+        hint: "How high the light is. Low shows every bump; high evens them out.",
     },
     scale: #{
         value: 1.0, min: 0.01, max: 20.0,
         caption: "Scale",
-        hint: "Palette distance per unit of reflection (reflection runs 0..1).",
+        hint: "How fast the palette moves with the brightness of the reflection.",
     },
 };
 

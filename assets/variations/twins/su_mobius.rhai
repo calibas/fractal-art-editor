@@ -12,52 +12,52 @@ const PARAMS = #{
     group: #{
         value: 1, choices: ["SU(2) 6-Group", "SU(3) Reduced", "SU(4) Reduced", "SU(5) Reduced", "SO(5) Reduced"],
         caption: "Group",
-        hint: "Which baked Lie-group generator set. SU(2) 6-Group (12 generators) — set Angle 0 / Hyper Angle 45 for Bagula's hypertriquasiconformal Apollonian disk. SU(3) Reduced (16 generators) — Angle 45 / Hyper 0 (the defaults) for the three-quark-disk limit set. SU(4) Reduced (30 gens, our baked reduction). SU(5) Reduced (46 gens, our reduction) — pair with Symmetry 4-Fold. SO(5) Reduced (20 gens): the antisymmetric subset of the generalized Gell-Mann set is exactly so(5) ≅ sp(4) — the rotation-only cousin of SU(5). For LIVE reduction-tensor groups see the SU(n) Custom variation; for Bagula's ⟨2,3,12⟩ triangle group see Fuchsian Triangle.",
+        hint: "Which pattern to draw. SU(2) looks best with Angle 0 and Hyper Angle 45, SU(3) with 45 and 0, SU(5) with 4-Fold symmetry.",
     },
     avoid_reversal: #{
         value: true,
         caption: "Avoid Reversal",
-        hint: "Skip a generator's inverse immediately after applying it (no g·g⁻¹ cancellation), so the orbit drifts through the limit set instead of dithering on a small subset. Off = all generators equally likely every call.",
+        hint: "Never undoes the step just taken, which spreads the points more evenly. Off, all moves are equally likely.",
     },
     conj_angle: #{
         value: 45.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Angle",
-        hint: "Elliptic rotation θ in the conjugator qf = rotate(θ + iη). SU(3)'s triquasiconformal '45'. Sweeping it deforms the whole limit set.",
+        hint: "Turns the pattern within its warp, which changes its whole shape.",
     },
     conj_hyper: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Hyper Angle",
-        hint: "HYPERBOLIC rotation η (imaginary angle) in qf = rotate(θ + iη) — the 'hyper' in SU(2)'s hypertriquasiconformal. 45° with Angle 0 is Bagula's SU(2) 6-group; nonzero η bends the group loxodromically, compacting lattices toward Apollonian disks.",
+        hint: "How strongly the pattern is drawn into discs. 45° with Angle at 0 gives the classic SU(2) picture.",
     },
     qc_strength: #{
         value: 1.0, min: 0.0, max: 2.0,
         caption: "QC Strength",
-        hint: "Quasiconformal deformation δ in dk = [[1+iδ,1],[1,1−iδ]]. 1 = Bagula's groups; toward 0 the generators lose their quasiconformal stretch and the limit set collapses; > 1 exaggerates it.",
+        hint: "How strongly the pattern is stretched. 1 is the original; toward 0 it collapses.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Generator"],
         caption: "Color Mode",
-        hint: "Direct-color source (needs the transform's Direct Color > 0). Generator: each group element has its own palette position, blended through a persistent color register at Color Speed.",
+        hint: "What colors the pattern. Needs the transform's Direct Color above 0.\nGenerator: Each move has its own color, mixed at Color Speed.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 8.0,
         caption: "Color Scale",
-        hint: "Palette-index multiplier for the Generator color (wrapped with fract).",
+        hint: "How far apart the colors are.",
     },
     color_speed: #{
         value: 0.5, min: 0.0, max: 1.0,
         caption: "Color Speed",
-        hint: "How hard each generator pulls the color register toward its own palette position. Low = long blends of orbit history, 1 = hard per-generator assignment.",
+        hint: "How quickly the colors mix. Low gives long blends, 1 clear patches.",
     },
     space: #{
         value: 0, choices: ["Euclidean", "Hyperbolic H3"],
         caption: "Space",
-        hint: "3D render mode only. Euclidean: the ordinary complex Möbius map in the xy plane (z passes through) — the flat limit set. Hyperbolic H3: the Poincaré extension — SL(2,C) is exactly the isometry group of hyperbolic 3-space, so each generator acts on upper-half-space (the point as a quaternion x+yi+t·j, t = height) via (Aq+B)(Cq+D)⁻¹. The limit set fills 3D: SU(3)'s three disks become three spheres, SU(2)'s Apollonian disk an Apollonian sphere-packing. The z-slice at t→0 is the 2D picture.",
+        hint: "3D only.\nEuclidean: The flat picture.\nHyperbolic H3: The discs grow into spheres.",
     },
     symmetry: #{
         value: 0, choices: ["None", "2-Fold Point", "2-Fold Mirror", "4-Fold"],
         caption: "Symmetry",
-        hint: "4-Fold applies a random one of {z, −z, conj z, −conj z} to the output each call — 2-Fold Point = {z,−z} (180° rotation), 2-Fold Mirror = {z,conj z} (reflection), 4-Fold = both (Bagula's SU(5) orbit-symmetrization for the 'symmetry enhanced' elliptical picture). Usable on any group.",
+        hint: "Mirrors the pattern.\n2-Fold Point: Adds a copy turned half around.\n2-Fold Mirror: Adds a reflection.\n4-Fold: Adds both.",
     },
 };
 

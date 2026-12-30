@@ -11,52 +11,52 @@ const PARAMS = #{
     re_a: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Re A",
-        hint: "Real part of complex coefficient A (numerator multiplier).",
+        hint: "Reshapes the picture: the real part of A in (A·z + B) / (C·z + D).",
     },
     re_b: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Re B",
-        hint: "Real part of complex coefficient B (numerator offset).",
+        hint: "Moves the picture along X: the real part of B in (A·z + B) / (C·z + D).",
     },
     re_c: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Re C",
-        hint: "Real part of complex coefficient C (denominator multiplier).",
+        hint: "Bends the picture along X: the real part of C in (A·z + B) / (C·z + D).",
     },
     re_d: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Re D",
-        hint: "Real part of complex coefficient D (denominator offset).",
+        hint: "Reshapes the picture: the real part of D in (A·z + B) / (C·z + D).",
     },
     im_a: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Im A",
-        hint: "Imaginary part of complex coefficient A (numerator multiplier).",
+        hint: "Reshapes the picture: the imaginary part of A in (A·z + B) / (C·z + D).",
     },
     im_b: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Im B",
-        hint: "Imaginary part of complex coefficient B (numerator offset).",
+        hint: "Moves the picture along Y: the imaginary part of B in (A·z + B) / (C·z + D).",
     },
     im_c: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Im C",
-        hint: "Imaginary part of complex coefficient C (denominator multiplier).",
+        hint: "Bends the picture along Y: the imaginary part of C in (A·z + B) / (C·z + D).",
     },
     im_d: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Im D",
-        hint: "Imaginary part of complex coefficient D (denominator offset).",
+        hint: "Reshapes the picture: the imaginary part of D in (A·z + B) / (C·z + D).",
     },
     power: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Power",
-        hint: "Exponent for the `z^power` transform that wraps the Möbius operation. Higher values create more arms in the output.",
+        hint: "How many arms there are.",
     },
     dist: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Distance",
-        hint: "Scales the radial component of the wrapping transform.",
+        hint: "How the distance from the center is stretched.",
     },
 };
 

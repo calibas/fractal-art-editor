@@ -133,7 +133,7 @@ pub fn render_sim_content(
                 } else {
                     t!("sim_panel.run")
                 };
-                if ui.button(run_label.as_ref()).clicked() {
+                if ui.button(run_label.as_ref()).on_hover_text(t!("sim_panel.run_tip")).clicked() {
                     *state.running = !*state.running;
                 }
                 if ui
@@ -263,13 +263,13 @@ pub fn render_sim_content(
                         let mut h = gh;
                         ui.label(t!("sim_panel.grid_size").as_ref()).on_hover_text(t!("sim_panel.grid_size_tip"));
                         let id = ui.id().with("sim_grid_width");
-                        if super::slow_controls::on_release(ui, id, &mut w, |ui, v| ui.add(egui::DragValue::new(v).range(lo..=hi))).1 {
+                        if super::slow_controls::on_release(ui, id, &mut w, |ui, v| ui.add(egui::DragValue::new(v).range(lo..=hi)).on_hover_text(t!("sim_panel.grid_size_tip"))).1 {
                             let _ = config_manager.update_param(ConfigPath::SimGridWidth, w.into());
                             *state.reseed = true;
                         }
                         ui.label("×");
                         let id = ui.id().with("sim_grid_height");
-                        if super::slow_controls::on_release(ui, id, &mut h, |ui, v| ui.add(egui::DragValue::new(v).range(lo..=hi))).1 {
+                        if super::slow_controls::on_release(ui, id, &mut h, |ui, v| ui.add(egui::DragValue::new(v).range(lo..=hi)).on_hover_text(t!("sim_panel.grid_size_tip"))).1 {
                             let _ = config_manager.update_param(ConfigPath::SimGridHeight, h.into());
                             *state.reseed = true;
                         }
@@ -308,11 +308,11 @@ pub fn render_sim_content(
                 ui.horizontal(|ui| {
                     let mut seed = sim.seed as u32;
                     ui.label(t!("sim_panel.seed").as_ref());
-                    if ui.add(egui::DragValue::new(&mut seed)).changed() {
+                    if ui.add(egui::DragValue::new(&mut seed)).on_hover_text(t!("sim_panel.seed_tip")).changed() {
                         pick_seed(config_manager, seed);
                         *state.reseed = true;
                     }
-                    if ui.small_button(t!("sim_panel.randomize").as_ref()).clicked() {
+                    if ui.small_button(t!("sim_panel.randomize").as_ref()).on_hover_text(t!("sim_panel.randomize_tip")).clicked() {
                         let n: u32 = rand::random();
                         pick_seed(config_manager, n);
                         *state.reseed = true;
@@ -342,6 +342,7 @@ pub fn render_sim_content(
                         let mut a = amplitude;
                         if ui
                             .add(egui::Slider::new(&mut a, 0.0..=1.0).text(t!("sim_panel.amplitude").as_ref()))
+                            .on_hover_text(t!("sim_panel.amplitude_tip"))
                             .changed()
                         {
                             let _ = config_manager.update_param(ConfigPath::SimInitAmplitude, a.into());
@@ -372,6 +373,7 @@ pub fn render_sim_content(
                         let mut c = count;
                         if ui
                             .add(egui::Slider::new(&mut c, 1..=64).text(t!("sim_panel.count").as_ref()))
+                            .on_hover_text(t!("sim_panel.count_tip"))
                             .changed()
                         {
                             let _ = config_manager.update_param(ConfigPath::SimInitCount, c.into());
@@ -388,7 +390,7 @@ pub fn render_sim_content(
                         .selected_text(sim.boundary.name())
                         .show_ui(ui, |ui| {
                             for n in SimBoundary::NAMES {
-                                if ui.selectable_label(sim.boundary.name() == *n, *n).clicked() {
+                                if super::choice(ui, sim.boundary.name() == *n, *n, &format!("sim_panel.boundary_{n}_tip")).clicked() {
                                     let _ = config_manager
                                         .update_param(ConfigPath::SimBoundary, (*n).to_string().into());
                                     *state.reseed = true;
@@ -520,18 +522,20 @@ pub fn render_sim_content(
                 {
                     let _ = config_manager.update_param(ConfigPath::SimWarpPanY, py.into());
                 }
-                let mut flow = w.flow;
+                // Degrees here too, the range the radians' it always was.
+                let mut flow = w.flow.to_degrees();
                 if ui
                     .add(
-                        egui::Slider::new(&mut flow, -0.05..=0.05)
+                        egui::Slider::new(&mut flow, -2.9..=2.9)
                             .text(t!("sim_panel.warp_flow").as_ref())
-                            .fixed_decimals(4)
+                            .suffix("°")
+                            .fixed_decimals(3)
                             .clamping(egui::SliderClamping::Edits),
                     )
                     .on_hover_text(t!("sim_panel.warp_flow_tip"))
                     .changed()
                 {
-                    let _ = config_manager.update_param(ConfigPath::SimWarpFlow, flow.into());
+                    let _ = config_manager.update_param(ConfigPath::SimWarpFlow, flow.to_radians().into());
                 }
                 ui.horizontal(|ui| {
                     ui.label(t!("sim_panel.warp_filter").as_ref());
@@ -539,7 +543,7 @@ pub fn render_sim_content(
                         .selected_text(w.filter.name())
                         .show_ui(ui, |ui| {
                             for n in SimWarpFilter::NAMES {
-                                if ui.selectable_label(w.filter.name() == *n, *n).clicked() {
+                                if super::choice(ui, w.filter.name() == *n, *n, &format!("sim_panel.warp_filter_{n}_tip")).clicked() {
                                     let _ = config_manager
                                         .update_param(ConfigPath::SimWarpFilter, (*n).to_string().into());
                                 }
@@ -554,7 +558,7 @@ pub fn render_sim_content(
                         .selected_text(w.mode.name())
                         .show_ui(ui, |ui| {
                             for n in crate::config::sim::SimWarpMode::NAMES {
-                                if ui.selectable_label(w.mode.name() == *n, *n).clicked() {
+                                if super::choice(ui, w.mode.name() == *n, *n, &format!("sim_panel.warp_mode_{n}_tip")).clicked() {
                                     let _ = config_manager
                                         .update_param(ConfigPath::SimWarpMode, (*n).to_string().into());
                                 }
@@ -586,7 +590,7 @@ pub fn render_sim_content(
                         let _ = config_manager.update_param(ConfigPath::SimWarpCull, cull.into());
                     }
                 }
-                if !w.is_identity() && ui.small_button(t!("sim_panel.warp_reset").as_ref()).clicked() {
+                if !w.is_identity() && ui.small_button(t!("sim_panel.warp_reset").as_ref()).on_hover_text(t!("sim_panel.warp_reset_tip")).clicked() {
                     let id = SimWarp::default();
                     let changes = vec![
                         (ConfigPath::SimWarpZoom, id.zoom.into()),
@@ -655,7 +659,7 @@ fn render_terrain_section(ui: &mut egui::Ui, config_manager: &mut ConfigManager,
                     ui.label(t!("sim_panel.terrain_layer"));
                     // Numbered from 1, as the layer list is; stored from 0.
                     let mut v = t.layer.min(layers - 1) + 1;
-                    if ui.add(egui::Slider::new(&mut v, 1..=layers)).changed() {
+                    if ui.add(egui::Slider::new(&mut v, 1..=layers)).on_hover_text(t!("sim_panel.terrain_layer_tip")).changed() {
                         let _ = config_manager.update_param(ConfigPath::SimTerrainLayer, ConfigValue::UInt(v - 1));
                     }
                 });
@@ -786,7 +790,7 @@ fn render_scale_warp_target(ui: &mut egui::Ui, config_manager: &mut ConfigManage
             let _ = config_manager.update_param(slot.param_path(&name), v.into());
         }
     }
-    if !identity && ui.small_button(t!("sim_panel.warp_reset").as_ref()).clicked() {
+    if !identity && ui.small_button(t!("sim_panel.warp_reset").as_ref()).on_hover_text(t!("sim_panel.warp_reset_tip")).clicked() {
         let changes = crate::sim::SCALE_WARP_FIELDS
             .iter()
             .filter_map(|f| {
@@ -1059,6 +1063,7 @@ fn render_coloring_section(
                     let mut opacity = l.opacity;
                     if ui
                         .add(egui::Slider::new(&mut opacity, 0.0..=1.0).text(t!("sim_panel.color_layer_opacity").as_ref()))
+                        .on_hover_text(t!("sim_panel.color_layer_opacity_tip"))
                         .changed()
                     {
                         let _ = config_manager
@@ -1156,7 +1161,7 @@ fn render_coloring_section(
                         .selected_text(matte.edge.name())
                         .show_ui(ui, |ui| {
                             for name in SimMatteEdge::NAMES {
-                                if ui.selectable_label(matte.edge.name() == *name, *name).clicked() {
+                                if super::choice(ui, matte.edge.name() == *name, *name, &format!("sim_panel.matte_edge_{name}_tip")).clicked() {
                                     if let Some(e) = SimMatteEdge::from_name(name) {
                                         match slot {
                                             ColorSlot::Flat => {
@@ -1752,7 +1757,9 @@ fn render_model_section(
                                             let _ = config_manager.update_param(path.clone(), (l as i32).into());
                                         }
                                     }
-                                });
+                                })
+                                .response
+                                .on_hover_text(t!("sim_panel.coupling_layers_tip"));
                         };
                         layer_combo(ui, format!("sim_coupling_from_{i}"), c.from, ConfigPath::SimCouplingFrom { index: i }, config_manager);
                         ui.label("→");
@@ -1761,7 +1768,7 @@ fn render_model_section(
                             .selected_text(c.form.name())
                             .show_ui(ui, |ui| {
                                 for name in SimCouplingForm::NAMES {
-                                    if ui.selectable_label(c.form.name() == *name, *name).clicked() {
+                                    if super::choice(ui, c.form.name() == *name, *name, &format!("sim_panel.coupling_form_{name}_tip")).clicked() {
                                         let _ = config_manager.update_param(
                                             ConfigPath::SimCouplingForm { index: i },
                                             (*name).to_string().into(),
@@ -1807,7 +1814,7 @@ fn render_model_section(
                     });
                 }
                 if sim.couplings.len() < MAX_COUPLINGS
-                    && ui.button(t!("sim_panel.add_coupling").as_ref()).clicked()
+                    && ui.button(t!("sim_panel.add_coupling").as_ref()).on_hover_text(t!("sim_panel.add_coupling_tip")).clicked()
                 {
                     structural(config_manager, &|s: &mut SimConfig| {
                         s.couplings.push(SimCoupling::default());
@@ -1962,7 +1969,9 @@ mod locale_tests {
             }
             // The test's own source contains the prefix; skip the
             // literal used in this scan.
-            if key == "sim_panel." {
+            // A `format!` ends in `t!` too: a choice's tip, built at run
+            // time, shown only where it has text.
+            if key == "sim_panel." || key.contains('{') {
                 continue;
             }
             let got = t!(key, locale = "en");

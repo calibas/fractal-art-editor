@@ -13,37 +13,37 @@ const PARAMS = #{
     a: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "x² coefficient.",
+        hint: "How much X squared counts in the shape's formula.",
     },
     b: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "x·y coefficient.",
+        hint: "How much X times Y counts in the shape's formula.",
     },
     c: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "y² coefficient.",
+        hint: "How much Y squared counts in the shape's formula.",
     },
     d: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "D",
-        hint: "x linear coefficient.",
+        hint: "How much X counts in the shape's formula.",
     },
     e: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "E",
-        hint: "y linear coefficient.",
+        hint: "How much Y counts in the shape's formula.",
     },
     f: #{
         value: -1.0, min: -10.0, max: 10.0, free: true,
         caption: "F",
-        hint: "Constant offset.",
+        hint: "A plain number added to the shape's formula.",
     },
     mode: #{
         value: false,
         caption: "Mode",
-        hint: "When on, keep points where `r > 0`. When off, keep where `r ≤ 0`.",
+        hint: "Which side of the curve is kept.",
     },
 };
 

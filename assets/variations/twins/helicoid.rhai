@@ -10,7 +10,7 @@ const PARAMS = #{
     frequency: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Frequency",
-        hint: "How fast the (x, y) plane rotates as Z increases. Larger = tighter spiral.",
+        hint: "How tightly the spiral winds along Z.",
     },
 };
 

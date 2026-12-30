@@ -14,37 +14,37 @@ const PARAMS = #{
     petals: #{
         value: 6.0, min: -50.0, max: 50.0, free: true,
         caption: "Petals",
-        hint: "Number of petal lobes (angular frequency of the sin modulator).",
+        hint: "How many petals there are.",
     },
     petal_split: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Petal Split",
-        hint: "Frequency multiplier on the inner cosine that creates per-petal sub-divisions.",
+        hint: "How many parts each petal is split into.",
     },
     petal_spread: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Petal Spread",
-        hint: "Constant offset added to the sin modulator. Controls how filled the petals appear.",
+        hint: "How full the petals are.",
     },
     stem_thickness: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Stem Thickness",
-        hint: "Magnitude of the Z output. Negative values point the stem downward.",
+        hint: "How thick the stem is. Negative values point it down.",
     },
     stem_length: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Stem Length",
-        hint: "Maximum stem length. 0 disables the cap (stem extends without bound).",
+        hint: "The longest the stem may be. 0 has no limit.",
     },
     petal_fold_strength: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Petal Fold Strength",
-        hint: "Z-axis fold strength applied to petals outside `petal_fold_radius`.",
+        hint: "How strongly the outer part of the petals folds up or down.",
     },
     petal_fold_radius: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Petal Fold Radius",
-        hint: "Radial threshold beyond which the petal fold kicks in.",
+        hint: "Where on the petals the fold starts.",
     },
 };
 

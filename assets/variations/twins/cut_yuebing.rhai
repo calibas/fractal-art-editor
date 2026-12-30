@@ -9,27 +9,27 @@ const PARAMS = #{
     mode: #{
         value: 1, choices: ["Affine Input", "Random Point"],
         caption: "Mode",
-        hint: "Affine Input samples the incoming point; Random Point samples a fresh uniform point each call (the usual stencil mode).",
+        hint: "What the pattern is cut from.\nAffine Input: The incoming points.\nRandom Point: Points spread evenly, to show the pattern itself.",
     },
     zoom: #{
         value: 0.25, min: -50.0, max: 50.0, free: true,
         caption: "Zoom",
-        hint: "Pattern scale: `position = point·zoom`.",
+        hint: "How small the pattern is. Larger repeats it more.",
     },
     invert: #{
         value: false,
         caption: "Invert",
-        hint: "Invert the cut — keep what would be hidden and vice versa.",
+        hint: "Keeps what would be hidden and hides the rest.",
     },
     p1: #{
         value: 2.0, min: -50.0, max: 50.0, free: true,
         caption: "P1",
-        hint: "Fringe-frequency phase: `duration = sin(p1/2)·p2`.",
+        hint: "Shifts how closely the fringes are packed.",
     },
     p2: #{
         value: 25.0, min: -100.0, max: 100.0, free: true,
         caption: "P2",
-        hint: "Fringe-frequency amplitude: `duration = sin(p1/2)·p2`.",
+        hint: "How closely the fringes are packed.",
     },
 };
 

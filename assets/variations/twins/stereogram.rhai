@@ -12,32 +12,32 @@ const PARAMS = #{
     baseline: #{
         value: 0.033, min: 0.001, max: 0.5,
         caption: "Baseline",
-        hint: "Eye separation as a FRACTION of the convergence distance (~1/30 is comfortable). Flame coordinate scales vary by orders of magnitude, so an absolute baseline would be meaningless as a saved param. Larger = stronger depth, harder fusion.",
+        hint: "How far apart the two eyes are. Larger looks deeper but is harder to see; about 0.03 is comfortable.",
     },
     z_conv: #{
         value: 1.0, min: 0.05, max: 10.0, free: true,
         caption: "Convergence",
-        hint: "Camera-space depth of the zero-parallax plane — content at this depth sits exactly on the 'screen'; nearer pops out, farther recedes. Requires Perspective > 0 in the View panel (orthographic projection has no parallax, so the panels come out identical). In Triptych mode keep this near the content's actual depth: the L-R-L eye alternation turns any convergence offset into UNEVEN panel spacing (one pair gap grows by exactly what the other shrinks).",
+        hint: "The distance that sits on the screen; nearer things stand out. Set it to the subject's distance. Needs Perspective above 0.",
     },
     view: #{
         value: 0, choices: ["Parallel", "Cross", "Triptych L-R-L"],
         caption: "View",
-        hint: "Panel arrangement. Parallel: left-eye image in the left panel (relaxed/wall-eyed viewing; keep panels small on screen). Cross: panels swapped for cross-eyed viewing — no size limit. Triptych L-R-L: three panels serving BOTH methods at once (view 1-2 parallel, 2-3 cross); set Convergence near the content depth or the panel spacing goes uneven. If depth looks inverted (near reads as far), you are fusing with the other method — switch modes. The gap between panels shows the background color (Colors panel); painted white/black bars would need a tonemap-stage fill and are not implemented.",
+        hint: "How to look at the pictures. If near looks far, use the other one.\nParallel: With relaxed eyes. Keep the picture small.\nCross: With crossed eyes, at any size.\nTriptych L-R-L: Three pictures, for both ways.",
     },
     panel_width: #{
         value: 2.0, min: 0.1, max: 10.0,
         caption: "Panel Width",
-        hint: "Width of each panel in image-plane units (panel centers sit one width apart). Also the horizontal band each eye's content is clipped to — points projecting outside their own panel are dropped, so eyes never cross-contaminate.",
+        hint: "The width of each picture. Anything wider is cut off.",
     },
     gap: #{
         value: 0.1, min: 0.0, max: 0.9,
         caption: "Panel Gap",
-        hint: "Dead gutter between panels, as a fraction of Panel Width. Must stay wider than any screen-space blur footprint (density estimation etc.) or the filters smear one eye into the other at the seam.",
+        hint: "The space between the pictures. Widen it if a blur runs from one into the other.",
     },
     eye_weight: #{
         value: 1.0, min: 0.05, max: 2.0,
         caption: "Eye Weight",
-        hint: "Density weight per emitted panel point. 1 renders each panel at full weight (the tonemap sees ~2x the mono density — uniformly, so exposure compensates); 0.5 restores mono-equivalent total brightness.",
+        hint: "How bright each picture is. 0.5 keeps the brightness of the original.",
     },
 };
 

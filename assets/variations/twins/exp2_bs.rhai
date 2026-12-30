@@ -12,17 +12,17 @@ const PARAMS = #{
     x1: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X1",
-        hint: "Scales the X exponent — output uses `exp(x · x1)`.",
+        hint: "How strongly X stretches the picture.",
     },
     y1: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y1",
-        hint: "Scales the argument of `sin(y)`.",
+        hint: "Stretches the first wave along Y.",
     },
     y2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y2",
-        hint: "Scales the argument of `cos(y)`.",
+        hint: "Stretches the second wave along Y.",
     },
 };
 

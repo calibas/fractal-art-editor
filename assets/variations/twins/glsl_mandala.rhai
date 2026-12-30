@@ -15,57 +15,57 @@ const PARAMS = #{
     density_pixels: #{
         value: 1000000, min: 100, max: 10000000, free: true,
         caption: "Density Pixels",
-        hint: "Discrete grid resolution.",
+        hint: "How fine the picture is. Lower shows square pixels.",
     },
     m_x: #{
         value: 0.025, min: -1.0, max: 1.0, free: true,
         caption: "mX",
-        hint: "Z-component scalar fed into the per-fold iteration as the initial depth (`p.z = mx · v`).",
+        hint: "Changes the pattern by moving where its folds start.",
     },
     m_y: #{
         value: -0.001245675, min: -1.0, max: 1.0, free: true,
         caption: "mY",
-        hint: "Apollonian-fold offset along the blue channel (`mY / π`).",
+        hint: "Changes the pattern by moving its folds.",
     },
     scale: #{
         value: 2.0, min: 0.0, max: 5.5, free: true,
         caption: "Scale",
-        hint: "Inverse zoom — uv is scaled by `5.5 - scale`. Higher = zoom in. JWildfire's UI label is 'scale' but the effect is inverted from the name.",
+        hint: "Zooms the pattern. Higher is closer.",
     },
     sides: #{
         value: 12.0, min: 2.0, max: 64.0, free: true,
         caption: "Sides",
-        hint: "Kaleidoscope sector count. The kaleidoscope angle is `π / floor(sides)`.",
+        hint: "How many mirrored slices there are.",
     },
     multiply: #{
         value: 1.5, min: 0.0, max: 10.0, free: true,
         caption: "Multiply",
-        hint: "When > 0.001, a 'multiply' post-fold step is applied (mod the kaleidoscoped uv by `floor(multiply)`).",
+        hint: "Repeats the pattern in tiles. 0 is off.",
     },
     loops: #{
         value: 64.0, min: 1.0, max: 73.0, free: true,
         caption: "Loops",
-        hint: "Apollonian iteration count. **GPU-clamped to ≤ 73** (matches JWildfire's hard limit).",
+        hint: "How detailed the pattern is. Higher is slower. Above 73 acts as 73.",
     },
     invert_r: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Invert R",
-        hint: "0 = pass red channel through; 1 = invert (`1 - r`).",
+        hint: "Inverts the red.",
     },
     invert_g: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Invert G",
-        hint: "Same for green.",
+        hint: "Inverts the green.",
     },
     invert_b: #{
         value: 1, min: 0, max: 1, free: true,
         caption: "Invert B",
-        hint: "Same for blue. Default 1 — JWildfire ships this on.",
+        hint: "Inverts the blue.",
     },
     gradient: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Gradient",
-        hint: "JWildfire color output mode. **Only mode 0 honored.**",
+        hint: "Does nothing here. Kept so JWildfire flames load.",
     },
 };
 

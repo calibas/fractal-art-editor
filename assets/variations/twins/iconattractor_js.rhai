@@ -14,22 +14,22 @@ const PARAMS = #{
     preset_id: #{
         value: 0, min: 0, max: 16,
         caption: "Preset ID",
-        hint: "Which Field & Golubitsky preset to use (0-16). Each corresponds to a different symmetric icon attractor shape from the original book.",
+        hint: "Which of the attractors is drawn, from 0 to 16. Each has its own symmetry.",
     },
     centerx: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Center X",
-        hint: "Color register X center — offsets the squared-distance color formula. Visible color requires the transform's Direct Color slider > 0.",
+        hint: "Moves the center of the colors along X. Needs the transform's Direct Color above 0.",
     },
     centery: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Center Y",
-        hint: "Color register Y center — offsets the squared-distance color formula.",
+        hint: "Moves the center of the colors along Y. Needs the transform's Direct Color above 0.",
     },
     scale: #{
         value: 5.0, min: -100.0, max: 100.0, free: true,
         caption: "Scale",
-        hint: "Color register scale — the color formula multiplies the squared distance by `1/scale` (precomputed at init as `_bdcs`).",
+        hint: "How far the colors spread out from their center. Larger is broader.",
     },
 };
 

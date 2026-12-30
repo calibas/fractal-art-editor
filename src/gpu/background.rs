@@ -1,4 +1,4 @@
-//! **GPU work off the window's thread** (docs/projects/preview-thread.md):
+//! **GPU work off the window's thread** (docs/archive/projects/preview-thread.md):
 //! a gallery's previews, the Start panel's looks at random pictures, a
 //! texture, an upload's thumbnail.
 //!

@@ -26,12 +26,12 @@
 // Max Iterations is how many are drawn.
 
 const PARAMS = #{
-    angle: #{ value: 1.3, caption: "Angle", hint: "The turn each pass, in radians (Fractint's first parameter)" },
-    orbit_length: #{ value: 1024, min: 16, max: 10000, caption: "Orbit Length", hint: "How many iterations each orbit runs from a fresh start: how far it goes. Saved with the flame, in place of Iterations per Thread" },
-    color: #{ value: 0, caption: "Color", choices: ["Direction", "Step length", "Distance", "Angle", "Iteration"], hint: "What the palette index follows: the step's direction, its length, the new point's distance from the origin, its angle about it, or the orbit's iteration since it started" },
-    color_cycles: #{ value: 1.0, min: 0.0, max: 10.0, caption: "Color Cycles", hint: "How many times the palette repeats: per turn (Direction, Angle), per Color Size (Step length, Distance), or per orbit (Iteration)" },
-    color_size: #{ value: 2.0, min: 0.0, caption: "Color Size", hint: "The length one cycle of the palette spans, for Step length and Distance (the picture spans about 2 at the defaults)" },
-    color_offset: #{ value: 0.0, min: 0.0, max: 1.0, caption: "Color Offset", hint: "Added to the palette index" },
+    angle: #{ value: 1.3, caption: "Angle", hint: "How far each step turns. Small changes can make a new picture." },
+    orbit_length: #{ value: 1024, min: 16, max: 10000, caption: "Orbit Length", hint: "How many steps each orbit runs before a new one starts. Longer travels farther. Used instead of Iterations per Thread." },
+    color: #{ value: 0, caption: "Color", choices: ["Direction", "Step length", "Distance", "Angle", "Iteration"], hint: "What the color shows: where the point is going, how far, where it is, or how long it has run." },
+    color_cycles: #{ value: 1.0, min: 0.0, max: 10.0, caption: "Color Cycles", hint: "How many times the palette repeats over what Color shows." },
+    color_size: #{ value: 2.0, min: 0.0, caption: "Color Size", hint: "How far one run of the palette reaches, for Step length and Distance. The whole picture is about 2 across." },
+    color_offset: #{ value: 0.0, min: 0.0, max: 1.0, caption: "Color Offset", hint: "Moves the colors along the palette." },
 };
 
 const INFO = #{ title: "KAM Torus", name: "kamtorus", resets_orbits: true };

@@ -258,7 +258,7 @@ pub fn render_effects_panel(
                 ui.horizontal(|ui| {
                     // Enable/disable checkbox
                     let mut enabled = effect.enabled;
-                    if ui.checkbox(&mut enabled, "").changed() {
+                    if ui.checkbox(&mut enabled, "").on_hover_text(t!("effects_panel.enabled_tip")).changed() {
                         if let Err(e) = config_manager.update_param(
                             ConfigPath::ColorEffectEnabled { index: idx },
                             enabled.into(),
@@ -416,7 +416,7 @@ pub fn render_effects_panel(
                 ui.group(|ui| {
                     ui.horizontal(|ui| {
                         let mut enabled = effect.enabled;
-                        if ui.checkbox(&mut enabled, "").changed() {
+                        if ui.checkbox(&mut enabled, "").on_hover_text(t!("effects_panel.enabled_tip")).changed() {
                             if let Err(e) = config_manager.update_param(
                                 ConfigPath::DensityEffectEnabled { index: idx },
                                 enabled.into(),

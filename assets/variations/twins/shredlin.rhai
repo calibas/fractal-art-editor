@@ -12,22 +12,22 @@ const PARAMS = #{
     xdistance: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X distance",
-        hint: "X-axis tile size.",
+        hint: "How wide the tiles are.",
     },
     xwidth: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "X width",
-        hint: "X-axis intra-tile compression. 1 = no shred; 0 = collapse to tile center.",
+        hint: "How much of each tile's width is filled. 1 fills it, 0 leaves only lines.",
     },
     ydistance: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y distance",
-        hint: "Y-axis tile size.",
+        hint: "How tall the tiles are.",
     },
     ywidth: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Y width",
-        hint: "Y-axis intra-tile compression.",
+        hint: "How much of each tile's height is filled. 1 fills it, 0 leaves only lines.",
     },
 };
 

@@ -14,17 +14,17 @@ const PARAMS = #{
     n: #{
         value: 4, min: 3, max: 50,
         caption: "N",
-        hint: "Number of n-gon sides (≥ 3).",
+        hint: "How many sides each shape has.",
     },
     rad: #{
         value: 1.0, min: 0.0, max: 10.0, free: true,
         caption: "Radius",
-        hint: "Radius of the corner-cropping disc, relative to the n-gon corner radius.",
+        hint: "How much of each corner is cut away.",
     },
     zero: #{
         value: 0.0, min: 0.0, max: 2.0, free: true,
         caption: "Zero",
-        hint: "Behavior inside the corner disc. `> 1.5` snaps to the corner; `> 0.5` collapses to origin; else scatters around the disc edge.",
+        hint: "What happens near the corners: 0 spreads points around a circle, 1 sends them to the center, 2 gathers them at the corner.",
     },
 };
 

@@ -14,12 +14,12 @@ const PARAMS = #{
     p: #{
         value: 3, min: 2, max: 50,
         caption: "P",
-        hint: "Polygon side count — the {p, q} tiling has regular `p`-gon faces.",
+        hint: "How many sides each tile has.",
     },
     q: #{
         value: 7, min: 2, max: 50,
         caption: "Q",
-        hint: "Vertices per polygon — `q` of them meet at each vertex of the tiling.",
+        hint: "How many tiles meet at each corner.",
     },
 };
 

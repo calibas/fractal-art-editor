@@ -13,22 +13,22 @@ const PARAMS = #{
     rotate: #{
         value: 0.0, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Rotate",
-        hint: "Additive rotation on the bipolar σ coordinate.",
+        hint: "Turns the pattern.",
     },
     power: #{
         value: 1, min: 1, max: 100,
         caption: "Power",
-        hint: "Number of angular branches (≥ 1).",
+        hint: "How many arms there are.",
     },
     move: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Move",
-        hint: "Additive offset on τ.",
+        hint: "Moves the pattern between its two centers.",
     },
     split: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Split",
-        hint: "Asymmetric τ offset: added when x ≥ 0, subtracted when x < 0.",
+        hint: "Pushes the left and right halves apart.",
     },
 };
 

@@ -5,17 +5,17 @@ const PARAMS = #{
     mode: #{
         value: 0, choices: ["Angle", "Distance"],
         caption: "Component",
-        hint: "0: angle of the average position (carries the fold seams), 1: its distance from the origin.",
+        hint: "What is colored.\nAngle: The average direction, which shows the folds.\nDistance: How far the average is from the center.",
     },
     scale: #{
         value: 1.0, min: 0.01, max: 64.0,
         caption: "Scale",
-        hint: "Palette distance per unit. A whole turn of the angle spans the palette once at 1.0, but the average position often sweeps only a narrow arc across a given view -- a twentieth of a turn is typical on Origami -- so raising this is how the structure becomes visible.",
+        hint: "How fast the palette moves with the average angle. Raise it when the picture shows only one or two colors.",
     },
     deband: #{
         value: 0, choices: ["Off", "On"],
         caption: "Deband",
-        hint: "Blends the mean with and without the orbit's last term by how far through its last step the orbit escaped, so the color moves smoothly across an iteration boundary instead of stepping (Ultra Fractal's smoothing of its Triangle Inequality Average). Works with the escape radius: the larger the bailout, the more terms there are to blend.",
+        hint: "Smooths the steps between iteration bands. A larger escape radius makes it smoother still.",
     },
 };
 

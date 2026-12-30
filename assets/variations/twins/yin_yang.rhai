@@ -13,27 +13,27 @@ const PARAMS = #{
     radius: #{
         value: 0.5, min: 0.0, max: 1.0,
         caption: "Radius",
-        hint: "Radius of the two yin/yang droplet centers, 0-1.",
+        hint: "The size of the two dots, from 0 to 1.",
     },
     ang1: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Ang1",
-        hint: "Rotation angle for the first half, in half-turns (multiples of π).",
+        hint: "Turns the first half, in half turns.",
     },
     ang2: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Ang2",
-        hint: "Rotation angle for the second half, in half-turns. Only used when `dual_t` is on.",
+        hint: "Turns the second half, in half turns. For Dual T.",
     },
     dual_t: #{
         value: true,
         caption: "Dual T",
-        hint: "When on, randomly picks between the two rotations each iteration so yin and yang each get their own twist. When off, always uses `ang1`.",
+        hint: "Turns the two halves separately. Off, Ang1 turns both.",
     },
     outside: #{
         value: false,
         caption: "Outside",
-        hint: "When on, points outside the unit circle pass through unchanged. When off, they're discarded.",
+        hint: "Keeps points outside the circle. Off, they are removed.",
     },
 };
 

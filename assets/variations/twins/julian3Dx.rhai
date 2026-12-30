@@ -13,42 +13,42 @@ const PARAMS = #{
     power: #{
         value: 0, min: -100, max: 100,
         caption: "Power",
-        hint: "Number of angular branches. 0 produces zero output.",
+        hint: "How many arms there are. 0 draws nothing.",
     },
     dist: #{
         value: 1.0, min: -100.0, max: 100.0, free: true,
         caption: "Distance",
-        hint: "Radial-power exponent — `cN = (dist/power − 1)/2`.",
+        hint: "How the distance from the center is stretched.",
     },
     a: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Pre-affine xx coefficient.",
+        hint: "Transforms the points first: how much X goes into X.",
     },
     b: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "Pre-affine xy coefficient.",
+        hint: "Transforms the points first: how much Y goes into X.",
     },
     c: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "Pre-affine yx coefficient.",
+        hint: "Transforms the points first: how much X goes into Y.",
     },
     d: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "D",
-        hint: "Pre-affine yy coefficient.",
+        hint: "Transforms the points first: how much Y goes into Y.",
     },
     e: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "E",
-        hint: "Pre-affine x offset.",
+        hint: "Transforms the points first: moves them along X.",
     },
     f: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "F",
-        hint: "Pre-affine y offset.",
+        hint: "Transforms the points first: moves them along Y.",
     },
 };
 

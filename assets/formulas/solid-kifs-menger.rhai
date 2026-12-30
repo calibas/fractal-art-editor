@@ -13,9 +13,9 @@
 // - A helper can give a vector, and an `if` can be one: `sorted` below.
 
 const PARAMS = #{
-    scale: #{ value: 3.0, min: 1.1, max: 4.0, caption: "Scale", hint: "How much each iteration enlarges space after the mirrors" },
-    offset: #{ value: vec3(1.0, 1.0, 1.0), caption: "Offset", hint: "The corner each iteration scales away from" },
-    mirror: #{ function: "abs", caption: "Mirror", hint: "The fold, applied to each part: abs is the Menger's" },
+    scale: #{ value: 3.0, min: 1.1, max: 4.0, caption: "Scale", hint: "How much each step enlarges space." },
+    offset: #{ value: vec3(1.0, 1.0, 1.0), caption: "Offset", hint: "The corner the pieces are pulled to." },
+    mirror: #{ function: "abs", caption: "Mirror", hint: "The function that folds space. abs gives the Menger sponge." },
 };
 
 // The ball: every mirror fixes the origin, so a point past |offset| escapes.

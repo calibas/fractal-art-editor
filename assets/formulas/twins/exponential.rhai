@@ -3,7 +3,7 @@
 // bailout -- |e^z| = e^(Re z) -- so the bailout is near 50, not 4.
 
 const PARAMS = #{
-    bailout: #{ value: 50.0, min: 1.0, caption: "Bailout", hint: "The real part past which a pixel has escaped" },
+    bailout: #{ value: 50.0, min: 1.0, caption: "Bailout", hint: "How far right a point may go before it has escaped." },
 };
 
 const INFO = #{ title: "Exponential", description: "`z -> e^z + c`. It escapes when Re z passes the bailout, since `|e^z| = e^(Re z)`, so the bailout is near 50 rather than 4.", center: complex(-1.0, 0.0), maxiter: 128 };

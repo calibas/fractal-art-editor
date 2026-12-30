@@ -14,57 +14,57 @@ const PARAMS = #{
     cycles: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "Cycles",
-        hint: "Number of butterfly-curve cycles per full input rotation. 0 falls back to π² internally.",
+        hint: "How many times the curve goes around. 0 uses the original's own number.",
     },
     offset: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Offset",
-        hint: "Additive offset on the curve radius formula.",
+        hint: "Makes the butterfly larger, evenly.",
     },
     unified_inner_outer: #{
         value: true,
         caption: "Unified",
-        hint: "When on, always use the outer mode/spread/ratio. When off, pick based on whether the input is inside or outside the curve.",
+        hint: "Treats points inside the curve like those outside. Off, each side has its own settings.",
     },
     outer_mode: #{
         value: 1, choices: ["On Curve", "Radial Stretch", "Mirror Blend", "Mirror Add", "Half + Offset", "Linear Input"],
         caption: "Outer Mode",
-        hint: "Output mode for points outside the butterfly curve.",
+        hint: "What happens to points outside the curve. Outer Spread sets how far they go.",
     },
     inner_mode: #{
         value: 1, choices: ["On Curve", "Radial Stretch", "Mirror Blend", "Mirror Add", "Half + Offset", "Linear Input"],
         caption: "Inner Mode",
-        hint: "Output mode for points inside the butterfly curve.",
+        hint: "What happens to points inside the curve. Inner Spread sets how far they go.",
     },
     outer_spread: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Outer Spread",
-        hint: "Outer-mode spread amount (interpretation depends on `outer_mode`).",
+        hint: "How far points outside the curve go.",
     },
     inner_spread: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Inner Spread",
-        hint: "Inner-mode spread amount (interpretation depends on `inner_mode`).",
+        hint: "How far points inside the curve go.",
     },
     outer_spread_ratio: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Outer Ratio",
-        hint: "X-vs-Y ratio for outer-mode spread.",
+        hint: "How much farther points outside go along X than along Y.",
     },
     inner_spread_ratio: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Inner Ratio",
-        hint: "X-vs-Y ratio for inner-mode spread.",
+        hint: "How much farther points inside go along X than along Y.",
     },
     spread_split: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Spread Split",
-        hint: "Multiplier on the input radius used to decide inner vs outer (compared against the curve radius).",
+        hint: "Where inside ends and outside begins. Larger counts more points as outside.",
     },
     fill: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Fill",
-        hint: "Random fill amount added to the curve radius. 0 disables; non-zero triggers an RNG call.",
+        hint: "Thickens the line. 0 draws it thin.",
     },
 };
 

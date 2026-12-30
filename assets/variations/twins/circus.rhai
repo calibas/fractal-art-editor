@@ -11,7 +11,7 @@ const PARAMS = #{
     scale: #{
         value: 1.0, min: 0.001, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Inner-disc (`r ≤ 1`) scaling factor. Outside the disc, the reciprocal `1/scale` is used.",
+        hint: "How much the inside of the disc is enlarged. The outside shrinks by as much.",
     },
 };
 

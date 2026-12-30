@@ -25,57 +25,57 @@ const PARAMS = #{
     power: #{
         value: 3, min: -20, max: 20, free: true,
         caption: "Power",
-        hint: "Number of mirror branches. Higher = more reflections; negative values invert the rotation. `0` no-ops the variation to avoid divide-by-zero in the angle dispatch.",
+        hint: "How many mirror images there are. Negative values turn the other way; 0 turns it off.",
     },
     dist: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Distance",
-        hint: "Radial scaling factor. Combined with `power` into `cPower = dist / power × 0.5`, which sets the exponent on the radial term.",
+        hint: "How the distance from the center is stretched.",
     },
     type: #{
         value: false,
         caption: "Type",
-        hint: "When on, the XY radial term uses the full 3D length `sqrt(x²+y²+z²)` instead of just the 2D `sqrt(x²+y²)`. Affects the XY scale only; Z output is unchanged.",
+        hint: "Uses the distance in 3D instead of 2D. It changes X and Y only.",
     },
     warp: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Warp",
-        hint: "Pre-offset added to the input Z (after dividing by `abs(power)`) before it participates in the Z radial term and output multiplier.",
+        hint: "Moves the picture along Z before it is bent.",
     },
     za: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "za",
-        hint: "X² scale in the 2D radius `r2d = x²·za + y²·zb` used by the Z radial term.",
+        hint: "How much X counts in the distance used for Z.",
     },
     zb: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "zb",
-        hint: "Y² scale in the 2D radius (see `za`).",
+        hint: "How much Y counts in the distance used for Z.",
     },
     zamount: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Z Amount",
-        hint: "Outer multiplier on the Z output — scales `rz` directly.",
+        hint: "How strong the effect is along Z.",
     },
     zdist: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Z Distance",
-        hint: "Exponent multiplier on the Z radial term — `rz = zamount × pow(r2d + z², cPower × zdist)`.",
+        hint: "How quickly Z grows away from the center.",
     },
     mode: #{
         value: false,
         caption: "Mode",
-        hint: "When on, multiplies the Z output by `sin(wave1) × cos(wave2)`. Lets `wave1` / `wave2` modulate the depth contribution per iteration.",
+        hint: "Lets Wave 1 and Wave 2 change the depth.",
     },
     wave1: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Wave 1",
-        hint: "Argument to `sin()` in the mode-on Z multiplier. Ignored when `mode` is off.",
+        hint: "Changes the depth in a wave. For Mode on.",
     },
     wave2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Wave 2",
-        hint: "Argument to `cos()` in the mode-on Z multiplier. Ignored when `mode` is off.",
+        hint: "Changes the depth in a wave. For Mode on.",
     },
 };
 

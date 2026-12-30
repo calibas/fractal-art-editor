@@ -12,12 +12,12 @@ const PARAMS = #{
     radius: #{
         value: 1.0, min: 0.0, max: 5.0, free: true,
         caption: "Radius",
-        hint: "Distance from origin where the splitting starts.",
+        hint: "Where the split starts, from the center.",
     },
     split: #{
         value: 0.5, min: 0.0, max: 5.0, free: true,
         caption: "Split",
-        hint: "Gap size — how far outside the radius points get pushed.",
+        hint: "How far points outside the circle are pushed away.",
     },
 };
 

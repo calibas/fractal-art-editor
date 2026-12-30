@@ -4,9 +4,9 @@
 // parameter plane.
 
 const PARAMS = #{
-    n: #{ value: 2.0, min: 2.0, max: 8.0, caption: "n (numerator power)", hint: "Power of the polynomial term z^n." },
-    m: #{ value: 3.0, min: 1.0, max: 8.0, caption: "m (pole power)", hint: "Power of the pole term c / z^m. n=2, m=3 is the classic Sierpinski-carpet family." },
-    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "The squared radius past which a pixel has escaped" },
+    n: #{ value: 2.0, min: 2.0, max: 8.0, caption: "n (numerator power)", hint: "The power of z. 2 is the classic." },
+    m: #{ value: 3.0, min: 1.0, max: 8.0, caption: "m (pole power)", hint: "The power of the hole in the middle. 3, with n at 2, gives the Sierpinski carpets." },
+    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "How far a point may go before it has escaped. Raise it for smoother colors." },
 };
 
 const INFO = #{ title: "McMullen", description: "`z -> z^n + c / z^m`. At `n = 2, m = 3` it is the classic Sierpinski-carpet family; on the parameter plane the orbit starts at the pixel.", center: complex(0.0, 0.0), maxiter: 128 };

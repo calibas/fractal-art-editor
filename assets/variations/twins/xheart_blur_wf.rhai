@@ -10,12 +10,12 @@ const PARAMS = #{
     angle: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Angle",
-        hint: "Rotation angle of the heart shape (scaled by π/8 internally and offset from π/4).",
+        hint: "Turns the heart's shape.",
     },
     ratio: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Ratio",
-        hint: "Y-axis stretch factor (added to a base of 6 to control heart roundness, same as `xheart`).",
+        hint: "How tall the heart is.",
     },
 };
 

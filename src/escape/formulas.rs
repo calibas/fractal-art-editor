@@ -81,7 +81,7 @@ pub static MULTIBROT: FormulaDef = FormulaDef {
     parameters: &[ParamDef::new(
         "power",
         "Power",
-        "Exponent p in z^p + c. 2 is the Mandelbrot set; higher powers grow more lobes.",
+        "The power in the formula. 2 is the Mandelbrot set; higher powers grow more lobes.",
         Spec::float(3.0, 2.0, 12.0),
     )],
     wgsl: r#"
@@ -113,7 +113,7 @@ pub static TRICORN: FormulaDef = FormulaDef {
     parameters: &[ParamDef::new(
         "power",
         "Power",
-        "Exponent p in conj(z)^p + c. 2 is the Tricorn; higher powers are the multicorns.",
+        "The power in the formula. 2 is the Tricorn; higher powers have more corners.",
         Spec::float(2.0, 2.0, 12.0),
     )],
     wgsl: r#"
@@ -161,7 +161,7 @@ pub static BURNING_SHIP: FormulaDef = FormulaDef {
     parameters: &[ParamDef::new(
         "variant",
         "Variant",
-        "0 Burning Ship, 1 Perpendicular Mandelbrot, 2 Perpendicular Ship, 3 Celtic, 4 Buffalo, 5 Perpendicular Celtic.",
+        "Which fold is used. Each gives another ship-like fractal.",
         Spec::choice(0, &["Burning Ship", "Perpendicular Mandelbrot", "Perpendicular Ship", "Celtic", "Buffalo", "Perpendicular Celtic"]),
     )],
     wgsl: r#"
@@ -228,13 +228,13 @@ pub static MCMULLEN: FormulaDef = FormulaDef {
         ParamDef::new(
             "n",
             "n (numerator power)",
-            "Power of the polynomial term z^n.",
+            "The power of z. 2 is the classic.",
             Spec::float(2.0, 2.0, 8.0),
         ),
         ParamDef::new(
             "m",
             "m (pole power)",
-            "Power of the pole term c / z^m. n=2, m=3 is the classic Sierpinski-carpet family.",
+            "The power of the hole in the middle. 3, with n at 2, gives the Sierpinski carpets.",
             Spec::float(3.0, 1.0, 8.0),
         ),
     ],
@@ -286,7 +286,7 @@ pub static KALISET: FormulaDef = FormulaDef {
     parameters: &[ParamDef::new(
         "plus_c",
         "Add c (instead of subtract)",
-        "0: z <- |z|/<z,z> - c (classic). 1: the + c branch.",
+        "Subtracts or adds c. Subtract is the classic.",
         Spec::choice(0, &["Subtract c (classic)", "Add c"]),
     )],
     wgsl: r#"
@@ -323,13 +323,13 @@ pub static PHOENIX: FormulaDef = FormulaDef {
         ParamDef::new(
             "p_re",
             "p (re)",
-            "Real part of the previous-iterate coefficient. The classic Phoenix Julia uses c = 0.5667, p = -0.5.",
+            "Reshapes the set: the real part of p, how much the previous step counts. The classic Phoenix has -0.5, with c at 0.5667.",
             Spec::float(-0.5, -2.0, 2.0),
         ),
         ParamDef::new(
             "p_im",
             "p (im)",
-            "Imaginary part of the previous-iterate coefficient.",
+            "Reshapes the set: the imaginary part of p, how much the previous step counts.",
             Spec::float(0.0, -2.0, 2.0),
         ),
     ],
@@ -445,7 +445,7 @@ pub static BARNSLEY: FormulaDef = FormulaDef {
     parameters: &[ParamDef::new(
         "variant",
         "Variant",
-        "0: M1 (fold on Re z), 1: M2 (fold on a bilinear test), 2: M3 (quadratic with conditional c term).",
+        "Which of Barnsley's three formulas to draw.",
         Spec::choice(0, &["M1 (fold on Re z)", "M2 (bilinear test)", "M3 (quadratic)"]),
     )],
     wgsl: r#"
@@ -582,7 +582,7 @@ pub static TRIG: FormulaDef = FormulaDef {
     parameters: &[ParamDef::new(
         "variant",
         "Function",
-        "0: sin z + c, 1: cos z + c.",
+        "Which function is repeated.",
         Spec::choice(0, &["sin z + c", "cos z + c"]),
     )],
     wgsl: r#"
@@ -737,16 +737,13 @@ pub static ORIGAMI: FormulaDef = FormulaDef {
         ParamDef::new(
             "seed",
             "Line seed",
-            "Chooses the random fold arrangement. Every value is a \
-                      different folding; scrub it to explore the family.",
+            "Another number gives another folding.",
             Spec::float(7.0, 0.0, 512.0),
         ),
         ParamDef::new(
             "spread",
             "Line spread",
-            "Half-size of the square the fold endpoints are drawn \
-                      from, before being folded onto the wad. 2.0 matches the \
-                      default view.",
+            "How far apart the folds are. 2 suits the default view.",
             Spec::float(2.0, 0.05, 4.0),
         ),
     ],
@@ -1043,24 +1040,19 @@ pub static LATTES: FormulaDef = FormulaDef {
         ParamDef::new(
             "variant",
             "Variant",
-            "0: (z^2-a)^2 / 4z(z-1)(z-a). 1: (z + 1/z)/2i, which uses no a. \
-                      2: (z^3+a)/(a z^3+1). All three are ergodic on the sphere, so \
-                      keep the iteration count LOW (around 5) -- the structure is in \
-                      the transient and long orbits average it away.",
+            "Which of three maps to draw. All need a low iteration count, around 5; more averages the picture away.",
             Spec::choice(0, &["(z^2-a)^2 / 4z(z-1)(z-a)", "(z + 1/z)/2i", "(z^3+a)/(a z^3+1)"]),
         ),
         ParamDef::new(
             "a_re",
             "a (re)",
-            "The map's modulus. Variant 2 is a Lattès map at the cube root of \
-                      unity exp(2*pi*i/3) = -0.5 + 0.866i, which is the default; variant \
-                      0 is one for any a outside {0, 1}.",
+            "Changes the map's shape: the real part of a. The third variant does best at its default; the second does not use it.",
             Spec::float(-0.5, -4.0, 4.0),
         ),
         ParamDef::new(
             "a_im",
             "a (im)",
-            "Imaginary part of the modulus.",
+            "Changes the map's shape: the imaginary part of a.",
             Spec::float(0.8660254, -4.0, 4.0),
         ),
     ],
@@ -1144,8 +1136,7 @@ pub static DUCKS: FormulaDef = FormulaDef {
     parameters: &[ParamDef::new(
         "variant",
         "Variant",
-        "0 classic log(f+c); 1 log(sin(f+c)); 2 log(f+c - sec(f+c)); \
-                  3 log(sin(f)+c); 4 log((f+c)^2). Softology's variation set.",
+        "Which formula of the family to draw. The first is the classic.",
         Spec::choice(0, &["log(f+c)", "log(sin(f+c))", "log(f+c - sec(f+c))", "log(sin(f)+c)", "log((f+c)^2)"]),
     )],
     wgsl: r#"
@@ -1258,7 +1249,7 @@ pub static FEATHER: FormulaDef = FormulaDef {
     parameters: &[ParamDef::new(
         "power",
         "Power",
-        "Exponent p in the numerator z^p. The classic feather uses 3.",
+        "The power in the formula. The classic feather uses 3.",
         Spec::float(3.0, 2.0, 8.0),
     )],
     wgsl: r#"
@@ -1308,31 +1299,31 @@ pub static NEWTON: FormulaDef = FormulaDef {
         ParamDef::new(
             "power",
             "Power",
-            "Roots of z^p - 1: p basins of attraction.",
+            "How many regions there are.",
             Spec::float(3.0, 2.0, 12.0),
         ),
         ParamDef::new(
             "scheme",
             "Scheme",
-            "0: Newton, 1: Halley, 2: Chebyshev.",
+            "How the roots are searched for. Each gives differently shaped edges.",
             Spec::choice(0, &["Newton", "Halley", "Chebyshev"]),
         ),
         ParamDef::new(
             "relax_re",
             "Relaxation (re)",
-            "Complex relaxation R multiplying the step. 1+0i is the plain scheme; the interesting galleries live away from it.",
+            "How large each step is, real part. 1 is the plain method; move away from it for new shapes.",
             Spec::float(1.0, -3.0, 3.0),
         ),
         ParamDef::new(
             "relax_im",
             "Relaxation (im)",
-            "Imaginary part of the relaxation.",
+            "How large each step is, imaginary part. Move it from 0 to twist the picture.",
             Spec::float(0.0, -3.0, 3.0),
         ),
         ParamDef::new(
             "func",
             "Function",
-            "Which f(z) to find the roots of. 0: z^p - 1 (roots of unity), 1: z^3 - 2z + 2 (Newton's classic failure case), 2: z^8 + 15z^4 - 16, 3: sin z - 1, 4: cosh z - 1, 5: z^p sin z - 1. Only 0 has roots evenly spaced on a circle - for the others set the coloring's Basin Key to General.",
+            "The function whose roots are found. Only z^p - 1 has evenly spaced roots; for the others, set the coloring's Basin key to General.",
             Spec::choice(0, &["z^p - 1", "z^3 - 2z + 2", "z^8 + 15z^4 - 16", "sin z - 1", "cosh z - 1", "z^p sin z - 1"]),
         ),
     ],
@@ -1456,19 +1447,19 @@ pub static NOVA: FormulaDef = FormulaDef {
         ParamDef::new(
             "power",
             "Power",
-            "Power of the underlying z^p - 1.",
+            "How many roots there are.",
             Spec::float(3.0, 2.0, 12.0),
         ),
         ParamDef::new(
             "relax_re",
             "Relaxation (re)",
-            "Complex relaxation R multiplying the Newton step.",
+            "How large each step is, real part. 1 is the plain method; move away from it for new shapes.",
             Spec::float(1.0, -3.0, 3.0),
         ),
         ParamDef::new(
             "relax_im",
             "Relaxation (im)",
-            "Imaginary part of the relaxation.",
+            "How large each step is, imaginary part. Move it from 0 to twist the picture.",
             Spec::float(0.0, -3.0, 3.0),
         ),
     ],
@@ -1501,7 +1492,7 @@ pub static MAGNET: FormulaDef = FormulaDef {
     parameters: &[ParamDef::new(
         "variant",
         "Variant",
-        "0: Magnet I, 1: Magnet II.",
+        "Which of the two magnet formulas to draw.",
         Spec::choice(0, &["Magnet I", "Magnet II"]),
     )],
     wgsl: r#"
@@ -1598,7 +1589,7 @@ pub static LITTLEWOOD: FormulaDef = FormulaDef {
     parameters: &[ParamDef::new(
         "digit_set",
         "Digit set",
-        "0: {+1,-1} (Littlewood), 1: {0,+1,-1}, 2: {+1,-1,+i,-i}.",
+        "Which numbers the polynomials are made of. More of them give a denser picture.",
         Spec::choice(0, &["{+1,-1} (Littlewood)", "{0,+1,-1}", "{+1,-1,+i,-i}"]),
     )],
     wgsl: r#"

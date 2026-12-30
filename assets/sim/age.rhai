@@ -8,15 +8,15 @@
 const PARAMS = #{
     window: #{
         value: 64.0, min: 1.0, max: 10000.0, caption: "Window (steps)",
-        hint: "How many steps back the palette spans. Anything older than this lands at the far end.",
+        hint: "How many steps back the palette reaches.",
     },
     invert: #{
         value: 0, choices: ["Recent first", "Oldest first"], caption: "Direction",
-        hint: "Whether recent changes take the near end of the palette or the far end.",
+        hint: "Which end of the palette the latest changes take.",
     },
     wrap: #{
         value: 0, choices: ["Clamp", "Wrap"], caption: "Wrap",
-        hint: "Wrapping repeats the palette every window, which draws growth rings explicitly; clamping fades once.",
+        hint: "What happens past the end of the palette. Clamp fades once; Wrap repeats it, which draws growth rings.",
     },
 };
 const INFO = #{

@@ -12,47 +12,47 @@ const PARAMS = #{
     power: #{
         value: 0.25, min: -10.0, max: 10.0, free: true,
         caption: "Power",
-        hint: "Exponent on the squared-radius base term `(x² + y²·y2_mult)`.",
+        hint: "How quickly the pattern changes with distance from the center.",
     },
     y2_mult: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y² Mult",
-        hint: "Multiplier on y² in the base term.",
+        hint: "How much Y counts in that distance. 1 is round.",
     },
     a2x_mult: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A2x Mult",
-        hint: "Multiplier on x in the angle term.",
+        hint: "Stretches the turning along X.",
     },
     a2y_mult: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A2y Mult",
-        hint: "Multiplier on y in the angle term.",
+        hint: "Stretches the turning along Y.",
     },
     a2y_add: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "A2y Add",
-        hint: "Additive offset on y in the angle term.",
+        hint: "Moves the center of the turning along Y.",
     },
     cos_mult: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Cos Mult",
-        hint: "Frequency multiplier on z in the cosine modulator.",
+        hint: "How many waves there are along Z.",
     },
     y_mult: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y Mult",
-        hint: "Y output scaling.",
+        hint: "How tall the picture is.",
     },
     center: #{
         value: 3.14, min: -10.0, max: 10.0, free: true,
         caption: "Center",
-        hint: "Divisor on the output radius. Higher = tighter pattern.",
+        hint: "How tightly the pattern is packed. Higher is tighter.",
     },
     x2y2_add: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "X²Y² Add",
-        hint: "Additive offset on the base term (added after the pow).",
+        hint: "Keeps the middle of the pattern open.",
     },
 };
 

@@ -130,6 +130,17 @@ pub fn vkb_sync_full(
     }
 }
 
+/// One choice of a dropdown, with its own tooltip: the text at `tip`, where
+/// there is one. What each choice does is said here, not all together in
+/// the dropdown's own tooltip.
+pub(crate) fn choice(ui: &mut egui::Ui, selected: bool, label: impl Into<egui::WidgetText>, tip: &str) -> egui::Response {
+    let r = ui.selectable_label(selected, label.into());
+    match crate::i18n::text_at(tip) {
+        Some(text) => r.on_hover_text(text),
+        None => r,
+    }
+}
+
 /// The Edit as Rhai button, everywhere one is: a pencil, whose hover
 /// says what it does -- "Edit as Rhai", then `tip`, the place's own.
 /// `small` in a row of small buttons.

@@ -11,7 +11,7 @@ const PARAMS = #{
     filled: #{
         value: true,
         caption: "Filled",
-        hint: "When on, fill the curve interior by randomizing the radius per iteration. When off, trace only the outline.",
+        hint: "Fills the shape. Off, only its outline is drawn.",
     },
 };
 

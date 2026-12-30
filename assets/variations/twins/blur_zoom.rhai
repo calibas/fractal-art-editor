@@ -7,17 +7,17 @@ const PARAMS = #{
     length: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "Length",
-        hint: "Maximum zoom distance. Larger values streak points further outward from the center.",
+        hint: "How far points are streaked outward.",
     },
     x: #{
         value: 0.0, min: -20.0, max: 20.0, free: true,
         caption: "X",
-        hint: "X coordinate of the zoom center.",
+        hint: "Moves the center of the zoom along X.",
     },
     y: #{
         value: 0.0, min: -20.0, max: 20.0, free: true,
         caption: "Y",
-        hint: "Y coordinate of the zoom center.",
+        hint: "Moves the center of the zoom along Y.",
     },
 };
 

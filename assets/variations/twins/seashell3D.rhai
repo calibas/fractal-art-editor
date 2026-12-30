@@ -13,22 +13,22 @@ const PARAMS = #{
     final_radius: #{
         value: 0.25, min: -10.0, max: 10.0, free: true,
         caption: "Final Radius",
-        hint: "Final-spiral radius (outer-edge radius coefficient).",
+        hint: "How wide the spiral is at its end.",
     },
     height: #{
         value: 3.5, min: -20.0, max: 20.0, free: true,
         caption: "Height",
-        hint: "Height ramp coefficient on Z.",
+        hint: "How high the spiral climbs.",
     },
     inner_radius: #{
         value: 0.4, min: -10.0, max: 10.0, free: true,
         caption: "Inner Radius",
-        hint: "Inner-spiral radial offset added to X and Y.",
+        hint: "How wide the spiral is at its start.",
     },
     nSpirals: #{
         value: 3, min: 1, max: 50,
         caption: "N Spirals",
-        hint: "Number of spiral turns.",
+        hint: "How many times the spiral turns.",
     },
 };
 

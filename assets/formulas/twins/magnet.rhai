@@ -7,10 +7,10 @@ const PARAMS = #{
     variant: #{
         value: 0,
         caption: "Variant",
-        hint: "0: Magnet I, 1: Magnet II.",
+        hint: "Which of the two magnet formulas to draw.",
         choices: ["Magnet I", "Magnet II"],
     },
-    bailout: #{ value: 10000.0, min: 1.0, caption: "Bailout", hint: "The squared radius past which a pixel has escaped" },
+    bailout: #{ value: 10000.0, min: 1.0, caption: "Bailout", hint: "How far a point may go before it has escaped. Raise it for smoother colors." },
 };
 
 const INFO = #{ title: "Magnet", description: "Magnet I and II, rational maps from statistical mechanics. An orbit ends as it escapes or as it settles on the fixed point 1, which the root colorings tell apart.", center: complex(1.0, 0.0), maxiter: 128 };

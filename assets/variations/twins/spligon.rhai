@@ -12,12 +12,12 @@ const PARAMS = #{
     sides: #{
         value: 3.0, min: 1.0, max: 50.0, free: true,
         caption: "Sides",
-        hint: "Number of polygon spokes.",
+        hint: "How many spokes there are.",
     },
     i: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "I",
-        hint: "Spike angular offset — rotates the spike direction within its spoke sector.",
+        hint: "Turns the spikes within their spokes.",
     },
 };
 

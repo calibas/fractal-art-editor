@@ -53,10 +53,10 @@ pub static TRADE: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("r1", "R1", unlimited_float, 1.0, 0.001, 10.0, "Right-disc radius."),
-        param!("d1", "D1", unlimited_float, 1.0, -10.0, 10.0, "Right-disc center offset from origin — center sits at `(r1 + d1, 0)`."),
-        param!("r2", "R2", unlimited_float, 1.0, 0.001, 10.0, "Left-disc radius."),
-        param!("d2", "D2", unlimited_float, 1.0, -10.0, 10.0, "Left-disc center offset from origin — center sits at `(-(r2 + d2), 0)`."),
+        param!("r1", "R1", unlimited_float, 1.0, 0.001, 10.0, "The size of the right disc."),
+        param!("d1", "D1", unlimited_float, 1.0, -10.0, 10.0, "How far the right disc is from the middle."),
+        param!("r2", "R2", unlimited_float, 1.0, 0.001, 10.0, "The size of the left disc."),
+        param!("d2", "D2", unlimited_float, 1.0, -10.0, 10.0, "How far the left disc is from the middle."),
     ],
     // 2 derived values at slots 4..6:
     //   4: c1  (r1 + d1)
@@ -150,11 +150,11 @@ pub static VORON: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("k", "K", unlimited_float, 0.99, -10.0, 10.0, "Lerp factor toward the nearest Voronoi site. 1 = snap fully to site; 0 = pass through unchanged."),
-        param!("step", "Step", unlimited_float, 0.25, 0.001, 10.0, "Voronoi cell size."),
-        param!("num", "Num", int, 1.0, 1.0, 5.0, "Maximum sites per cell (1–5). Actual count per cell is hashed from the cell index."),
-        param!("xseed", "X seed", int, 3.0, -1000.0, 1000.0, "Hash seed for X-coordinate site generation."),
-        param!("yseed", "Y seed", int, 7.0, -1000.0, 1000.0, "Hash seed for Y-coordinate site generation."),
+        param!("k", "K", unlimited_float, 0.99, -10.0, 10.0, "How far points are pulled toward the nearest center. 0 leaves them, 1 puts them on it."),
+        param!("step", "Step", unlimited_float, 0.25, 0.001, 10.0, "How large the cells are."),
+        param!("num", "Num", int, 1.0, 1.0, 5.0, "The most centers a cell may have, from 1 to 5."),
+        param!("xseed", "X seed", int, 3.0, -1000.0, 1000.0, "Another number moves the centers along X."),
+        param!("yseed", "Y seed", int, 7.0, -1000.0, 1000.0, "Another number moves the centers along Y."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -342,7 +342,7 @@ pub static FLUX: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsTransform],
     parameters: &[
-        param!("spread", "Spread", unlimited_float, 0.3, -10.0, 10.0, "Output magnitude scale, offset from a base value of 2."),
+        param!("spread", "Spread", unlimited_float, 0.3, -10.0, 10.0, "How large the picture is."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -520,9 +520,9 @@ pub static LOONIE2: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsTransform],
     parameters: &[
-        param!("sides", "Sides", int, 4.0, 1.0, 50.0, "Polygon side count (≥ 1)."),
-        param!("star", "Star", unlimited_float, 0.0, -10.0, 10.0, "Star-fold rotation amount (scaled by −π/2 internally)."),
-        param!("circle", "Circle", unlimited_float, 0.0, -10.0, 10.0, "Circularity mixing factor: 0 = pure star/polygon shape, 1 = pure circle."),
+        param!("sides", "Sides", int, 4.0, 1.0, 50.0, "How many sides the shape has."),
+        param!("star", "Star", unlimited_float, 0.0, -10.0, 10.0, "How far the star's points are folded."),
+        param!("circle", "Circle", unlimited_float, 0.0, -10.0, 10.0, "How round the shape is. 0 is a star or polygon, 1 a circle."),
     ],
     // 6 derived values at slots 3..9:
     //   3: sina  (sin(2π/sides))
@@ -673,11 +673,11 @@ pub static FOURTH: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsTransform],
     parameters: &[
-        param!("spin", "Spin", unlimited_radians, 3.14159265, -10.0, 10.0, "Lazysusan-quadrant rotation amount."),
-        param!("space", "Space", unlimited_float, 0.0, -10.0, 10.0, "Lazysusan-quadrant radial nudge for the outside-threshold case."),
-        param!("twist", "Twist", unlimited_float, 0.0, -10.0, 10.0, "Lazysusan-quadrant additional rotation, proportional to distance from the threshold edge."),
-        param!("x", "X", unlimited_float, 0.0, -10.0, 10.0, "Lazysusan-quadrant X center offset."),
-        param!("y", "Y", unlimited_float, 0.0, -10.0, 10.0, "Lazysusan-quadrant Y center offset."),
+        param!("spin", "Spin", unlimited_radians, 3.14159265, -10.0, 10.0, "How far the disc is turned."),
+        param!("space", "Space", unlimited_float, 0.0, -10.0, 10.0, "How far points outside the disc are pushed away."),
+        param!("twist", "Twist", unlimited_float, 0.0, -10.0, 10.0, "Turns the disc more toward its middle."),
+        param!("x", "X", unlimited_float, 0.0, -10.0, 10.0, "Moves the disc along X."),
+        param!("y", "Y", unlimited_float, 0.0, -10.0, 10.0, "Moves the disc along Y."),
     ],
     init_param_count: 0,
     wgsl_init: None,

@@ -11,67 +11,67 @@ const PARAMS = #{
     trap_re: #{
         value: 0.0, min: -4.0, max: 4.0,
         caption: "Trap center (re)",
-        hint: "Where the image sits in the complex plane: its center.",
+        hint: "Moves the image.",
     },
     trap_im: #{
         value: 0.0, min: -4.0, max: 4.0,
         caption: "Trap center (im)",
-        hint: "Where the image sits in the complex plane: its center.",
+        hint: "Moves the image.",
     },
     trap_scale: #{
         value: 1.0, min: 0.01, max: 10.0,
         caption: "Trap scale",
-        hint: "The image's size. At 1 it spans -1 to 1; smaller shrinks it.",
+        hint: "The size of the image.",
     },
     trap_rotation: #{
         value: 0.0, min: -180.0, max: 180.0,
         caption: "Rotation",
-        hint: "The image's angle, in degrees.",
+        hint: "Turns the image.",
     },
     trap_aspect: #{
         value: 1.0, min: 0.1, max: 10.0,
         caption: "Aspect ratio",
-        hint: "Squeezes the image vertically above 1, stretches it below.",
+        hint: "Squeezes the image above 1, stretches it below.",
     },
     trap_skew: #{
         value: 0.0, min: -80.0, max: 80.0,
         caption: "Skew",
-        hint: "Slants the image's vertical axis, in degrees.",
+        hint: "Slants the image.",
     },
     proportions: #{
         value: 1, choices: ["Stretch to square", "Keep proportions"],
         caption: "Proportions",
-        hint: "Keep the image's own proportions, or stretch it to a square.",
+        hint: "Keeps the image's proportions, or stretches it to a square.",
     },
     opacity: #{
         value: 0.2, min: 0.0, max: 1.0,
         caption: "Trap merge opacity",
-        hint: "How strongly each iterate's color merges. Low values stack many translucent copies; 1 lets one copy cover the rest.",
+        hint: "How solid each copy of the image is. Low stacks many see-through copies; 1 lets one cover the rest.",
     },
     order: #{
         value: 0, choices: ["Bottom-up", "Top-down"],
         caption: "Trap merge order",
-        hint: "Bottom-up merges each new iterate's color on top of the ones before; top-down merges it underneath, so the earliest stays on top. Top-down leaves the color partly transparent where iterates miss the image, and the background shows.",
+        hint: "Which passes end up on top.\nBottom-up: The latest ones.\nTop-down: The earliest ones. The background shows through where few passes hit.",
     },
     merge: #{
         value: 0, choices: ["Normal", "Multiply", "Screen", "Darken", "Lighten", "Difference", "Addition", "Subtraction", "Red", "Green", "Blue"],
         caption: "Trap color merge",
-        hint: "How an iterate's color combines with the color so far, as Ultra Fractal's layer merge modes do.",
+        hint: "How each copy of the image mixes with the color so far, like layers in a paint program.",
     },
     base_r: #{
         value: 0.0, min: 0.0, max: 1.0,
         caption: "Base color red",
-        hint: "The color the iterates' colors merge onto.",
+        hint: "The color the copies are painted on.",
     },
     base_g: #{
         value: 0.0, min: 0.0, max: 1.0,
         caption: "Base color green",
-        hint: "The color the iterates' colors merge onto.",
+        hint: "The color the copies are painted on.",
     },
     base_b: #{
         value: 0.0, min: 0.0, max: 1.0,
         caption: "Base color blue",
-        hint: "The color the iterates' colors merge onto.",
+        hint: "The color the copies are painted on.",
     },
 };
 

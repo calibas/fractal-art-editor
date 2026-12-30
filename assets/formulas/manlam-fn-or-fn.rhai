@@ -9,10 +9,10 @@
 // the start as its first iteration, so its counts run one above these.
 
 const PARAMS = #{
-    z0: #{ value: complex(0.0, 0.0), caption: "Z0", hint: "Added to the pixel for the start" },
-    shift: #{ value: 10.0, caption: "Shift", hint: "The squared size of z at which fn1 gives way to fn2" },
-    fn1: #{ function: "sin", caption: "fn1", hint: "The function while |z|^2 is under the Shift (the program's default, sin)" },
-    fn2: #{ function: "sqr", caption: "fn2", hint: "The function from the Shift on (the program's default, sqr)" },
+    z0: #{ value: complex(0.0, 0.0), caption: "Z0", hint: "Moves where each point starts." },
+    shift: #{ value: 10.0, caption: "Shift", hint: "Where the first function gives way to the second." },
+    fn1: #{ function: "sin", caption: "fn1", hint: "The function used inside the circle set by Shift. sin is the original's." },
+    fn2: #{ function: "sqr", caption: "fn2", hint: "The function used outside the circle set by Shift. sqr is the original's." },
 };
 
 const INFO = #{ title: "manlam(fn||fn)", center: complex(0.0, 0.0), magn: 1.0, maxiter: 150 };

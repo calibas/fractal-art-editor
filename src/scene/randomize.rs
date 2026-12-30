@@ -27,6 +27,11 @@ const GOOD_VARIATIONS: &[&str] = &[
     "waves",
 ];
 
+/// What `include_3d_variations` draws from: variations that give a flame
+/// depth. A list of its own, in one order, so a seed keeps its flame as the
+/// registry grows.
+const DEPTH_VARIATIONS: &[&str] = &["blob3D", "curl3D", "hemisphere", "julia3D", "sinusoidal3d", "spherical3D", "waves2_3D", "zcone"];
+
 /// Symmetry type for generated flames
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, Default)]
 pub enum SymmetryType {
@@ -200,8 +205,28 @@ pub fn generate_random_flame_with_rng<R: Rng>(settings: &RandomGeneratorSettings
         }
     }
 
+    // Depth: one of the 3D variations on each random transform. These two
+    // options draw after everything else, and only when on, so without them
+    // a seed gives the flame it always gave.
+    if settings.enable_3d && settings.include_3d_variations {
+        for transform in &mut transforms {
+            let name = DEPTH_VARIATIONS[rng.random_range(0..DEPTH_VARIATIONS.len())];
+            transform.set_variation(name, rng.random_range(settings.variation_weight_min..=settings.variation_weight_max));
+        }
+    }
+
     // Add symmetry transforms after the random transforms
     add_symmetry_transforms(&mut transforms, settings.symmetry);
+
+    // A final transform is drawn like the others, and every transform's
+    // point is plotted through it.
+    let mut final_transforms = Vec::new();
+    if settings.include_final_transform {
+        final_transforms.push(random_transform_with_settings(rng, 0, 1, settings));
+        for transform in &mut transforms {
+            transform.final_attachments = vec![0];
+        }
+    }
 
     // This builds the IFS only. `settings.enable_3d` / `perspective_*` are
     // scene-level (FractalConfig) since config v3 — `random_render_settings`
@@ -212,7 +237,7 @@ pub fn generate_random_flame_with_rng<R: Rng>(settings: &RandomGeneratorSettings
         name: "Random".to_string(),
         transforms,
         linked_transforms: Vec::new(),
-        final_transforms: Vec::new(),
+        final_transforms,
         xaos: None,
         solo_transform: None,
         subflames: Vec::new(),
@@ -539,6 +564,27 @@ mod tests {
         assert_eq!(SymmetryType::Rotational(6).transform_count(), 5);
         assert_eq!(SymmetryType::Dihedral(3).transform_count(), 3);
         assert_eq!(SymmetryType::Dihedral(4).transform_count(), 4);
+    }
+
+    /// The final transform and the 3D variations do what they say, and a
+    /// seed's transforms are the same with them as without.
+    #[test]
+    fn the_final_transform_and_the_3d_variations_are_added() {
+        use rand::SeedableRng;
+        let flame = |settings: &RandomGeneratorSettings| generate_random_flame_with_rng(settings, &mut rand::rngs::StdRng::seed_from_u64(7));
+        let mut settings = RandomGeneratorSettings { enable_3d: true, ..Default::default() };
+        let plain = flame(&settings);
+        settings.include_final_transform = true;
+        let with_final = flame(&settings);
+        assert_eq!(with_final.final_transforms.len(), 1);
+        assert!(with_final.transforms.iter().all(|t| t.final_attachments == [0]));
+        assert!(plain.transforms.iter().zip(&with_final.transforms).all(|(a, b)| (a.a, a.weight) == (b.a, b.weight)));
+        settings.include_3d_variations = true;
+        let registry = crate::variations::global_registry();
+        for t in &flame(&settings).transforms {
+            assert!(DEPTH_VARIATIONS.iter().any(|n| t.get_variation(n) != 0.0));
+        }
+        assert!(DEPTH_VARIATIONS.iter().all(|n| registry.get(n).is_some()));
     }
 
     #[test]

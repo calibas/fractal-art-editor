@@ -68,19 +68,17 @@ Each blocks the items it names; most carry a recommendation in their doc.
     [online-assets.md](../experimental/online-assets.md) §"Still open".
 13. **Camera lens everywhere**: three decisions before starting.
     [camera-lens-everywhere.md](../experimental/camera-lens-everywhere.md) §"5".
-14. **Previews off the window's thread**: built, to merge; nothing to
-    decide. [preview-thread.md](preview-thread.md).
-15. **Web app loading on demand**: is splitting off the language module
+14. **Web app loading on demand**: is splitting off the language module
     and audio worth 1.7 of 6.5 MB gzip, or are variations-as-data
     enough; serve built-in variation files from `pkg/assets/` or the
     API. Now part of [small-modules.md](small-modules.md) (2026-12-28), with
     its decisions; the research is [wasm-modules.md](../experimental/wasm-modules.md) §"4", §"5".
-16. **Effect twins in a browser**: run them by hand -- now with the
+15. **Effect twins in a browser**: run them by hand -- now with the
     multi-pass ones (`distance_field`, Bloom's pyramids, Trails' history)
     on WebGPU. [rhai-plugins.md](../archive/projects/rhai-plugins.md) §"P2".
-17. **The volume emitters** (polyhedron_volume, sphere_volume) as Rhai
+16. **The volume emitters** (polyhedron_volume, sphere_volume) as Rhai
     twins: possible later work. [rhai-plugins.md](../archive/projects/rhai-plugins.md) §"P7".
-18. **pyfae's copied code**: the review the user will detail
+17. **pyfae's copied code**: the review the user will detail
     (six copies). [pyfflame.md](../archive/projects/pyfflame.md) §"4".
 The API's own decisions (variation slot cap, `simulation` in
 `render_modes`, which effect WGSL the API holds) belong to the API plan

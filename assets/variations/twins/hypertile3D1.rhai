@@ -9,12 +9,12 @@ const PARAMS = #{
     p: #{
         value: 3, min: 3, max: 50,
         caption: "P",
-        hint: "First Schläfli symbol — number of sides per tile (3 = triangle, 4 = square, 5 = pentagon, etc.).",
+        hint: "How many sides each tile has.",
     },
     q: #{
         value: 7, min: 3, max: 50,
         caption: "Q",
-        hint: "Second Schläfli symbol — number of tiles meeting at each vertex. For a valid hyperbolic tiling, `(p − 2)(q − 2) > 4`.",
+        hint: "How many tiles meet at each corner. (P − 2) × (Q − 2) must be more than 4.",
     },
 };
 

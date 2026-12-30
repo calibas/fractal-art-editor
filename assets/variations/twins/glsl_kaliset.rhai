@@ -16,37 +16,37 @@ const PARAMS = #{
     density_pixels: #{
         value: 1000000, min: 100, max: 10000000, free: true,
         caption: "Density Pixels",
-        hint: "Discrete grid resolution for sampling. See module-level doc for shared semantics.",
+        hint: "How fine the picture is. Lower shows square pixels.",
     },
     seed: #{
         value: 10000, min: 0, max: 10000, free: true,
         caption: "Seed",
-        hint: "JWildfire CPU-only — accepted for round-trip; set `time` directly.",
+        hint: "Does nothing here. Set Time instead. Kept so JWildfire flames load.",
     },
     time: #{
         value: 200.0, min: 1.0, max: 1000.0, free: true,
         caption: "Time",
-        hint: "Animation parameter. Drives the rotation angle (`time/603 · 7.2` for cos, `time/407.4 · 7.2` for sin; JWildfire's constant 7.2, not 2π) and the zoom factor (`time/184 + 1`). JWildfire clamps to `[1, 1000]`; we follow suit.",
+        hint: "Moves the pattern: turns it and zooms it. From 1 to 1000.",
     },
     n_iters: #{
         value: 60, min: 1, max: 100, free: true,
         caption: "N",
-        hint: "Inner iteration count. **GPU-clamped to ≤ 100.** Higher = more detail but linearly more cost. JWildfire's default is 60.",
+        hint: "How detailed the pattern is. Higher is slower. Above 100 acts as 100.",
     },
     shift_x: #{
         value: -0.22, min: -5.0, max: 5.0, free: true,
         caption: "Shift X",
-        hint: "Per-iteration X offset added after rotation and zoom. Small changes here dramatically alter the fractal's structure.",
+        hint: "Reshapes the fractal along X. Small changes make a big difference.",
     },
     shift_y: #{
         value: -0.21, min: -5.0, max: 5.0, free: true,
         caption: "Shift Y",
-        hint: "Per-iteration Y offset. Same sensitivity as shift_x.",
+        hint: "Reshapes the fractal along Y. Small changes make a big difference.",
     },
     gradient: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Gradient",
-        hint: "JWildfire color output mode. **Only mode 0 (direct RGB) honored.** Value accepted for round-trip.",
+        hint: "Does nothing here. Kept so JWildfire flames load.",
     },
 };
 

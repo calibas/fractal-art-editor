@@ -11,11 +11,11 @@
 // a seed pass, ~log2(the larger side) flood passes, and the composite.
 
 const PARAMS = #{
-    threshold: #{ value: 0.15, min: 0.0, max: 1.0, caption: "Seed Threshold", hint: "Pixels brighter than this seed the distance field." },
-    spread: #{ value: 0.25, min: 0.01, max: 1.0, caption: "Spread", hint: "Field range as a fraction of the image's larger dimension." },
-    mode: #{ value: 0, caption: "Mode", hint: "0 = glow, 1 = contour bands, 2 = nearest-color fill.", choices: ["Glow", "Contours", "Nearest fill"] },
+    threshold: #{ value: 0.15, min: 0.0, max: 1.0, caption: "Seed Threshold", hint: "Pixels brighter than this get the glow." },
+    spread: #{ value: 0.25, min: 0.01, max: 1.0, caption: "Spread", hint: "How far the effect reaches, for the size of the picture." },
+    mode: #{ value: 0, caption: "Mode", hint: "What is drawn around the bright parts: 0 a glow, 1 contour bands, 2 their nearest color.", choices: ["Glow", "Contours", "Nearest fill"] },
     intensity: #{ value: 1.0, min: 0.0, max: 2.0, caption: "Intensity" },
-    band_count: #{ value: 12.0, min: 1.0, max: 64.0, caption: "Band Count", hint: "Contour rings across the range (mode 1)." },
+    band_count: #{ value: 12.0, min: 1.0, max: 64.0, caption: "Band Count", hint: "How many contour bands there are. For mode 1." },
 };
 const INFO = #{
     title: "Distance Field",

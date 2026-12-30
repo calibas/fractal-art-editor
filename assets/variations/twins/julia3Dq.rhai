@@ -9,12 +9,12 @@ const PARAMS = #{
     power: #{
         value: 3, min: 1, max: 64,
         caption: "Power",
-        hint: "Number of Julia branches.",
+        hint: "How many arms there are.",
     },
     divisor: #{
         value: 2, min: 1, max: 64,
         caption: "Divisor",
-        hint: "Rational-power divisor.",
+        hint: "Divides the number of arms, for a fraction of a turn.",
     },
 };
 

@@ -17,19 +17,19 @@
 const PARAMS = #{
     latent_heat: #{
         value: 1.6, min: 0.5, max: 2.5, caption: "Latent heat (K)",
-        hint: "How much heat solidification releases, which is what stops the crystal. Below 1 the whole vessel freezes; above it roughly 1/K of the region solidifies and the arms stay slender.",
+        hint: "How much heat freezing gives off, which holds the crystal back. Below 1 everything freezes; higher keeps the arms slender.",
     },
     delta: #{
         value: 0.04, min: 0.0, max: 0.08, caption: "Anisotropy (δ)",
-        hint: "Strength of the directional preference. At 0 the growth is isotropic and splits like viscous fingering; the paper's ice dendrites use 0.040 and its four-fold ones 0.020.",
+        hint: "How strongly growth prefers certain directions. 0 splits like spreading fingers; around 0.02 to 0.04 gives snowflake arms.",
     },
     mode: #{
         value: 2, choices: ["2-fold", "4-fold", "6-fold", "8-fold"], caption: "Symmetry (j)",
-        hint: "How many directions the crystal prefers. Six-fold is the snowflake; four-fold is the metallic dendrite of the paper's figure 7.",
+        hint: "How many arms the crystal has. Six is a snowflake.",
     },
     theta0: #{
         value: 1.5708, min: 0.0, max: 6.2832, caption: "Orientation (θ₀)",
-        hint: "Rotates the preferred directions. The paper's ice dendrites use π/2 and its four-fold ones 0.",
+        hint: "Turns the directions the crystal prefers.",
     },
 };
 const INFO = #{

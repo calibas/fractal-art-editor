@@ -17,32 +17,32 @@ const PARAMS = #{
     xtrb_power: #{
         value: 2, min: 1, max: 50,
         caption: "Power",
-        hint: "Julia-N branch count (integer). Each iteration picks one of `|power|` equally-spaced angles from the projected coordinate, scaling the polar angle by `1/power`.",
+        hint: "How many arms there are.",
     },
     xtrb_radius: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Radius",
-        hint: "Triangle inscribed radius — sets the overall scale of the triangular cells in the tessellation.",
+        hint: "The size of the triangles.",
     },
     xtrb_width: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Width",
-        hint: "Hex-fold band width within each cell. 0 = no hex fold (pure triangle dual); larger values push more of the cell area through the hex sub-branches before the Julia projection.",
+        hint: "How much of each triangle is folded into hexagons. 0 is none.",
     },
     xtrb_dist: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Dist",
-        hint: "Radial exponent multiplier. Combines with `xtrb_power` as `dist / (2·power)` to set the radial blow-up power.",
+        hint: "How the distance from the center is stretched.",
     },
     xtrb_a: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Angle parameter A (radians). Internally `0.047 + a` becomes one of the triangle's interior angles; the third angle is derived from the angle-sum law `π - angle_b - angle_c`.",
+        hint: "Changes the first corner of the triangles. The third corner follows from the other two.",
     },
     xtrb_b: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "Angle parameter B (radians). Internally `0.047 + b` becomes another interior angle.",
+        hint: "Changes the second corner of the triangles.",
     },
 };
 

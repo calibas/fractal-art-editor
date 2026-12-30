@@ -13,12 +13,12 @@ const PARAMS = #{
     x_freq: #{
         value: 1.0, min: -50.0, max: 50.0, free: true,
         caption: "X freq",
-        hint: "X-axis sine frequency. Amplitude scales as `1 / (2π·freq)`; 0 degenerates to `sin(x)`.",
+        hint: "How closely the waves are packed along X.",
     },
     y_freq: #{
         value: 1.0, min: -50.0, max: 50.0, free: true,
         caption: "Y freq",
-        hint: "Y-axis sine frequency. Same scaling rule as x_freq.",
+        hint: "How closely the waves are packed along Y.",
     },
 };
 

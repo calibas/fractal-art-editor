@@ -11,17 +11,17 @@ const PARAMS = #{
     r: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "R",
-        hint: "Real component of the complex exponent. Controls scaling and how tightly the spiral winds.",
+        hint: "How large the picture is and how tightly the spiral winds.",
     },
     i: #{
         value: 0.1, min: -10.0, max: 10.0, free: true,
         caption: "I",
-        hint: "Imaginary component of the complex exponent. Controls how much the spiral rotates.",
+        hint: "How much the spiral turns.",
     },
     power: #{
         value: 1.5, min: -10.0, max: 10.0, free: true,
         caption: "Power",
-        hint: "Number of branches in the result. Like JuliaN's `power` - more = more arms.",
+        hint: "How many arms there are.",
     },
 };
 

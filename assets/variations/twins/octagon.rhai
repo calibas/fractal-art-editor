@@ -12,17 +12,17 @@ const PARAMS = #{
     x: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "X",
-        hint: "X-axis sign-shift amount added at the end (signed by `sign(x)`).",
+        hint: "Pushes the left and right halves apart.",
     },
     y: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Y",
-        hint: "Y-axis sign-shift amount.",
+        hint: "Pushes the upper and lower halves apart.",
     },
     z: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Z",
-        hint: "Z-axis sign-shift amount (3D only).",
+        hint: "Pushes the front and back halves apart. 3D only.",
     },
 };
 

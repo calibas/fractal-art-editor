@@ -10,12 +10,12 @@ const PARAMS = #{
     power: #{
         value: 2, min: -20, max: 20, free: true,
         caption: "Power",
-        hint: "Number of mirror branches. Higher = more reflections; negative values invert the rotation.",
+        hint: "How many mirror images there are. Negative values turn the other way.",
     },
     dist: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Distance",
-        hint: "Radial scaling factor. 1.0 is balanced; larger values push arms outward.",
+        hint: "How far the arms reach. Larger pushes them outward.",
     },
 };
 

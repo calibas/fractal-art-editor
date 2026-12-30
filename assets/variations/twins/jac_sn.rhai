@@ -12,7 +12,7 @@ const PARAMS = #{
     jac_sn_k: #{
         value: 0.5, min: -1.0, max: 1.0, free: true,
         caption: "K",
-        hint: "Elliptic modulus k. Ranges over [−1, 1]; 0 reduces to circular trig, ±1 reduces to hyperbolic.",
+        hint: "Changes the shape of the waves. 0 gives plain ones; toward 1 or −1 they spread out into single bumps.",
     },
 };
 

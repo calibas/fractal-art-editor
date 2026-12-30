@@ -25,7 +25,7 @@ pub fn render_preferences_panel(ui: &mut egui::Ui, config_manager: &mut ConfigMa
             let _ = settings.save();
         }
         let mut panel = config_manager.system_settings().show_help_on_startup;
-        if ui.checkbox(&mut panel, t!("preferences.start_panel").as_ref()).changed() {
+        if ui.checkbox(&mut panel, t!("preferences.start_panel").as_ref()).on_hover_text(t!("preferences.start_panel_tip")).changed() {
             let _ = config_manager.update_system_setting(crate::config::ConfigPath::SystemShowHelpOnStartup, panel.into());
         }
         ui.add_space(8.0);

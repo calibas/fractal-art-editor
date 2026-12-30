@@ -10,22 +10,22 @@ const PARAMS = #{
     a: #{
         value: 0.0, min: -20.0, max: 20.0, free: true,
         caption: "A",
-        hint: "Coefficient on the first sine - shapes the X output curve.",
+        hint: "Reshapes the attractor along X. Small changes can make a new picture.",
     },
     b: #{
         value: 0.0, min: -20.0, max: 20.0, free: true,
         caption: "B",
-        hint: "Coefficient on the first cosine - shapes the X output curve.",
+        hint: "Reshapes the attractor along X. Small changes can make a new picture.",
     },
     c: #{
         value: 0.0, min: -20.0, max: 20.0, free: true,
         caption: "C",
-        hint: "Coefficient on the second sine - shapes the Y output curve.",
+        hint: "Reshapes the attractor along Y. Small changes can make a new picture.",
     },
     d: #{
         value: 0.0, min: -20.0, max: 20.0, free: true,
         caption: "D",
-        hint: "Coefficient on the second cosine - shapes the Y output curve.",
+        hint: "Reshapes the attractor along Y. Small changes can make a new picture.",
     },
 };
 

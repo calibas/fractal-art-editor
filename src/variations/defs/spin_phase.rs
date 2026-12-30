@@ -181,7 +181,7 @@ pub static PRE_DISC3D: VariationDef = VariationDef {
     phase: VariationPhase::Pre,
     features: &[Feature::NeedsTransform],
     parameters: &[
-        param!("pi", "Pi", unlimited_float, 3.141592653589793, -10.0, 10.0, "Divisor in the `vv = w · atan2(x, y) / pi` term. Default is the literal value of π."),
+        param!("pi", "Pi", unlimited_float, 3.141592653589793, -10.0, 10.0, "How strongly points turn. Smaller turns them more; the default is π."),
     ],
     init_param_count: 0,
     wgsl_init: None,

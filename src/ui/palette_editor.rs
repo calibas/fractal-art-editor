@@ -170,7 +170,7 @@ fn render_palette_editor_core_impl(
                     t!("palette_editor.switch_to_fixed")
                 };
 
-                if ui.button(button_text.as_ref()).clicked() {
+                if ui.button(button_text.as_ref()).on_hover_text(t!("palette_editor.mode_switch_tip")).clicked() {
                     if palette.locked {
                         // Free mode: just unlock (no data loss, no warning needed)
                         palette.convert_to_free();

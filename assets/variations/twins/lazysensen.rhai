@@ -13,17 +13,17 @@ const PARAMS = #{
     scale_x: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale X",
-        hint: "X-axis stripe scale. 0 disables the X flip; the stripe width is `1/|scale_x|`.",
+        hint: "How narrow the stripes along X are. 0 turns them off.",
     },
     scale_y: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale Y",
-        hint: "Y-axis stripe scale.",
+        hint: "How narrow the stripes along Y are. 0 turns them off.",
     },
     scale_z: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale Z",
-        hint: "Z-axis stripe scale (3D only).",
+        hint: "How narrow the stripes along Z are. 0 turns them off. 3D only.",
     },
 };
 

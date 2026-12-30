@@ -12,57 +12,57 @@ const PARAMS = #{
     xaxis: #{
         value: true,
         caption: "X Axis",
-        hint: "Enable the X-axis mirror branch.",
+        hint: "Mirrors along X.",
     },
     yaxis: #{
         value: false,
         caption: "Y Axis",
-        hint: "Enable the Y-axis mirror branch.",
+        hint: "Mirrors along Y.",
     },
     zaxis: #{
         value: false,
         caption: "Z Axis",
-        hint: "Enable the Z-axis mirror branch. 3D only (the color shift still applies in 2D).",
+        hint: "Mirrors along Z. 3D only.",
     },
     xshift: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "X Shift",
-        hint: "X mirror offset — applied as `-scale·(x + xshift)` when the X branch fires.",
+        hint: "Moves the mirror line along X.",
     },
     yshift: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Y Shift",
-        hint: "Y mirror offset.",
+        hint: "Moves the mirror line along Y.",
     },
     zshift: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Z Shift",
-        hint: "Z mirror offset.",
+        hint: "Moves the mirror along Z.",
     },
     xscale: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X Scale",
-        hint: "X output scale (applied in both the X-branch and Y-branch paths).",
+        hint: "How wide the picture is.",
     },
     yscale: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y Scale",
-        hint: "Y output scale (applied in both branch paths).",
+        hint: "How tall the picture is.",
     },
     xcolorshift: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "X Color Shift",
-        hint: "Color-register shift applied when the X mirror branch fires. Visible color requires the transform's Direct Color slider > 0.",
+        hint: "Moves the color of points mirrored along X. Needs the transform's Direct Color above 0.",
     },
     ycolorshift: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "Y Color Shift",
-        hint: "Color-register shift applied when the Y mirror branch fires.",
+        hint: "Moves the color of points mirrored along Y. Needs the transform's Direct Color above 0.",
     },
     zcolorshift: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "Z Color Shift",
-        hint: "Color-register shift applied when the Z mirror branch fires.",
+        hint: "Moves the color of points mirrored along Z. Needs the transform's Direct Color above 0.",
     },
 };
 

@@ -117,11 +117,11 @@ pub fn render_export_content(
     // Export buttons (disabled while an export is running)
     ui.add_enabled_ui(!export_active, |ui| {
         ui.horizontal(|ui| {
-            if ui.button(t!("export.with_background")).clicked() {
+            if ui.button(t!("export.with_background")).on_hover_text(t!("export.with_background_tip")).clicked() {
                 *png_export_with_background = true;
             }
 
-            if ui.button(t!("export.transparent")).clicked() {
+            if ui.button(t!("export.transparent")).on_hover_text(t!("export.transparent_tip")).clicked() {
                 *png_export_transparent = true;
             }
         });

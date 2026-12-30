@@ -28,15 +28,15 @@
 // the transform's colour).
 
 const PARAMS = #{
-    dt: #{ value: 0.1, caption: "Time step", hint: "How far each pass flows" },
-    a: #{ value: 1.0, caption: "a", hint: "How much the inner sine bends the flow" },
-    b: #{ value: 3.0, caption: "b", hint: "The inner sine's frequency" },
-    update: #{ value: 0, caption: "Update", choices: ["Both from the old point", "y first (Euler)"], hint: "Fractint's two orders: both parts from the old point, or y first and x from the new y (its negative time step)" },
-    orbit_length: #{ value: 1024, min: 16, max: 10000, caption: "Orbit Length", hint: "How many iterations each orbit runs from a fresh start: how far it goes. Saved with the flame, in place of Iterations per Thread" },
-    color: #{ value: 0, caption: "Color", choices: ["Direction", "Step length", "Distance", "Angle", "Iteration"], hint: "What the palette index follows: the step's direction, its length against the longest a step can be (the Time step times the square root of 2), the new point's distance from the origin, its angle about it, or the orbit's iteration since it started" },
-    color_cycles: #{ value: 1.0, min: 0.0, max: 10.0, caption: "Color Cycles", hint: "How many times the palette repeats: per turn (Direction, Angle), from no step to the longest (Step length), per Color Size (Distance), or per orbit (Iteration)" },
-    color_size: #{ value: 14.0, min: 0.0, caption: "Color Size", hint: "The length one cycle of the palette spans, for Distance (the picture spans about 14 at the defaults)" },
-    color_offset: #{ value: 0.0, min: 0.0, max: 1.0, caption: "Color Offset", hint: "Added to the palette index" },
+    dt: #{ value: 0.1, caption: "Time step", hint: "How far each step goes. Smaller draws smoother lines." },
+    a: #{ value: 1.0, caption: "a", hint: "How strongly the flow bends." },
+    b: #{ value: 3.0, caption: "b", hint: "How closely the bends are packed." },
+    update: #{ value: 0, caption: "Update", choices: ["Both from the old point", "y first (Euler)"], hint: "How each step moves a point. The two ways give different pictures." },
+    orbit_length: #{ value: 1024, min: 16, max: 10000, caption: "Orbit Length", hint: "How many steps each orbit runs before a new one starts. Longer travels farther. Used instead of Iterations per Thread." },
+    color: #{ value: 0, caption: "Color", choices: ["Direction", "Step length", "Distance", "Angle", "Iteration"], hint: "What the color shows: where the point is going, how far, where it is, or how long it has run." },
+    color_cycles: #{ value: 1.0, min: 0.0, max: 10.0, caption: "Color Cycles", hint: "How many times the palette repeats over what Color shows." },
+    color_size: #{ value: 14.0, min: 0.0, caption: "Color Size", hint: "How far one run of the palette reaches, for Distance. The whole picture is about 14 across." },
+    color_offset: #{ value: 0.0, min: 0.0, max: 1.0, caption: "Color Offset", hint: "Moves the colors along the palette." },
 };
 
 const INFO = #{ title: "Dynamic System", name: "dynamic_system", resets_orbits: true };

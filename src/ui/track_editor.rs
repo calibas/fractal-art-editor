@@ -252,18 +252,14 @@ pub fn render_track_editor(
         if broken_count > 0 {
             ui.colored_label(
                 egui::Color32::from_rgb(220, 140, 60),
-                format!("⚠ {} broken", broken_count),
+                t!("track_editor.broken", count = broken_count),
             )
-            .on_hover_text(
-                "Tracks targeting parameters that don't exist in the current config \
-                 (e.g. transform was deleted, subflame is missing). They still load \
-                 but won't apply (in the preview or a video) until rebound.",
-            );
+            .on_hover_text(t!("track_editor.broken_tip"));
         }
         ui.separator();
         let add_button = egui::Button::new(t!("track_editor.add_track"))
             .fill(egui::Color32::from_rgb(0, 68, 0));
-        if ui.add_enabled(has_animation, add_button).clicked() {
+        if ui.add_enabled(has_animation, add_button).on_hover_text(t!("track_editor.add_track_tip")).clicked() {
             open_add_track_panel(state);
         }
     });
@@ -925,8 +921,12 @@ fn render_track_editor_panel_content(
                     NewTrackType::Signal => t!("track_editor.type_signal"),
                 })
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut state.new_track_type, NewTrackType::Keyframe, t!("track_editor.type_keyframe").as_ref());
-                    ui.selectable_value(&mut state.new_track_type, NewTrackType::Signal, t!("track_editor.type_signal").as_ref());
+                    for (ty, name) in [(NewTrackType::Keyframe, "type_keyframe"), (NewTrackType::Signal, "type_signal")] {
+                        let name = format!("track_editor.{name}");
+                        if super::choice(ui, state.new_track_type == ty, t!(name), &format!("{name}_tip")).clicked() {
+                            state.new_track_type = ty;
+                        }
+                    }
                 });
         });
 
@@ -1042,7 +1042,7 @@ fn render_track_editor_panel_content(
         } else {
             add_button
         };
-        if ui.add_enabled(can_create, add_button).clicked() {
+        if ui.add_enabled(can_create, add_button).on_disabled_hover_text(t!("track_editor.confirm_disabled_tip")).clicked() {
             // Create the track and close panel
             update_or_create_track(animation, state, duration, config);
             close_track_editor_panel(state);
@@ -1069,16 +1069,7 @@ fn render_keyframe_subpanel(
                 // Interpolation selector
                 ui.horizontal(|ui| {
                     ui.label(t!("track_editor.interpolation"));
-                    egui::ComboBox::from_id_salt("keyframe_interpolation")
-                        .selected_text(format!("{:?}", track.interpolation))
-                        .width(100.0)
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut track.interpolation, Interpolation::Step, t!("track_editor.interpolation_step").as_ref());
-                            ui.selectable_value(&mut track.interpolation, Interpolation::Linear, t!("track_editor.interpolation_linear").as_ref());
-                            ui.selectable_value(&mut track.interpolation, Interpolation::Smooth, t!("track_editor.interpolation_smooth").as_ref());
-                            ui.selectable_value(&mut track.interpolation, Interpolation::Sinusoidal, t!("track_editor.interpolation_sinusoidal").as_ref());
-                            ui.selectable_value(&mut track.interpolation, Interpolation::Exponential, t!("track_editor.interpolation_exponential").as_ref());
-                        });
+                    interpolation_combo(ui, "keyframe_interpolation", &mut track.interpolation);
                 });
 
                 // Keyframe list (scrollable)
@@ -1097,30 +1088,16 @@ fn render_keyframe_subpanel(
                                     .range(0.0..=duration)
                                     .speed(0.01)
                                     .suffix("s")
-                                    .min_decimals(2));
+                                    .min_decimals(2)).on_hover_text(t!("track_editor.keyframe_time_tip"));
 
                                 // Value (an angle in degrees)
                                 keyframe_value_ui(ui, &mut kf.value, angle);
 
                                 // Easing
-                                egui::ComboBox::from_id_salt(format!("kf_ease_{}", i))
-                                    .selected_text(format!("{:?}", kf.easing))
-                                    .width(120.0)
-                                    .show_ui(ui, |ui| {
-                                        ui.selectable_value(&mut kf.easing, EasingFunction::Linear, t!("track_editor.easing_linear").as_ref());
-                                        ui.selectable_value(&mut kf.easing, EasingFunction::EaseIn, t!("track_editor.easing_easein").as_ref());
-                                        ui.selectable_value(&mut kf.easing, EasingFunction::EaseOut, t!("track_editor.easing_easeout").as_ref());
-                                        ui.selectable_value(&mut kf.easing, EasingFunction::EaseInOut, t!("track_editor.easing_easeinout").as_ref());
-                                        ui.selectable_value(&mut kf.easing, EasingFunction::EaseInCubic, t!("track_editor.easing_easeincubic").as_ref());
-                                        ui.selectable_value(&mut kf.easing, EasingFunction::EaseOutCubic, t!("track_editor.easing_easeoutcubic").as_ref());
-                                        ui.selectable_value(&mut kf.easing, EasingFunction::EaseInOutCubic, t!("track_editor.easing_easeinoutcubic").as_ref());
-                                        ui.selectable_value(&mut kf.easing, EasingFunction::EaseInSine, t!("track_editor.easing_easeinsine").as_ref());
-                                        ui.selectable_value(&mut kf.easing, EasingFunction::EaseOutSine, t!("track_editor.easing_easeoutsine").as_ref());
-                                        ui.selectable_value(&mut kf.easing, EasingFunction::EaseInOutSine, t!("track_editor.easing_easeinoutsine").as_ref());
-                                    });
+                                render_easing_combo(ui, &format!("kf_ease_{}", i), &mut kf.easing, "easing_tip");
 
                                 // Delete (if more than 1)
-                                if kf_count > 1 && ui.small_button("🗑").clicked() {
+                                if kf_count > 1 && ui.small_button("🗑").on_hover_text(t!("track_editor.delete_keyframe_tip")).clicked() {
                                     to_delete = Some(i);
                                 }
                             });
@@ -1133,7 +1110,7 @@ fn render_keyframe_subpanel(
 
                 // Add keyframe buttons
                 ui.horizontal(|ui| {
-                    if ui.button(t!("track_editor.add_at_current")).clicked() {
+                    if ui.button(t!("track_editor.add_at_current")).on_hover_text(t!("track_editor.add_at_current_tip")).clicked() {
                         let current_value = ConfigPath::from_string_key(&state.new_track_target)
                             .and_then(|p| get_current_value(config, state.new_track_flame_target, &p))
                             .unwrap_or(0.0);
@@ -1145,7 +1122,7 @@ fn render_keyframe_subpanel(
                         keyframes.sort_by(|a, b| a.time.partial_cmp(&b.time).unwrap());
                     }
 
-                    if ui.button(t!("track_editor.add_keyframe")).clicked() {
+                    if ui.button(t!("track_editor.add_keyframe")).on_hover_text(t!("track_editor.add_keyframe_tip")).clicked() {
                         let last_time = keyframes.last().map(|k| k.time).unwrap_or(0.0);
                         let last_value = keyframes.last().and_then(|k| k.value.as_f64()).unwrap_or(0.0);
                         keyframes.push(Keyframe {
@@ -1170,16 +1147,7 @@ fn render_keyframe_subpanel(
         // Interpolation selector for preview
         ui.horizontal(|ui| {
             ui.label(t!("track_editor.interpolation"));
-            egui::ComboBox::from_id_salt("preview_interpolation")
-                .selected_text(format!("{:?}", state.preview_interpolation))
-                .width(100.0)
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut state.preview_interpolation, Interpolation::Step, t!("track_editor.interpolation_step").as_ref());
-                    ui.selectable_value(&mut state.preview_interpolation, Interpolation::Linear, t!("track_editor.interpolation_linear").as_ref());
-                    ui.selectable_value(&mut state.preview_interpolation, Interpolation::Smooth, t!("track_editor.interpolation_smooth").as_ref());
-                    ui.selectable_value(&mut state.preview_interpolation, Interpolation::Sinusoidal, t!("track_editor.interpolation_sinusoidal").as_ref());
-                    ui.selectable_value(&mut state.preview_interpolation, Interpolation::Exponential, t!("track_editor.interpolation_exponential").as_ref());
-                });
+            interpolation_combo(ui, "preview_interpolation", &mut state.preview_interpolation);
         });
 
         // Preview keyframe list
@@ -1199,30 +1167,16 @@ fn render_keyframe_subpanel(
                             .range(0.0..=duration)
                             .speed(0.01)
                             .suffix("s")
-                            .min_decimals(2));
+                            .min_decimals(2)).on_hover_text(t!("track_editor.keyframe_time_tip"));
 
                         // Value (an angle in degrees)
                         keyframe_value_ui(ui, &mut kf.value, angle);
 
                         // Easing
-                        egui::ComboBox::from_id_salt(format!("preview_kf_ease_{}", i))
-                            .selected_text(format!("{:?}", kf.easing))
-                            .width(120.0)
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(&mut kf.easing, EasingFunction::Linear, t!("track_editor.easing_linear").as_ref());
-                                ui.selectable_value(&mut kf.easing, EasingFunction::EaseIn, t!("track_editor.easing_easein").as_ref());
-                                ui.selectable_value(&mut kf.easing, EasingFunction::EaseOut, t!("track_editor.easing_easeout").as_ref());
-                                ui.selectable_value(&mut kf.easing, EasingFunction::EaseInOut, t!("track_editor.easing_easeinout").as_ref());
-                                ui.selectable_value(&mut kf.easing, EasingFunction::EaseInCubic, t!("track_editor.easing_easeincubic").as_ref());
-                                ui.selectable_value(&mut kf.easing, EasingFunction::EaseOutCubic, t!("track_editor.easing_easeoutcubic").as_ref());
-                                ui.selectable_value(&mut kf.easing, EasingFunction::EaseInOutCubic, t!("track_editor.easing_easeinoutcubic").as_ref());
-                                ui.selectable_value(&mut kf.easing, EasingFunction::EaseInSine, t!("track_editor.easing_easeinsine").as_ref());
-                                ui.selectable_value(&mut kf.easing, EasingFunction::EaseOutSine, t!("track_editor.easing_easeoutsine").as_ref());
-                                ui.selectable_value(&mut kf.easing, EasingFunction::EaseInOutSine, t!("track_editor.easing_easeinoutsine").as_ref());
-                            });
+                        render_easing_combo(ui, &format!("preview_kf_ease_{}", i), &mut kf.easing, "easing_tip");
 
                         // Delete (if more than 1)
-                        if kf_count > 1 && ui.small_button("🗑").clicked() {
+                        if kf_count > 1 && ui.small_button("🗑").on_hover_text(t!("track_editor.delete_keyframe_tip")).clicked() {
                             to_delete = Some(i);
                         }
                     });
@@ -1235,7 +1189,7 @@ fn render_keyframe_subpanel(
 
         // Add keyframe buttons
         ui.horizontal(|ui| {
-            if ui.button(t!("track_editor.add_at_current")).clicked() {
+            if ui.button(t!("track_editor.add_at_current")).on_hover_text(t!("track_editor.add_at_current_tip")).clicked() {
                 let current_value = ConfigPath::from_string_key(&state.new_track_target)
                     .and_then(|p| get_current_value(config, state.new_track_flame_target, &p))
                     .unwrap_or(0.0);
@@ -1247,7 +1201,7 @@ fn render_keyframe_subpanel(
                 state.preview_keyframes.sort_by(|a, b| a.time.partial_cmp(&b.time).unwrap());
             }
 
-            if ui.button(t!("track_editor.add_keyframe")).clicked() {
+            if ui.button(t!("track_editor.add_keyframe")).on_hover_text(t!("track_editor.add_keyframe_tip")).clicked() {
                 let last_time = state.preview_keyframes.last().map(|k| k.time).unwrap_or(0.0);
                 let last_value = state.preview_keyframes.last().and_then(|k| k.value.as_f64()).unwrap_or(0.0);
                 state.preview_keyframes.push(Keyframe {
@@ -1283,17 +1237,17 @@ fn render_signal_subpanel(
 
     ui.horizontal(|ui| {
         ui.label(t!("track_editor.signal_min_output"));
-        ui.add(super::VkbDragValue::new(&mut state.signal_params.min_output).speed(0.01));
+        ui.add(super::VkbDragValue::new(&mut state.signal_params.min_output).speed(0.01)).on_hover_text(t!("track_editor.signal_min_output_tip"));
     });
 
     ui.horizontal(|ui| {
         ui.label(t!("track_editor.signal_max_output"));
-        ui.add(super::VkbDragValue::new(&mut state.signal_params.max_output).speed(0.01));
+        ui.add(super::VkbDragValue::new(&mut state.signal_params.max_output).speed(0.01)).on_hover_text(t!("track_editor.signal_max_output_tip"));
     });
 
     ui.horizontal(|ui| {
         ui.label(t!("track_editor.signal_smoothing"));
-        ui.add(super::VkbDragValue::new(&mut state.signal_params.smoothing).speed(0.01).range(0.0..=0.99));
+        ui.add(super::VkbDragValue::new(&mut state.signal_params.smoothing).speed(0.01).range(0.0..=0.99)).on_hover_text(t!("track_editor.signal_smoothing_tip"));
     });
 
     ui.separator();
@@ -1305,7 +1259,8 @@ fn render_signal_subpanel(
             .speed(0.1)
             .range(0.0..=duration)
             .suffix("s")
-            .min_decimals(1));
+            .min_decimals(1))
+            .on_hover_text(t!("track_editor.signal_start_time_tip"));
     });
 
     ui.horizontal(|ui| {
@@ -1314,9 +1269,10 @@ fn render_signal_subpanel(
             .speed(0.1)
             .range(0.0..=duration)
             .suffix("s")
-            .min_decimals(1));
+            .min_decimals(1))
+            .on_hover_text(t!("track_editor.signal_end_time_tip"));
         if state.signal_params.end_time == 0.0 {
-            ui.weak("(end)");
+            ui.weak(t!("track_editor.signal_end_of_animation"));
         }
     });
 
@@ -1327,8 +1283,9 @@ fn render_signal_subpanel(
             .speed(0.1)
             .range(0.0..=30.0)
             .suffix("s")
-            .min_decimals(1));
-        render_easing_combo(ui, "fade_in_easing", &mut state.signal_params.fade_in_easing);
+            .min_decimals(1))
+            .on_hover_text(t!("track_editor.signal_fade_in_tip"));
+        render_easing_combo(ui, "fade_in_easing", &mut state.signal_params.fade_in_easing, "fade_easing_tip");
     });
 
     ui.horizontal(|ui| {
@@ -1337,8 +1294,9 @@ fn render_signal_subpanel(
             .speed(0.1)
             .range(0.0..=30.0)
             .suffix("s")
-            .min_decimals(1));
-        render_easing_combo(ui, "fade_out_easing", &mut state.signal_params.fade_out_easing);
+            .min_decimals(1))
+            .on_hover_text(t!("track_editor.signal_fade_out_tip"));
+        render_easing_combo(ui, "fade_out_easing", &mut state.signal_params.fade_out_easing, "fade_easing_tip");
     });
 }
 
@@ -1367,14 +1325,15 @@ impl SourceKind {
         }
     }
 
-    fn label(self) -> std::borrow::Cow<'static, str> {
+    /// Its name's text; `<key>_tip` is what it is.
+    fn key(self) -> &'static str {
         match self {
-            Self::Waveform => t!("track_editor.source_waveform"),
-            Self::Audio => t!("track_editor.source_audio"),
-            Self::Live => t!("track_editor.source_live"),
-            Self::File => t!("track_editor.source_file"),
-            Self::Osc => t!("track_editor.source_osc"),
-            Self::Recorded => t!("track_editor.source_recorded"),
+            Self::Waveform => "track_editor.source_waveform",
+            Self::Audio => "track_editor.source_audio",
+            Self::Live => "track_editor.source_live",
+            Self::File => "track_editor.source_file",
+            Self::Osc => "track_editor.source_osc",
+            Self::Recorded => "track_editor.source_recorded",
         }
     }
 }
@@ -1399,15 +1358,17 @@ fn render_signal_source(
     let mut chosen = kind;
     ui.horizontal(|ui| {
         ui.label(t!("track_editor.source"));
-        egui::ComboBox::from_id_salt("signal_source_kind").selected_text(kind.label()).show_ui(ui, |ui| {
-            for k in [SourceKind::Waveform, SourceKind::Audio, SourceKind::Live, SourceKind::File, SourceKind::Osc] {
-                ui.selectable_value(&mut chosen, k, k.label());
-            }
+        egui::ComboBox::from_id_salt("signal_source_kind").selected_text(t!(kind.key())).show_ui(ui, |ui| {
+            let all = [SourceKind::Waveform, SourceKind::Audio, SourceKind::Live, SourceKind::File, SourceKind::Osc];
             // A take is made by recording, not chosen.
-            if kind == SourceKind::Recorded {
-                ui.selectable_value(&mut chosen, SourceKind::Recorded, SourceKind::Recorded.label());
+            for k in all.into_iter().chain((kind == SourceKind::Recorded).then_some(kind)) {
+                if super::choice(ui, chosen == k, t!(k.key()), &format!("{}_tip", k.key())).clicked() {
+                    chosen = k;
+                }
             }
-        });
+        })
+        .response
+        .on_hover_text(t!("track_editor.source_tip"));
     });
     if chosen != kind {
         // A take armed for the old source is dropped with it.
@@ -1439,7 +1400,7 @@ fn render_signal_source(
                         Some(v) => format!("{name}  {v:.2}"),
                         None => name.clone(),
                     };
-                    if ui.selectable_label(current == name, text).clicked() {
+                    if super::choice(ui, current == name, text, &format!("signal.feature_{}_tip", name.trim_start_matches("live_"))).clicked() {
                         *current = name.clone();
                     }
                 }
@@ -1452,13 +1413,16 @@ fn render_signal_source(
                 ui.horizontal(|ui| {
                     egui::ComboBox::from_id_salt("signal_waveform").selected_text(waveform.display_name()).show_ui(ui, |ui| {
                         for w in WaveformType::ALL {
-                            ui.selectable_value(waveform, *w, w.display_name());
+                            let tip = format!("signal.waveform_{}_tip", format!("{w:?}").to_lowercase());
+                            if super::choice(ui, *waveform == *w, w.display_name(), &tip).clicked() {
+                                *waveform = *w;
+                            }
                         }
                     });
                     ui.label(t!("signal.generator_frequency"));
-                    ui.add(super::VkbDragValue::new(frequency).range(0.01..=100.0).speed(0.01).fixed_decimals(2).suffix(" Hz"));
+                    ui.add(super::VkbDragValue::new(frequency).range(0.01..=100.0).speed(0.01).fixed_decimals(2).suffix(" Hz")).on_hover_text(t!("signal.generator_frequency_tip"));
                     ui.label(t!("signal.generator_phase"));
-                    ui.add(super::VkbDragValue::new(phase).range(0.0..=1.0).speed(0.01).fixed_decimals(2));
+                    ui.add(super::VkbDragValue::new(phase).range(0.0..=1.0).speed(0.01).fixed_decimals(2)).on_hover_text(t!("signal.generator_phase_tip"));
                 });
             }
         }
@@ -1596,7 +1560,7 @@ fn render_record(
             }
         }
         Some(take) => {
-            end = ui.button(t!("track_editor.stop_recording")).clicked();
+            end = ui.button(t!("track_editor.stop_recording")).on_hover_text(t!("track_editor.stop_recording_tip")).clicked();
             if take.seconds() > 0.0 {
                 ui.colored_label(egui::Color32::from_rgb(255, 90, 90), t!("track_editor.recording", seconds = format!("{:.1}", take.seconds())));
             } else {
@@ -1626,23 +1590,47 @@ fn render_record(
     }
 }
 
-/// Render an easing function combo box
-fn render_easing_combo(ui: &mut Ui, id: &str, easing: &mut EasingFunction) {
+/// How a value travels between keyframes.
+fn interpolation_combo(ui: &mut Ui, id: &str, interpolation: &mut Interpolation) {
+    use Interpolation::*;
+    let name = |i: Interpolation| format!("track_editor.interpolation_{}", format!("{i:?}").to_lowercase());
     egui::ComboBox::from_id_salt(id)
-        .selected_text(format!("{:?}", easing))
+        .selected_text(t!(name(*interpolation)))
+        .width(100.0)
+        .show_ui(ui, |ui| {
+            for i in [Step, Linear, Smooth, Sinusoidal, Exponential] {
+                if super::choice(ui, *interpolation == i, t!(name(i)), &format!("{}_tip", name(i))).clicked() {
+                    *interpolation = i;
+                }
+            }
+        })
+        .response
+        .on_hover_text(t!("track_editor.interpolation_tip"));
+}
+
+/// An easing curve, `track_editor.<tip>` saying what it eases.
+fn render_easing_combo(ui: &mut Ui, id: &str, easing: &mut EasingFunction, tip: &str) {
+    use EasingFunction::*;
+    let name = |e: EasingFunction| {
+        // A quadratic by its other name (a file's) is the plain one.
+        let e = match e {
+            EaseInQuad => EaseIn,
+            EaseOutQuad => EaseOut,
+            EaseInOutQuad => EaseInOut,
+            e => e,
+        };
+        t!(format!("track_editor.easing_{}", format!("{e:?}").to_lowercase()))
+    };
+    egui::ComboBox::from_id_salt(id)
+        .selected_text(name(*easing))
         .width(120.0)
         .show_ui(ui, |ui| {
-            ui.selectable_value(easing, EasingFunction::Linear, "Linear");
-            ui.selectable_value(easing, EasingFunction::EaseIn, "Ease In");
-            ui.selectable_value(easing, EasingFunction::EaseOut, "Ease Out");
-            ui.selectable_value(easing, EasingFunction::EaseInOut, "Ease In/Out");
-            ui.selectable_value(easing, EasingFunction::EaseInCubic, "Ease In Cubic");
-            ui.selectable_value(easing, EasingFunction::EaseOutCubic, "Ease Out Cubic");
-            ui.selectable_value(easing, EasingFunction::EaseInOutCubic, "Ease In/Out Cubic");
-            ui.selectable_value(easing, EasingFunction::EaseInSine, "Ease In Sine");
-            ui.selectable_value(easing, EasingFunction::EaseOutSine, "Ease Out Sine");
-            ui.selectable_value(easing, EasingFunction::EaseInOutSine, "Ease In/Out Sine");
-        });
+            for e in [Linear, EaseIn, EaseOut, EaseInOut, EaseInCubic, EaseOutCubic, EaseInOutCubic, EaseInSine, EaseOutSine, EaseInOutSine] {
+                ui.selectable_value(easing, e, name(e));
+            }
+        })
+        .response
+        .on_hover_text(t!(format!("track_editor.{tip}")));
 }
 
 /// Create or update a track based on current state
@@ -2179,14 +2167,14 @@ fn keyframe_value_ui(ui: &mut Ui, value: &mut serde_json::Value, angle: Option<A
     let stored = value.as_f64().unwrap_or(0.0);
     let changed = if let Some(unit) = angle {
         let mut deg = unit.to_degrees(stored);
-        let changed = ui.add(super::VkbDragValue::new(&mut deg).speed(0.5).min_decimals(1).suffix("°")).changed();
+        let changed = ui.add(super::VkbDragValue::new(&mut deg).speed(0.5).min_decimals(1).suffix("°")).on_hover_text(t!("track_editor.keyframe_value_tip")).changed();
         if changed {
             *value = serde_json::json!(unit.from_degrees(deg));
         }
         changed
     } else {
         let mut v = stored;
-        let changed = ui.add(super::VkbDragValue::new(&mut v).speed(0.01).min_decimals(3)).changed();
+        let changed = ui.add(super::VkbDragValue::new(&mut v).speed(0.01).min_decimals(3)).on_hover_text(t!("track_editor.keyframe_value_tip")).changed();
         if changed {
             *value = serde_json::json!(v);
         }

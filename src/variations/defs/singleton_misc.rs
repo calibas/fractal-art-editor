@@ -68,15 +68,15 @@ pub static CORNERS: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsTransform],
     parameters: &[
-        param!("xwidth", "X Width", unlimited_float, 1.0, -10.0, 10.0, "Constant X offset added per quadrant (signed by the input's X sign)."),
-        param!("ywidth", "Y Width", unlimited_float, 1.0, -10.0, 10.0, "Constant Y offset added per quadrant."),
-        param!("multx", "Mult X", unlimited_float, 1.0, -10.0, 10.0, "X-axis multiplier on the squared input before the pow."),
-        param!("multy", "Mult Y", unlimited_float, 1.0, -10.0, 10.0, "Y-axis multiplier on the squared input before the pow."),
-        param!("xpower", "X Power", unlimited_float, 0.75, -10.0, 10.0, "X-axis power exponent (combined additively with `xypower`)."),
-        param!("ypower", "Y Power", unlimited_float, 0.75, -10.0, 10.0, "Y-axis power exponent (combined additively with `xypower`)."),
-        param!("xypower", "XY Power Add", unlimited_float, 0.0, -10.0, 10.0, "Additional power offset added to both `xpower` and `ypower`."),
-        param!("logmode", "Log Mode", bool, false, "When on, use the log-base formula `pow(log_base(x²·mult + 3), …) − 1.33`. When off, plain `pow(x², …)`."),
-        param!("log_base", "Log Base", unlimited_float, 2.71828, 0.01, 100.0, "Log base used by the `logmode = 1` formula. Default ≈ e."),
+        param!("xwidth", "X Width", unlimited_float, 1.0, -10.0, 10.0, "Pushes the left and right halves apart."),
+        param!("ywidth", "Y Width", unlimited_float, 1.0, -10.0, 10.0, "Pushes the upper and lower halves apart."),
+        param!("multx", "Mult X", unlimited_float, 1.0, -10.0, 10.0, "How strongly points are stretched along X."),
+        param!("multy", "Mult Y", unlimited_float, 1.0, -10.0, 10.0, "How strongly points are stretched along Y."),
+        param!("xpower", "X Power", unlimited_float, 0.75, -10.0, 10.0, "How strongly points are bent along X."),
+        param!("ypower", "Y Power", unlimited_float, 0.75, -10.0, 10.0, "How strongly points are bent along Y."),
+        param!("xypower", "XY Power Add", unlimited_float, 0.0, -10.0, 10.0, "Bends points a little more along both X and Y."),
+        param!("logmode", "Log Mode", bool, false, "Bends points more gently, through a logarithm."),
+        param!("log_base", "Log Base", unlimited_float, 2.71828, 0.01, 100.0, "The logarithm's base. Larger bends less. For Log Mode."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -170,8 +170,8 @@ pub static MODULUS: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("x", "X", unlimited_float, 0.2, -10.0, 10.0, "X-axis half-width — points outside ±x get mod-wrapped back inside."),
-        param!("y", "Y", unlimited_float, 0.5, -10.0, 10.0, "Y-axis half-width."),
+        param!("x", "X", unlimited_float, 0.2, -10.0, 10.0, "Half the width along X. Points outside wrap around to the other side."),
+        param!("y", "Y", unlimited_float, 0.5, -10.0, 10.0, "Half the height along Y. Points outside wrap around to the other side."),
     ],
     // 2 derived values at slots 2..4:
     //   2: xr  (2 · x)
@@ -279,9 +279,9 @@ pub static OCTAGON: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::AlwaysZ],
     parameters: &[
-        param!("x", "X", unlimited_float, 0.0, -10.0, 10.0, "X-axis sign-shift amount added at the end (signed by `sign(x)`)."),
-        param!("y", "Y", unlimited_float, 0.0, -10.0, 10.0, "Y-axis sign-shift amount."),
-        param!("z", "Z", unlimited_float, 0.0, -10.0, 10.0, "Z-axis sign-shift amount (3D only)."),
+        param!("x", "X", unlimited_float, 0.0, -10.0, 10.0, "Pushes the left and right halves apart."),
+        param!("y", "Y", unlimited_float, 0.0, -10.0, 10.0, "Pushes the upper and lower halves apart."),
+        param!("z", "Z", unlimited_float, 0.0, -10.0, 10.0, "Pushes the front and back halves apart. 3D only."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -377,7 +377,7 @@ pub static CIRCUS: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("scale", "Scale", unlimited_float, 1.0, 0.001, 10.0, "Inner-disc (`r ≤ 1`) scaling factor. Outside the disc, the reciprocal `1/scale` is used."),
+        param!("scale", "Scale", unlimited_float, 1.0, 0.001, 10.0, "How much the inside of the disc is enlarged. The outside shrinks by as much."),
     ],
     // 1 derived value at slot 1:
     //   1: inv_scale  (1 / scale)
@@ -437,7 +437,7 @@ pub static CIRCLIZE: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsTransform],
     parameters: &[
-        param!("hole", "Hole", unlimited_float, 0.4, -10.0, 10.0, "Center-hole radial offset. Larger values produce a bigger central gap."),
+        param!("hole", "Hole", unlimited_float, 0.4, -10.0, 10.0, "Opens a hole in the middle."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -518,7 +518,7 @@ pub static CIRCLIZE2: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("hole", "Hole", unlimited_float, 0.0, -10.0, 10.0, "Center-hole radial offset (folded into the weighted radius)."),
+        param!("hole", "Hole", unlimited_float, 0.0, -10.0, 10.0, "Opens a hole in the middle."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -593,8 +593,8 @@ pub static ATAN_VAR: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("mode", "Mode", enum, 0, &["Y Only", "X Only", "Both"], "Which axes get the arctangent transform."),
-        param!("stretch", "Stretch", unlimited_float, 1.0, -10.0, 10.0, "Pre-atan input scaling. Higher = sharper saturation toward ±1."),
+        param!("mode", "Mode", enum, 0, &["Y Only", "X Only", "Both"], "Which directions are squeezed."),
+        param!("stretch", "Stretch", unlimited_float, 1.0, -10.0, 10.0, "How sharply the picture is squeezed into a square."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -664,8 +664,8 @@ pub static MURL: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("c", "C", unlimited_float, 0.1, -10.0, 10.0, "Möbius coefficient. Rescaled internally by `1/(power−1)` when `power ≠ 1`."),
-        param!("power", "Power", int, 1.0, -50.0, 50.0, "Complex power applied to the input. Integer values produce rotational symmetries; `power = 1` reduces to a simpler Möbius warp."),
+        param!("c", "C", unlimited_float, 0.1, -10.0, 10.0, "How strongly the picture is bent."),
+        param!("power", "Power", int, 1.0, -50.0, 50.0, "How many arms there are."),
     ],
     init_param_count: 3,
     wgsl_init: Some(r#"

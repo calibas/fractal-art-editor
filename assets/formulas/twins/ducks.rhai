@@ -7,7 +7,7 @@ const PARAMS = #{
     variant: #{
         value: 0,
         caption: "Variant",
-        hint: "0 classic log(f+c); 1 log(sin(f+c)); 2 log(f+c - sec(f+c)); 3 log(sin(f)+c); 4 log((f+c)^2). f is z with |Im z|.",
+        hint: "Which formula of the family to draw. The first is the classic.",
         choices: ["log(f+c)", "log(sin(f+c))", "log(f+c - sec(f+c))", "log(sin(f)+c)", "log((f+c)^2)"],
     },
 };

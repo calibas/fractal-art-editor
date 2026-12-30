@@ -16,15 +16,15 @@
 const PARAMS = #{
     mobility: #{
         value: 1.0, min: 0.1, max: 4.0, caption: "Mobility (D)",
-        hint: "How fast material moves down the chemical-potential gradient. It scales time — but it scales the stable dt down by exactly as much, so raising it buys no speed.",
+        hint: "How fast material moves. Raising it also needs smaller time steps, so it does not finish sooner.",
     },
     gamma: #{
         value: 0.5, min: 0.1, max: 4.0, caption: "γ (interface width)",
-        hint: "Sets the width of the boundary between the phases, which goes as √γ. Larger values give thicker, softer interfaces and a coarser pattern.",
+        hint: "How thick the border between the two materials is. Larger is softer, with a coarser pattern.",
     },
     mean: #{
         value: 0.0, min: -0.6, max: 0.6, caption: "Mean composition",
-        hint: "The mixture's overall balance, which the equation conserves exactly. At 0 the phases are even and interleave as a labyrinth; past about ±0.3 the minority phase pinches off into droplets.",
+        hint: "The balance of the two materials. 0 gives an even labyrinth; past about 0.3 either way, the rarer one forms droplets.",
     },
 };
 const INFO = #{

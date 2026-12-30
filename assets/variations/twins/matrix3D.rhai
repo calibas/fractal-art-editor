@@ -11,62 +11,62 @@ const PARAMS = #{
     xx: #{
         value: 1.0, min: -4.0, max: 4.0, free: true,
         caption: "XX",
-        hint: "Matrix entry: input x to output x.",
+        hint: "How much X goes into X.",
     },
     xy: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "XY",
-        hint: "Matrix entry: input y to output x.",
+        hint: "How much Y goes into X.",
     },
     xz: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "XZ",
-        hint: "Matrix entry: input z to output x.",
+        hint: "How much Z goes into X.",
     },
     yx: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "YX",
-        hint: "Matrix entry: input x to output y.",
+        hint: "How much X goes into Y.",
     },
     yy: #{
         value: 1.0, min: -4.0, max: 4.0, free: true,
         caption: "YY",
-        hint: "Matrix entry: input y to output y.",
+        hint: "How much Y goes into Y.",
     },
     yz: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "YZ",
-        hint: "Matrix entry: input z to output y.",
+        hint: "How much Z goes into Y.",
     },
     zx: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "ZX",
-        hint: "Matrix entry: input x to output z.",
+        hint: "How much X goes into Z.",
     },
     zy: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "ZY",
-        hint: "Matrix entry: input y to output z.",
+        hint: "How much Y goes into Z.",
     },
     zz: #{
         value: 1.0, min: -4.0, max: 4.0, free: true,
         caption: "ZZ",
-        hint: "Matrix entry: input z to output z.",
+        hint: "How much Z goes into Z.",
     },
     tx: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "TX",
-        hint: "Translation x.",
+        hint: "Moves the picture along X.",
     },
     ty: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "TY",
-        hint: "Translation y.",
+        hint: "Moves the picture along Y.",
     },
     tz: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "TZ",
-        hint: "Translation z.",
+        hint: "Moves the picture along Z.",
     },
 };
 

@@ -14,27 +14,27 @@ const PARAMS = #{
     x0: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "X0",
-        hint: "Lower edge of the color-register input range.",
+        hint: "The palette position that gives the lowest Z.",
     },
     x1: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X1",
-        hint: "Upper edge of the color-register input range.",
+        hint: "The palette position that gives the highest Z.",
     },
     factor: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Factor",
-        hint: "Multiplier on the normalized `zf` value.",
+        hint: "How strongly the color changes Z.",
     },
     overwrite: #{
         value: true,
         caption: "Overwrite",
-        hint: "When on, Z = `w · zf`. When off, Z = `w · input_z · zf`.",
+        hint: "The color alone sets Z. Off, it scales the Z that was there.",
     },
     clamp: #{
         value: false,
         caption: "Clamp",
-        hint: "When on, `zf` is clamped to `[0, 1]`.",
+        hint: "Keeps colors outside the range at its ends.",
     },
 };
 

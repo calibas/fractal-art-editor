@@ -13,47 +13,47 @@ const PARAMS = #{
     radius1: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Radius 1",
-        hint: "Inner-radius multiplier on the input angle.",
+        hint: "Changes the inner part of the shape.",
     },
     radius2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Radius 2",
-        hint: "Outer-radius multiplier on the random branch offset.",
+        hint: "Changes the outer part of the shape.",
     },
     size1: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Size 1",
-        hint: "Squared-radius offset in the denominator.",
+        hint: "How open the middle is.",
     },
     size2: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "Size 2",
-        hint: "Output radius scale (numerator of `r`).",
+        hint: "The size of the shape.",
     },
     ywave: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y Wave",
-        hint: "Y-axis frequency multiplier in `sin(xx·ywave)`.",
+        hint: "How many waves there are along Y.",
     },
     xwave: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X Wave",
-        hint: "X-axis frequency multiplier in `cos(xx·xwave)`.",
+        hint: "How many waves there are along X.",
     },
     height: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Height",
-        hint: "Z output scale (3D only — controls cone height).",
+        hint: "The cone's height. 3D only.",
     },
     warp: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Warp",
-        hint: "X² weight in the denominator. Controls the aspect ratio of the cone.",
+        hint: "How wide the cone is for its height.",
     },
     weight: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "Weight",
-        hint: "Number of random angular branches — `floor(weight · rand)` picks the branch.",
+        hint: "How many branches there are.",
     },
 };
 

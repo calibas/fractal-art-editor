@@ -9,22 +9,22 @@ const PARAMS = #{
     mode: #{
         value: 1, choices: ["Affine Input", "Random Point"],
         caption: "Mode",
-        hint: "Affine Input samples the incoming point; Random Point samples a fresh uniform point each call.",
+        hint: "What the pattern is cut from.\nAffine Input: The incoming points.\nRandom Point: Points spread evenly, to show the pattern itself.",
     },
     zoom: #{
         value: 7.0, min: 0.1, max: 50.0,
         caption: "Zoom",
-        hint: "Pattern scale (cell count): `point·zoom`.",
+        hint: "How many cells there are.",
     },
     invert: #{
         value: false,
         caption: "Invert",
-        hint: "Invert the cut — keep what would be hidden and vice versa.",
+        hint: "Keeps what would be hidden and hides the rest.",
     },
     time: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "Time",
-        hint: "Animates the per-cell metaball jitter.",
+        hint: "Moves the blobs in their cells.",
     },
 };
 

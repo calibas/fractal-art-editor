@@ -18,17 +18,17 @@ const PARAMS = #{
     majp: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Major Plane",
-        hint: "Major-plane threshold for Z behavior. `|majp| ≤ 1` = all points on a single Z plane (no Z split). `|majp| > 1` = points split into two planes separated by `±(|majp| - 1) · 0.5` along Z; sign picked randomly per iteration. Unused in 2D mode (Z param).",
+        hint: "3D only. Past 1, either way, the pattern splits into two layers, farther apart as it grows.",
     },
     scale: #{
         value: 0.25, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Input-blend scale. Internally pre-multiplied by 0.5; the X/Y output is `(accum · (scale - 1) + p · scale) / weight + vertex_offset`.",
+        hint: "How much of the incoming picture shows.",
     },
     zlift: #{
         value: 0.25, min: -10.0, max: 10.0, free: true,
         caption: "Z Lift",
-        hint: "Z input scale: `oz = p.z · 0.5 · zlift / weight`. Unused in 2D mode.",
+        hint: "How tall the pattern is. 3D only.",
     },
 };
 

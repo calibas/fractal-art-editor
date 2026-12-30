@@ -20,12 +20,12 @@ const PARAMS = #{
     density_pixels: #{
         value: 1000000, min: 100, max: 10000000, free: true,
         caption: "Density Pixels",
-        hint: "Discrete grid resolution.",
+        hint: "How fine the picture is. Lower shows square pixels.",
     },
     gradient: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Gradient",
-        hint: "JWildfire color output mode. **Only mode 0 honored.** This variation produces grayscale output regardless of palette.",
+        hint: "Does nothing here: the picture is always gray. Kept so JWildfire flames load.",
     },
 };
 

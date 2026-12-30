@@ -118,13 +118,13 @@ pub static LOG_DB: VariationDef = VariationDef {
         ParamDef::new(
             "base",
             "Base",
-            "Logarithm base. Larger values compress the output, smaller values stretch it. Mirrors the basic Log variation's `base`.",
+            "The logarithm's base. Larger shrinks the picture, smaller spreads it out.",
             Spec::float(1.0, 1e-6, 100.0).free(),
         ),
         ParamDef::new(
             "fix_period",
             "Fix Period",
-            "Step of the random vertical shift added each iteration, in multiples of π; 0 or below acts as 1 (a step of π). Higher = more striping.",
+            "How far points jump up or down each step, in multiples of π. Higher gives more stripes; 0 counts as 1.",
             Spec::float(1.0, 0.0, 10.0).free(),
         ),
     ],
@@ -211,19 +211,19 @@ pub static LOG_TILE2: VariationDef = VariationDef {
         ParamDef::new(
             "spreadx",
             "Spread X",
-            "X-axis tile spacing. The random integer from the log-of-uniform draw is multiplied by this value.",
+            "How far apart the copies along X are.",
             Spec::float(2.0, -10.0, 10.0).free(),
         ),
         ParamDef::new(
             "spready",
             "Spread Y",
-            "Y-axis tile spacing.",
+            "How far apart the copies along Y are.",
             Spec::float(2.0, -10.0, 10.0).free(),
         ),
         ParamDef::new(
             "spreadz",
             "Spread Z",
-            "Z-axis tile spacing (3D mode only).",
+            "How far apart the copies along Z are. 3D only.",
             Spec::float(0.0, -10.0, 10.0).free(),
         ),
     ],
@@ -279,7 +279,7 @@ pub static TILE_LOG: VariationDef = VariationDef {
         ParamDef::new(
             "spread",
             "Spread",
-            "Tile spacing along X. The random integer from the log-of-uniform draw is multiplied by this value.",
+            "How far apart the copies along X are.",
             Spec::float(1.0, -10.0, 10.0).free(),
         ),
     ],

@@ -11,12 +11,12 @@ const PARAMS = #{
     move: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Move",
-        hint: "Additive offset on μ (sign chosen by the sign of ν).",
+        hint: "Pushes the pattern outward or inward.",
     },
     rotate: #{
         value: 0.0, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Rotate",
-        hint: "Additive offset on ν.",
+        hint: "Turns the pattern.",
     },
 };
 

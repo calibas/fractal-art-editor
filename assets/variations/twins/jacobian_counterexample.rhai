@@ -11,77 +11,77 @@ const PARAMS = #{
     mode: #{
         value: 0, choices: ["Inverse IFS", "Forward"],
         caption: "Mode",
-        hint: "Inverse IFS: chaos game over the three closed-form inverse branches (random Cardano root per call) — converges onto the fractal attractor, each branch contracting area by 1/|2c²|. Forward: the degree-4/6 endomorphism itself — expanding, so blend it with contracting affines like any polynomial variation.",
+        hint: "Which way the points move.\nInverse IFS: Onto the fractal.\nForward: Away from it. Combine it with transforms that shrink.",
     },
     scale: #{
         value: 1.0, min: 0.05, max: 4.0,
         caption: "Scale",
-        hint: "Similarity conjugation: world point = (math point − center) × scale.",
+        hint: "The size of the picture.",
     },
     center_x: #{
         value: -1.0, min: -4.0, max: 4.0, free: true,
         caption: "Center re",
-        hint: "Real part of the view center in math coordinates, subtracted before plotting. The attractor rim is pinned at a = −1 (a structural rigidity of the map), so the default centers it on the origin.",
+        hint: "Moves the picture sideways. The default centers it.",
     },
     center_y: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "Center im",
-        hint: "Imaginary part of the view center.",
+        hint: "Moves the picture up or down.",
     },
     steps: #{
         value: 1, min: 1, max: 8,
         caption: "Steps",
-        hint: "Inverse applications per call (fresh random branch each). Higher values pull stray trajectories onto the attractor harder — sharpens the halo the 2D hidden-fiber desync paints — at proportional GPU cost. Forward mode: leave at 1 (degree 6 per step compounds fast).",
+        hint: "How many steps each point takes at once. More makes the fractal sharper and takes longer. With Forward, leave it at 1.",
     },
     w1: #{
         value: 1.0, min: 0.0, max: 1.0,
         caption: "Branch 1",
-        hint: "Selection weight of inverse branch 1 (Cardano root ω⁰). Biasing or zeroing branch weights selects sub-semigroups of the inverse monoid — genuinely different sub-self-similar limit sets. The strongest shape knob this map has (the map itself has no free constants).",
+        hint: "How often the first of the three branches is taken. The branch weights change the shape most; 0 removes a branch.",
     },
     w2: #{
         value: 1.0, min: 0.0, max: 1.0,
         caption: "Branch 2",
-        hint: "Selection weight of inverse branch 2 (Cardano root ω¹).",
+        hint: "How often the second branch is taken. 0 removes it, leaving a different fractal.",
     },
     w3: #{
         value: 1.0, min: 0.0, max: 1.0,
         caption: "Branch 3",
-        hint: "Selection weight of inverse branch 3 (Cardano root ω²).",
+        hint: "How often the third branch is taken. 0 removes it, leaving a different fractal.",
     },
     julia_a_re: #{
         value: 0.0, min: -8.0, max: 8.0, free: true,
         caption: "Julia A re",
-        hint: "Julia offset on the a-equation: the chaos game inverts G + j instead of G (the z²+c pattern — the fiber cubic's target just shifts, so the closed form survives). The rim stays anchored at a = −1 (structural rigidity of the map) but its internal texture deforms.",
+        hint: "Reshapes the inside of the rim. The rim itself stays in place.",
     },
     julia_a_im: #{
         value: 0.0, min: -8.0, max: 8.0, free: true,
         caption: "Julia A im",
-        hint: "Imaginary part of the a-offset.",
+        hint: "Reshapes the inside of the rim, the other way.",
     },
     julia_b_re: #{
         value: 0.0, min: -8.0, max: 8.0, free: true,
         caption: "Julia B re",
-        hint: "Julia offset on the b-equation — the stronger of the two: large values transform the thin rim into thick gear-toothed annuli with holes punched through (try −8), and move the fiber attractor visibly in 3D z/w and Fiber Phase coloring.",
+        hint: "Reshapes the whole fractal. Large values turn the thin rim into thick, toothed rings; try −8.",
     },
     julia_b_im: #{
         value: 0.0, min: -8.0, max: 8.0, free: true,
         caption: "Julia B im",
-        hint: "Imaginary part of the b-offset.",
+        hint: "Reshapes the whole fractal, the other way.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Log C", "Branch", "Branch Blend", "Lyapunov", "Fiber Phase"],
         caption: "Color Mode",
-        hint: "Direct-color source (needs the transform's Direct Color > 0). Log C: instantaneous log|c| (the Birkhoff cocycle of the skew coordinate; local contraction rate det DG = 2c²). Branch: which branch was taken this call. Branch Blend: persistent register pulled toward each branch's palette slot — colors the attractor by IFS itinerary (symbolic address), revealing the self-similar pieces. Lyapunov: running average of log|c| — smooth contraction-rate gradient along the attractor. Fiber Phase: arg(b), the hidden fiber dimension the a-plane projection discards.",
+        hint: "What colors the fractal. Needs the transform's Direct Color above 0.\nLog C: How strongly each place shrinks.\nBranch: The branch just taken.\nBranch Blend: The last few branches, so matching pieces share colors.\nLyapunov: Average shrinking, as a smooth gradient.\nFiber Phase: The direction in the hidden dimension.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 8.0,
         caption: "Color Scale",
-        hint: "Palette-index multiplier for the color modes.",
+        hint: "How far apart the colors are.",
     },
     color_speed: #{
         value: 0.3, min: 0.01, max: 1.0,
         caption: "Color Speed",
-        hint: "Blend rate of the persistent register in Branch Blend / Lyapunov: low = deep itinerary history (coarse self-similar pieces), high = recent branches only (fine detail).",
+        hint: "How fast the colors change. Low colors large pieces; high colors fine detail. For Branch Blend and Lyapunov.",
     },
 };
 

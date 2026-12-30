@@ -14,9 +14,9 @@
 // its `a` and Mapping are this formula's, to set alike.
 
 const PARAMS = #{
-    a: #{ value: 1.028713768218725, caption: "a", hint: "The map's parameter. Up to 1.0287137682 (Fractint's critical value) there are three basins; past it, two" },
-    mapping: #{ value: 0, caption: "Mapping", choices: ["Once (3 basins)", "Twice (6 basins)"], hint: "Map once a pass, or twice: twice splits each basin in two (Fractint's first parameter, 1 or 2)" },
-    bailout: #{ value: 7.0, min: 7.0, caption: "Bailout", hint: "The squared radius past which a pixel has left (at least 7, as Fractint keeps it)" },
+    a: #{ value: 1.028713768218725, caption: "a", hint: "Reshapes the picture. Up to about 1.03 there are three regions; beyond it, two." },
+    mapping: #{ value: 0, caption: "Mapping", choices: ["Once (3 basins)", "Twice (6 basins)"], hint: "How many times the formula runs in each step. Twice splits every region in two." },
+    bailout: #{ value: 7.0, min: 7.0, caption: "Bailout", hint: "How far a point may go before it counts as gone. At least 7." },
 };
 
 const INFO = #{ title: "Frothy Basin", center: complex(0.0, -0.255), magn: 0.9523809523809523, maxiter: 150 };

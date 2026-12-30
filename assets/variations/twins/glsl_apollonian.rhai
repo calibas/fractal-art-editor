@@ -26,22 +26,22 @@ const PARAMS = #{
     density_pixels: #{
         value: 1000000, min: 100, max: 10000000, free: true,
         caption: "Density Pixels",
-        hint: "Discrete grid resolution.",
+        hint: "How fine the picture is. Lower shows square pixels.",
     },
     seed: #{
         value: 10000, min: 0, max: 10000, free: true,
         caption: "Seed",
-        hint: "JWildfire CPU-only — set `time` directly.",
+        hint: "Does nothing here. Set Time instead. Kept so JWildfire flames load.",
     },
     time: #{
         value: 0.0, min: -10000.0, max: 10000.0, free: true,
         caption: "Time",
-        hint: "Animation parameter. Drives the rotation matrix (Euler angles `t + (1,2,3)`), the fold factor `k = 1.2 + 0.1·sin(0.1·time)`, and the initial scale `f1 = 2 + 0.25·sin(0.3·time)`.",
+        hint: "Moves the pattern: turns it and changes its folds.",
     },
     gradient: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Gradient",
-        hint: "JWildfire color output mode. **Only mode 0 honored.**",
+        hint: "Does nothing here. Kept so JWildfire flames load.",
     },
 };
 

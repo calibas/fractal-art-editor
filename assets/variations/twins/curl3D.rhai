@@ -7,17 +7,17 @@ const PARAMS = #{
     cx: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "CX",
-        hint: "Twist strength along the X axis.",
+        hint: "How strongly points twist around the X axis.",
     },
     cy: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "CY",
-        hint: "Twist strength along the Y axis.",
+        hint: "How strongly points twist around the Y axis.",
     },
     cz: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "CZ",
-        hint: "Twist strength along the Z axis.",
+        hint: "How strongly points twist around the Z axis.",
     },
 };
 

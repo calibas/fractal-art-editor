@@ -12,12 +12,12 @@ const PARAMS = #{
     c: #{
         value: 0.1, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "Möbius coefficient. Rescaled internally by `1/(power−1)` when `power ≠ 1`.",
+        hint: "How strongly the picture is bent.",
     },
     power: #{
         value: 1, min: -50, max: 50,
         caption: "Power",
-        hint: "Complex power applied to the input. Integer values produce rotational symmetries; `power = 1` reduces to a simpler Möbius warp.",
+        hint: "How many arms there are.",
     },
 };
 

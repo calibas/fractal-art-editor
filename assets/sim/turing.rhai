@@ -17,35 +17,35 @@
 const PARAMS = #{
     self: #{
         value: 1.0, min: -3.0, max: 3.0, caption: "Self",
-        hint: "How much the field follows its own Turing signal (activator minus inhibitor). 1 is a plain Turing pattern; the other fields' signals arrive through Signal couplings at their strengths.",
+        hint: "How strongly the field follows its own pattern. 1 makes spots and stripes by itself.",
     },
     radius: #{
         value: 4.0, min: 1.0, max: 15.0, caption: "Activator radius",
-        hint: "The averaging radius of the activator, in cells: the size of the pattern. Differs per layer, so coupled fields can be multi-scale.",
+        hint: "The size of the pattern, in cells. Give each layer its own, and they form patterns within patterns.",
     },
     ratio: #{
         value: 2.0, min: 1.2, max: 4.0, caption: "Inhibitor ratio",
-        hint: "Inhibitor radius over activator radius. McCabe's 2.",
+        hint: "How far the inhibitor reaches compared with the activator. 2 is the classic.",
     },
     amount: #{
         value: 0.05, min: 0.001, max: 0.5, caption: "Step",
-        hint: "How far the field moves per step, in a range of 2. Larger is faster and coarser-grained in time.",
+        hint: "How far the field moves in each step. Larger is faster and coarser.",
     },
     noise: #{
         value: 0.01, min: 0.0, max: 0.5, caption: "Fluctuations",
-        hint: "Random perturbation every step — the microscopic fluctuations. Under inflation these are what grow into structure.",
+        hint: "Small random changes every step. With inflation on, they grow into new structure.",
     },
     gain: #{
         value: 4.0, min: 0.5, max: 50.0, caption: "Gain",
-        hint: "Multiplies the drive before it saturates. High gain is an all-or-nothing step and a hard-edged picture; low gain is graded, with amplitude falling to nothing where activator and inhibitor cancel.",
+        hint: "How sharp the pattern is. High gives hard edges; low gives soft shades.",
     },
     decay: #{
         value: 1.0, min: 0.0, max: 2.0, caption: "Decay",
-        hint: "Pulls the field back toward zero each step, as a fraction of the step amount. With decay the amplitude settles where the drive balances it; without it the field saturates at its bounds.",
+        hint: "Pulls the field back toward zero, so it settles at a level of its own. At 0 it fills up to its limits.",
     },
     quadratic: #{
         value: 0.0, min: -2.0, max: 2.0, caption: "Quadratic",
-        hint: "An even term in the saturation, x + q·x². An odd nonlinearity selects stripes, an even one selects spots.",
+        hint: "Turns stripes into spots. 0 gives stripes.",
     },
 };
 const INFO = #{

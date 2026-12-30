@@ -13,7 +13,7 @@ const PARAMS = #{
     spread: #{
         value: 0.3, min: -10.0, max: 10.0, free: true,
         caption: "Spread",
-        hint: "Output magnitude scale, offset from a base value of 2.",
+        hint: "How large the picture is.",
     },
 };
 

@@ -14,7 +14,7 @@ const PARAMS = #{
     power: #{
         value: 2, min: -100, max: 100,
         caption: "Power",
-        hint: "Number of angular branches. Negative values invert the input through the unit circle first.",
+        hint: "How many arms there are. Negative values turn the picture inside out first.",
     },
 };
 

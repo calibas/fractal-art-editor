@@ -10,17 +10,17 @@ const PARAMS = #{
     c: #{
         value: 0.4, min: -5.0, max: 5.0, free: true,
         caption: "C",
-        hint: "Cell scale factor — how much the in-cell offset shrinks toward the cell center.",
+        hint: "How much each cell shrinks toward its middle.",
     },
     left: #{
         value: 0.65, min: -5.0, max: 5.0, free: true,
         caption: "Left",
-        hint: "Border push-out distance — how far points get pushed toward the nearest cell border.",
+        hint: "How far points are pushed toward the nearest cell edge.",
     },
     right: #{
         value: 0.35, min: -5.0, max: 5.0, free: true,
         caption: "Right",
-        hint: "Threshold for border behavior vs pass-through. Higher = more points get pushed to borders.",
+        hint: "How many points are pushed to the borders. Higher is more.",
     },
 };
 

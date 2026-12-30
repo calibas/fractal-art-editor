@@ -12,17 +12,17 @@ const PARAMS = #{
     a: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Radial scale (multiplies the entire output magnitude).",
+        hint: "The size of the picture.",
     },
     b: #{
         value: 1.3, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "Y offset added before the radial multiplication.",
+        hint: "Moves the picture along Y first.",
     },
     k: #{
         value: 3.0, min: -50.0, max: 50.0, free: true,
         caption: "K",
-        hint: "Angular frequency of the X coordinate.",
+        hint: "How closely the pattern is packed along X.",
     },
 };
 

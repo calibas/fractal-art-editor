@@ -13,57 +13,57 @@ const PARAMS = #{
     a1: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A1",
-        hint: "Constant offset added to `x² + y²` in the elliptic-radius formula.",
+        hint: "Changes the middle of the pattern.",
     },
     a2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A2",
-        hint: "Scale on the `atan2` argument `a = (x/xmax) · a2`.",
+        hint: "How far points turn.",
     },
     a3: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "A3",
-        hint: "Phase shift on the X output (scaled by −π/2).",
+        hint: "Shifts the turning along X, in quarter turns.",
     },
     b1: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "B1",
-        hint: "Multiplier on x in the xmax sqrt-difference.",
+        hint: "How strongly X pulls the pattern apart.",
     },
     b2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "B2",
-        hint: "Scale on `sqrt(d − a²)` in the b term.",
+        hint: "How strongly points are pushed up and down.",
     },
     c: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "Overall scale on xmax.",
+        hint: "How wide the picture is.",
     },
     d: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "D",
-        hint: "Constant in the `sqrt(d − a²)` term.",
+        hint: "How far points are pushed at the least.",
     },
     e: #{
         value: 0.5, min: 0.0, max: 1.0, free: true,
         caption: "E",
-        hint: "Probability threshold for the Y output sign.",
+        hint: "How many points go to the upper half.",
     },
     f: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "F",
-        hint: "Sqrt offset for the positive-Y branch (`sqrt(xmax − f)`).",
+        hint: "Moves the edge of the upper half.",
     },
     g: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "G",
-        hint: "Sqrt offset for the negative-Y branch (`sqrt(xmax − g)`).",
+        hint: "Moves the edge of the lower half.",
     },
     h: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "H",
-        hint: "V-multiplier — output is scaled by `v = w · h / π`.",
+        hint: "Scales the result.",
     },
 };
 

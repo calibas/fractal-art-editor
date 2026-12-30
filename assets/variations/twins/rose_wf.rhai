@@ -8,17 +8,17 @@ const PARAMS = #{
     amp: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Amplitude",
-        hint: "Radial amplitude (multiplies the cosine).",
+        hint: "How large the petals are.",
     },
     waves: #{
         value: 4, min: -50, max: 50,
         caption: "Waves",
-        hint: "Number of petals (`waves` petals if odd, `2·waves` if even).",
+        hint: "How many petals there are. Even numbers give twice as many.",
     },
     filled: #{
         value: false,
         caption: "Filled",
-        hint: "1 = fill the curve interior; 0 = trace only the outline.",
+        hint: "1 fills the shape; 0 draws its outline.",
     },
 };
 

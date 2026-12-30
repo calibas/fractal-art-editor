@@ -15,7 +15,7 @@
 const PARAMS = #{
     rule: #{
         value: 90.0, min: 0.0, max: 255.0, caption: "Rule",
-        hint: "The 8-bit rule number: bit (4·left + 2·self + right) gives the next state. 90 draws Sierpinski's triangle, 30 is chaotic, 110 is Turing-complete, 184 models traffic.",
+        hint: "The rule's number. Try 90 for Sierpinski's triangle, 30 for chaos, 110 for complex structures, 184 for traffic.",
     },
 };
 const INFO = #{

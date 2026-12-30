@@ -9,22 +9,22 @@ const PARAMS = #{
     scale: #{
         value: 1.0, min: 0.001, max: 100.0,
         caption: "Scale",
-        hint: "Palette turns across the whole address range, 0 to 1.",
+        hint: "How many times the palette repeats across all the paths.",
     },
     sectors: #{
         value: 4.0, min: 2.0, max: 16.0,
         caption: "Sectors",
-        hint: "How many equal angular sectors the plane is cut into: each step's sector is the next digit of the address, in base sectors.",
+        hint: "How many directions the plane is cut into. Each step of the orbit is recorded as one of them.",
     },
     depth: #{
         value: 12.0, min: 1.0, max: 24.0,
         caption: "Symbols",
-        hint: "How many symbols the address holds. f32 holds 24 bits: 12 symbols at 4 sectors, 8 at 8. Past that the deepest symbols round.",
+        hint: "How many steps of the path are used. More shows finer pieces; past 12 with 4 sectors, or 8 with 8, they blur.",
     },
     window: #{
         value: 0, choices: ["Head", "Tail"],
         caption: "Window",
-        hint: "Head: the first symbols the orbit spells. Tail: the last ones before it stopped, which puts the structure where the orbits are long.",
+        hint: "Which part of the orbit's path sets the color.\nHead: Its first steps.\nTail: Its last ones, which show more where orbits are long.",
     },
 };
 

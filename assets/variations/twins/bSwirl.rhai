@@ -11,12 +11,12 @@ const PARAMS = #{
     in_p: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "In",
-        hint: "Reciprocal-τ swirl coefficient — adds `in/τ` to σ.",
+        hint: "Swirls the middle, halfway between the two centers.",
     },
     out_p: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Out",
-        hint: "Linear-τ swirl coefficient — adds `τ·out` to σ.",
+        hint: "Swirls around the two centers, strongest close to them.",
     },
 };
 

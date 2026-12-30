@@ -12,32 +12,32 @@ const PARAMS = #{
     circle_a: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Circle A",
-        hint: "Declared in the upstream source but unused in the body. Preserved as a parameter for preset compatibility.",
+        hint: "Does nothing. Kept so old flames load.",
     },
     circle_b: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Circle B",
-        hint: "Declared but unused (same as `circle_a`).",
+        hint: "Does nothing. Kept so old flames load.",
     },
     shift_x: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Shift X",
-        hint: "X-axis center offset (subtracted from input, added back to output).",
+        hint: "Moves the center along X.",
     },
     shift_y: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Shift Y",
-        hint: "Y-axis center offset.",
+        hint: "Moves the center along Y.",
     },
     shift_z: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Shift Z",
-        hint: "Z-axis center offset.",
+        hint: "Moves the center along Z.",
     },
     stretch: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Stretch",
-        hint: "Radial-to-angular scaling factor in `t = sqtr/stretch − π/2`.",
+        hint: "How stretched the onion's layers are.",
     },
 };
 

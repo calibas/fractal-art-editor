@@ -13,22 +13,22 @@ const PARAMS = #{
     seed: #{
         value: 10000, min: 0, max: 100000, free: true,
         caption: "Seed",
-        hint: "PRNG seed feeding the per-cell tilt hash. JWildfire seeds a Java `Random` at init to build a static per-cell tilt array; on GPU we hash `(i, j, seed)` per call instead. Visually equivalent random Truchet pattern, not bit-identical per-cell to JWildfire's output. Same range as JWF.",
+        hint: "Another number gives another pattern.",
     },
     thickness: #{
         value: 0.025, min: 0.0, max: 1.0, free: true,
         caption: "Thickness",
-        hint: "Arc band thickness in cell units (`radius = 0.25` is hardcoded). Wider = chunkier arcs. JWildfire clamps to [0, 1]; we follow suit at runtime.",
+        hint: "How thick the arcs are.",
     },
     tiles_per_row: #{
         value: 10, min: 1, max: 100, free: true,
         caption: "Tiles Per Row",
-        hint: "Grid columns (matches JWF's `TilesPerRow` label). Higher = denser pattern. **GPU-clamped to [1, 100]** matching JWF.",
+        hint: "How many tiles there are across, up to 100.",
     },
     tiles_per_column: #{
         value: 10, min: 1, max: 100, free: true,
         caption: "Tiles Per Column",
-        hint: "Grid rows. **GPU-clamped to [1, 100]** matching JWF.",
+        hint: "How many tiles there are up and down, up to 100.",
     },
 };
 

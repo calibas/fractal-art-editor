@@ -7,11 +7,11 @@ const PARAMS = #{
     variant: #{
         value: 0,
         caption: "Variant",
-        hint: "0: (z^2-a)^2 / 4z(z-1)(z-a). 1: (z + 1/z)/2i, which uses no a. 2: (z^3+a)/(a z^3+1).",
+        hint: "Which of three maps to draw. The second does not use a.",
         choices: ["(z^2-a)^2 / 4z(z-1)(z-a)", "(z + 1/z)/2i", "(z^3+a)/(a z^3+1)"],
     },
-    a_re: #{ value: -0.5, min: -4.0, max: 4.0, caption: "a (re)", hint: "The map's modulus. Variant 2 is a Lattès map at the cube root of unity exp(2*pi*i/3) = -0.5 + 0.866i, which is the default; variant 0 is one for any a outside {0, 1}." },
-    a_im: #{ value: 0.8660254, min: -4.0, max: 4.0, caption: "a (im)", hint: "Imaginary part of the modulus." },
+    a_re: #{ value: -0.5, min: -4.0, max: 4.0, caption: "a (re)", hint: "Changes the map's shape: the real part of a. The third variant does best at its default; the second does not use it." },
+    a_im: #{ value: 0.8660254, min: -4.0, max: 4.0, caption: "a (im)", hint: "Changes the map's shape: the imaginary part of a." },
 };
 
 const INFO = #{ title: "Lattès", description: "Lattes maps: rational maps chaotic on the whole Riemann sphere. They have no c -- the pixel is the start -- and nothing escapes, so the colorings that read the orbit draw them.", center: complex(0.0, 0.0), maxiter: 5 };

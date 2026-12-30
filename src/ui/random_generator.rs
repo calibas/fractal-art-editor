@@ -49,8 +49,11 @@ impl RandomGeneratorPanel {
         egui::ScrollArea::vertical().show(ui, |ui| {
             let busy = super::start::searching();
             ui.horizontal_wrapped(|ui| {
-                for (key, is_batch) in [("random_generator.generate_single", false), ("random_generator.generate_batch", true)] {
-                    if ui.add_enabled(busy.is_none(), egui::Button::new(t!(key))).clicked() {
+                for (key, tip, is_batch) in [
+                    ("random_generator.generate_single", "random_generator.generate_single_tip", false),
+                    ("random_generator.generate_batch", "random_generator.generate_batch_tip", true),
+                ] {
+                    if ui.add_enabled(busy.is_none(), egui::Button::new(t!(key))).on_hover_text(t!(tip)).clicked() {
                         batch = Some(is_batch);
                     }
                 }
@@ -63,13 +66,13 @@ impl RandomGeneratorPanel {
             });
             ui.horizontal(|ui| {
                 ui.label(t!("random_generator.batch_count"));
-                ui.add(super::VkbDragValue::new(&mut self.settings.batch_count).range(1..=100).speed(1));
+                ui.add(super::VkbDragValue::new(&mut self.settings.batch_count).range(1..=100).speed(1)).on_hover_text(t!("random_generator.batch_count_tip"));
             });
             ui.checkbox(&mut self.check, t!("random_generator.check")).on_hover_text(t!("random_generator.check_tip"));
             ui.horizontal(|ui| {
                 ui.label(t!("random_generator.seed"));
                 let mut use_seed = self.settings.seed.is_some();
-                if ui.checkbox(&mut use_seed, "").changed() {
+                if ui.checkbox(&mut use_seed, "").on_hover_text(t!("random_generator.seed_tip")).changed() {
                     self.settings.seed = if use_seed { Some(12345) } else { None };
                 }
                 if let Some(ref mut seed) = self.settings.seed {
@@ -98,16 +101,7 @@ impl RandomGeneratorPanel {
     }
 
     fn render_transforms_section(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.label(t!("random_generator.count"));
-            ui.add(super::VkbDragValue::new(&mut self.settings.transform_count_min)
-                .range(1..=10)
-                .speed(0.1));
-            ui.label(t!("random_generator.to"));
-            ui.add(super::VkbDragValue::new(&mut self.settings.transform_count_max)
-                .range(1..=10)
-                .speed(0.1));
-        });
+        range_row(ui, "count", &mut self.settings.transform_count_min, &mut self.settings.transform_count_max, 1..=10, 0.1, 0);
 
         // Ensure min <= max
         if self.settings.transform_count_min > self.settings.transform_count_max {
@@ -117,43 +111,25 @@ impl RandomGeneratorPanel {
         ui.checkbox(
             &mut self.settings.include_final_transform,
             t!("random_generator.include_final_transform"),
-        );
+        )
+        .on_hover_text(t!("random_generator.include_final_transform_tip"));
     }
 
     fn render_variations_section(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.label(t!("random_generator.per_transform"));
-            ui.add(super::VkbDragValue::new(&mut self.settings.variations_per_transform_min)
-                .range(1..=10)
-                .speed(0.1));
-            ui.label(t!("random_generator.to"));
-            ui.add(super::VkbDragValue::new(&mut self.settings.variations_per_transform_max)
-                .range(1..=10)
-                .speed(0.1));
-        });
+        range_row(ui, "per_transform", &mut self.settings.variations_per_transform_min, &mut self.settings.variations_per_transform_max, 1..=10, 0.1, 0);
 
         // Ensure min <= max
         if self.settings.variations_per_transform_min > self.settings.variations_per_transform_max {
             self.settings.variations_per_transform_max = self.settings.variations_per_transform_min;
         }
 
-        ui.horizontal(|ui| {
-            ui.label(t!("random_generator.weight_range"));
-            ui.add(super::VkbDragValue::new(&mut self.settings.variation_weight_min)
-                .range(0.0..=2.0)
-                .speed(0.01)
-                .fixed_decimals(2));
-            ui.label(t!("random_generator.to"));
-            ui.add(super::VkbDragValue::new(&mut self.settings.variation_weight_max)
-                .range(0.0..=2.0)
-                .speed(0.01)
-                .fixed_decimals(2));
-        });
+        range_row(ui, "weight_range", &mut self.settings.variation_weight_min, &mut self.settings.variation_weight_max, 0.0..=2.0, 0.01, 2);
 
         ui.checkbox(
             &mut self.settings.always_include_linear,
             t!("random_generator.always_include_linear"),
-        );
+        )
+        .on_hover_text(t!("random_generator.always_include_linear_tip"));
 
         // Variation selection
         ui.separator();
@@ -171,7 +147,7 @@ impl RandomGeneratorPanel {
             if ui.button(t!("random_generator.select_none").as_ref()).clicked() {
                 self.settings.enabled_variations.clear();
             }
-            if ui.button(t!("random_generator.select_2d").as_ref()).clicked() {
+            if ui.button(t!("random_generator.select_2d").as_ref()).on_hover_text(t!("random_generator.select_2d_tip")).clicked() {
                 let registry = global_registry();
                 use crate::variations::VariationCategory;
                 self.settings.enabled_variations = registry.names()
@@ -217,74 +193,33 @@ impl RandomGeneratorPanel {
     }
 
     fn render_affine_section(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.label(t!("random_generator.scale"));
-            ui.add(super::VkbDragValue::new(&mut self.settings.scale_min)
-                .range(0.1..=3.0)
-                .speed(0.01)
-                .fixed_decimals(2));
-            ui.label(t!("random_generator.to"));
-            ui.add(super::VkbDragValue::new(&mut self.settings.scale_max)
-                .range(0.1..=3.0)
-                .speed(0.01)
-                .fixed_decimals(2));
-        });
+        range_row(ui, "scale", &mut self.settings.scale_min, &mut self.settings.scale_max, 0.1..=3.0, 0.01, 2);
 
-        ui.horizontal(|ui| {
-            ui.label(t!("random_generator.shear"));
-            ui.add(super::VkbDragValue::new(&mut self.settings.shear_min)
-                .range(-2.0..=2.0)
-                .speed(0.01)
-                .fixed_decimals(2));
-            ui.label(t!("random_generator.to"));
-            ui.add(super::VkbDragValue::new(&mut self.settings.shear_max)
-                .range(-2.0..=2.0)
-                .speed(0.01)
-                .fixed_decimals(2));
-        });
+        range_row(ui, "shear", &mut self.settings.shear_min, &mut self.settings.shear_max, -2.0..=2.0, 0.01, 2);
 
-        ui.horizontal(|ui| {
-            ui.label(t!("random_generator.translate"));
-            ui.add(super::VkbDragValue::new(&mut self.settings.translate_min)
-                .range(-3.0..=3.0)
-                .speed(0.01)
-                .fixed_decimals(2));
-            ui.label(t!("random_generator.to"));
-            ui.add(super::VkbDragValue::new(&mut self.settings.translate_max)
-                .range(-3.0..=3.0)
-                .speed(0.01)
-                .fixed_decimals(2));
-        });
+        range_row(ui, "translate", &mut self.settings.translate_min, &mut self.settings.translate_max, -3.0..=3.0, 0.01, 2);
 
         ui.checkbox(
             &mut self.settings.allow_negative_scale,
             t!("random_generator.allow_negative_scale"),
-        );
+        )
+        .on_hover_text(t!("random_generator.allow_negative_scale_tip"));
     }
 
     fn render_color_weight_section(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.label(t!("random_generator.transform_weight"));
-            ui.add(super::VkbDragValue::new(&mut self.settings.weight_min)
-                .range(0.1..=3.0)
-                .speed(0.01)
-                .fixed_decimals(2));
-            ui.label(t!("random_generator.to"));
-            ui.add(super::VkbDragValue::new(&mut self.settings.weight_max)
-                .range(0.1..=3.0)
-                .speed(0.01)
-                .fixed_decimals(2));
-        });
+        range_row(ui, "transform_weight", &mut self.settings.weight_min, &mut self.settings.weight_max, 0.1..=3.0, 0.01, 2);
 
         ui.checkbox(
             &mut self.settings.distribute_colors_evenly,
             t!("random_generator.distribute_colors_evenly"),
-        );
+        )
+        .on_hover_text(t!("random_generator.distribute_colors_evenly_tip"));
 
         ui.checkbox(
             &mut self.settings.random_palette,
             t!("random_generator.random_palette"),
-        );
+        )
+        .on_hover_text(t!("random_generator.random_palette_tip"));
     }
 
     fn render_symmetry_section(&mut self, ui: &mut egui::Ui) {
@@ -297,20 +232,16 @@ impl RandomGeneratorPanel {
             SymmetryType::Dihedral(_) => 4,
         };
 
-        let symmetry_names = [
-            t!("random_generator.symmetry_none"),
-            t!("random_generator.symmetry_bilateral_h"),
-            t!("random_generator.symmetry_bilateral_v"),
-            t!("random_generator.symmetry_rotational"),
-            t!("random_generator.symmetry_dihedral"),
-        ];
+        let symmetry_names = ["none", "bilateral_h", "bilateral_v", "rotational", "dihedral"].map(|n| format!("random_generator.symmetry_{n}"));
 
         let mut selected = current_type;
         egui::ComboBox::from_label(t!("random_generator.symmetry_type"))
-            .selected_text(symmetry_names[selected].as_ref())
+            .selected_text(t!(symmetry_names[selected].as_str()))
             .show_ui(ui, |ui| {
                 for (i, name) in symmetry_names.iter().enumerate() {
-                    ui.selectable_value(&mut selected, i, name.as_ref());
+                    if super::choice(ui, selected == i, t!(name.as_str()), &format!("{name}_tip")).clicked() {
+                        selected = i;
+                    }
                 }
             });
 
@@ -333,6 +264,7 @@ impl RandomGeneratorPanel {
                 if ui.add(super::VkbDragValue::new(&mut self.symmetry_order)
                     .range(2..=12)
                     .speed(0.1))
+                    .on_hover_text(t!("random_generator.symmetry_order_tip"))
                     .changed()
                 {
                     // Update the symmetry with new order
@@ -354,26 +286,29 @@ impl RandomGeneratorPanel {
         ui.checkbox(
             &mut self.settings.enable_3d,
             t!("random_generator.enable_3d"),
-        );
+        )
+        .on_hover_text(t!("random_generator.enable_3d_tip"));
 
         if self.settings.enable_3d {
             ui.checkbox(
                 &mut self.settings.include_3d_variations,
                 t!("random_generator.include_3d_variations"),
-            );
+            )
+            .on_hover_text(t!("random_generator.include_3d_variations_tip"));
 
-            ui.horizontal(|ui| {
-                ui.label(t!("random_generator.perspective"));
-                ui.add(super::VkbDragValue::new(&mut self.settings.perspective_min)
-                    .range(0.0..=10.0)
-                    .speed(0.1)
-                    .fixed_decimals(1));
-                ui.label(t!("random_generator.to"));
-                ui.add(super::VkbDragValue::new(&mut self.settings.perspective_max)
-                    .range(0.0..=10.0)
-                    .speed(0.1)
-                    .fixed_decimals(1));
-            });
+            range_row(ui, "perspective", &mut self.settings.perspective_min, &mut self.settings.perspective_max, 0.0..=10.0, 0.1, 1);
         }
     }
+}
+
+/// A row of a lowest and a highest value, `random_generator.<key>` its label
+/// and `<key>_tip` what it is.
+fn range_row<N: egui::emath::Numeric>(ui: &mut egui::Ui, key: &str, min: &mut N, max: &mut N, range: std::ops::RangeInclusive<N>, speed: f64, decimals: usize) {
+    let tip = t!(format!("random_generator.{key}_tip").as_str());
+    ui.horizontal(|ui| {
+        ui.label(t!(format!("random_generator.{key}").as_str())).on_hover_text(tip.as_ref());
+        ui.add(super::VkbDragValue::new(min).range(range.clone()).speed(speed).fixed_decimals(decimals)).on_hover_text(tip.as_ref());
+        ui.label(t!("random_generator.to"));
+        ui.add(super::VkbDragValue::new(max).range(range).speed(speed).fixed_decimals(decimals)).on_hover_text(tip.as_ref());
+    });
 }

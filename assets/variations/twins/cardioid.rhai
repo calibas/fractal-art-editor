@@ -10,7 +10,7 @@ const PARAMS = #{
     a: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Number of cusps/lobes in the cardioid shape. 1 = standard heart, 2 = figure-eight, higher values add more lobes.",
+        hint: "How many lobes the heart has. 1 is a heart, 2 a figure eight.",
     },
 };
 

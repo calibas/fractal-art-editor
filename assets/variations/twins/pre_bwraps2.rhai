@@ -14,27 +14,27 @@ const PARAMS = #{
     cellsize: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Cell Size",
-        hint: "Grid cell size.",
+        hint: "How large the cells are.",
     },
     space: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "Space",
-        hint: "Inter-cell spacing factor. 0 = no space; larger = smaller bubble relative to cell.",
+        hint: "How much space is left between the bubbles.",
     },
     gain: #{
         value: 2.0, min: -5.0, max: 5.0, free: true,
         caption: "Gain",
-        hint: "Bubble strength — controls both bubble size and twist intensity.",
+        hint: "The size of the bubbles and how strongly they twist.",
     },
     inner_twist: #{
         value: 0.0, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Inner Twist",
-        hint: "Rotation amount applied at the bubble center.",
+        hint: "How far each bubble is twisted in its middle.",
     },
     outer_twist: #{
         value: 0.0, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Outer Twist",
-        hint: "Rotation amount applied at the bubble edge. Interpolated radially with `inner_twist`.",
+        hint: "How far each bubble is twisted at its edge.",
     },
 };
 

@@ -14,19 +14,19 @@
 const PARAMS = #{
     channel: #{
         value: 0, choices: ["A / x", "B / y", "Age / z", "Spare / w"], caption: "Channel",
-        hint: "Which channel's gradient gives the direction. For fingering, y (the pressure) points along the flow.",
+        hint: "Which value's slope the lines follow. For fingering, y points along the flow.",
     },
     direction: #{
         value: 0, choices: ["Contours", "Gradient"], caption: "Follow",
-        hint: "Contours runs along lines of equal value — the shape of the pattern. Gradient runs across them, up the slope — the flow.",
+        hint: "Which way the lines run.\nContours: Along the pattern's shapes.\nGradient: Across them, uphill.",
     },
     length: #{
         value: 8.0, min: 1.0, max: 32.0, caption: "Length (cells)",
-        hint: "How far each way the noise is smeared. Longer lines are smoother and cost proportionally more.",
+        hint: "How long the lines are, in cells. Longer is smoother and slower.",
     },
     contrast: #{
         value: 1.0, min: 0.1, max: 4.0, caption: "Contrast",
-        hint: "Stretches the averaged noise about its mean. The average of many noise values is close to a half; this pulls it back out to the palette.",
+        hint: "Spreads the noise over more of the palette. Raise it when the lines look flat and gray.",
     },
 };
 const INFO = #{

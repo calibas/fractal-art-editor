@@ -5,17 +5,17 @@ const PARAMS = #{
     scale: #{
         value: 1.0, min: 0.01, max: 100.0,
         caption: "Scale",
-        hint: "Palette distance per unit of averaged |z| (above the offset).",
+        hint: "How fast the palette moves with the average size of the orbit.",
     },
     offset: #{
         value: 0.0, min: -10.0, max: 10.0,
         caption: "Offset",
-        hint: "Baseline subtracted from the mean before scaling. A Ducks julia field can span only ~0.2 around a large mean -- offset to the field's floor, then scale up, to stretch that range across the palette (the reference images normalize contrast this way).",
+        hint: "Subtracted before scaling. When a picture uses only a narrow part of the palette, raise this to its darkest value, then raise Scale.",
     },
     deband: #{
         value: 0, choices: ["Off", "On"],
         caption: "Deband",
-        hint: "Blends the mean with and without the orbit's last term by how far through its last step the orbit escaped, so the color moves smoothly across an iteration boundary instead of stepping (Ultra Fractal's smoothing of its Triangle Inequality Average). Works with the escape radius: the larger the bailout, the more terms there are to blend.",
+        hint: "Smooths the steps between iteration bands. A larger escape radius makes it smoother still.",
     },
 };
 

@@ -13,17 +13,17 @@ const PARAMS = #{
     sides: #{
         value: 4, min: 1, max: 50,
         caption: "Sides",
-        hint: "Polygon side count.",
+        hint: "How many sides the shape has.",
     },
     star: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Star",
-        hint: "Star-fold rotation amount (scaled by `-π/2` internally).",
+        hint: "How far the star's points are folded.",
     },
     circle: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Circle",
-        hint: "Circularity mixing factor: 0 = pure star/polygon, 1 = pure circle.",
+        hint: "How round the shape is. 0 is a star or polygon, 1 a circle.",
     },
 };
 

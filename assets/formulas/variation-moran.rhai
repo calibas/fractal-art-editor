@@ -17,11 +17,11 @@
 // choosing and applying each set's maps.
 
 const PARAMS = #{
-    coarse: #{ value: 0, caption: "Coarse", choices: ["Sierpinski triangle", "Sierpinski carpet", "Fern", "Dragon", "Levy C"], hint: "The set of the levels the schedule calls coarse" },
-    fine: #{ value: 2, caption: "Fine", choices: ["Sierpinski triangle", "Sierpinski carpet", "Fern", "Dragon", "Levy C"], hint: "The set of the other levels" },
-    schedule: #{ value: 0, caption: "Schedule", choices: ["Coarse above the split", "Alternate", "Sturmian (golden)"], hint: "Which levels are coarse: the first Split levels, every other level, or the golden ratio's never-repeating sequence" },
-    split: #{ value: 3, min: 1, max: 16, caption: "Split", hint: "With the first schedule, how many of the coarsest levels are coarse" },
-    depth: #{ value: 24, min: 2, max: 40, caption: "Depth", hint: "How many levels make each point: the fern shrinks slowly, and needs the most" },
+    coarse: #{ value: 0, caption: "Coarse", choices: ["Sierpinski triangle", "Sierpinski carpet", "Fern", "Dragon", "Levy C"], hint: "The shape used for the large pieces." },
+    fine: #{ value: 2, caption: "Fine", choices: ["Sierpinski triangle", "Sierpinski carpet", "Fern", "Dragon", "Levy C"], hint: "The shape used for the small pieces." },
+    schedule: #{ value: 0, caption: "Schedule", choices: ["Coarse above the split", "Alternate", "Sturmian (golden)"], hint: "Which levels use the coarse shape.\nCoarse above the split: The largest ones, as many as Split says.\nAlternate: Every other one.\nSturmian (golden): A mix that never repeats." },
+    split: #{ value: 3, min: 1, max: 16, caption: "Split", hint: "How many of the largest levels use the coarse shape. For the first schedule." },
+    depth: #{ value: 24, min: 2, max: 40, caption: "Depth", hint: "How fine the detail is. The fern needs the most." },
 };
 
 const INFO = #{ title: "Moran Flame (Rhai)", name: "rhai_moran_flame" };

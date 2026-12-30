@@ -54,15 +54,15 @@
 // orbit leaves the point in, about the z axis, and how far the orbit runs.
 
 const PARAMS = #{
-    step: #{ value: 1, caption: "Step", choices: ["Z^n + C", "sin Z + C sin Z", "cos Z + C cos Z", "exp(Z^2) + C", "inv(sinh Z) + C inv(sinh Z)", "C inv(sinh Z) cosh Z"], hint: "Which of Halayka's steps: figures 1-2, 3-4, 5, 6, 7 and 8" },
-    c: #{ value: quat(0.3, 0.5, 0.4, 0.2), caption: "C", hint: "The constant, scalar part first: Halayka's (0.3, 0.5, 0.4, 0.2)" },
-    power: #{ value: 2.0, min: 2.0, max: 8.0, caption: "Power", hint: "The n of Z^n + C" },
-    threshold: #{ value: 4.0, min: 1.0, max: 16.0, caption: "Threshold", hint: "A point whose |Z| passes it is outside the set (Halayka's 4)" },
-    w: #{ value: 0.0, min: -2.0, max: 2.0, caption: "Slice", hint: "The quaternion's last part, which the 3D slice pins" },
-    draw: #{ value: 0, caption: "Draw", choices: ["The set", "The complement", "The surface"], hint: "The set, cut; the cut less the set, the points that escape (figures 6 and 8); or the surface between them, open at the cut and seen from either side, as the paper's crude surface draws them" },
-    cut: #{ value: 0, caption: "Cut", choices: ["Box", "Ball"], hint: "What the shape is cut to: the paper's box, or a ball, which opens the complement to show its insides" },
-    size: #{ value: 1.5, min: 0.1, max: 8.0, caption: "Size", hint: "The box's half-width (Halayka's lattice, -1.5 to 1.5), or the ball's radius" },
-    colour: #{ value: 0, caption: "Color", choices: ["Nearest step", "Exit angle", "Step and angle", "Path heading", "Path length"], hint: "What the Branch Address coloring shows: the step the orbit came nearest the threshold, the angle it made with the real axis there, both, or its escape path's heading and length" },
+    step: #{ value: 1, caption: "Step", choices: ["Z^n + C", "sin Z + C sin Z", "cos Z + C cos Z", "exp(Z^2) + C", "inv(sinh Z) + C inv(sinh Z)", "C inv(sinh Z) cosh Z"], hint: "Which formula the points follow. Each gives a different solid." },
+    c: #{ value: quat(0.3, 0.5, 0.4, 0.2), caption: "C", hint: "Reshapes the solid. The original is (0.3, 0.5, 0.4, 0.2)." },
+    power: #{ value: 2.0, min: 2.0, max: 8.0, caption: "Power", hint: "The power in the formula. For Z^n + C." },
+    threshold: #{ value: 4.0, min: 1.0, max: 16.0, caption: "Threshold", hint: "How far a point may go before it is outside." },
+    w: #{ value: 0.0, min: -2.0, max: 2.0, caption: "Slice", hint: "Which slice of the four-dimensional solid is shown. Sweep it to move through the shape." },
+    draw: #{ value: 0, caption: "Draw", choices: ["The set", "The complement", "The surface"], hint: "What is drawn.\nThe set: The points that stay.\nThe complement: The points that escape.\nThe surface: The skin between them, open at the cut." },
+    cut: #{ value: 0, caption: "Cut", choices: ["Box", "Ball"], hint: "What the solid is cut to. A ball opens it up to show the inside." },
+    size: #{ value: 1.5, min: 0.1, max: 8.0, caption: "Size", hint: "The size of the box, from its center to its side, or of the ball." },
+    colour: #{ value: 0, caption: "Color", choices: ["Nearest step", "Exit angle", "Step and angle", "Path heading", "Path length"], hint: "What the Branch Address coloring shows: where the orbit came nearest, at which angle, or how its path ran." },
 };
 
 const INFO = #{ title: "Halayka's Quaternions (Rhai)", march: "inside", depth: 12 };

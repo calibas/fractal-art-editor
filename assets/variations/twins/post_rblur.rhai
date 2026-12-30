@@ -12,22 +12,22 @@ const PARAMS = #{
     strength: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Strength",
-        hint: "Jitter intensity (multiplied by 2 internally and by the radial distance).",
+        hint: "How strong the blur is. It grows away from the center.",
     },
     offset: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Offset",
-        hint: "Inner radius — jitter is suppressed to 0 inside this distance from the center.",
+        hint: "Keeps the middle sharp, out to this distance.",
     },
     center_x: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Center X",
-        hint: "X center of the radial blur.",
+        hint: "Moves the center of the blur along X.",
     },
     center_y: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Center Y",
-        hint: "Y center of the radial blur.",
+        hint: "Moves the center of the blur along Y.",
     },
 };
 

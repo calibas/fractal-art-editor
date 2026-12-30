@@ -20,10 +20,10 @@
 // start the same for every pixel, which keeps it fit for deep zoom).
 
 const PARAMS = #{
-    p1: #{ value: complex(0.05, 3.0), caption: "p1 (a, b)", hint: "a, the first term's weight, and b, its power of z" },
-    p2: #{ value: complex(-1.5, -2.0), caption: "p2 (d, f)", hint: "d, the second term's weight, and f, its power of z" },
-    p3: #{ value: complex(0.0, 0.0), caption: "p3 (k - 1, bailout - 100)", hint: "Added to 1 for k, the mix's scale, and to 100 for the bailout" },
-    fn1: #{ function: "sin", caption: "fn1", hint: "The function of the pixel that is c" },
+    p1: #{ value: complex(0.05, 3.0), caption: "p1 (a, b)", hint: "The strength and the power of the first part." },
+    p2: #{ value: complex(-1.5, -2.0), caption: "p2 (d, f)", hint: "The strength and the power of the second part." },
+    p3: #{ value: complex(0.0, 0.0), caption: "p3 (k - 1, bailout - 100)", hint: "The size of the mix, and how far a point may go. Both are added to the usual values." },
+    fn1: #{ function: "sin", caption: "fn1", hint: "The function each pixel goes through first." },
 };
 
 const INFO = #{ title: "MandelbrotMix4", center: complex(-0.5, 0.0), magn: 1.3333333333333333, maxiter: 150 };

@@ -26,35 +26,35 @@
 const PARAMS = #{
     scales: #{
         value: 5.0, min: 1.0, max: 6.0, caption: "Scales",
-        hint: "How many scales compete. Each is twice the radius of the last, so five scales span a factor of sixteen.",
+        hint: "How many sizes of pattern compete. Each is twice the last.",
     },
     base_radius: #{
         value: 1.0, min: 0.5, max: 8.0, caption: "Finest radius", show_if: #{ layout: 0 },
-        hint: "Activator radius of the finest scale, in cells. Everything else is built from it.",
+        hint: "The size of the finest pattern, in cells. The others are built from it.",
     },
     ratio: #{
         value: 2.0, min: 1.25, max: 4.0, caption: "Inhibitor ratio", show_if: #{ layout: 0 },
-        hint: "Inhibitor radius over activator radius, at every scale. The paper's figures use 2.",
+        hint: "How far the inhibitor reaches compared with the activator. 2 is the classic.",
     },
     amount: #{
         value: 0.05, min: 0.001, max: 0.2, caption: "Step (finest)", show_if: #{ layout: 0 },
-        hint: "How far the finest scale moves a cell per step. Larger is faster and grainier.",
+        hint: "How far the finest scale moves a cell in each step. Larger is faster and grainier.",
     },
     amount_min: #{
         value: 0.01, min: 0.001, max: 0.2, caption: "Step (coarsest)", show_if: #{ layout: 0 },
-        hint: "The coarsest scale's step; scales in between interpolate. Coarse scales moving slowly is what lets fine detail live inside them.",
+        hint: "How far the coarsest scale moves a cell in each step. Keep it below the finest, so detail lives inside the large shapes.",
     },
     symmetry: #{
         value: 0.0, min: 0.0, max: 8.0, caption: "Symmetry", show_if: #{ layout: 0 },
-        hint: "n-fold rotational symmetry about the center — the paper's own contribution. 0 or 1 is none. Costs n times the reads, and a periodic field that is rotated about its center no longer tiles, so the corners stay asymmetric.",
+        hint: "How many times the pattern repeats around the center. 0 or 1 is none; each repeat takes more time.",
     },
     memory: #{
         value: 0.0, min: 0.0, max: 1.0, caption: "Color memory",
-        hint: "How far each cell's color moves toward the winning scale's color per step — Softology's color bump. Small values give smooth blends of the scales that have been winning; 1 is the latest winner alone. Color with Scale Memory. 0 is off. Switching it on or off restarts the run, and on it keeps two more slices of the field (about 130 MB at a 1080p grid).",
+        hint: "Lets the colors remember which scales have been winning. Small values blend smoothly. Use the Scale Memory coloring. 0 is off.",
     },
     layout: #{
         value: 0, choices: ["Ladder", "Table"], caption: "Scales from",
-        hint: "Ladder builds every scale from the finest radius, doubling. Table sets each scale's radius, ratio, step, weight and symmetry on its own, as Softology and Reusser do; switching to it fills it from the ladder, so nothing changes until you edit it.",
+        hint: "Where the scales come from.\nLadder: Each one twice the size of the last.\nTable: Every scale set by hand, starting from the ladder's values.",
     },
     table: #{
         type: "grid",
@@ -66,22 +66,22 @@ const PARAMS = #{
         fill: #{ when: #{ layout: 1 }, from: "ladder" },
         warn: "past_reach",
         columns: #{
-            radius: #{ value: [1.0, 2.0, 4.0, 8.0, 16.0, 32.0], min: 0.5, max: 256.0, caption: "activator radius", header: "Radius", hint: "Activator radius of this scale, in cells. The inhibitor's is this times the ratio. Past the pyramid's reach at the current grid (the panel warns) both averages clamp to its top level and the scale wins everywhere." },
-            ratio: #{ value: 2.0, min: 1.25, max: 4.0, caption: "inhibitor ratio", header: "Ratio", hint: "Inhibitor radius over activator radius for this scale." },
-            amount: #{ value: [0.05, 0.04, 0.03, 0.02, 0.01, 0.01], min: -0.2, max: 0.2, caption: "step", header: "Step", hint: "How far this scale moves a cell when it wins. Negative inverts it: the cell moves away from the activator, as one of Reusser's default scales does." },
-            weight: #{ value: 1.0, min: -4.0, max: 4.0, caption: "weight", header: "Weight", hint: "Softology's weight: both averages are multiplied by it before they are compared. Larger makes the scale's variation larger, so it wins less often; negative also flips its direction; 0 makes it win everywhere." },
-            symmetry: #{ value: 0.0, min: 0.0, max: 12.0, caption: "symmetry", header: "Sym", whole: true, hint: "n-fold rotational symmetry of this scale's averages about the center; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads." },
-            stretch: #{ value: 1.0, min: 1.0, max: 4.0, caption: "stretch", header: "Stretch", show_if: #{ averaging: 2 }, hint: "Stretches this scale's discs into ellipses of the same area, this many times longer than wide, so its pattern grains along the angle: the lean, on purpose. 1 is round. Exact discs averaging only; the pyramid's averages are round." },
-            angle: #{ value: 0.0, min: 0.0, max: 180.0, caption: "angle", header: "Angle", show_if: #{ averaging: 2 }, hint: "The direction of this scale's stretch, in degrees counter-clockwise from horizontal, so 90 is vertical. Nothing at stretch 1. Exact discs averaging only." },
+            radius: #{ value: [1.0, 2.0, 4.0, 8.0, 16.0, 32.0], min: 0.5, max: 256.0, caption: "activator radius", header: "Radius", hint: "The size of this scale's pattern, in cells. A size too large for the grid takes over the whole picture." },
+            ratio: #{ value: 2.0, min: 1.25, max: 4.0, caption: "inhibitor ratio", header: "Ratio", hint: "How far this scale's inhibitor reaches compared with its activator." },
+            amount: #{ value: [0.05, 0.04, 0.03, 0.02, 0.01, 0.01], min: -0.2, max: 0.2, caption: "step", header: "Step", hint: "How far this scale moves a cell when it wins. Negative values turn its pattern inside out." },
+            weight: #{ value: 1.0, min: -4.0, max: 4.0, caption: "weight", header: "Weight", hint: "Larger makes this scale win less often. 0 makes it win everywhere, and negative values reverse its direction." },
+            symmetry: #{ value: 0.0, min: 0.0, max: 12.0, caption: "symmetry", header: "Sym", whole: true, hint: "How many times this scale repeats around the center. 0 or 1 is none; each repeat takes more time." },
+            stretch: #{ value: 1.0, min: 1.0, max: 4.0, caption: "stretch", header: "Stretch", show_if: #{ averaging: 2 }, hint: "Stretches this scale's pattern along its angle. 1 is round. Works with Exact discs only." },
+            angle: #{ value: 0.0, min: 0.0, max: 180.0, caption: "angle", header: "Angle", show_if: #{ averaging: 2 }, hint: "Turns this scale's stretch, counter-clockwise from the right. Needs Stretch above 1, and Exact discs." },
         },
     },
     averaging: #{
         value: 0, choices: ["Pyramid", "Pyramid, shifted grid", "Exact discs"], caption: "Averaging",
-        hint: "How the averages are taken. Pyramid is the original: fast, but its fixed grid of texels leaves faint creases that patterns can lock onto, so a table whose coarse scales move fastest leans toward the grid axes. Shifted grid moves the pyramid's grid every few steps, so nothing locks onto it -- measured, that trades the axis lean for a slight diagonal one. Exact discs averages over true discs by FFT, as Reusser and Chau do: isotropic, and the references' own texture, cells with nested detail, at 1.7x the step and ~150 MB at 1080p. Shifted grid and Exact discs need the wrap-around boundary; a grid whose size has a prime factor above 64 keeps the pyramid.",
+        hint: "How neighborhoods are averaged.\nPyramid: Fast, but patterns can line up with the grid.\nPyramid, shifted grid: Hides the grid better, with a slight diagonal lean.\nExact discs: Truly round, with the richest texture. Slower.",
     },
     variation: #{
         value: 0.0, min: 0.0, max: 4.0, caption: "Variation radius",
-        hint: "Averages each scale's variation over a disc of this radius, in cells, before the scales are compared: the paper's variation around the pixel, Softology's variation radius. The winner is then decided by its neighborhood rather than the cell alone, so each scale holds larger, smoother regions with less speckle. 0 is off. While on it costs a pass a step and two more field slices (about 130 MB on a 1080p grid).",
+        hint: "Lets scales win by area rather than cell by cell, for larger, smoother regions with less speckle. 0 is off.",
     },
     warps: #{
         type: "grid",
@@ -91,11 +91,11 @@ const PARAMS = #{
         row: "Scale {n}",
         drawn: false,
         columns: #{
-            zoom: #{ value: 1.0, min: 0.9, max: 1.1, caption: "warp zoom", hint: "This scale reads its averages through a zoom about the center each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none." },
-            rotation: #{ value: 0.0, min: -0.25, max: 0.25, caption: "warp rotation", hint: "Radians a step this scale's reading turns about the center, so its structure turns while the other scales stay. 0 is none." },
-            pan_x: #{ value: 0.0, min: -4.0, max: 4.0, caption: "warp pan x", hint: "Cells a step this scale's reading moves sideways, so its structure drifts across the others. 0 is none." },
-            pan_y: #{ value: 0.0, min: -4.0, max: 4.0, caption: "warp pan y", hint: "Cells a step this scale's reading moves up or down. 0 is none." },
-            flow: #{ value: 0.0, min: -0.5, max: 0.5, caption: "warp swirl", hint: "A swirl of this scale's reading: extra radians a step at the rim, none at the center. Strong values make a vortex of this scale alone. 0 is none." },
+            zoom: #{ value: 1.0, min: 0.9, max: 1.1, caption: "warp zoom", hint: "Makes this scale's structure drift outward (above 1) or inward (below 1). 1 is still." },
+            rotation: #{ value: 0.0, min: -0.25, max: 0.25, caption: "warp rotation", hint: "Turns this scale's structure around the center while the other scales stay. 0 is none." },
+            pan_x: #{ value: 0.0, min: -4.0, max: 4.0, caption: "warp pan x", hint: "Moves this scale's structure sideways while the others stay. 0 is none." },
+            pan_y: #{ value: 0.0, min: -4.0, max: 4.0, caption: "warp pan y", hint: "Moves this scale's structure up or down while the others stay. 0 is none." },
+            flow: #{ value: 0.0, min: -0.5, max: 0.5, caption: "warp swirl", hint: "Swirls this scale around the center, strongest at the edge, for a vortex. 0 is none." },
         },
     },
 };
@@ -510,8 +510,8 @@ fn past_reach(cells, p, ctx) {
     }
     let reach = ctx.pyramid_reach.round().to_int();
     if ctx.preview {
-        `⚠ Scale ${ctx.row + 1} reaches past what the pyramid can average at this grid (about ${reach} cells), so it will win everywhere. Use fewer scales, a smaller finest radius, or a larger grid.`
+        `⚠ Scale ${ctx.row + 1} is too large for the grid (it reaches about ${reach} cells). Use fewer scales, a smaller finest radius, or a larger grid.`
     } else {
-        `This scale's inhibitor reaches past what the pyramid can average at this grid (about ${reach} cells). Its averages clamp to the top level, its variation goes to zero, and it wins everywhere. Shrink it, or use a larger grid.`
+        `This scale is too large for the grid (it reaches about ${reach} cells), so it takes over everywhere. Shrink it, or use a larger grid.`
     }
 }

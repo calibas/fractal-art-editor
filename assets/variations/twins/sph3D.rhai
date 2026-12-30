@@ -13,17 +13,17 @@ const PARAMS = #{
     x: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X scale",
-        hint: "X-axis scale on the inverse-distance denominator.",
+        hint: "How much X counts in the distance from the center.",
     },
     y: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y scale",
-        hint: "Y-axis scale.",
+        hint: "Stretches the picture along Y.",
     },
     z: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Z scale",
-        hint: "Z-axis scale — note: due to an upstream typo the body actually uses `x_scale` for `zz`, so this parameter is effectively unused. Preserved for preset compatibility.",
+        hint: "Does nothing: the original has a slip that uses X scale instead. Kept so old flames load.",
     },
 };
 

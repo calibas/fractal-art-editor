@@ -12,35 +12,35 @@
 const PARAMS = #{
     a: #{
         value: 3.0, min: 0.5, max: 8.0, caption: "a",
-        hint: "The Brusselator's feed. The fixed point of both layers is (a, b/a).",
+        hint: "How much material is fed in. With b, it decides between spots, stripes and pulsing.",
     },
     b: #{
         value: 9.0, min: 1.0, max: 20.0, caption: "b",
-        hint: "The Brusselator's control parameter. Turing patterns need b above 1 + a²·D_u/D_v for the layer; Hopf oscillations above 1 + a².",
+        hint: "How strongly the reaction is driven. Raise it until spots or stripes appear; higher still, everything pulses.",
     },
     du1: #{
         value: 1.85, min: 0.1, max: 100.0, caption: "Layer 1 D_u",
-        hint: "Activator diffusion of layer 1, in cells² per unit time.",
+        hint: "How far the first material spreads in layer 1.",
     },
     dv1: #{
         value: 5.66, min: 0.1, max: 400.0, caption: "Layer 1 D_v",
-        hint: "Inhibitor diffusion of layer 1. The ratio to D_u sets the layer's wavelength.",
+        hint: "How far the second material spreads in layer 1. Compared with the first, it sets the size of the layer's pattern.",
     },
     du2: #{
         value: 50.6, min: 0.1, max: 100.0, caption: "Layer 2 D_u",
-        hint: "Activator diffusion of layer 2.",
+        hint: "How far the first material spreads in layer 2.",
     },
     dv2: #{
         value: 186.0, min: 0.1, max: 400.0, caption: "Layer 2 D_v",
-        hint: "Inhibitor diffusion of layer 2. The largest diffusion sets the time step: 0.25 / D_max on this stencil, 0.0013 at 186.",
+        hint: "How far the second material spreads in layer 2. Larger values need smaller time steps.",
     },
     coupling: #{
         value: 1, choices: ["Linear", "Cubic"], caption: "Coupling",
-        hint: "Linear is diffusion between the layers, q·(u₂ − u₁): the strength hardly matters and the patterns superimpose. Cubic is an active middle layer, q·u₁·u₂·(u₂ − u₁): the strength selects the pattern.",
+        hint: "How the two layers affect each other.\nLinear: They mix, and the patterns lie on top of each other.\nCubic: They react, and Strength picks the pattern.",
     },
     q: #{
         value: 0.15, min: 0.0, max: 1.0, caption: "Strength (q)",
-        hint: "The coupling strength, the same for both morphogens. Under cubic coupling at the default parameters: 0.01–0.05 superimposed stripes, 0.09 spots with inner structure, 0.15 boats, 0.19 elongated boats, 0.27–0.29 long stripes.",
+        hint: "How strongly the layers affect each other. With Cubic: low lays stripes over stripes, 0.09 gives spots, 0.15 to 0.19 boats, 0.28 long stripes.",
     },
 };
 const INFO = #{

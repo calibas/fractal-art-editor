@@ -7,12 +7,12 @@ const PARAMS = #{
     sectors: #{
         value: 0.0, min: 0.0, max: 16.0,
         caption: "Sectors",
-        hint: "0 draws the angle itself; 2 or more cuts it into that many bands -- 2 is binary decomposition.",
+        hint: "How many bands the angle is cut into. 0 keeps it smooth; 2 gives the classic two-tone checks.",
     },
     scale: #{
         value: 1.0, min: 0.01, max: 20.0,
         caption: "Scale",
-        hint: "Palette turns per full turn of the angle.",
+        hint: "How many times the palette repeats around a full turn.",
     },
 };
 

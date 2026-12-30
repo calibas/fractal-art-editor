@@ -11,47 +11,47 @@ const PARAMS = #{
     shift: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Shift",
-        hint: "Vertical offset added to the bipolar angle output.",
+        hint: "Moves the pattern up or down.",
     },
     a: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Inner offset for the radius² term.",
+        hint: "Opens the middle of the pattern.",
     },
     b: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "X scaling for the log term's numerator/denominator.",
+        hint: "How wide the pattern's two centers are apart.",
     },
     c: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "Scaling on the angle output.",
+        hint: "How strongly the pattern turns.",
     },
     d: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "D",
-        hint: "Offset inside the atan2 denominator.",
+        hint: "Changes where the pattern turns, along X.",
     },
     e: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "E",
-        hint: "Y scaling inside the atan2 numerator.",
+        hint: "Changes how the pattern turns, along Y.",
     },
     f1: #{
         value: 0.25, min: -10.0, max: 10.0, free: true,
         caption: "F",
-        hint: "Output X scaling factor.",
+        hint: "How wide the picture is.",
     },
     g1: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "G",
-        hint: "Outer scaling on the squared radius.",
+        hint: "How strongly the distance from the center counts.",
     },
     h: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "H",
-        hint: "Output Y scaling factor.",
+        hint: "How tall the picture is.",
     },
 };
 

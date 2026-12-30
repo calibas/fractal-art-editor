@@ -16,7 +16,7 @@ const PARAMS = #{
     speed: #{
         value: 0.5, min: 0.0, max: 1.0,
         caption: "Speed",
-        hint: "Angular velocity of the curlicue walker as a fraction of 2π per iteration. Small irrational values (e.g. golden-ratio fractions) produce the classical curlicue fractal pattern; rational values produce closed loops.",
+        hint: "How far each step turns. Odd fractions give curly fractals; simple ones like 0.25 give closed loops.",
     },
 };
 

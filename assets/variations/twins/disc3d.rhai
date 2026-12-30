@@ -10,7 +10,7 @@ const PARAMS = #{
     pi: #{
         value: 3.1415927, min: -10.0, max: 10.0, free: true,
         caption: "Pi",
-        hint: "Phase constant — defaults to π. Tweaking it warps the disc shape.",
+        hint: "Bends the disc. The default is π.",
     },
 };
 

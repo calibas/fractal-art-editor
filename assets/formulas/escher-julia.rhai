@@ -11,7 +11,7 @@
 // its count, for distinct bands; here the colouring sees the count.
 
 const PARAMS = #{
-    constant: #{ value: complex(0.32, 0.043), caption: "Constant", hint: "The target Julia set's c" },
+    constant: #{ value: complex(0.32, 0.043), caption: "Constant", hint: "Reshapes the Julia set in the middle." },
 };
 
 const INFO = #{ title: "Escher-like Julia", center: complex(0.0, 0.0), magn: 1.6666666666666667, maxiter: 150 };

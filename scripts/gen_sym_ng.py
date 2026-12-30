@@ -204,14 +204,30 @@ def emit_body(name, params, mats, stmts, c_expr, f_expr, offset, dim):
     return "\n".join(L)
 
 
+# What each parameter does, by its name in the JWildfire sources.
+HINTS = {
+    "stepx": "How far apart the copies are, along X.",
+    "stepy": "How far apart the copies are, along Y.",
+    "step": "How far apart the copies are.",
+    "sepx": "How wide the gap between the mirrored parts is, along X.",
+    "sepy": "How wide the gap between the mirrored parts is, along Y.",
+    "skewx": "How far apart the two groups of copies are, along X.",
+    "skewy": "How far apart the two groups of copies are, along Y.",
+    "space": "How far the picture sits from the point the copies turn around.",
+    "spacex": "How far apart the copies are, along X.",
+    "spacey": "How far apart the copies are, along Y.",
+    "radius": "How far the picture sits from the point the copies turn around.",
+}
+
+
 def emit_def(num, name, params, body2d, body3d, pretty, java_ref, kind):
     const = name.upper()
     plist = []
     for p, default in params:
-        # all are unlimited_float sliders; tooltip is generic
+        # all are unlimited_float sliders
         plist.append(
             f'        param!("{p}", "{p}", unlimited_float, {floatify(default)}, '
-            f'-100.0, 100.0, "{kind}-symmetry parameter (see JWildfire {java_ref})."),'
+            f'-100.0, 100.0, "{HINTS[p]}"),'
         )
     plist_s = "\n".join(plist) if plist else ""
     params_field = f"    parameters: &[\n{plist_s}\n    ]," if plist else "    parameters: &[],"

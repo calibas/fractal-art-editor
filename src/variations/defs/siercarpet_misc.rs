@@ -46,7 +46,7 @@ pub static SIERCARPET_JS: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("m", "M", int, 3.0, 3.0, 12.0, "Number of arms in the cross (3-12). Each iteration picks one of `2m` vertex-or-midpoint positions around the circle."),
+        param!("m", "M", int, 3.0, 3.0, 12.0, "How many arms the cross has, from 3 to 12."),
     ],
     init_param_count: 0,
     wgsl_init: None,

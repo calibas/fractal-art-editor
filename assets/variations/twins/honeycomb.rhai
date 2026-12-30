@@ -11,62 +11,62 @@ const PARAMS = #{
     p: #{
         value: 5, min: 2, max: 12,
         caption: "P",
-        hint: "First Schläfli number: the cell's face polygon ({5,3,4} = dodecahedral cells). Compact hyperbolic honeycombs: {5,3,4}, {4,3,5}, {3,5,3}, {5,3,5}. Other combinations still run — as spherical/Euclidean/non-discrete kaleidoscopes.",
+        hint: "How many sides each face has. With Q and R, 5-3-4, 4-3-5, 3-5-3 and 5-3-5 give true honeycombs; others are freer kaleidoscopes.",
     },
     q: #{
         value: 3, min: 2, max: 12,
         caption: "Q",
-        hint: "Second Schläfli number: faces around each cell vertex ({p,q} is the cell polyhedron). In 2D render mode (p,q,r) is the general Fuchsian triangle group.",
+        hint: "How many faces meet at each corner of a cell. See P for the combinations that give true honeycombs.",
     },
     r: #{
         value: 4, min: 2, max: 12,
         caption: "R",
-        hint: "Third Schläfli number: cells around each edge (3D). In 2D render mode this is the THIRD triangle angle: the group becomes the general (p,q,r) triangle group (angles pi/p, pi/q, pi/r) — r = 2 gives the standard {p,q} tiling, r > 2 the full Fuchsian triangle groups like (2,3,12).",
+        hint: "How many cells meet around each edge. In 2D, 2 gives plain tiles and more gives triangle patterns.",
     },
     size: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Size",
-        hint: "Radius of the ball model in world units.",
+        hint: "The size of the ball.",
     },
     steps: #{
         value: 2, min: 1, max: 8,
         caption: "Steps",
-        hint: "Random mirror reflections per call. More steps walk deeper into the group per iteration (finer boundary detail for the same budget); even counts favor orientation-preserving words.",
+        hint: "How many reflections each point goes through. More shows finer detail near the edge.",
     },
     projection: #{
         value: 0, choices: ["Poincaré", "Beltrami–Klein", "Half-Space"],
         caption: "Projection",
-        hint: "Model of hyperbolic space for the plotted (and fed-forward) point. Poincaré: conformal ball — cells shrink toward the boundary sphere. Beltrami–Klein: projective ball — straight geodesics, flat cell walls. Half-Space: the honeycomb fills the region above an infinite floor plane, cells shrinking toward the floor and growing overhead (the classic 'honeycomb over a plane' renders; upper half-PLANE in 2D).",
+        hint: "How the endless space is shown.\nPoincaré: In a ball, cells shrinking toward its edge.\nBeltrami–Klein: In a ball, with straight, flat walls.\nHalf-Space: Above a floor, cells shrinking toward it.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Mirror", "Depth", "Steps"],
         caption: "Color Mode",
-        hint: "Direct-color source (needs the transform's Direct Color > 0). Mirror: each of the 4 orthoscheme mirrors acts like a transform with its own palette position, blended through a persistent color register at Color Speed. Depth: color by the output z (2D: disc radius). Steps: palette position sweeps start-to-end across the walk depth since the last reseed — the first shells get the first palette colors, the deepest get the last. Color Speed 1 spans the full palette over the mean walk length; Color Scale adds wrap cycles. (Seed modes; in Input mode depth never resets, so everything saturates at the final color.)",
+        hint: "What colors the honeycomb. Needs the transform's Direct Color above 0.\nMirror: Every mirror has its own color, mixed at Color Speed.\nDepth: The position along Z.\nSteps: How far from the start a cell is. Not for Input.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 8.0,
         caption: "Color Scale",
-        hint: "Palette-index multiplier for the Mirror colors (wrapped with fract).",
+        hint: "How far apart the colors are.",
     },
     color_speed: #{
         value: 0.5, min: 0.0, max: 1.0,
         caption: "Color Speed",
-        hint: "Mirror mode: how hard each reflection pulls the color register toward its mirror's palette position (low = long blends, 1 = hard assignment). Steps mode: how much of the palette the walk traverses — 1 sweeps the whole palette from first shell to the mean walk depth.",
+        hint: "How fast the colors change. For Mirror, low blends long and 1 switches at once; for Steps, how much of the palette is used.",
     },
     seed: #{
         value: 2, choices: ["Input", "Vertices", "Edges", "Faces"],
         caption: "Seed",
-        hint: "What the group walk stamps through the honeycomb. Input: the incoming flame measure (compose freely — any Wythoff decoration). Vertices: the honeycomb vertex — an array of dots. Edges: random points on the vertex-to-edge-center geodesic — the full ball-and-stick edge skeleton, the classic look of published honeycomb renders. Faces: random points on the orthoscheme's face triangle — the cell walls.",
+        hint: "What is repeated through the honeycomb.\nInput: The flame itself.\nVertices: A dot at each corner.\nEdges: The frame, as in the classic pictures.\nFaces: The cells' walls.",
     },
     thickness: #{
         value: 0.01, min: 0.0, max: 2.0,
         caption: "Thickness",
-        hint: "Seed modes only: perturbs the seed before it lands on the hyperboloid, turning vertices into balls, edges into tubes, faces into slabs. The walk is isometric, so the tubes stay crisp and shrink toward the boundary exactly like the cells do — hyperbolically true thickness, unlike a plot-space jitter (which would also accumulate through the fed-forward walk).",
+        hint: "Turns dots into balls, edges into tubes and faces into slabs. They shrink toward the boundary with the cells. Not for Input.",
     },
     variant: #{
         value: 0, choices: ["Normal", "Rectified", "Truncated", "Bitruncated", "Cantellated", "Cantitruncated", "Runcitruncated", "Runcicantellated", "Omnitruncated"],
         caption: "Variant",
-        hint: "Wythoff variant of the honeycomb (seed modes only): which Coxeter-diagram nodes are ringed. The generator point sits ON every unringed mirror and equidistant from every ringed one; Vertices/Edges/Faces then stamp the chosen variant's elements. Normal = the plain {p,q,r}; Omnitruncated rings all four nodes. Input mode ignores this — there the flame itself is the generator.",
+        hint: "How the honeycomb's corners and edges are cut. Normal leaves it plain; Omnitruncated cuts the most. Not for Input.",
     },
 };
 

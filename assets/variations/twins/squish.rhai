@@ -12,7 +12,7 @@ const PARAMS = #{
     power: #{
         value: 2, min: 2, max: 100,
         caption: "Power",
-        hint: "Number of discrete tiles the squarize pattern is divided into (≥ 2).",
+        hint: "How many tiles the pattern is divided into.",
     },
 };
 

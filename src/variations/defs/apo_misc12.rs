@@ -167,10 +167,10 @@ pub static WAFFLE: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("slices", "Slices", int, 6.0, 1.0, 100.0, "Number of grid divisions per axis."),
-        param!("xthickness", "X thickness", unlimited_float, 0.5, -10.0, 10.0, "X-axis line thickness (0 = grid lines only, 1 = solid fill)."),
-        param!("ythickness", "Y thickness", unlimited_float, 0.5, -10.0, 10.0, "Y-axis line thickness."),
-        param!("rotation", "Rotation", unlimited_radians, 0.0, -10.0, 10.0, "Output rotation."),
+        param!("slices", "Slices", int, 6.0, 1.0, 100.0, "How many squares there are along each side."),
+        param!("xthickness", "X thickness", unlimited_float, 0.5, -10.0, 10.0, "How thick the lines along X are. 1 fills everything."),
+        param!("ythickness", "Y thickness", unlimited_float, 0.5, -10.0, 10.0, "How thick the lines along Y are. 1 fills everything."),
+        param!("rotation", "Rotation", unlimited_radians, 0.0, -10.0, 10.0, "Turns the picture."),
     ],
     // 2 derived values at slots 4..6:
     //   4: cos_rot
@@ -279,7 +279,7 @@ pub static STRIPFIT: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsTransform],
     parameters: &[
-        param!("dx", "DX", unlimited_float, 1.0, -10.0, 10.0, "Per-strip horizontal shift amount (scaled by `-0.5` internally)."),
+        param!("dx", "DX", unlimited_float, 1.0, -10.0, 10.0, "How far each strip is moved sideways."),
     ],
     init_param_count: 0,
     wgsl_init: None,

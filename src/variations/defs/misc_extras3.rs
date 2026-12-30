@@ -61,12 +61,12 @@ pub static OSCILLOSCOPE2: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("separation", "Separation", unlimited_float, 1.0, -10.0, 10.0, "Vertical offset of the band threshold."),
-        param!("frequencyx", "Frequency X", unlimited_float, 3.14159265, -100.0, 100.0, "X-axis cosine frequency (multiplied by 2π internally)."),
-        param!("frequencyy", "Frequency Y", unlimited_float, 3.14159265, -100.0, 100.0, "Y-axis sine frequency for the perturbation term (multiplied by 2π)."),
-        param!("amplitude", "Amplitude", unlimited_float, 1.0, -10.0, 10.0, "Cosine amplitude."),
-        param!("perturbation", "Perturbation", unlimited_float, 1.0, -10.0, 10.0, "Magnitude of the Y-driven X-perturbation."),
-        param!("damping", "Damping", unlimited_float, 0.0, -10.0, 10.0, "Exponential damping rate. Values near zero disable the damping term."),
+        param!("separation", "Separation", unlimited_float, 1.0, -10.0, 10.0, "How far apart the two halves are."),
+        param!("frequencyx", "Frequency X", unlimited_float, 3.14159265, -100.0, 100.0, "How many waves there are along X."),
+        param!("frequencyy", "Frequency Y", unlimited_float, 3.14159265, -100.0, 100.0, "How many waves there are along Y."),
+        param!("amplitude", "Amplitude", unlimited_float, 1.0, -10.0, 10.0, "How high the waves are."),
+        param!("perturbation", "Perturbation", unlimited_float, 1.0, -10.0, 10.0, "How strongly the picture is distorted along X."),
+        param!("damping", "Damping", unlimited_float, 0.0, -10.0, 10.0, "How quickly the waves die out. 0 never does."),
     ],
     // 2 derived values at slots 6..8:
     //   6: tpf   (2π · frequencyx)
@@ -154,8 +154,8 @@ pub static LINEART: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("powX", "Power X", unlimited_float, 1.2, -10.0, 10.0, "X-axis power exponent."),
-        param!("powY", "Power Y", unlimited_float, 1.2, -10.0, 10.0, "Y-axis power exponent."),
+        param!("powX", "Power X", unlimited_float, 1.2, -10.0, 10.0, "How strongly points are bent along X. 1 leaves them alone."),
+        param!("powY", "Power Y", unlimited_float, 1.2, -10.0, 10.0, "How strongly points are bent along Y. 1 leaves them alone."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -211,10 +211,10 @@ pub static PHOENIX_JULIA: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("power", "Power", unlimited_float, 3.0, -50.0, 50.0, "Number of angular branches — `floor(rand · power)` picks the branch each iteration."),
-        param!("dist", "Distance", unlimited_float, 1.0, -10.0, 10.0, "Radial-power exponent — output magnitude is `r^(dist/power)`."),
-        param!("x_distort", "X distort", unlimited_float, -0.5, -10.0, 10.0, "X-axis pre-rotation distortion (multiplier on X before angle computation, offset by +1)."),
-        param!("y_distort", "Y distort", unlimited_float, 0.0, -10.0, 10.0, "Y-axis pre-rotation distortion (offset by +1)."),
+        param!("power", "Power", unlimited_float, 3.0, -50.0, 50.0, "How many branches there are."),
+        param!("dist", "Distance", unlimited_float, 1.0, -10.0, 10.0, "How the distance from the center is stretched."),
+        param!("x_distort", "X distort", unlimited_float, -0.5, -10.0, 10.0, "Stretches the picture along X before it turns."),
+        param!("y_distort", "Y distort", unlimited_float, 0.0, -10.0, 10.0, "Stretches the picture along Y before it turns."),
     ],
     // 3 derived values at slots 4..7:
     //   4: invN       (dist / power)
@@ -298,11 +298,11 @@ pub static POW_BLOCK: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("numerator", "Numerator", unlimited_float, 3.0, -50.0, 50.0, "Output-angle multiplier and effective power numerator."),
-        param!("denominator", "Denominator", unlimited_float, 2.0, -50.0, 50.0, "Branch count — `floor(rand · denominator)` picks the branch."),
-        param!("correctn", "Correct N", unlimited_float, 1.0, -10.0, 10.0, "Power-correction numerator (divides the effective exponent)."),
-        param!("correctd", "Correct D", unlimited_float, 1.0, -10.0, 10.0, "Power-correction denominator (multiplies the effective exponent)."),
-        param!("root", "Root", unlimited_float, 1.0, -10.0, 10.0, "Per-branch angular offset multiplier (× 2π)."),
+        param!("numerator", "Numerator", unlimited_float, 3.0, -50.0, 50.0, "How strongly points turn, and how many arms there are."),
+        param!("denominator", "Denominator", unlimited_float, 2.0, -50.0, 50.0, "How many branches there are."),
+        param!("correctn", "Correct N", unlimited_float, 1.0, -10.0, 10.0, "Fine-tunes how the distance from the center is stretched. Larger weakens it."),
+        param!("correctd", "Correct D", unlimited_float, 1.0, -10.0, 10.0, "Fine-tunes how the distance from the center is stretched. Larger strengthens it."),
+        param!("root", "Root", unlimited_float, 1.0, -10.0, 10.0, "How far apart the arms are."),
     ],
     // 2 derived values at slots 5..7:
     //   5: power   ( numerator · 0.5 / (denominator · correctn / max(|correctd|, ε)) )

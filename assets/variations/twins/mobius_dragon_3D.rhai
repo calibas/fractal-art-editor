@@ -12,72 +12,72 @@ const PARAMS = #{
     re: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Re",
-        hint: "Real part of the complex divisor `(re, im)` applied each iteration.",
+        hint: "Reshapes the dragon: the real part of its number.",
     },
     im: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Im",
-        hint: "Imaginary part of the complex divisor.",
+        hint: "Reshapes the dragon: the imaginary part of its number.",
     },
     x_spread: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X Spread",
-        hint: "Log-tile scatter magnitude on X (sign randomized per iteration).",
+        hint: "How far the copies are spread along X.",
     },
     y_spread: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Y Spread",
-        hint: "Log-tile scatter magnitude on Y.",
+        hint: "How far the copies are spread along Y.",
     },
     z_spread: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Z Spread",
-        hint: "Log-tile scatter magnitude on Z.",
+        hint: "How far the copies are spread along Z.",
     },
     x_add: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "X Add",
-        hint: "Constant X offset added in the positive log-tile branch.",
+        hint: "Moves half of the points along X.",
     },
     y_add: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Y Add",
-        hint: "Constant Y offset added in the positive log-tile branch.",
+        hint: "Moves half of the points along Y.",
     },
     log_spread: #{
         value: 2.71828, min: 1.01, max: 100.0, free: true,
         caption: "Log Spread",
-        hint: "Log base for the tile index `round(log(rand)/log(log_spread))`. Default e.",
+        hint: "How far the copies spread out. Larger keeps them closer.",
     },
     line_enable: #{
         value: true,
         caption: "Line Enable",
-        hint: "When on, with probability `line_weight` the iteration collapses to a horizontal line segment (`z.re = rand·spreadx`, z.im = 0).",
+        hint: "Adds a line to the picture. Line Weight sets how much.",
     },
     line_weight: #{
         value: 0.125, min: 0.0, max: 1.0, free: true,
         caption: "Line Weight",
-        hint: "Probability that the line branch fires (compared against the captured per-call random, so it's all-or-nothing across the loop).",
+        hint: "How much of the picture goes to the line.",
     },
     line_color_shift: #{
         value: 0.1, min: -10.0, max: 10.0, free: true,
         caption: "Line Color Shift",
-        hint: "Dead in JWildfire — the loop's `color += line_color_shift` is overwritten by the pre-loop color snapshot. Kept for round-trip; no effect.",
+        hint: "Does nothing, as in JWildfire. Kept so its flames load.",
     },
     mag_color: #{
         value: true,
         caption: "Mag Color",
-        hint: "When on, adds `tanh(|output|·mag_color_scale/6)` to the color register, tinting by point magnitude.",
+        hint: "Colors by the distance from the center.",
     },
     mag_color_scale: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Mag Color Scale",
-        hint: "Scales the magnitude before the `tanh` color term.",
+        hint: "How quickly those colors change with distance.",
     },
     iterations: #{
         value: 1, min: 0, max: 24,
         caption: "Iterations",
-        hint: "Number of Möbius feedback iterations (0-24). Each divides by `(re, im)`, takes the weighted 3D reciprocal, and feeds back.",
+        hint: "How many times each point is folded. More gives finer detail. Up to 24.",
     },
 };
 

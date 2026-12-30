@@ -17,32 +17,32 @@ const PARAMS = #{
     separation: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Separation",
-        hint: "Vertical offset of the band threshold.",
+        hint: "How far apart the two halves are.",
     },
     frequencyx: #{
         value: 1.5, min: -10.0, max: 10.0, free: true,
         caption: "Frequency X",
-        hint: "X-axis Minkowski-cosine frequency (multiplied by 0.5 internally). Negative values enable the `alt_wave` variant.",
+        hint: "How many waves there are along X. Negative values give another kind of wave.",
     },
     frequencyy: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Frequency Y",
-        hint: "Y-axis Minkowski-sine frequency for the perturbation term (multiplied by 0.5 internally).",
+        hint: "How many waves there are along Y.",
     },
     amplitude: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Amplitude",
-        hint: "Wave amplitude.",
+        hint: "How high the waves are.",
     },
     perturbation: #{
         value: 0.3, min: -10.0, max: 10.0, free: true,
         caption: "Perturbation",
-        hint: "Magnitude of the Y-driven X-perturbation.",
+        hint: "How strongly the picture is distorted along X.",
     },
     damping: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Damping",
-        hint: "Exponential damping rate. Near-zero disables the damping term.",
+        hint: "How quickly the waves die out. 0 never does.",
     },
 };
 

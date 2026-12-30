@@ -11,7 +11,7 @@ const PARAMS = #{
     shift: #{
         value: 0.0, min: -2.0, max: 2.0,
         caption: "Shift",
-        hint: "Horizontal shift applied to points inside the eclipse region, scaled by the variation's weight.",
+        hint: "How far points inside the circle are moved sideways.",
     },
 };
 

@@ -12,37 +12,37 @@ const PARAMS = #{
     cellsize: #{
         value: 1.0, min: 0.01, max: 10.0, free: true,
         caption: "Cell Size",
-        hint: "Side length of the underlying square Voronoi grid. See `crackle`.",
+        hint: "How large the cells are. Smaller gives finer detail.",
     },
     power: #{
         value: 0.2, min: -10.0, max: 10.0, free: true,
         caption: "Power",
-        hint: "Exponent on cell inside-ness `L`. See `crackle`.",
+        hint: "How points move inside a cell. Below 1 pushes them to the edges, above 1 to the middles.",
     },
     distort: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Distort",
-        hint: "Strength of the simplex-noise perturbation on cell centers.",
+        hint: "How irregular the cells are.",
     },
     scale: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Multiplier after the `pow(L, power)` warp.",
+        hint: "How large the pattern in each cell is.",
     },
     z: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "Z",
-        hint: "Z-slice through the noise field.",
+        hint: "Reshapes the cells. Animate it for a living, flowing pattern.",
     },
     color_scale: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Color Scale",
-        hint: "Multiplier on cell inside-ness `L` before assigning to the color register. Combined with `color_offset` as `vc = L * color_scale + color_offset` (then mod 1 to wrap into palette range).",
+        hint: "How fast the palette moves from a cell's edge to its middle.",
     },
     color_offset: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "Color Offset",
-        hint: "Additive offset on the color register after `L * color_scale`. Negative values flip the palette traversal direction.",
+        hint: "Moves the colors along the palette.",
     },
 };
 

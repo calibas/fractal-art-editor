@@ -11,22 +11,22 @@ const PARAMS = #{
     x: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X scale",
-        hint: "X-axis bubble scale.",
+        hint: "How wide the bubble is.",
     },
     y: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y scale",
-        hint: "Y-axis bubble scale.",
+        hint: "How tall the bubble is.",
     },
     twist: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Twist",
-        hint: "Quadratic twist amount on X output (subtracts `twist · x²`).",
+        hint: "How strongly the picture curls along X.",
     },
     tilt: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Tilt",
-        hint: "Linear tilt amount on Y output (adds `tilt · x`).",
+        hint: "How strongly the picture leans along Y.",
     },
 };
 

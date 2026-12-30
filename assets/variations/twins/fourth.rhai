@@ -13,27 +13,27 @@ const PARAMS = #{
     spin: #{
         value: 3.1415927, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Spin",
-        hint: "Lazysusan-quadrant rotation amount.",
+        hint: "How far the disc is turned.",
     },
     space: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Space",
-        hint: "Lazysusan-quadrant radial nudge for the outside-threshold case.",
+        hint: "How far points outside the disc are pushed away.",
     },
     twist: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Twist",
-        hint: "Lazysusan-quadrant additional rotation, proportional to distance from the threshold edge.",
+        hint: "Turns the disc more toward its middle.",
     },
     x: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "X",
-        hint: "Lazysusan-quadrant X center offset.",
+        hint: "Moves the disc along X.",
     },
     y: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Y",
-        hint: "Lazysusan-quadrant Y center offset.",
+        hint: "Moves the disc along Y.",
     },
 };
 

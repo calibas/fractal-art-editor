@@ -11,22 +11,22 @@ const PARAMS = #{
     x1: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X1",
-        hint: "Scales the argument of `sin(x)` in the internal computation.",
+        hint: "Stretches the first wave along X.",
     },
     x2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X2",
-        hint: "Scales the argument of `cos(x)` in the internal computation.",
+        hint: "Stretches the second wave along X.",
     },
     y1: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y1",
-        hint: "Scales the argument of `sinh(y)` in the internal computation.",
+        hint: "Stretches the first bend along Y.",
     },
     y2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y2",
-        hint: "Scales the argument of `cosh(y)` in the internal computation.",
+        hint: "Stretches the second bend along Y.",
     },
 };
 

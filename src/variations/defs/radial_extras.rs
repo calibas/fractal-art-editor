@@ -45,8 +45,8 @@ pub static ONION: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsTransform, Feature::AlwaysZ],
     parameters: &[
-        param!("centre_x", "Center X", unlimited_float, 0.0, -5.0, 5.0, "X coordinate of the sphere center."),
-        param!("centre_y", "Center Y", unlimited_float, 0.0, -5.0, 5.0, "Y coordinate of the sphere center."),
+        param!("centre_x", "Center X", unlimited_float, 0.0, -5.0, 5.0, "Moves the center along X."),
+        param!("centre_y", "Center Y", unlimited_float, 0.0, -5.0, 5.0, "Moves the center along Y."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -149,10 +149,10 @@ pub static TARGET_SP: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsTransform],
     parameters: &[
-        param!("twist", "Twist", unlimited_float, 0.0, -5.0, 5.0, "Rotation applied to alternating spiral arms, in half-turns."),
-        param!("n_of_sp", "N of Spirals", int, 1.0, -20.0, 20.0, "Number of interleaved spiral arms."),
-        param!("size", "Size", unlimited_float, 1.0, 0.01, 10.0, "Width of each spiral band in log-radius space."),
-        param!("tightness", "Tightness", unlimited_float, 0.5, -5.0, 5.0, "Logarithmic winding rate — higher = arms wind tighter."),
+        param!("twist", "Twist", unlimited_float, 0.0, -5.0, 5.0, "Turns every other arm, in half turns."),
+        param!("n_of_sp", "N of Spirals", int, 1.0, -20.0, 20.0, "How many spiral arms there are."),
+        param!("size", "Size", unlimited_float, 1.0, 0.01, 10.0, "How wide the arms are."),
+        param!("tightness", "Tightness", unlimited_float, 0.5, -5.0, 5.0, "How tightly the arms wind. Higher is tighter."),
     ],
     // 3 derived values at slots 4..7:
     //   4: t_size_2  (0.5 · size)

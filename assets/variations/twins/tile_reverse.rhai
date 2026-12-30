@@ -12,17 +12,17 @@ const PARAMS = #{
     space: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Space",
-        hint: "Tile offset along the active axis.",
+        hint: "How far apart the tiles are.",
     },
     reversal: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Reversal",
-        hint: "When equal to 1.0, the active axis is also mirrored. Any other value passes through unchanged.",
+        hint: "1 also mirrors the tiles; anything else does not.",
     },
     vertical: #{
         value: false,
         caption: "Vertical",
-        hint: "When on, tile along the vertical axis. When off, horizontal.",
+        hint: "Repeats the tiles up and down. Off, sideways.",
     },
 };
 

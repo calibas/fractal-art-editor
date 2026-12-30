@@ -12,42 +12,42 @@ const PARAMS = #{
     theta: #{
         value: 1.5, min: -4.0, max: 4.0, free: true,
         caption: "Theta",
-        hint: "Magnitude of the θ-slot generators (the notebook's 'rotation z/y/x' trio g3–g5). These exponentiate σ/2, so as Möbius maps they are HYPERBOLIC — boost-like squeezes toward antipodal fixed points (the notebook's labels are the reverse of the physics convention). Notebook value: 1.",
+        hint: "How strongly points are squeezed toward opposite poles. 1 is the original.",
     },
     eta: #{
         value: 0.0, min: -4.0, max: 4.0, free: true, type: "radians",
         caption: "Eta",
-        hint: "Magnitude of the η-slot generators (the notebook's 'boost ±z' pair g1–g2). These exponentiate iσ/2, so as Möbius maps they are ELLIPTIC — rotations about the ±z celestial poles by η radians. Notebook value: 1.",
+        hint: "How far points turn around the poles. 1 is the original.",
     },
     avoid_reversal: #{
         value: true,
         caption: "Avoid Reversal",
-        hint: "Skip a generator's inverse immediately after applying it (no g·g⁻¹ cancellation; the inverse of generator k is k+5). Off = all ten elements equally likely every call.",
+        hint: "Never undoes the step just taken, which spreads the points more evenly. Off, all ten moves are equally likely.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Generator"],
         caption: "Color Mode",
-        hint: "Direct-color source (needs the transform's Direct Color > 0). Generator: each of the ten group elements has its own palette position, blended through a persistent color register at Color Speed.",
+        hint: "What colors the pattern. Needs the transform's Direct Color above 0.\nGenerator: Each of the ten moves has its own color, mixed at Color Speed.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 8.0,
         caption: "Color Scale",
-        hint: "Palette-index multiplier for the Generator color (wrapped with fract).",
+        hint: "How far apart the colors are.",
     },
     color_speed: #{
         value: 0.5, min: 0.0, max: 1.0,
         caption: "Color Speed",
-        hint: "How hard each generator pulls the color register toward its own palette position.",
+        hint: "How quickly the colors mix.",
     },
     space: #{
         value: 0, choices: ["Euclidean", "Hyperbolic H3"],
         caption: "Space",
-        hint: "3D render mode only. Euclidean: the celestial-sphere Möbius action in the xy plane (z passes through). Hyperbolic H3: the Poincaré extension — the same matrices act on upper-half-space (SL(2,C) = Isom(H³)). The t→0 slice is the 2D picture.",
+        hint: "3D only.\nEuclidean: The flat picture.\nHyperbolic H3: The same moves in all three dimensions.",
     },
     symmetry: #{
         value: 0, choices: ["None", "2-Fold Point", "2-Fold Mirror", "4-Fold"],
         caption: "Symmetry",
-        hint: "Random output symmetrization each call: 2-Fold Point = {z,−z}, 2-Fold Mirror = {z,conj z}, 4-Fold = both.",
+        hint: "Mirrors the pattern.\n2-Fold Point: Adds a copy turned half around.\n2-Fold Mirror: Adds a reflection.\n4-Fold: Adds both.",
     },
 };
 

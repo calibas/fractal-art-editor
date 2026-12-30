@@ -57,9 +57,9 @@ pub static ANAMORPHCYL: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::Replace],
     parameters: &[
-        param!("a", "A", unlimited_float, 1.0, -10.0, 10.0, "Radial scale (multiplies the entire output magnitude)."),
-        param!("b", "B", unlimited_float, 1.3, -10.0, 10.0, "Y offset added before the radial multiplication."),
-        param!("k", "K", unlimited_float, 3.0, -50.0, 50.0, "Angular frequency of the X coordinate."),
+        param!("a", "A", unlimited_float, 1.0, -10.0, 10.0, "The size of the picture."),
+        param!("b", "B", unlimited_float, 1.3, -10.0, 10.0, "Moves the picture along Y first."),
+        param!("k", "K", unlimited_float, 3.0, -50.0, 50.0, "How closely the pattern is packed along X."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -106,7 +106,7 @@ pub static SVF: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::AlwaysZ],
     parameters: &[
-        param!("n", "N", unlimited_float, 2.0, -50.0, 50.0, "Frequency multiplier on Y in the inner `cos(n·y)` term."),
+        param!("n", "N", unlimited_float, 2.0, -50.0, 50.0, "How closely the waves are packed along Y."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -154,10 +154,10 @@ pub static SHREDLIN: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::Replace],
     parameters: &[
-        param!("xdistance", "X distance", unlimited_float, 1.0, -10.0, 10.0, "X-axis tile size."),
-        param!("xwidth", "X width", unlimited_float, 0.5, -10.0, 10.0, "X-axis intra-tile compression. 1 = no shred; 0 = collapse to tile center."),
-        param!("ydistance", "Y distance", unlimited_float, 1.0, -10.0, 10.0, "Y-axis tile size."),
-        param!("ywidth", "Y width", unlimited_float, 0.5, -10.0, 10.0, "Y-axis intra-tile compression."),
+        param!("xdistance", "X distance", unlimited_float, 1.0, -10.0, 10.0, "How wide the tiles are."),
+        param!("xwidth", "X width", unlimited_float, 0.5, -10.0, 10.0, "How much of each tile's width is filled. 1 fills it, 0 leaves only lines."),
+        param!("ydistance", "Y distance", unlimited_float, 1.0, -10.0, 10.0, "How tall the tiles are."),
+        param!("ywidth", "Y width", unlimited_float, 0.5, -10.0, 10.0, "How much of each tile's height is filled. 1 fills it, 0 leaves only lines."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -228,8 +228,8 @@ pub static SHREDRAD: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("n", "N", unlimited_float, 4.0, 0.001, 100.0, "Number of angular wedges."),
-        param!("width", "Width", float, 0.5, -1.0, 1.0, "Intra-wedge compression. 1 = no shred; 0 = collapse to wedge boundary."),
+        param!("n", "N", unlimited_float, 4.0, 0.001, 100.0, "How many slices there are."),
+        param!("width", "Width", float, 0.5, -1.0, 1.0, "How much of each slice is filled. 1 fills it, 0 leaves only lines."),
     ],
     // 1 derived value at slot 2:
     //   2: alpha  (2π / n)        — porter-omitted from cpp; recovered from Java
@@ -305,8 +305,8 @@ pub static XHEART: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("angle", "Angle", unlimited_float, 0.0, -10.0, 10.0, "Rotation angle of the heart shape (scaled by π/8 internally and offset from π/4)."),
-        param!("ratio", "Ratio", unlimited_float, 0.0, -10.0, 10.0, "Y-axis stretch factor (added to a base of 6 to control heart roundness)."),
+        param!("angle", "Angle", unlimited_float, 0.0, -10.0, 10.0, "Turns the heart's shape."),
+        param!("ratio", "Ratio", unlimited_float, 0.0, -10.0, 10.0, "How tall the heart is."),
     ],
     // 3 derived values at slots 2..5:
     //   2: rat   (6 + 2 · ratio)
@@ -391,10 +391,10 @@ pub static STWIN: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsTransform],
     parameters: &[
-        param!("distort", "Distort", unlimited_float, 1.0, -10.0, 10.0, "Frequency multiplier on the sin term (× 2π internally)."),
-        param!("offset_xy", "Offset XY", unlimited_float, 0.0, -10.0, 10.0, "Phase offset added to the sin argument (× 0.1 internally)."),
-        param!("offset_x2", "Offset X²", unlimited_float, 0.0, -10.0, 10.0, "Additive offset on x² (× 0.0001 internally). Prevents division by zero at the origin."),
-        param!("offset_y2", "Offset Y²", unlimited_float, 0.0, -10.0, 10.0, "Additive offset on y² (× 0.0001 internally)."),
+        param!("distort", "Distort", unlimited_float, 1.0, -10.0, 10.0, "How closely the distortion's waves are packed."),
+        param!("offset_xy", "Offset XY", unlimited_float, 0.0, -10.0, 10.0, "Shifts the distortion's waves."),
+        param!("offset_x2", "Offset X²", unlimited_float, 0.0, -10.0, 10.0, "Softens the middle along X."),
+        param!("offset_y2", "Offset Y²", unlimited_float, 0.0, -10.0, 10.0, "Softens the middle along Y."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -469,8 +469,8 @@ pub static WHORL: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsTransform],
     parameters: &[
-        param!("inside", "Inside", unlimited_float, 0.1, -10.0, 10.0, "Angular-shift coefficient applied where `r < w`."),
-        param!("outside", "Outside", unlimited_float, 0.2, -10.0, 10.0, "Angular-shift coefficient applied where `r ≥ w`."),
+        param!("inside", "Inside", unlimited_float, 0.1, -10.0, 10.0, "How far points inside the circle turn."),
+        param!("outside", "Outside", unlimited_float, 0.2, -10.0, 10.0, "How far points outside the circle turn."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -534,12 +534,12 @@ pub static DEVIL_WARP: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsTransform],
     parameters: &[
-        param!("a", "A", unlimited_float, 2.0, -10.0, 10.0, "x² weight in the second power term."),
-        param!("b", "B", unlimited_float, 1.0, -10.0, 10.0, "y² weight in the first power term."),
-        param!("effect", "Effect", unlimited_float, 1.0, -10.0, 10.0, "Scale on the final radial-warp magnitude."),
-        param!("warp", "Warp", unlimited_float, 0.5, -10.0, 10.0, "Power exponent for both radial terms."),
-        param!("rmin", "R min", unlimited_float, -0.24, -100.0, 100.0, "Lower clamp on the radial-warp magnitude."),
-        param!("rmax", "R max", unlimited_float, 100.0, -1000.0, 1000.0, "Upper clamp on the radial-warp magnitude."),
+        param!("a", "A", unlimited_float, 2.0, -10.0, 10.0, "How much X counts in the second part of the shape."),
+        param!("b", "B", unlimited_float, 1.0, -10.0, 10.0, "How much Y counts in the first part of the shape."),
+        param!("effect", "Effect", unlimited_float, 1.0, -10.0, 10.0, "How strong the effect is."),
+        param!("warp", "Warp", unlimited_float, 0.5, -10.0, 10.0, "How strongly the distance from the center is bent."),
+        param!("rmin", "R min", unlimited_float, -0.24, -100.0, 100.0, "The least that points are moved."),
+        param!("rmax", "R max", unlimited_float, 100.0, -1000.0, 1000.0, "The most that points are moved."),
     ],
     init_param_count: 0,
     wgsl_init: None,

@@ -13,32 +13,32 @@ const PARAMS = #{
     w2r_scalex: #{
         value: 0.1, min: -10.0, max: 10.0, free: true,
         caption: "Scale X",
-        hint: "X-axis sine amplitude.",
+        hint: "How high the waves are along X.",
     },
     w2r_scaley: #{
         value: 0.1, min: -10.0, max: 10.0, free: true,
         caption: "Scale Y",
-        hint: "Y-axis sine amplitude.",
+        hint: "How high the waves are along Y.",
     },
     w2r_freqx: #{
         value: 7.0, min: -50.0, max: 50.0, free: true,
         caption: "Freq X",
-        hint: "X-axis sine frequency.",
+        hint: "How closely the waves are packed along X.",
     },
     w2r_freqy: #{
         value: 13.0, min: -50.0, max: 50.0, free: true,
         caption: "Freq Y",
-        hint: "Y-axis sine frequency.",
+        hint: "How closely the waves are packed along Y.",
     },
     w2r_null: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "Null",
-        hint: "Inner radius — full effect below this distance from the origin.",
+        hint: "The full effect inside this distance from the center.",
     },
     w2r_distance: #{
         value: 10.0, min: -100.0, max: 100.0, free: true,
         caption: "Distance",
-        hint: "Outer radius — zero effect above this distance.",
+        hint: "No effect beyond this distance.",
     },
 };
 

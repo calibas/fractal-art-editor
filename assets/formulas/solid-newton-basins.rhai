@@ -42,13 +42,13 @@
 // caps it.
 
 const PARAMS = #{
-    c: #{ value: quat(1.0, 0.0, 0.0, 0.0), caption: "C", hint: "The q in q^3 = c: real, i, j, k. Real, the two other roots are a sphere" },
-    root: #{ value: 0, caption: "Basin", choices: ["Root 1", "Root 2", "Root 3"], hint: "Whose basin is the solid. Root 1 is c's real cube root's when c is real; Roots 2 and 3 are then the one sphere" },
-    relax: #{ value: 1.0, min: 0.2, max: 1.8, caption: "Relaxation", hint: "1 is Newton's method, quadratic at each root; any other value steps that part of the way, and the roots attract linearly" },
-    w: #{ value: 0.0, min: -1.5, max: 1.5, caption: "Slice", hint: "Where the 3D section sits along k" },
-    eps: #{ value: 0.001, min: 0.00001, max: 0.05, exponential: true, caption: "Converged", hint: "A step that moves z less than this ends the orbit: large enough that f32 resolves it, small enough that the root is near" },
-    estimate: #{ value: 0, caption: "Distance", choices: ["Band-free (log)", "Error over tangent"], hint: "The basin distance with its log factor, or without it -- the remaining step over the derivative, which bands" },
-    levels: #{ value: 48.0, min: 1.0, max: 64.0, caption: "Levels", hint: "The most steps an orbit takes before it counts as on the surface" },
+    c: #{ value: quat(1.0, 0.0, 0.0, 0.0), caption: "C", hint: "The number whose cube roots are found. With only the first part set, two of the roots form a sphere." },
+    root: #{ value: 0, caption: "Basin", choices: ["Root 1", "Root 2", "Root 3"], hint: "Which root's region is drawn as the solid." },
+    relax: #{ value: 1.0, min: 0.2, max: 1.8, caption: "Relaxation", hint: "How large each step is. 1 is the plain method; other values smooth the edges." },
+    w: #{ value: 0.0, min: -1.5, max: 1.5, caption: "Slice", hint: "Which slice of the four-dimensional solid is shown." },
+    eps: #{ value: 0.001, min: 0.00001, max: 0.05, exponential: true, caption: "Converged", hint: "How near a root a point must come. Smaller is sharper; too small shows noise." },
+    estimate: #{ value: 0, caption: "Distance", choices: ["Band-free (log)", "Error over tangent"], hint: "How the distance is found. Error over tangent shows bands; Band-free removes them." },
+    levels: #{ value: 48.0, min: 1.0, max: 64.0, caption: "Levels", hint: "The most steps a point may take. Raise it for finer detail." },
 };
 
 const INFO = #{

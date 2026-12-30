@@ -11,12 +11,12 @@ const PARAMS = #{
     scale: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Multiplicative scale on μ; also scales the ν mod-wrap window.",
+        hint: "How strongly the picture is stretched outward.",
     },
     angle: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Angle",
-        hint: "Angular offset applied to ν before scaling, in degrees.",
+        hint: "Turns the pattern.",
     },
 };
 

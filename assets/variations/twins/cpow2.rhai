@@ -11,22 +11,22 @@ const PARAMS = #{
     r: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "R",
-        hint: "Magnitude of the complex exponent.",
+        hint: "How strongly the picture is bent.",
     },
     a: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Argument (angle) of the complex exponent — multiplied by π/2 internally, so `a = 1` gives a 90° rotation.",
+        hint: "How far points turn, in quarter turns.",
     },
     divisor: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Divisor",
-        hint: "Number of rotational branches.",
+        hint: "How many arms there are.",
     },
     range: #{
         value: 1, min: 1, max: 64,
         caption: "Range",
-        hint: "Random branch range — each iteration picks an integer in `[0, range)` to shift the angle.",
+        hint: "How many branches there are.",
     },
 };
 

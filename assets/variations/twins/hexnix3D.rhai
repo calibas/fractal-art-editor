@@ -18,22 +18,22 @@ const PARAMS = #{
     majp: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Major Plane",
-        hint: "Major-plane threshold for Z behavior (3 modes based on `|majp|`): ≤ 1 = single plate (Z from `zlift` only); 1 < |majp| < 2 = transition mode (with extra negative-`majp` Z-flip branches for animation); ≥ 2 = split planes with boost = `(|majp| - 2) · 0.5`. Negative `majp` adds Z-flip branches in modes 1 and 2 that mirror the accumulator across Z=0 for animation transitions. Unused in 2D mode.",
+        hint: "3D only. Past 2, either way, the pattern splits into two layers; from 1 to 2 it eases between. Negative values flip it.",
     },
     scale: #{
         value: 0.25, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Input-blend scale for the rotation-and-blend X/Y formula. The body mixes `(accum + p)` rotated by the chosen vertex angle with the vertex itself, scaled by `scale`.",
+        hint: "How strongly points are drawn toward the corners.",
     },
     zlift: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Z Lift",
-        hint: "Z input scale. Combined with `scale` and `p.z` to set the baseline Z output. Unused in 2D mode.",
+        hint: "How tall the pattern is. 3D only.",
     },
     triangle_scale: #{
         value: 0.667, min: -10.0, max: 10.0, free: true,
         caption: "Triangle Scale",
-        hint: "Inscribed-triangle vertex scale. Multiplies the 3-vertex (triangle) branch's `weight · vertex` term, letting the triangle and hexagon contributions be scaled independently. Hexagon branch ignores this param.",
+        hint: "The size of the triangles. The hexagons keep theirs.",
     },
 };
 

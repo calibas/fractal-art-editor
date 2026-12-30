@@ -7,22 +7,22 @@ const PARAMS = #{
     freqx: #{
         value: 2.0, min: -50.0, max: 50.0, free: true,
         caption: "Freq X",
-        hint: "X-axis sine frequency.",
+        hint: "How closely the waves are packed along X.",
     },
     freqy: #{
         value: 2.0, min: -50.0, max: 50.0, free: true,
         caption: "Freq Y",
-        hint: "Y-axis sine frequency.",
+        hint: "How closely the waves are packed along Y.",
     },
     scalex: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale X",
-        hint: "X-axis sine amplitude.",
+        hint: "How high the waves are along X.",
     },
     scaley: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale Y",
-        hint: "Y-axis sine amplitude.",
+        hint: "How high the waves are along Y.",
     },
 };
 

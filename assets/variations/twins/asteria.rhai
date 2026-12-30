@@ -14,7 +14,7 @@ const PARAMS = #{
     alpha: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Alpha",
-        hint: "Rotation angle (× π) applied before and inverted after the asteria branch's square-root bend.",
+        hint: "Turns the star, in half turns.",
     },
 };
 

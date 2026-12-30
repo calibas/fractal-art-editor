@@ -4,7 +4,7 @@
 
 const PARAMS = #{
     point: #{ value: complex(0.0, 0.0), caption: "Trap point" },
-    width: #{ value: 0.0, min: 0.0, caption: "Width", hint: "Closer than this leaves the pixel solid" },
+    width: #{ value: 0.0, min: 0.0, caption: "Width", hint: "How wide the solid part of the trap is." },
     scale: #{ value: 2.0, caption: "Scale" },
 };
 

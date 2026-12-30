@@ -13,23 +13,23 @@
 const PARAMS = #{
     states: #{
         value: 200.0, min: 4.0, max: 512.0, caption: "States (q)",
-        hint: "How many levels of infection. Larger q gives smoother spiral arms and a longer refractory period.",
+        hint: "How many stages an infection has. More gives smoother spiral arms.",
     },
     k1: #{
         value: 2.0, min: 1.0, max: 16.0, caption: "k₁",
-        hint: "Divides a neighbor count when a healthy cell catches the infection — the ill count under Gerhardt–Schuster's rule, the infected count under Dewdney's, which is one of the three places the two differ. Larger values make infection harder to catch.",
+        hint: "How hard it is for a healthy cell to be infected by one kind of neighbor. Larger is harder.",
     },
     k2: #{
         value: 3.0, min: 1.0, max: 16.0, caption: "k₂",
-        hint: "Divides the other neighbor count — infected under Gerhardt–Schuster, ill under Dewdney. With k₁ it sets how readily waves nucleate.",
+        hint: "How hard it is for a healthy cell to be infected by the other kind of neighbor. With k₁, it sets how easily waves start.",
     },
     g: #{
         value: 25.0, min: 1.0, max: 200.0, caption: "g (rate)",
-        hint: "How fast an infected cell progresses toward ill. Sets the wave speed and therefore the spiral pitch.",
+        hint: "How fast an infection grows. It sets how fast waves move and how tightly spirals wind.",
     },
     variant: #{
         value: 0, choices: ["Gerhardt–Schuster", "Dewdney"], caption: "Rule",
-        hint: "Which published rule to run. Gerhardt–Schuster is the 1989 paper's own: k₁ divides the ill count, and an infected cell averages the states of the infected cells around it. Dewdney's is the version that circulated afterwards — the counts swapped, and the average taken over every neighbor — and gives coarser, rounder scrolls.",
+        hint: "Which version of the rule to run.\nGerhardt–Schuster: The original, with finer scrolls.\nDewdney: The later popular version, with coarser, rounder scrolls.",
     },
 };
 const INFO = #{

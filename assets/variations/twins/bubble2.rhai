@@ -10,17 +10,17 @@ const PARAMS = #{
     x: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X",
-        hint: "X-axis scaling of the sphere projection.",
+        hint: "How wide the ball is.",
     },
     y: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y",
-        hint: "Y-axis scaling.",
+        hint: "How tall the ball is.",
     },
     z: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Z",
-        hint: "Z-axis displacement plus scaling.",
+        hint: "How deep the ball is.",
     },
 };
 

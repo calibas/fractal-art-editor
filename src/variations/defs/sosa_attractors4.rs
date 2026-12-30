@@ -187,8 +187,8 @@ pub static CROWN_JS: VariationDef = VariationDef {
     phase: VariationPhase::Normal,
     features: &[Feature::NeedsRng, Feature::AlwaysZ, Feature::NeedsAccum, Feature::WritesColor],
     parameters: &[
-        param!("a", "A", unlimited_float, 5.0, -10.0, 10.0, "Base of the exponential growth (`a^k` in the iteration). Default 5."),
-        param!("b", "B", unlimited_float, 0.6309297535714574, -10.0, 10.0, "Power decay rate (`|a|^(b·k)` in the denominator). Default log(2)/log(3) ≈ 0.631."),
+        param!("a", "A", unlimited_float, 5.0, -10.0, 10.0, "How much finer each layer of the pattern is."),
+        param!("b", "B", unlimited_float, 0.6309297535714574, -10.0, 10.0, "How quickly the finer layers fade. Lower is rougher."),
     ],
     init_param_count: 0,
     wgsl_init: None,

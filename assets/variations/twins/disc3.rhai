@@ -13,42 +13,42 @@ const PARAMS = #{
     a: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Sin amplitude scale on the X output.",
+        hint: "How strong the waves are along X.",
     },
     b: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "Cos amplitude scale on the Y output.",
+        hint: "How strong the waves are along Y.",
     },
     c: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "Angular-term scale (multiplier on `atan2(y,x)/π`).",
+        hint: "How strongly points turn.",
     },
     d: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "D",
-        hint: "X-axis radial-weight first factor (multiplied with `e` for the x² term).",
+        hint: "How much X counts in the shape, together with E.",
     },
     e: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "E",
-        hint: "X-axis radial-weight second factor.",
+        hint: "How much X counts in the shape, together with D.",
     },
     f: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "F",
-        hint: "Y-axis radial-weight first factor (multiplied with `g` for the y² term).",
+        hint: "How much Y counts in the shape, together with G.",
     },
     g: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "G",
-        hint: "Y-axis radial-weight second factor.",
+        hint: "How much Y counts in the shape, together with F.",
     },
     h: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "H",
-        hint: "Overall output scale (multiplied into both X and Y).",
+        hint: "The size of the picture.",
     },
 };
 

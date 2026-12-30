@@ -11,82 +11,82 @@ const PARAMS = #{
     p: #{
         value: 2, min: 2, max: 24,
         caption: "P",
-        hint: "Order of the rotation about vertex A (angle π/p there). (p,q,r) is hyperbolic iff 1/p + 1/q + 1/r < 1; the default (2,3,7) is the minimal Hurwitz triangle.",
+        hint: "How many triangles meet at the first corner, in pairs. P, Q and R together set the tiling; 2, 3, 7 is the classic.",
     },
     q: #{
         value: 3, min: 2, max: 24,
         caption: "Q",
-        hint: "Order of the rotation about vertex B (angle π/q).",
+        hint: "How many triangles meet at the second corner, in pairs.",
     },
     r: #{
         value: 7, min: 2, max: 24,
         caption: "R",
-        hint: "Order of the rotation about vertex C (angle π/r).",
+        hint: "How many triangles meet at the third corner, in pairs.",
     },
     mirror: #{
         value: false,
         caption: "Mirror",
-        hint: "Add the reflection in the A–B edge (an anti-Möbius generator z ↦ z̄) — upgrades the rotation group D(p,q,r) to the FULL triangle group Δ*(p,q,r), doubling the stamped copies (each triangle plus its mirror image).",
+        hint: "Adds each triangle's mirror image.",
     },
     size: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Size",
-        hint: "Radius of the Poincaré disk in world units.",
+        hint: "The size of the disc.",
     },
     steps: #{
         value: 2, min: 1, max: 8,
         caption: "Steps",
-        hint: "Group elements applied per call (backtrack-avoiding random walk).",
+        hint: "How many moves each point makes. More shows finer detail near the edge.",
     },
     seed: #{
         value: 2, choices: ["Input", "Vertices", "Edges", "Faces"],
         caption: "Seed",
-        hint: "What the walk stamps through the tiling: the incoming flame measure, the triangle's vertex orbit, its edge skeleton (geodesic segments), or face fragments — honeycomb's seed machinery on Möbius orbits.",
+        hint: "What is repeated through the tiling.\nInput: The flame itself.\nVertices: A dot at each corner.\nEdges: The triangles' outlines.\nFaces: The triangles, filled.",
     },
     thickness: #{
         value: 0.0, min: 0.0, max: 2.0,
         caption: "Thickness",
-        hint: "Seed modes: geodesic tangent-space offset by exact hyperbolic distance — balls at vertices, tubes along edges, slabs on faces, all with uniform hyperbolic radius.",
+        hint: "Turns dots into balls, edges into tubes and faces into slabs. Not for Input.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Generator", "Steps"],
         caption: "Color Mode",
-        hint: "Direct-color source (needs the transform's Direct Color > 0). Generator: each group generator has its own palette position, blended through a persistent register at Color Speed. Steps: palette cycles with the walk depth since the last reseed (wraps, so deep levels stay distinct).",
+        hint: "What colors the tiling. Needs the transform's Direct Color above 0.\nGenerator: Each move has its own color, mixed at Color Speed.\nSteps: How far from the start a tile is, repeating the palette.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 8.0,
         caption: "Color Scale",
-        hint: "Palette-index multiplier for the color modes.",
+        hint: "How far apart the colors are.",
     },
     color_speed: #{
         value: 0.5, min: 0.0, max: 1.0,
         caption: "Color Speed",
-        hint: "Generator mode: pull strength toward each generator's palette position. Steps mode: palette advance per reflection (cyclic — wraps instead of saturating).",
+        hint: "How fast the colors change: for Generator, how quickly they mix; for Steps, how far the palette moves with each step.",
     },
     space: #{
         value: 0, choices: ["Euclidean", "Hyperbolic H3"],
         caption: "Space",
-        hint: "3D render mode only. Euclidean: the disk tiling in the xy plane (z passes through). Hyperbolic H3: the Poincaré extension — the 2D group acts on upper half-space (height = z) preserving the hemisphere dome over the unit circle, and seeds are planted ON the dome: the tiling drapes over the curved dome surface.",
+        hint: "3D only.\nEuclidean: The flat tiling.\nHyperbolic H3: The tiling draped over a dome.",
     },
     qc_deform: #{
         value: false,
         caption: "QC Deform",
-        hint: "Conjugate every generator by Bagula's triquasiconformal C = dk(δ)·s0·qf(θ+iη) — the even→uneven warp applied to a tiling. Triangle groups are rigid (their deformation space is a point), so this global Möbius warp is the only deformation they admit.",
+        hint: "Warps the even tiling into an uneven one.",
     },
     conj_angle: #{
         value: 45.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Angle",
-        hint: "Elliptic rotation θ in the conjugator (QC Deform on).",
+        hint: "Turns the tiling within its warp. For QC Deform.",
     },
     conj_hyper: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Hyper Angle",
-        hint: "Hyperbolic rotation η in the conjugator (QC Deform on).",
+        hint: "Squeezes the tiling toward a point. For QC Deform.",
     },
     qc_strength: #{
         value: 1.0, min: 0.1, max: 2.0,
         caption: "QC Strength",
-        hint: "Quasiconformal δ in dk = [[1+iδ,1],[1,1−iδ]] (QC Deform on).",
+        hint: "How strongly the gasket is stretched. For QC Deform.",
     },
 };
 

@@ -10,17 +10,17 @@ const PARAMS = #{
     x: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X scale",
-        hint: "X-axis scale on the inverted output.",
+        hint: "How wide the picture is.",
     },
     y: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y scale",
-        hint: "Y-axis scale.",
+        hint: "Stretches the picture along Y.",
     },
     z: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Z scale",
-        hint: "Z-axis scale (3D only).",
+        hint: "How deep the picture is. 3D only.",
     },
 };
 

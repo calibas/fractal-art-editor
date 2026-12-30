@@ -11,22 +11,22 @@ const PARAMS = #{
     a: #{
         value: 1.4, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Svensson attractor parameter `a` (X-axis sin/cos frequency).",
+        hint: "How many folds there are along X. Small changes can make a new picture.",
     },
     b: #{
         value: 1.56, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "Svensson attractor parameter `b` (Y-axis sin/cos frequency).",
+        hint: "How many folds there are along Y. Small changes can make a new picture.",
     },
     c: #{
         value: 1.4, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "Svensson attractor parameter `c` — cosine amplitude on Y output.",
+        hint: "Reshapes the attractor along Y. Small changes can make a new picture.",
     },
     d: #{
         value: -6.56, min: -10.0, max: 10.0, free: true,
         caption: "D",
-        hint: "Svensson attractor parameter `d` — sine amplitude on X output.",
+        hint: "Reshapes the attractor along X. Small changes can make a new picture.",
     },
 };
 

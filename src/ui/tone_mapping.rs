@@ -381,12 +381,12 @@ pub fn render_colors_content(
                             egui::ComboBox::from_id_salt("tonemap_mode_combo")
                                 .selected_text(mode_label)
                                 .show_ui(ui, |ui| {
-                                    for (mode, label) in [
-                                        (ToneMapMode::Linear, t!("tonemap.mode_linear")),
-                                        (ToneMapMode::Logarithmic, t!("tonemap.mode_log")),
-                                        (ToneMapMode::DensityVisualization, t!("tonemap.mode_density")),
+                                    for (mode, key) in [
+                                        (ToneMapMode::Linear, "tonemap.mode_linear"),
+                                        (ToneMapMode::Logarithmic, "tonemap.mode_log"),
+                                        (ToneMapMode::DensityVisualization, "tonemap.mode_density"),
                                     ] {
-                                        if ui.selectable_label(current_tonemap_mode == mode, label).clicked() {
+                                        if super::choice(ui, current_tonemap_mode == mode, t!(key), &format!("{key}_tip")).clicked() {
                                             if let Ok(update) = config_manager.update_param(ConfigPath::TonemapMode, mode.into()) {
                                                 max_update = max_update.max(update);
                                             }
@@ -491,7 +491,7 @@ pub fn render_colors_content(
         .default_open(false)
         .show(ui, |ui| {
             let mut temp_use_curve = config_manager.active_config().use_curve;
-            if ui.checkbox(&mut temp_use_curve, t!("tonemap.enable_curve")).changed() {
+            if ui.checkbox(&mut temp_use_curve, t!("tonemap.enable_curve")).on_hover_text(t!("tonemap.enable_curve_tip")).changed() {
                 if let Ok(update) = config_manager.update_param(ConfigPath::UseCurve, temp_use_curve.into()) {
                     max_update = max_update.max(update);
                 }
@@ -806,7 +806,7 @@ pub fn render_colors_content(
                     ui.label(egui::RichText::new(t!("tonemap.pathmap_needs_2d")).weak());
                 } else if !cfg.cylinder_targeting {
                     ui.label(egui::RichText::new(t!("tonemap.pathmap_needs_focus")).weak());
-                    if ui.button(t!("tonemap.pathmap_turn_on_focus")).clicked() {
+                    if ui.button(t!("tonemap.pathmap_turn_on_focus")).on_hover_text(t!("tonemap.pathmap_turn_on_focus_tip")).clicked() {
                         if let Ok(update) = config_manager.update_param(ConfigPath::CylinderTargeting, true.into()) {
                             max_update = max_update.max(update);
                         }
@@ -878,7 +878,7 @@ pub fn render_colors_content(
     // Hidden in a non-flame mode for the same reason as the preset
     // dropdown: it restores the flame default of Logarithmic, which
     // renders a unit-range image black.
-    if show_presets && ui.button(t!("tonemap.reset_to_defaults").as_ref()).clicked() {
+    if show_presets && ui.button(t!("tonemap.reset_to_defaults").as_ref()).on_hover_text(t!("tonemap.reset_to_defaults_tip")).clicked() {
         let update = super::reset_colors_to_defaults(config_manager);
         max_update = max_update.max(update);
     }

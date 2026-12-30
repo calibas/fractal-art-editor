@@ -13,37 +13,37 @@ const PARAMS = #{
     scale: #{
         value: 2.0, min: -4.0, max: 4.0,
         caption: "Scale",
-        hint: "How much each iteration enlarges space after the folds. 2 is Lowe's box; negative scales (-1.5 is the classic) turn it inside out. Between -1 and 1 nothing escapes, so the magnitude is held to 1.05 at least.",
+        hint: "How much each step enlarges space. 2 is the classic box, and -1.5 the classic inside-out one.",
     },
     min_radius: #{
         value: 0.5, min: 0.0, max: 2.0,
         caption: "Minimum Radius",
-        hint: "Inside this radius the sphere fold scales linearly; between it and the fixed radius, it inverts.",
+        hint: "How round the smallest hollows are. Smaller gives deeper, finer ones.",
     },
     fixed_radius: #{
         value: 1.0, min: 0.1, max: 3.0,
         caption: "Fixed Radius",
-        hint: "The radius the sphere fold inverts in.",
+        hint: "How large the round hollows are.",
     },
     fold_limit: #{
         value: 1.0, min: 0.1, max: 3.0,
         caption: "Folding Limit",
-        hint: "Where the box fold reflects each axis.",
+        hint: "Where the sides are folded in. 1 is the classic box.",
     },
     mode: #{
         value: 0,
         caption: "Mode",
-        hint: "The Mandelbox adds the point itself each iteration; its Julia adds the constant below, the same for every point.",
+        hint: "What is added in each step.\nMandelbox: The point itself.\nJulia: The numbers below, the same everywhere.",
         choices: ["Mandelbox", "Julia"],
     },
-    cx: #{ value: 0.0, min: -4.0, max: 4.0, caption: "Julia X", hint: "The Julia constant's x." },
-    cy: #{ value: 0.0, min: -4.0, max: 4.0, caption: "Julia Y", hint: "The Julia constant's y." },
-    cz: #{ value: 0.0, min: -4.0, max: 4.0, caption: "Julia Z", hint: "The Julia constant's z." },
+    cx: #{ value: 0.0, min: -4.0, max: 4.0, caption: "Julia X", hint: "Reshapes the Julia solid along X." },
+    cy: #{ value: 0.0, min: -4.0, max: 4.0, caption: "Julia Y", hint: "Reshapes the Julia solid along Y." },
+    cz: #{ value: 0.0, min: -4.0, max: 4.0, caption: "Julia Z", hint: "Reshapes the Julia solid along Z." },
     // The template's Colour Depth, declared to keep the built-in's hint.
     colour_depth: #{
         value: 3.0, min: 1.0, max: 12.0,
         caption: "Color Depth",
-        hint: "How many of the first iterations the colorings read: the orbit trap's closest approach, the level's stretch and the address. The surface is drawn a pixel from the set, and past a few iterations that pixel decides the orbit, so deeper colors change with the camera. Raise it when zoomed in.",
+        hint: "How many of the first iterations set the color. Raise it when zoomed in; too high, and colors change with the camera.",
     },
 };
 

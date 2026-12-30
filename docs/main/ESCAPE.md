@@ -482,7 +482,8 @@ fn escaped(s, p) {
   use, a script's `escape.custom_formula`) sets the panel to the
   formula's default (`escape::choose::bailout_changes`).
 - **Parameters** in `PARAMS`: a value alone, or `value` with `min`,
-  `max`, `caption`, `hint`, `choices` (an int's names), `exponential`
+  `max`, `caption`, `hint` (the tooltip; a line `Choice: text` after the
+  first is that choice's), `choices` (an int's names), `exponential`
   (the slider runs logarithmically: the definition's `log`), `type:
   "angle"` (a float in degrees, as stored and shown, `ir::Param::angle`),
   or `function` (a user function, called `p.f(z)`). Every kind reads a

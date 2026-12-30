@@ -238,7 +238,7 @@ pub fn camera_2d(ui: &mut egui::Ui, config_manager: &mut ConfigManager) {
             }
         }
         ui.separator();
-        if ui.button(t!("view.reset").as_ref()).clicked() {
+        if ui.button(t!("view.reset").as_ref()).on_hover_text(t!("view.reset_tip")).clicked() {
             apply(config_manager, gesture::reset(&config));
         }
     });
@@ -309,7 +309,7 @@ pub fn escape_image(ui: &mut egui::Ui, config_manager: &mut ConfigManager, viewp
                 .selected_text(label_for(cur))
                 .show_ui(ui, |ui| {
                     for m in [DownsampleMode::Box, DownsampleMode::Perceptual, DownsampleMode::Vivid] {
-                        if ui.selectable_label(cur == m, label_for(m).as_ref()).clicked() && cur != m {
+                        if super::choice(ui, cur == m, label_for(m), &format!("escape_panel.downsample_{}_tip", m.as_str())).clicked() && cur != m {
                             let _ = config_manager
                                 .update_param(ConfigPath::EscapeDownsample, ConfigValue::String(m.as_str().to_string()));
                         }
@@ -332,7 +332,7 @@ pub fn sim_image(ui: &mut egui::Ui, config_manager: &mut ConfigManager) {
             .selected_text(sim.upscale.name())
             .show_ui(ui, |ui| {
                 for n in SimUpscale::NAMES {
-                    if ui.selectable_label(sim.upscale.name() == *n, *n).clicked() {
+                    if super::choice(ui, sim.upscale.name() == *n, *n, &format!("sim_panel.upscale_{n}_tip")).clicked() {
                         let _ = config_manager.update_param(ConfigPath::SimUpscale, (*n).to_string().into());
                     }
                 }
@@ -347,7 +347,7 @@ pub fn sim_image(ui: &mut egui::Ui, config_manager: &mut ConfigManager) {
             .selected_text(sim.fit.name())
             .show_ui(ui, |ui| {
                 for n in SimFit::NAMES {
-                    if ui.selectable_label(sim.fit.name() == *n, *n).clicked() {
+                    if super::choice(ui, sim.fit.name() == *n, *n, &format!("sim_panel.fit_{n}_tip")).clicked() {
                         let _ = config_manager.update_param(ConfigPath::SimFit, (*n).to_string().into());
                     }
                 }
@@ -361,7 +361,7 @@ pub fn sim_image(ui: &mut egui::Ui, config_manager: &mut ConfigManager) {
             .selected_text(sim.downscale.name())
             .show_ui(ui, |ui| {
                 for n in SimDownscale::NAMES {
-                    if ui.selectable_label(sim.downscale.name() == *n, *n).clicked() {
+                    if super::choice(ui, sim.downscale.name() == *n, *n, &format!("sim_panel.downscale_{n}_tip")).clicked() {
                         let _ = config_manager.update_param(ConfigPath::SimDownscale, (*n).to_string().into());
                     }
                 }
@@ -609,7 +609,7 @@ pub fn camera_3d(ui: &mut egui::Ui, config_manager: &mut ConfigManager, fly_mode
                 (t!("sim_panel.terrain_target_y"), ConfigPath::SimTerrainTargetY, t.target_y),
             ] {
                 let mut v = value;
-                if ui.add(egui::Slider::new(&mut v, 0.0..=1.0).text(label.as_ref())).changed() {
+                if ui.add(egui::Slider::new(&mut v, 0.0..=1.0).text(label.as_ref())).on_hover_text(t!("sim_panel.terrain_target_tip")).changed() {
                     let _ = config_manager.update_param(path, v.into());
                 }
             }
@@ -617,6 +617,7 @@ pub fn camera_3d(ui: &mut egui::Ui, config_manager: &mut ConfigManager, fly_mode
             let mut d = t.cam_distance;
             if ui
                 .add(egui::Slider::new(&mut d, 0.05..=8.0).logarithmic(true).text(t!("sim_panel.terrain_distance").as_ref()))
+                .on_hover_text(t!("sim_panel.terrain_distance_tip"))
                 .changed()
             {
                 let _ = config_manager.update_param(ConfigPath::SimTerrainCamDistance, d.into());
@@ -629,7 +630,7 @@ pub fn camera_3d(ui: &mut egui::Ui, config_manager: &mut ConfigManager, fly_mode
         _ => return,
     }
     // A flame's Reset is the 2D Camera section's: one camera, one button.
-    if kind != ViewKind::Flame3d && ui.button(t!("view.reset").as_ref()).clicked() {
+    if kind != ViewKind::Flame3d && ui.button(t!("view.reset").as_ref()).on_hover_text(t!("view.reset_tip")).clicked() {
         if let Some(edit) = gesture::reset(&config) {
             edit.apply(config_manager);
         }
@@ -683,26 +684,26 @@ fn fly_controls(
             let mut sensitivity = s.fly_mouse_sensitivity;
             ui.horizontal(|ui| {
                 ui.label(t!("view.fly_sensitivity"));
-                if ui.add(super::VkbSlider::new(&mut sensitivity, 0.0005..=0.05).logarithmic(true)).changed() {
+                if ui.add(super::VkbSlider::new(&mut sensitivity, 0.0005..=0.05).logarithmic(true)).on_hover_text(t!("view.fly_sensitivity_tip")).changed() {
                     let _ = config_manager.update_system_setting(ConfigPath::SystemFlyMouseSensitivity, sensitivity.into());
                 }
             });
             let mut speed = s.fly_move_speed;
             ui.horizontal(|ui| {
                 ui.label(t!("view.fly_move_speed"));
-                if ui.add(super::VkbSlider::new(&mut speed, 0.05..=20.0).logarithmic(true)).changed() {
+                if ui.add(super::VkbSlider::new(&mut speed, 0.05..=20.0).logarithmic(true)).on_hover_text(t!("view.fly_move_speed_tip")).changed() {
                     let _ = config_manager.update_system_setting(ConfigPath::SystemFlyMoveSpeed, speed.into());
                 }
             });
             let mut sprint = s.fly_sprint_multiplier;
             ui.horizontal(|ui| {
                 ui.label(t!("view.fly_sprint_multiplier"));
-                if ui.add(super::VkbSlider::new(&mut sprint, 1.0..=20.0)).changed() {
+                if ui.add(super::VkbSlider::new(&mut sprint, 1.0..=20.0)).on_hover_text(t!("view.fly_sprint_multiplier_tip")).changed() {
                     let _ = config_manager.update_system_setting(ConfigPath::SystemFlySprintMultiplier, sprint.into());
                 }
             });
             let mut invert_y = s.fly_invert_y;
-            if ui.checkbox(&mut invert_y, t!("view.fly_invert_y").as_ref()).changed() {
+            if ui.checkbox(&mut invert_y, t!("view.fly_invert_y").as_ref()).on_hover_text(t!("view.fly_invert_y_tip")).changed() {
                 let _ = config_manager.update_system_setting(ConfigPath::SystemFlyInvertY, invert_y.into());
             }
             // A solid's surface, measured at the eye (P6).

@@ -12,22 +12,22 @@ const PARAMS = #{
     a: #{
         value: -1.4, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Clifford attractor parameter `a` (in `sin(a·y) + c·cos(a·x)`).",
+        hint: "Reshapes the attractor along Y. Small changes can make a new picture.",
     },
     b: #{
         value: 1.6, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "Clifford attractor parameter `b` (in `sin(b·x) + d·cos(b·y)`).",
+        hint: "Reshapes the attractor along X. Small changes can make a new picture.",
     },
     c: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "Clifford attractor parameter `c` — cosine coefficient on the X output.",
+        hint: "Reshapes the attractor along X. Small changes can make a new picture.",
     },
     d: #{
         value: 0.7, min: -10.0, max: 10.0, free: true,
         caption: "D",
-        hint: "Clifford attractor parameter `d` — cosine coefficient on the Y output.",
+        hint: "Reshapes the attractor along Y. Small changes can make a new picture.",
     },
 };
 

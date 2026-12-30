@@ -13,32 +13,32 @@ const PARAMS = #{
     cellsize: #{
         value: 1.0, min: 0.0, max: 10.0, free: true,
         caption: "Cell Size",
-        hint: "Hex cell size. 0 disables the spatial warp entirely (Z still passes through).",
+        hint: "How large the cells are. 0 turns the effect off.",
     },
     power: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Power",
-        hint: "Exponent on the Voronoi distance for the target radius: `trgL = (L1 + 1e-6)^power · scale`.",
+        hint: "How points move inside a cell. Below 1 pushes them to the edges, above 1 to the middles.",
     },
     rotate: #{
         value: 0.166, min: -10.0, max: 10.0, free: true, type: "turns",
         caption: "Rotate",
-        hint: "Per-cell rotation. About 60° (1/6 turn) aligns with the hex symmetry.",
+        hint: "Turns the picture inside each cell. 60° lines up with the hexagons.",
     },
     scale: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Per-cell scale factor applied to the warped radius.",
+        hint: "How large the picture inside each cell is.",
     },
     color_scale: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Color Scale",
-        hint: "Multiplier on the Voronoi distance `L` for the color index. Visible color requires the transform's Direct Color slider > 0.",
+        hint: "How far apart the colors are. Needs the transform's Direct Color above 0.",
     },
     color_offset: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Color Offset",
-        hint: "Offset added to `L·color_scale` before clamping the color index to [0, 1].",
+        hint: "Moves the colors along the palette.",
     },
 };
 

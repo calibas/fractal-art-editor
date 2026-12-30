@@ -11,12 +11,12 @@ const PARAMS = #{
     holes: #{
         value: 0.4, min: -10.0, max: 10.0, free: true,
         caption: "Holes",
-        hint: "How hollow the center of the flower is. Higher = bigger center hole.",
+        hint: "Opens a hole in the middle of the flower.",
     },
     petals: #{
         value: 7.0, min: 1.0, max: 64.0, free: true,
         caption: "Petals",
-        hint: "Number of petals around the flower.",
+        hint: "How many petals there are.",
     },
 };
 

@@ -1024,6 +1024,35 @@ converts.
 What the variation audit left, a decision each, is in
 [angle-audit.md](../projects/angle-audit.md).
 
+## Tooltips
+
+A tooltip says **what the control does, then when to use it, in 25 words or
+fewer**, in plain words: no history, no measurements, nothing of how it works
+inside. Those belong in the docs. `i18n::tests::tooltips_are_short_and_plain`
+checks every tip in `locales/en.yml`; its list of exceptions is empty.
+
+- **A list of choices gives each choice its own tip**, shown on that choice:
+  `ui::choice(ui, selected, label, "group.name_tip")`, which shows none where
+  the text is missing. The dropdown's own tip says only what is being chosen.
+- A button whose label says it all (Cancel, Delete) needs none.
+- A greyed control says why: `on_disabled_hover_text`.
+- Write a tip from the code it describes, not from the old tip.
+
+**A parameter's tip is its `ParamDef`'s hint**, under the same rule, for every
+kind: variations, formulas, colorings, simulations, effects, tracks, and the
+Rhai files in `assets/`. A choice parameter's hint may give each choice a line
+of its own after the parameter's, starting with the label as the dropdown
+shows it; that line is shown on that choice (`ParamDef::choice_hint`), and the
+limit is a line's:
+
+```
+"What sets the color.\nAngle: The direction the orbit ends in.\nSize: How far it ends."
+```
+
+`hints_are_short_and_plain` and `the_rhai_files_hints_are_short_and_plain`
+(`params::snapshot`) check them. A built-in's Rhai twin has the same text, word
+for word, so change both.
+
 ## Common UI Modification Tasks
 
 ### Add a panel

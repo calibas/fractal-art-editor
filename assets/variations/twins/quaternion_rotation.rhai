@@ -10,62 +10,62 @@ const PARAMS = #{
     ax: #{
         value: 0.3, min: -1.0, max: 1.0,
         caption: "Axis X",
-        hint: "Vector-i component of the rotation quaternion a (normalized at runtime).",
+        hint: "The turn's axis, along X.",
     },
     ay: #{
         value: 0.0, min: -1.0, max: 1.0,
         caption: "Axis Y",
-        hint: "Vector-j component of a.",
+        hint: "The turn's axis, along Y.",
     },
     az: #{
         value: 0.0, min: -1.0, max: 1.0,
         caption: "Axis Z",
-        hint: "Vector-k component of a.",
+        hint: "The turn's axis, along Z.",
     },
     aw: #{
         value: 0.95, min: -1.0, max: 1.0,
         caption: "Scalar W",
-        hint: "Scalar component of a. With the vector part, sets the rotation angle (aw = cos(θ/2)).",
+        hint: "How little the points turn: 1 is not at all, 0 is half around.",
     },
     projection: #{
         value: 0, min: 0, max: 2, free: true,
         caption: "Projection",
-        hint: "How the rotated 4D point maps to the plotted 3D point (3D only). 0 = Vector (drop w), 1 = Depth (surface w as z), 2 = Perspective (divide xyz by 1-w).",
+        hint: "How four dimensions become three: 0 leaves W out, 1 shows it as Z, 2 as perspective. 3D only.",
     },
     w_color: #{
         value: 0.0, min: 0.0, max: 8.0,
         caption: "Color by W",
-        hint: "0 = off. >0 = write a palette index from the 4th coordinate (3D: fract(w * scale); 2D: fract(|z| * scale)), revealing it as COLOR. Needs the transform's direct_color > 0.",
+        hint: "Colors by the fourth dimension. 0 is off. Needs the transform's Direct Color above 0.",
     },
     w_bright: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Brightness by W",
-        hint: "0 = off. Scales the sample's palette color by (1 + w_bright*w): positive = high-w structure glows brighter (feeds the Glow post-effect nicely), negative = it dims. Hue-preserving; 3D only. Needs the transform's direct_color > 0.",
+        hint: "Brightens or darkens by the fourth dimension. 0 is off. 3D only. Needs the transform's Direct Color above 0.",
     },
     w_sat: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Saturation by W",
-        hint: "0 = off. Shifts the sample's color saturation by (1 + w_sat*w) around its luminance: negative w_sat washes high-w structure toward gray, >1 total over-saturates. Hue-preserving; 3D only. Needs the transform's direct_color > 0.",
+        hint: "Makes colors stronger or grayer by the fourth dimension. 0 is off. 3D only. Needs the transform's Direct Color above 0.",
     },
     bx: #{
         value: 0.0, min: -1.0, max: 1.0,
         caption: "Right Axis X",
-        hint: "Vector-i component of the RIGHT quaternion b in q' = a*q*b (normalized at runtime). Default b = (0,0,0,1) is the identity — pure left rotation. Set b = a-conjugate (negate bx/by/bz vs ax/ay/az, bw = aw) for an ordinary 3D rotation that leaves w untouched. 3D only.",
+        hint: "The second turn's axis along X. Leave the second turn at 0, 0, 0, 1 for a single turn. 3D only.",
     },
     by: #{
         value: 0.0, min: -1.0, max: 1.0,
         caption: "Right Axis Y",
-        hint: "Vector-j component of b. 3D only.",
+        hint: "The second turn's axis, along Y. 3D only.",
     },
     bz: #{
         value: 0.0, min: -1.0, max: 1.0,
         caption: "Right Axis Z",
-        hint: "Vector-k component of b. 3D only.",
+        hint: "The second turn's axis, along Z. 3D only.",
     },
     bw: #{
         value: 1.0, min: -1.0, max: 1.0,
         caption: "Right Scalar W",
-        hint: "Scalar component of b (bw = cos of the right half-angle). Every 4D rotation is some pair (a, b) — combining left and right spans the whole rotation group SO(4). 3D only.",
+        hint: "How little the second turn turns: 1 is not at all. Two turns together reach every rotation in four dimensions. 3D only.",
     },
 };
 

@@ -16,47 +16,47 @@ const PARAMS = #{
     density_pixels: #{
         value: 1000000, min: 100, max: 10000000, free: true,
         caption: "Density Pixels",
-        hint: "Discrete grid resolution.",
+        hint: "How fine the picture is. Lower shows square pixels.",
     },
     seed: #{
         value: 5000, min: 0, max: 10000, free: true,
         caption: "Seed",
-        hint: "JWildfire CPU-only — set `time` directly.",
+        hint: "Does nothing here. Set Time instead. Kept so JWildfire flames load.",
     },
     time: #{
         value: 85.5, min: -10000.0, max: 10000.0, free: true,
         caption: "Time",
-        hint: "Animation parameter. Drives both the per-iteration zoom (`pow(0.5, mod(direction · time, 1))`) and the initial color (`(cos(time), tan(time), sin(time))`).",
+        hint: "Zooms the pattern and changes its colors.",
     },
     n: #{
         value: 3, min: 1, max: 8, free: true,
         caption: "N",
-        hint: "Carpet recursion depth. **GPU-clamped to ≤ 8** — each level costs `mod` + branch. Default 3.",
+        hint: "How many levels of holes the carpet has. Above 8 acts as 8.",
     },
     direction: #{
         value: 1, min: 0, max: 1, free: true,
         caption: "Direction",
-        hint: "Zoom direction. 1 = zoom in over time (`+0.1·time`); 0 = zoom out (`-1·time`).",
+        hint: "1 zooms in as Time grows, 0 zooms out.",
     },
     fr: #{
         value: 1.8, min: -10.0, max: 10.0, free: true,
         caption: "Red Fac.",
-        hint: "Red-channel final-cosine frequency.",
+        hint: "How fast the red changes across the pattern.",
     },
     fg: #{
         value: 1.9, min: -10.0, max: 10.0, free: true,
         caption: "Green Fac.",
-        hint: "Green-channel frequency.",
+        hint: "How fast the green changes across the pattern.",
     },
     fb: #{
         value: 2.2, min: -10.0, max: 10.0, free: true,
         caption: "Blue Fac.",
-        hint: "Blue-channel frequency.",
+        hint: "How fast the blue changes across the pattern.",
     },
     gradient: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Gradient",
-        hint: "JWildfire color output mode. **Only mode 0 honored.**",
+        hint: "Does nothing here. Kept so JWildfire flames load.",
     },
 };
 

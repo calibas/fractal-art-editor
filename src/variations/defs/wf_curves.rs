@@ -51,7 +51,7 @@ pub static EPISPIRAL_WF: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("waves", "Waves", unlimited_float, 4.0, -50.0, 50.0, "Number of petals (frequency of the cosine denominator)."),
+        param!("waves", "Waves", unlimited_float, 4.0, -50.0, 50.0, "How many petals there are."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -98,7 +98,7 @@ pub static CLOVERLEAF_WF: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("filled", "Filled", bool, true, "1 = fill the curve interior by randomizing the radius per iteration; 0 = trace only the curve outline."),
+        param!("filled", "Filled", bool, true, "1 fills the shape; 0 draws its outline."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -143,9 +143,9 @@ pub static ROSE_WF: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("amp", "Amplitude", unlimited_float, 0.5, -10.0, 10.0, "Radial amplitude (multiplies the cosine)."),
-        param!("waves", "Waves", int, 4.0, -50.0, 50.0, "Number of petals (`waves` petals if odd, `2·waves` if even)."),
-        param!("filled", "Filled", bool, false, "1 = fill the curve interior; 0 = trace only the outline."),
+        param!("amp", "Amplitude", unlimited_float, 0.5, -10.0, 10.0, "How large the petals are."),
+        param!("waves", "Waves", int, 4.0, -50.0, 50.0, "How many petals there are. Even numbers give twice as many."),
+        param!("filled", "Filled", bool, false, "1 fills the shape; 0 draws its outline."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -247,11 +247,11 @@ pub static PLANE_WF: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::WritesColor, Feature::AlwaysZ],
     parameters: &[
-        param!("position", "Position", unlimited_float, 3.0, -100.0, 100.0, "Fixed coordinate along the axis the plane is perpendicular to. For axis=XY the plane sits at z=position; for YZ at x=position; for ZX at y=position."),
-        param!("size", "Size", unlimited_float, 10.0, -100.0, 100.0, "Plane edge length. The two free axes get `(random − 0.5) × size` so positive `size` scatters in a square of side `size` centered on the axis."),
-        param!("axis", "Axis", enum, 2, &["XY (fix Z)", "YZ (fix X)", "ZX (fix Y)"], "Which two axes form the plane. The third axis is fixed at `position`."),
-        param!("direct_color", "Direct Color", bool, true, "Write a direct color scalar to `vc` based on the two random plane coordinates. Off skips the write and lets the standard color evolution carry through."),
-        param!("color_mode", "Color Mode", enum, 3, &["Colormap (→ U fallback)", "U", "V", "UV"], "How the direct-color scalar is derived from the two random coordinates u, v ∈ [0,1). `U` and `V` write that coordinate directly, `UV` writes the product, `Colormap` would sample an image in JWildfire (no texture support here — falls back to U)."),
+        param!("position", "Position", unlimited_float, 3.0, -100.0, 100.0, "Moves the plane forward or back."),
+        param!("size", "Size", unlimited_float, 10.0, -100.0, 100.0, "The size of the square."),
+        param!("axis", "Axis", enum, 2, &["XY (fix Z)", "YZ (fix X)", "ZX (fix Y)"], "Which way the board faces."),
+        param!("direct_color", "Direct Color", bool, true, "Colors the plane by its own position. Off, the transform's color is used."),
+        param!("color_mode", "Color Mode", enum, 3, &["Colormap (→ U fallback)", "U", "V", "UV"], "What colors the plane. A picture as a color map is not supported.\nU: The position one way.\nV: The position the other way.\nUV: Both together."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -379,15 +379,15 @@ pub static CHECKERBOARD_WF: VariationDef = VariationDef {
         // Param order matches Java's `paramNames` so `.flame` files
         // round-trip cleanly. The cpp port had them in declaration
         // order (different from paramNames) — Java is authoritative.
-        param!("position", "Position", unlimited_float, 3.0, -100.0, 100.0, "Fixed coordinate along the axis the plane is perpendicular to. Sets the offset of the whole checkerboard along the axis it's mapped to."),
-        param!("size", "Size", unlimited_float, 10.0, -100.0, 100.0, "Plane edge length. The two free axes get `(u − 0.5) × size` / `(v − 0.5) × size` and the displaced axis is `(z × size + position)`."),
-        param!("axis", "Axis", enum, 2, &["XY (fix Z)", "YZ (fix X)", "ZX (fix Y)"], "Which two axes form the plane; the third is the displaced / fixed axis. Default ZX matches JWildfire's default."),
-        param!("checker_size", "Checker Size", unlimited_float, 0.1, 0.001, 1.0, "Side length of one checker square in (u, v) coordinates. Smaller values give finer grids; the init step computes `_max_checks = floor(1 / checker_size)` so a smaller checker_size also means more potential side-wall lines."),
-        param!("displ_amount", "Displacement Amount", unlimited_float, 0.05, -1.0, 1.0, "Z-thickness of the raised (even-cell) checkers. 0 disables the displacement entirely (and forces `with_sides` off — flat checkerboard)."),
-        param!("checker_color1", "Checker Color 1", float, 0.0, 0.0, 1.0, "Palette position written to `vc` for points landing on even checker cells."),
-        param!("checker_color2", "Checker Color 2", float, 0.5, 0.0, 1.0, "Palette position written to `vc` for points landing on odd checker cells."),
-        param!("side_color", "Side Color", float, 0.0, 0.0, 1.0, "Palette position written to `vc` for side-wall points (when `with_sides = 1` and a grid line is sampled)."),
-        param!("with_sides", "With Sides", bool, true, "When on (and `displ_amount` is non-zero), occasionally snap one coordinate to a grid line and treat it as a side wall — paints the vertical faces of raised cells. Frequency scales with `displ_amount`."),
+        param!("position", "Position", unlimited_float, 3.0, -100.0, 100.0, "Moves the board forward or back."),
+        param!("size", "Size", unlimited_float, 10.0, -100.0, 100.0, "The size of the square."),
+        param!("axis", "Axis", enum, 2, &["XY (fix Z)", "YZ (fix X)", "ZX (fix Y)"], "Which way the plane faces."),
+        param!("checker_size", "Checker Size", unlimited_float, 0.1, 0.001, 1.0, "The size of the checkers. Smaller makes more of them."),
+        param!("displ_amount", "Displacement Amount", unlimited_float, 0.05, -1.0, 1.0, "How far every other checker is raised. 0 is flat."),
+        param!("checker_color1", "Checker Color 1", float, 0.0, 0.0, 1.0, "The palette position of the raised checkers."),
+        param!("checker_color2", "Checker Color 2", float, 0.5, 0.0, 1.0, "The palette position of the other checkers."),
+        param!("side_color", "Side Color", float, 0.0, 0.0, 1.0, "The palette position of the sides."),
+        param!("with_sides", "With Sides", bool, true, "Draws the sides of the raised checkers."),
     ],
     // Two init slots: `_side_prob` and `_max_checks` — both derived
     // from the user params at flame-load time, matching JWildfire's

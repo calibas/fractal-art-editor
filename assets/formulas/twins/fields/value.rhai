@@ -3,8 +3,8 @@
 // field's sum.
 
 const PARAMS = #{
-    scale: #{ value: 1.0, min: 0.01, max: 20.0, caption: "Scale", hint: "Palette cycles per unit of field value." },
-    offset: #{ value: 0.0, min: 0.0, max: 1.0, caption: "Offset", hint: "Palette phase offset." },
+    scale: #{ value: 1.0, min: 0.01, max: 20.0, caption: "Scale", hint: "How many times the palette repeats." },
+    offset: #{ value: 0.0, min: 0.0, max: 1.0, caption: "Offset", hint: "Moves the colors along the palette." },
 };
 
 const INFO = #{ title: "Field Value", description: "The field's value, straight as the palette position." };

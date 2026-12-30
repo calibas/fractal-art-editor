@@ -12,12 +12,12 @@ const PARAMS = #{
         value: 2,
         choices: ["Square", "Diagonal", "Carpet"],
         caption: "Fold",
-        hint: "Square: each axis's mirror. Diagonal: those and the diagonal one. Carpet: those, with the carpet's correction for its middle row.",
+        hint: "How space is folded.\nSquare: Left to right and top to bottom.\nDiagonal: Along the diagonal too.\nCarpet: As the Sierpinski carpet needs.",
     },
-    scale: #{ value: 3.0, min: 1.1, max: 4.0, caption: "Scale", hint: "How much each step enlarges the plane about the offset" },
-    offset: #{ value: complex(1.0, 1.0), caption: "Offset", hint: "The corner the pattern grows from: a point of the fractal" },
-    turn: #{ value: 0.0, min: -180.0, max: 180.0, caption: "Turn", hint: "Degrees each step turns, after the fold" },
-    bailout: #{ value: 100.0, min: 4.0, caption: "Bailout", hint: "The squared radius past which a point has left" },
+    scale: #{ value: 3.0, min: 1.1, max: 4.0, caption: "Scale", hint: "How much each step enlarges the picture." },
+    offset: #{ value: complex(1.0, 1.0), caption: "Offset", hint: "The corner the pattern grows from." },
+    turn: #{ value: 0.0, min: -180.0, max: 180.0, caption: "Turn", hint: "How far each step turns, after the fold." },
+    bailout: #{ value: 100.0, min: 4.0, caption: "Bailout", hint: "How far a point may go before it is outside." },
 };
 
 const INFO = #{ title: "KIFS 2D", center: complex(0.0, 0.0), magn: 1.5, maxiter: 40 };

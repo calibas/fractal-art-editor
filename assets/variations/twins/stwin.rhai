@@ -12,22 +12,22 @@ const PARAMS = #{
     distort: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Distort",
-        hint: "Frequency multiplier on the sin term (× 2π internally).",
+        hint: "How closely the distortion's waves are packed.",
     },
     offset_xy: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Offset XY",
-        hint: "Phase offset added to the sin argument (× 0.1 internally).",
+        hint: "Shifts the distortion's waves.",
     },
     offset_x2: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Offset X²",
-        hint: "Additive offset on x² (× 0.0001 internally). Prevents division by zero at the origin.",
+        hint: "Softens the middle along X.",
     },
     offset_y2: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Offset Y²",
-        hint: "Additive offset on y² (× 0.0001 internally).",
+        hint: "Softens the middle along Y.",
     },
 };
 

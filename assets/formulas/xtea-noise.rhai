@@ -14,15 +14,15 @@
 // decimal; either takes the other's form typed.
 
 const PARAMS = #{
-    key0: #{ value: u32(0x243f6a88), caption: "Key 0", hint: "The key's first 32 bits" },
-    key1: #{ value: u32(0x85a308d3), caption: "Key 1", hint: "The key's second 32 bits" },
-    key2: #{ value: u32(0x13198a2e), caption: "Key 2", hint: "The key's third 32 bits" },
-    key3: #{ value: u32(0x03707344), caption: "Key 3", hint: "The key's last 32 bits" },
-    rounds: #{ value: 32, min: 1, max: 32, caption: "Rounds", hint: "XTEA's cycles: 32 is the cipher; a few show its structure before it has mixed" },
-    cells: #{ value: 16.0, min: 1.0, max: 1000000.0, exponential: true, caption: "Cells", hint: "Cells to a unit of the plane: zooming in shows them larger" },
-    origin_x: #{ value: u32(0), caption: "Origin X", hint: "The column the plane's 0 is: the cells are whole numbers, exact to 2^32" },
-    origin_y: #{ value: u32(0), caption: "Origin Y", hint: "The row the plane's 0 is" },
-    seed: #{ value: i32(0), caption: "Seed", hint: "Mixed into the row before it is enciphered: another noise for each" },
+    key0: #{ value: u32(0x243f6a88), caption: "Key 0", hint: "The first part of the key. Another number gives another pattern." },
+    key1: #{ value: u32(0x85a308d3), caption: "Key 1", hint: "The second part of the key. Another number gives another pattern." },
+    key2: #{ value: u32(0x13198a2e), caption: "Key 2", hint: "The third part of the key. Another number gives another pattern." },
+    key3: #{ value: u32(0x03707344), caption: "Key 3", hint: "The fourth part of the key. Another number gives another pattern." },
+    rounds: #{ value: 32, min: 1, max: 32, caption: "Rounds", hint: "How well the pattern is mixed. 32 looks like pure noise; a few show its structure." },
+    cells: #{ value: 16.0, min: 1.0, max: 1000000.0, exponential: true, caption: "Cells", hint: "How small the cells are." },
+    origin_x: #{ value: u32(0), caption: "Origin X", hint: "Which column of the pattern is in the middle." },
+    origin_y: #{ value: u32(0), caption: "Origin Y", hint: "Which row of the pattern is in the middle." },
+    seed: #{ value: i32(0), caption: "Seed", hint: "Another number gives another pattern." },
 };
 
 const INFO = #{

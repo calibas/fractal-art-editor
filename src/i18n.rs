@@ -94,6 +94,12 @@ pub fn translate(key: &str, locale: Option<&str>, args: &[(&str, &dyn Display)])
     }
 }
 
+/// The text at `key`, or `None` where there is none in any locale: for a
+/// tooltip only some of a list have.
+pub fn text_at(key: &str) -> Option<&'static str> {
+    find(key, current_chain())
+}
+
 /// `text` with each `%{name}` among `args` replaced by its value; a
 /// `%{name}` not among them is left as written.
 fn fill(text: &str, args: &[(&str, &dyn Display)]) -> String {
@@ -172,6 +178,28 @@ pub fn supported_locales() -> Vec<LocaleInfo> {
         // LocaleInfo::new("ru", "Russian", "Русский", "🌐"),
         // LocaleInfo::new("ar", "Arabic", "العربية", "🌐"),
     ]
+}
+
+/// What is wrong with a tooltip by the rule every one of them keeps
+/// (UI.md, *Tooltips*): the interface's own and the parameters'
+/// (`params::snapshot`).
+#[cfg(test)]
+pub(crate) fn tip_problems(text: &str) -> Vec<String> {
+    const WORDS: usize = 25;
+    const NOT_IN_A_TIP: &[&str] = &["measured", "used to be", "no longer", "as before", " -- ", "\u{2014}", "shader", "dispatch"];
+    let mut problems = Vec::new();
+    let words = text.split_whitespace().count();
+    if words > WORDS {
+        problems.push(format!("{words} words"));
+    }
+    let lower = text.to_lowercase();
+    problems.extend(NOT_IN_A_TIP.iter().filter(|w| lower.contains(**w)).map(|w| format!("says {w:?}")));
+    // A date: 2026-10-19.
+    let date = |w: &[u8]| w.iter().enumerate().all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() });
+    if text.as_bytes().windows(10).any(date) {
+        problems.push("a date".into());
+    }
+    problems
 }
 
 #[cfg(test)]
@@ -323,6 +351,33 @@ mod tests {
             }
         }
         problems.sort();
+        assert!(problems.is_empty(), "{} problem(s):\n  {}", problems.len(), problems.join("\n  "));
+    }
+
+    /// **What a tooltip may be** (UI.md, *Tooltips*): what the control does,
+    /// then when to use it, in 25 words, with no history, measurements or
+    /// inner workings. Those go in the docs. One idea too long for that is
+    /// usually several choices, each of which takes its own tip
+    /// (`ui::choice`).
+    #[test]
+    fn tooltips_are_short_and_plain() {
+        // Only ever gets shorter.
+        const EXCEPTIONS: &[&str] = &[];
+        let en = tables().iter().find(|(c, _)| *c == "en").map(|(_, t)| *t).unwrap();
+        let mut problems = Vec::new();
+        let mut tips = 0;
+        for &(key, text) in en {
+            let leaf = key.rsplit('.').next().unwrap_or(key);
+            if !leaf.split('_').any(|w| matches!(w, "tip" | "tooltip" | "hint")) && !key.starts_with("tooltips.") {
+                continue;
+            }
+            tips += 1;
+            if EXCEPTIONS.contains(&key) {
+                continue;
+            }
+            problems.extend(super::tip_problems(text).into_iter().map(|p| format!("{key}: {p}")));
+        }
+        assert!(tips > 700, "found only {tips} tips");
         assert!(problems.is_empty(), "{} problem(s):\n  {}", problems.len(), problems.join("\n  "));
     }
 

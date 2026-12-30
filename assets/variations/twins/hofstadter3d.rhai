@@ -10,72 +10,72 @@ const PARAMS = #{
     size: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Size",
-        hint: "Spatial scale: the butterfly (E −4..4, flux 0..1) spans size×size in x/y, and one full phase (or coupling) period spans size in z. Flux and phase both wrap, so the body tiles.",
+        hint: "The size of the butterfly. It repeats in every direction but its width.",
     },
     depth: #{
         value: 20, min: 2, max: 96,
         caption: "Max Denominator",
-        hint: "Largest flux denominator q considered — hierarchy depth, band count per row, and compute cost.",
+        hint: "How fine the smallest bands are. Higher adds detail and takes longer.",
     },
     coupling: #{
         value: 1.0, min: 0.2, max: 3.0,
         caption: "Coupling",
-        hint: "Almost-Mathieu coupling λ (at z = 0 in Coupling axis mode). 1 is the classic self-dual butterfly.",
+        hint: "How wide the bands are. 1 is the classic butterfly, lower fattens them, higher thins them.",
     },
     hierarchy: #{
         value: 2.0, min: 0.5, max: 4.0,
         caption: "Hierarchy",
-        hint: "Farey-basin weight exponent for the flux snap (see hofstadter).",
+        hint: "Which rows take the most space. Higher favors the few large ones, lower the many small ones.",
     },
     snap: #{
         value: 1.0, min: 0.0, max: 1.0,
         caption: "Flux Snap",
-        hint: "How hard y snaps to its rational flux row.",
+        hint: "How firmly points snap to the rows. 1 is the classic look; lower leaves haze between them.",
     },
     axis: #{
         value: 0, choices: ["Phase", "Coupling"],
         caption: "Z Axis",
-        hint: "Meaning of the z dimension. Phase: the Bloch phase — bands sweep sinusoidally with z and the z-union is the classic butterfly (the honest 3D spectral body). Coupling: λ sweeps across z — the metal-to-insulator transition rendered as depth.",
+        hint: "What changes along Z.\nPhase: The bands sway back and forth, making the full butterfly.\nCoupling: The butterfly opens and closes.",
     },
     coupling_span: #{
         value: 1.0, min: 0.1, max: 3.0,
         caption: "Coupling Span",
-        hint: "Coupling axis mode only: how many decades λ sweeps per size of z (λ_eff = λ·10^(span·z/size)).",
+        hint: "How much the butterfly changes along Z. For the Coupling axis.",
     },
     slice_z: #{
         value: 0.25, min: -2.0, max: 2.0,
         caption: "Slice Z",
-        hint: "Slice position. 2D render mode: the phase (or coupling) slice, φ = 2π·slice_z/size. 3D with Slice Thickness > 0: center of the z-slab.",
+        hint: "Where the slice cuts through the butterfly.",
     },
     slice_thickness: #{
         value: 0.0, min: 0.0, max: 2.0,
         caption: "Slice Thickness",
-        hint: "Slab thickness around Slice Z. 2D: > 0 superimposes nearby phase slices (approaches the classic θ-union butterfly). 3D: > 0 confines the attractor to the slab; 0 = full volume.",
+        hint: "How thick the slice is. In 2D, more blends nearby slices into the classic butterfly. In 3D, 0 shows everything.",
     },
     steps: #{
         value: 3, min: 1, max: 6,
         caption: "Steps",
-        hint: "Newton iterations walking the energy to the nearest band edge. Points already inside a band never move.",
+        hint: "How crisp the bands are. More steps are sharper.",
     },
     strength: #{
         value: 0.9, min: 0.0, max: 1.0,
         caption: "Strength",
-        hint: "Blend between the untouched input point (0) and the fully projected point (1).",
+        hint: "How firmly points snap to the lines. 0 leaves them alone, 1 is exact.",
     },
     jitter: #{
         value: 0.0, min: 0.0, max: 0.2,
         caption: "Jitter",
-        hint: "Isotropic random offset added after projection.",
+        hint: "Scatters the points for grainier bands. 0 keeps them razor thin.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Distance", "Order", "Depth"],
         caption: "Color Mode",
-        hint: "Direct-color source. Distance: palette 1 inside the spectrum, fading into the gaps. Order: flux-row denominator q — the Farey hierarchy across the palette. Depth: colors by the output z (phase / coupling position).",
+        hint: "What colors the butterfly. Needs the transform's Direct Color above 0.\nDistance: Bright in the bands, fading into the gaps.\nOrder: Every row by its size.\nDepth: The position along Z.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Color Scale",
-        hint: "Contrast for the direct-color modes.",
+        hint: "How strong the contrast of the colors is.",
     },
 };
 

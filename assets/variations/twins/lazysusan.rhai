@@ -10,27 +10,27 @@ const PARAMS = #{
     spin: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Spin",
-        hint: "How far points inside the unit disc rotate.",
+        hint: "How far points inside the circle turn.",
     },
     space: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Space",
-        hint: "Gap added to points outside the disc - pushes the outer region away from center.",
+        hint: "Pushes points outside the circle away from it.",
     },
     twist: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "Twist",
-        hint: "Extra rotation that fades with distance. Adds a twisting motion to the inside.",
+        hint: "Turns the inside a little more, most strongly in the middle.",
     },
     x: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "X Offset",
-        hint: "Horizontal offset of the rotation center.",
+        hint: "Moves the center of rotation sideways.",
     },
     y: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Y Offset",
-        hint: "Vertical offset of the rotation center.",
+        hint: "Moves the center of rotation up or down.",
     },
 };
 

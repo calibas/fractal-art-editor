@@ -283,7 +283,7 @@ pub static SINTRANGE: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::Replace],
     parameters: &[
-        param!("w", "W", unlimited_float, 1.0, -10.0, 10.0, "Weight on the radius term `(x²+y²)·w` and the constant offset `+w`. Distinct from the variation's outer weight (VVAR)."),
+        param!("w", "W", unlimited_float, 1.0, -10.0, 10.0, "How strongly the picture bulges."),
     ],
     init_param_count: 0,
     wgsl_init: None,

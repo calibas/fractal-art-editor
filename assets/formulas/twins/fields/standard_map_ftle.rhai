@@ -8,7 +8,7 @@ const PARAMS = #{
     k: #{
         value: 1.0, min: 0.0, max: 10.0,
         caption: "Kick Strength",
-        hint: "Chirikov K. Islands dominate below ~0.97; the chaotic sea takes over above it.",
+        hint: "How strongly each step is kicked. Below about 1 there are calm islands; above, chaos takes over.",
     },
 };
 

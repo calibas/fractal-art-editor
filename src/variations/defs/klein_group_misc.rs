@@ -70,12 +70,12 @@ pub static KLEIN_GROUP: VariationDef = VariationDef {
     phase: VariationPhase::Normal,
     features: &[Feature::NeedsRng, Feature::NeedsTransform],
     parameters: &[
-        param!("a_re", "A (real)", unlimited_float, 2.0, -10.0, 10.0, "Real part of the first complex parameter. Interpretation depends on `recipe`: trace of generator A (recipes 0 GRANDMA, 2 JORGENSEN), Maskit's μ parameter (1, 5, 6), or Riley's c parameter (3, 4)."),
-        param!("a_im", "A (imag)", unlimited_float, 0.0, -10.0, 10.0, "Imaginary part of the first complex parameter. See `a_re` for recipe-dependent role."),
-        param!("b_re", "B (real)", unlimited_float, 2.0, -10.0, 10.0, "Real part of the second complex parameter. Interpretation depends on `recipe`: trace of generator B (0, 2), `b1` translation coefficient (4, 5), the `n` in Leys' `2·cos(π/n)` formula (6). Unused in recipes 1 (MASKIT_MU) and 3 (RILEY) — those have a hardcoded `b = 2`."),
-        param!("b_im", "B (imag)", unlimited_float, 0.0, -10.0, 10.0, "Imaginary part of the second complex parameter. See `b_re` for recipe-dependent role."),
-        param!("recipe", "Recipe", enum, 0, &["Grandma", "Maskit Mu", "Jorgensen", "Riley", "Riley+", "Maskit+", "Maskit-Leys"], "Generator-pair construction recipe. Grandma is the parabolic commutator from *Indra's Pearls* Ch. 6. Maskit Mu is the Maskit slice (single complex μ). Jorgensen uses Troels Jørgensen's trace-based parameterization. Riley uses Robert Riley's single complex c. The `+` variants add an extra `b1`. Maskit-Leys is Jos Leys' n-fold variant."),
-        param!("avoid_reversal", "Avoid Reversal", bool, true, "When on, the next-matrix pick excludes the inverse of the previous matrix (no `aA`, `Aa`, `bB`, or `Bb` cancellations), so the trajectory drifts through the limit set instead of bouncing back-and-forth on a small subset. When off, all four matrices are equally likely each iteration."),
+        param!("a_re", "A (real)", unlimited_float, 2.0, -10.0, 10.0, "The main shape control: the real part of A. What it changes depends on the recipe."),
+        param!("a_im", "A (imag)", unlimited_float, 0.0, -10.0, 10.0, "The main shape control, the other way: the imaginary part of A."),
+        param!("b_re", "B (real)", unlimited_float, 2.0, -10.0, 10.0, "The second shape control: the real part of B. Maskit Mu and Riley do not use it."),
+        param!("b_im", "B (imag)", unlimited_float, 0.0, -10.0, 10.0, "The second shape control, the other way: the imaginary part of B. Maskit Mu and Riley do not use it."),
+        param!("recipe", "Recipe", enum, 0, &["Grandma", "Maskit Mu", "Jorgensen", "Riley", "Riley+", "Maskit+", "Maskit-Leys"], "How A and B make the pattern. Each recipe covers a different family of shapes; Grandma is the classic from Indra's Pearls."),
+        param!("avoid_reversal", "Avoid Reversal", bool, true, "Never undoes the step just taken, which spreads the points more evenly. Off, all four moves are equally likely."),
     ],
     init_param_count: 16,
     wgsl_init: Some(r#"

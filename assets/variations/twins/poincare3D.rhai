@@ -13,17 +13,17 @@ const PARAMS = #{
     r: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "R",
-        hint: "Center distance from origin (radius of the inversion center).",
+        hint: "How far the center of the inversion is from the middle.",
     },
     a: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Azimuthal angle of the inversion center (in units of π/2).",
+        hint: "Moves the center of the inversion around the sphere, in quarter turns.",
     },
     b: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "Polar angle of the inversion center (in units of π/2).",
+        hint: "Moves the center of the inversion up or down the sphere, in quarter turns.",
     },
 };
 

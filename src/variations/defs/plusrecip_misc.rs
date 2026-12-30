@@ -39,8 +39,8 @@ pub static PLUSRECIP: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("ar", "A Real", unlimited_float, 4.0, -10.0, 10.0, "Real part of the complex constant `a` in `k = z + sqrt(z² - a)`. Controls the location of the branch cut."),
-        param!("ai", "A Imag", unlimited_float, 0.0, -10.0, 10.0, "Imaginary part of the complex constant `a`."),
+        param!("ar", "A Real", unlimited_float, 4.0, -10.0, 10.0, "Moves where the pattern splits, along X."),
+        param!("ai", "A Imag", unlimited_float, 0.0, -10.0, 10.0, "Moves where the pattern splits, along Y."),
     ],
     init_param_count: 0,
     wgsl_init: None,

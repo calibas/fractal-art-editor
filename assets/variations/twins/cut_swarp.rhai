@@ -9,32 +9,32 @@ const PARAMS = #{
     seed: #{
         value: 1000, min: 0, max: 1000000,
         caption: "Seed",
-        hint: "UI-only in JWildfire; ignored by the renderer.",
+        hint: "Does nothing here. Kept so JWildfire flames load.",
     },
     mode: #{
         value: 1, choices: ["Affine Input", "Random Point"],
         caption: "Mode",
-        hint: "Affine Input samples the incoming point; Random Point samples a fresh uniform point each call.",
+        hint: "What the pattern is cut from.\nAffine Input: The incoming points.\nRandom Point: Points spread evenly, to show the pattern itself.",
     },
     time: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "Time",
-        hint: "Animates the sine warp and band phase.",
+        hint: "Moves the bands.",
     },
     type: #{
         value: 0, choices: ["Euclidean", "Chebyshev", "Hexagonal", "Octagonal"],
         caption: "Type",
-        hint: "Distance metric for the band field.",
+        hint: "The shape of the bands.",
     },
     zoom: #{
         value: 1.0, min: -50.0, max: 50.0, free: true,
         caption: "Zoom",
-        hint: "Pattern scale: `uv = point·zoom`.",
+        hint: "How small the pattern is. Larger repeats it more.",
     },
     invert: #{
         value: false,
         caption: "Invert",
-        hint: "Invert the cut — keep what would be hidden and vice versa.",
+        hint: "Keeps what would be hidden and hides the rest.",
     },
 };
 

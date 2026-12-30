@@ -11,12 +11,12 @@ const PARAMS = #{
     rot: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "Rot",
-        hint: "Wave frequency for the disc pattern — multiplied by π internally.",
+        hint: "How closely the waves are spaced.",
     },
     twist: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Twist",
-        hint: "Rotational drift added to the disc output. Beyond ±2π the effect amplifies linearly.",
+        hint: "How strongly the disc is twisted.",
     },
 };
 

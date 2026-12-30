@@ -8,15 +8,15 @@
 const PARAMS = #{
     scale: #{
         value: 1.0, min: 0.1, max: 10.0, caption: "Scale",
-        hint: "Multiplies the lead before it becomes brightness. The lead is the length of (A − C, B − D), at most about 1.4.",
+        hint: "How bright the leading field is.",
     },
     rotate: #{
         value: 0.0, min: 0.0, max: 1.0, caption: "Rotate",
-        hint: "Turns which field lands at the start of the palette, as a fraction of the whole.",
+        hint: "Moves the colors around the fields.",
     },
     fields: #{
         value: 0, choices: ["Four", "Three"], caption: "Fields",
-        hint: "Four places the channels a quarter turn apart. Three places x, y, z a third of a turn apart and ignores w — for the lattice with a memory in its fourth channel.",
+        hint: "How many of the fields are colored. Three leaves out the fourth, for the lattice that keeps a memory there.",
     },
 };
 const INFO = #{

@@ -12,52 +12,52 @@ const PARAMS = #{
     mode: #{
         value: 0, choices: ["Boost", "Boost Swirl", "Inversion", "Rindler Wrap"],
         caption: "Mode",
-        hint: "Boost: a fixed Lorentz boost (rapidity along the boost axis) — the spacetime 'rotation' that mixes space with time and preserves the light cone. Boost Swirl: rapidity proportional to each point's own interval q — the Minkowski swirl, shearing every point along its own hyperbola shell (antisymmetric across the cone). Inversion: x/q, singular on the whole light cone — near-cone points flare outward. Rindler Wrap: Minkowski log-polar (rho = sqrt(|q|), eta = rapidity angle) — hyperbola shells flatten into strips; the spacelike and timelike wedges unwrap perpendicular to each other.",
+        hint: "How the points are moved.\nBoost: Slides them along curves, toward the diagonals.\nBoost Swirl: Slides each one by its own distance, for a swirl.\nInversion: Turns the picture inside out, flaring near the diagonals.\nRindler Wrap: Unrolls the curves into straight strips.",
     },
     rapidity: #{
         value: 0.5, min: -4.0, max: 4.0,
         caption: "Rapidity",
-        hint: "Boost mode: the boost rapidity (hyperbolic angle — velocity = tanh(rapidity)). Also added as a constant pre-boost in the other modes, so any mode can be viewed from a moving frame.",
+        hint: "How strongly the picture is pushed along its diagonals.",
     },
     swirl: #{
         value: 1.0, min: -10.0, max: 10.0,
         caption: "Swirl",
-        hint: "Boost Swirl mode: rapidity = Swirl x interval q, clamped to ±8. Positive shears future-ward on spacelike points and past-ward on timelike ones; negative reverses.",
+        hint: "How strongly the picture swirls, and which way. For Boost Swirl.",
     },
     bx: #{
         value: 1.0, min: -1.0, max: 1.0, free: true,
         caption: "Boost X",
-        hint: "Boost axis x component (3D Boost mode; normalized internally, 2D boosts along x).",
+        hint: "The direction points are pushed, along X. For Boost in 3D.",
     },
     by: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "Boost Y",
-        hint: "Boost axis y component.",
+        hint: "The direction points are pushed, along Y. For Boost in 3D.",
     },
     bz: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "Boost Z",
-        hint: "Boost axis z component.",
+        hint: "The direction points are pushed, along Z. For Boost in 3D.",
     },
     size: #{
         value: 1.0, min: 0.05, max: 4.0,
         caption: "Size",
-        hint: "Output scale.",
+        hint: "The size of the picture.",
     },
     guard: #{
         value: 0.05, min: 0.001, max: 1.0,
         caption: "Cone Guard",
-        hint: "Inversion mode: floor on |q| — caps how hard near-cone points flare (the light cone is the singular set of x/q). Smaller = sharper, hotter cone flares.",
+        hint: "How far points near the diagonals may fly out. Smaller gives sharper flares. For Inversion.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Causal", "Interval"],
         caption: "Color Mode",
-        hint: "Causal: palette position 0.5 + 0.5*tanh(q * DC Scale) — timelike interiors sit below palette center, spacelike outside above, and the light cone is exactly the center color: a visible causal boundary. Interval: cyclic bands by |q| (hyperbola shells become palette rings).",
+        hint: "What colors the points. Needs the transform's Direct Color above 0.\nCausal: Which side of the diagonals they are on.\nInterval: Repeating bands along the curves.",
     },
     dc_scale: #{
         value: 1.0, min: 0.0, max: 20.0,
         caption: "DC Scale",
-        hint: "Causal: sharpness of the cone boundary. Interval: band frequency.",
+        hint: "For Causal, how sharp the border between the colors is. For Interval, how many bands there are.",
     },
 };
 

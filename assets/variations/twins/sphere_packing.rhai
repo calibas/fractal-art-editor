@@ -11,77 +11,77 @@ const PARAMS = #{
     mode: #{
         value: 0, choices: ["Apollonian (Dual)", "Tangent Spheres", "Ring", "Ring + Caps"],
         caption: "Mode",
-        hint: "The mirror configuration. Apollonian: inversions in the five dual spheres of the symmetric Soddy configuration — the limit set is the exact Apollonian sphere packing (gasket in 2D). Tangent Spheres: the five Soddy spheres themselves as mirrors — denser sibling fractal. Ring: N spheres around the equator kissing the outer sphere (and each other at Ring Scale 1) — a freely tunable packing family. Ring + Caps: adds two polar cap spheres kissing outer + ring (3D; renders as Ring in 2D).",
+        hint: "How the spheres are arranged.\nApollonian (Dual): The classic packing.\nTangent Spheres: The same spheres, more densely filled.\nRing: A ring of spheres around the middle, as many as you like.\nRing + Caps: The ring with a sphere above and below. 3D only.",
     },
     size: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Size",
-        hint: "Radius of the outer sphere/circle in world units.",
+        hint: "The size of the outer sphere.",
     },
     avoid_repeat: #{
         value: true,
         caption: "Avoid Repeat",
-        hint: "Block choosing the same mirror twice in a row (an inversion is an involution, so a repeat cancels to the identity). Off = all mirrors equally likely every call.",
+        hint: "Never uses the same mirror twice in a row, which would undo the step.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Mirror", "Mirror Blend", "Curvature", "Generation", "Angle"],
         caption: "Color Mode",
-        hint: "Direct-color source (needs the transform's Direct Color > 0). Mirror: the last inversion applied — coarse flat regions (each mirror maps everything into its own ball; Color Speed unused). Mirror Blend: register pulled toward each mirror's slot after EVERY inversion — Color Speed is the region size (1 = coarse basins, lower = each step refines one hierarchy level). Curvature: the canonical Apollonian coloring — the carried sphere is transported through every inversion in closed form, so each sphere of the packing gets its own palette position by SIZE (needs Reseed > 0). Generation (uses Color Scale as palette cycles; ignores Color Speed, since spacing is derived from Reseed): palette sweeps with the number of inversions since the last reseed — colors by hierarchy depth. Angle: azimuth of the output point.",
+        hint: "What colors the spheres. Needs the transform's Direct Color above 0.\nMirror: Large flat regions.\nMirror Blend: Regions within regions, sized by Color Speed.\nCurvature: Each sphere by its size. Needs Reseed above 0.\nGeneration: How deep in the packing it is.\nAngle: The direction from the center.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 8.0,
         caption: "Color Scale",
-        hint: "Palette-index multiplier for the color modes.",
+        hint: "How far apart the colors are.",
     },
     color_speed: #{
         value: 0.5, min: 0.0, max: 1.0,
         caption: "Color Speed",
-        hint: "Mirror Blend: blend rate = color region size (1 = coarse per-mirror basins, low = fine cells from deep itinerary). Generation: palette sweep rate per hierarchy level.",
+        hint: "For Mirror Blend, how large the color regions are: 1 is largest. For Generation, how fast the palette moves with depth.",
     },
     steps: #{
         value: 3, min: 1, max: 8,
         caption: "Steps",
-        hint: "Inversions applied per call (only the last point is plotted). Higher values let respawned points converge onto the packing before plotting — suppresses pre-convergence haze — at proportional GPU cost.",
+        hint: "How many steps each point takes at once. More clears the haze between the spheres and takes longer.",
     },
     reseed: #{
         value: 0.25, min: 0.0, max: 0.5,
         caption: "Reseed",
-        hint: "Probability per call of planting the point on the seed geometry (see Seed) before the walk. The packing spheres are exact limit-set subsets for the tangent configurations, so seeded points render crisply from the first plot. 0 = pure feed-through chaos game.",
+        hint: "How often points start again from the spheres themselves, which keeps them crisp. 0 is never.",
     },
     ring_n: #{
         value: 6, min: 2, max: 16,
         caption: "Ring N",
-        hint: "Ring modes: number of spheres around the equator. At Ring Scale 1 neighbors kiss exactly (r = sin(π/N)/(1+sin(π/N))).",
+        hint: "How many spheres are in the ring. For the ring modes.",
     },
     ring_scale: #{
         value: 1.0, min: 0.3, max: 1.5,
         caption: "Ring Scale",
-        hint: "Ring modes: radius multiplier on the tangent ring size. Each sphere stays kissing the OUTER sphere (it slides outward as it shrinks); < 1 opens dust gaps between neighbors, > 1 overlaps them — different fractal regimes.",
+        hint: "The size of the ring's spheres. Below 1 leaves gaps between them; above 1 they overlap. For the ring modes.",
     },
     cap_scale: #{
         value: 1.0, min: 0.0, max: 1.5,
         caption: "Cap Scale",
-        hint: "Ring + Caps: radius multiplier on the polar cap spheres (exact outer+ring tangency at 1; 0 removes them).",
+        hint: "The size of the spheres above and below; 1 makes them just touch, 0 removes them. For Ring + Caps.",
     },
     size_jitter: #{
         value: 0.0, min: 0.0, max: 1.0,
         caption: "Size Jitter",
-        hint: "Ring modes: deterministic per-sphere radius variation (each ring sphere shrinks by up to this fraction, hashed by index) — de-uniformizes the packing while every sphere keeps kissing the outer sphere.",
+        hint: "Makes the ring's spheres different sizes. For the ring modes.",
     },
     seed: #{
         value: 0, choices: ["Surfaces", "Centers", "Edges"],
         caption: "Seed",
-        hint: "What Reseed plants. Surfaces: random point on a random configuration sphere (exact limit-set subset). Centers: the sphere centers as a vertex constellation — their orbit is its own fractal cloud. Edges: the tangency graph — straight segments joining centers of kissing spheres (the inner tetrahedron for Soddy, the ring cycle + cap spokes for rings), honeycomb-style.",
+        hint: "Where points start again.\nSurfaces: On the spheres.\nCenters: At their centers, for a cloud of dots.\nEdges: On lines between spheres that touch.",
     },
     thickness: #{
         value: 0.0, min: 0.0, max: 0.5,
         caption: "Thickness",
-        hint: "Euclidean jitter radius fattening Centers into balls and Edges into tubes.",
+        hint: "Turns the centers into balls and the lines into tubes. For Centers and Edges.",
     },
     ring_tilt: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Ring Tilt",
-        hint: "Ring modes (3D): alternate spheres tilt up/down in latitude by this angle — an antiprism crown instead of a flat equatorial ring. Outer-sphere tangency is preserved exactly for any tilt; the sphere radius auto-shrinks to whichever is tighter of adjacent-pair tangency and SAME-parity-pair tangency (same-side spheres crowd toward the pole as tilt grows — without the cap the mirrors overlap and the group degenerates into blur). Even Ring N closes the crown perfectly; odd N leaves one seam pair.",
+        hint: "Tilts every other sphere up or down, for a crown instead of a flat ring. Works best with an even number. 3D only.",
     },
 };
 

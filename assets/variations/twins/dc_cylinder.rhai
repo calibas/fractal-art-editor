@@ -15,32 +15,32 @@ const PARAMS = #{
     offset: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Offset",
-        hint: "Color-projection offset. Init precomputes `offset · π` for parity (unused) and the raw `offset` is added to the projection.",
+        hint: "Moves the colors.",
     },
     angle: #{
         value: 0.0, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Angle",
-        hint: "Color-projection rotation angle. Init precomputes `cos(angle)` and `sin(angle)`.",
+        hint: "Turns the direction the colors run in.",
     },
     scale: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Color-projection scale. Init precomputes `1/scale` (with zero-guard).",
+        hint: "How tightly the colors are packed.",
     },
     x: #{
         value: 0.125, min: -10.0, max: 10.0, free: true,
         caption: "X",
-        hint: "X-axis output scale (multiplies the `sin(x + rr·sin(a))` term).",
+        hint: "How wide the picture is.",
     },
     y: #{
         value: 0.125, min: -10.0, max: 10.0, free: true,
         caption: "Y",
-        hint: "Y-axis output scale (multiplies the input Y in the output).",
+        hint: "How tall the picture is.",
     },
     blur: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Blur",
-        hint: "Gaussian blur amplitude — multiplies the sum-of-4-uniforms approximation.",
+        hint: "How strong the blur is.",
     },
 };
 

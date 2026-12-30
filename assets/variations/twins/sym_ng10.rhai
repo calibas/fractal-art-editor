@@ -9,17 +9,17 @@ const PARAMS = #{
     space: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "space",
-        hint: "Network-symmetry parameter (see JWildfire SymNetG10).",
+        hint: "How far the picture sits from the point the copies turn around.",
     },
     spacex: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "spacex",
-        hint: "Network-symmetry parameter (see JWildfire SymNetG10).",
+        hint: "How far apart the copies are, along X.",
     },
     spacey: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "spacey",
-        hint: "Network-symmetry parameter (see JWildfire SymNetG10).",
+        hint: "How far apart the copies are, along Y.",
     },
 };
 

@@ -6,12 +6,12 @@ const PARAMS = #{
     scale: #{
         value: 1.0, min: 0.01, max: 20.0,
         caption: "Scale",
-        hint: "Palette distance per unit of averaged turn (a full reversal is 1).",
+        hint: "How fast the palette moves with the average turn.",
     },
     deband: #{
         value: 0, choices: ["Off", "On"],
         caption: "Deband",
-        hint: "Blends the mean with and without the orbit's last term by how far through its last step the orbit escaped, so the color moves smoothly across an iteration boundary instead of stepping.",
+        hint: "Smooths the steps between iteration bands.",
     },
 };
 

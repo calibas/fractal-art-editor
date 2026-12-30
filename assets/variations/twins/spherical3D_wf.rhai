@@ -10,12 +10,12 @@ const PARAMS = #{
     invert: #{
         value: 0, min: 0, max: 1,
         caption: "Invert",
-        hint: "1 = flip the sign of the output (inverts through the origin); 0 = standard direction.",
+        hint: "1 turns the picture half around; 0 leaves it.",
     },
     exponent: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "Exponent",
-        hint: "Radial-inversion exponent. 2 = standard spherical (`r⁻²`); higher = stronger inverse; lower = weaker.",
+        hint: "How strongly the picture is turned inside out. 2 is the ordinary spherical.",
     },
 };
 

@@ -13,12 +13,12 @@ const PARAMS = #{
     ar: #{
         value: 4.0, min: -10.0, max: 10.0, free: true,
         caption: "A Real",
-        hint: "Real part of the complex constant `a` in `k = z + sqrt(z² - a)`. Controls the location of the branch cut.",
+        hint: "Moves where the pattern splits, along X.",
     },
     ai: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "A Imag",
-        hint: "Imaginary part of the complex constant `a`.",
+        hint: "Moves where the pattern splits, along Y.",
     },
 };
 

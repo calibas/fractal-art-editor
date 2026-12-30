@@ -11,12 +11,12 @@ const PARAMS = #{
     n: #{
         value: 4.0, min: 0.001, max: 100.0, free: true,
         caption: "N",
-        hint: "Number of angular wedges.",
+        hint: "How many slices there are.",
     },
     width: #{
         value: 0.5, min: -1.0, max: 1.0,
         caption: "Width",
-        hint: "Intra-wedge compression. 1 = no shred; 0 = collapse to wedge boundary.",
+        hint: "How much of each slice is filled. 1 fills it, 0 leaves only lines.",
     },
 };
 

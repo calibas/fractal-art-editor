@@ -20,7 +20,7 @@ const PARAMS = #{
     n: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "N",
-        hint: "Angular multiplier on the Z-output sine: `sin(6·cos(rad) − n·ang)`. Also drives the direct-color stripes (color = |z output|).",
+        hint: "How many arms the pattern has along Z. It also sets the color stripes.",
     },
 };
 

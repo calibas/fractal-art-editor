@@ -11,12 +11,12 @@ const PARAMS = #{
     eccentricity: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Eccentricity",
-        hint: "Conic eccentricity. 0 = circle, 1 = parabola, > 1 = hyperbola.",
+        hint: "The shape of the curve: 0 is a circle, 1 a parabola, above 1 a hyperbola.",
     },
     holes: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Holes",
-        hint: "Random shift offset subtracted from the per-iteration random. Larger = sparser pattern.",
+        hint: "How many gaps the pattern has. Larger is sparser.",
     },
 };
 

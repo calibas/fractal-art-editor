@@ -13,7 +13,7 @@ const PARAMS = #{
     pi: #{
         value: 3.1415927, min: -10.0, max: 10.0, free: true,
         caption: "Pi",
-        hint: "Divisor in the `vv = w · atan2(x, y) / pi` term. Default is the literal value of π.",
+        hint: "How strongly points turn. Smaller turns them more; the default is π.",
     },
 };
 

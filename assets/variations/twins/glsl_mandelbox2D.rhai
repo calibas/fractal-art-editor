@@ -16,22 +16,22 @@ const PARAMS = #{
     density_pixels: #{
         value: 1000000, min: 100, max: 10000000, free: true,
         caption: "Density Pixels",
-        hint: "Discrete grid resolution for sampling. Higher = smoother continuous output; lower = visible pixelation. JWildfire's 'Density Pixels' slider; clamped at runtime to `[100, 10000000]`.",
+        hint: "How fine the picture is. Lower shows square pixels.",
     },
     seed: #{
         value: 10000, min: 0, max: 10000, free: true,
         caption: "Seed",
-        hint: "JWildfire CPU-only: seeds a Java `Random` and assigns `time = rand(0, 10000)` as a side effect. **Not honored on GPU** — set `time` directly. Value accepted for round-trip.",
+        hint: "Does nothing here. Set Time instead. Kept so JWildfire flames load.",
     },
     time: #{
         value: 0.0, min: -10000.0, max: 10000.0, free: true,
         caption: "Time",
-        hint: "Animation parameter. Embedded in the Mandelbox iteration as `O.z = -5 · cos(time · 0.1)`. Animate this for a flowing/morphing pattern.",
+        hint: "Changes the pattern. Animate it to make it flow.",
     },
     gradient: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Gradient",
-        hint: "JWildfire color output mode. **Only mode 0 (direct RGB) is honored.** Value accepted for round-trip; see module-level doc.",
+        hint: "Does nothing here. Kept so JWildfire flames load.",
     },
 };
 

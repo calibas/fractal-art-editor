@@ -14,27 +14,27 @@ const PARAMS = #{
     numerator: #{
         value: 3.0, min: -50.0, max: 50.0, free: true,
         caption: "Numerator",
-        hint: "Output-angle multiplier and effective power numerator.",
+        hint: "How strongly points turn, and how many arms there are.",
     },
     denominator: #{
         value: 2.0, min: -50.0, max: 50.0, free: true,
         caption: "Denominator",
-        hint: "Branch count — `floor(rand · denominator)` picks the branch.",
+        hint: "How many branches there are.",
     },
     correctn: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Correct N",
-        hint: "Power-correction numerator (divides the effective exponent).",
+        hint: "Fine-tunes how the distance from the center is stretched. Larger weakens it.",
     },
     correctd: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Correct D",
-        hint: "Power-correction denominator (multiplies the effective exponent).",
+        hint: "Fine-tunes how the distance from the center is stretched. Larger strengthens it.",
     },
     root: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Root",
-        hint: "Per-branch angular offset multiplier (× 2π).",
+        hint: "How far apart the arms are.",
     },
 };
 

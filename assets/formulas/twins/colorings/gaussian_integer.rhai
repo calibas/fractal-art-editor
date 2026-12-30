@@ -7,12 +7,12 @@ const PARAMS = #{
     reduction: #{
         value: 0, choices: ["Smallest", "Mean", "Largest", "Angle at smallest"],
         caption: "Reduction",
-        hint: "How the orbit's distances become one value: the smallest, their mean, the largest, or the direction from the lattice point at the smallest (techmatt's angle at minimum).",
+        hint: "How the orbit's distances become one value.\nSmallest: The nearest pass to a lattice point.\nMean: The average distance.\nLargest: The farthest from one.\nAngle at smallest: The direction from the lattice point at the nearest pass.",
     },
     scale: #{
         value: 1.0, min: 0.01, max: 20.0,
         caption: "Scale",
-        hint: "Palette distance per unit of the normalized value.",
+        hint: "How fast the palette moves.",
     },
 };
 

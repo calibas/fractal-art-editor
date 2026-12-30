@@ -11,17 +11,17 @@ const PARAMS = #{
     exponent: #{
         value: 2.0, min: 0.001, max: 2.0, free: true,
         caption: "Exponent",
-        hint: "Lp-norm exponent for the cell distance metric — controls how rounded or cornered the arcs are. Clamped to [0.001, 2.0].",
+        hint: "How round the arcs are. 2 gives circles, lower gives corners.",
     },
     arc_width: #{
         value: 0.5, min: 0.001, max: 1.0, free: true,
         caption: "Arc Width",
-        hint: "Arc thickness within each cell. Clamped to [0.001, 1.0].",
+        hint: "How thick the arcs are.",
     },
     seed: #{
         value: 0.0, min: 0.0, max: 100.0, free: true,
         caption: "Seed",
-        hint: "Hash seed for per-cell tile orientation. 0 = all same orientation; 1 = all flipped; other values produce a varied pattern.",
+        hint: "Another number gives another pattern. At 0 and 1, all the tiles face the same way.",
     },
 };
 

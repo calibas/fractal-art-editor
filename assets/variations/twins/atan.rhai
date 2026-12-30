@@ -13,12 +13,12 @@ const PARAMS = #{
     mode: #{
         value: 0, choices: ["Y Only", "X Only", "Both"],
         caption: "Mode",
-        hint: "Which axes get the arctangent transform.",
+        hint: "Which directions are squeezed.",
     },
     stretch: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Stretch",
-        hint: "Pre-atan input scaling. Higher = sharper saturation toward ±1.",
+        hint: "How sharply the picture is squeezed into a square.",
     },
 };
 

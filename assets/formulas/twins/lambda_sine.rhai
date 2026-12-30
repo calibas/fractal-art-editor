@@ -4,7 +4,7 @@
 // the bailout.
 
 const PARAMS = #{
-    bailout: #{ value: 50.0, min: 1.0, caption: "Bailout", hint: "The imaginary part's size past which a pixel has escaped" },
+    bailout: #{ value: 50.0, min: 1.0, caption: "Bailout", hint: "How far up or down a point may go before it has escaped." },
 };
 
 const INFO = #{ title: "Lambda Sine (λ·sin z)", description: "`z -> lambda sin z`, the pixel the lambda. On the parameter plane the orbit starts at sine's critical point, pi/2.", center: complex(0.0, 0.0), maxiter: 300 };

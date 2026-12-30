@@ -18,15 +18,15 @@
 const PARAMS = #{
     wavelength: #{
         value: 16.0, min: 6.0, max: 64.0, caption: "Wavelength (cells)",
-        hint: "The spacing the equation selects, in cells — it is 2π/q₀, and the measurement agrees with it to 3%. Larger wavelengths need proportionally more steps, because the pattern grows on a 1/r timescale and r falls as the fourth power of 1/wavelength.",
+        hint: "The distance between stripes or spots, in cells. Larger patterns need many more steps.",
     },
     drive: #{
         value: 2.0, min: 0.05, max: 4.0, caption: "Drive (r / q₀⁴)",
-        hint: "How hard the pattern is driven, in units of the band's own selectivity — the literal r is this times q₀⁴. Low values grow slowly and give a faint, very regular pattern; above about 4 the uniform mode grows nearly as fast as the pattern and the field phase-separates into blobs instead.",
+        hint: "How hard the pattern is pushed. Low is faint and very regular; above about 4 it breaks into blobs.",
     },
     asymmetry: #{
         value: 0.0, min: 0.0, max: 0.35, caption: "Asymmetry (g)",
-        hint: "Breaks the symmetry between peaks and troughs. At 0 there is no reason to prefer either and the field makes a labyrinth of equal stripes; raising it pinches the stripes into spots. Past about 0.35 the quadratic term overwhelms the cubic and the field goes uniform — measured, so the slider stops below it.",
+        hint: "Favors peaks over troughs. 0 gives a labyrinth of stripes; raise it to pinch them into spots.",
     },
 };
 const INFO = #{

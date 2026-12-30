@@ -12,22 +12,22 @@ const PARAMS = #{
     twist: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "Twist",
-        hint: "Rotation applied to alternating spiral arms, in half-turns.",
+        hint: "Turns every other arm, in half turns.",
     },
     n_of_sp: #{
         value: 1, min: -20, max: 20,
         caption: "N of Spirals",
-        hint: "Number of interleaved spiral arms.",
+        hint: "How many spiral arms there are.",
     },
     size: #{
         value: 1.0, min: 0.01, max: 10.0, free: true,
         caption: "Size",
-        hint: "Width of each spiral band in log-radius space.",
+        hint: "How wide the arms are.",
     },
     tightness: #{
         value: 0.5, min: -5.0, max: 5.0, free: true,
         caption: "Tightness",
-        hint: "Logarithmic winding rate — higher = arms wind tighter.",
+        hint: "How tightly the arms wind. Higher is tighter.",
     },
 };
 

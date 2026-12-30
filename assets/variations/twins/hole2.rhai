@@ -13,32 +13,32 @@ const PARAMS = #{
     a: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Power for the angle-derived scaling factor.",
+        hint: "How strongly the angle changes the size.",
     },
     b: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "Angular wave frequency — used by shapes 2, 6, 7, 8, 9 to vary their angular modulation.",
+        hint: "How many waves go around. Used by shapes 2 and 6 to 9.",
     },
     c: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "Multiplier on the angle-derived scaling factor.",
+        hint: "How strongly the angle changes the size.",
     },
     d: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "D",
-        hint: "Angle multiplier on the input.",
+        hint: "How many times the pattern goes around.",
     },
     inside: #{
         value: false,
         caption: "Inside",
-        hint: "When on, inverts the radial formula (`w/r`) instead of scaling (`w·r`).",
+        hint: "Turns the picture inside out.",
     },
     shape: #{
         value: 0, choices: ["Linear", "Constant", "Petals", "Dipolar", "Quadratic", "Spiked", "Cardioid", "Half-Petals", "Nested Sin", "Harmonic"],
         caption: "Shape",
-        hint: "Radial-formula family. Each option applies a different geometric term inside the `sqrt(rhosq + …)` that determines the output radius.",
+        hint: "The shape points are pulled onto. Try each one.",
     },
 };
 

@@ -13,27 +13,27 @@ const PARAMS = #{
     xshift: #{
         value: 0.0, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "X shift",
-        hint: "Additive offset on X before the sin term.",
+        hint: "Shifts the waves along X.",
     },
     yshift: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Y shift",
-        hint: "Additive offset on Y before the cosh term.",
+        hint: "Shifts the waves along Y.",
     },
     ushift: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "U shift",
-        hint: "Constant offset added to `cosh(yf)`.",
+        hint: "Reshapes the middle of the pattern.",
     },
     xscale: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X scale",
-        hint: "Multiplier on X before the sin term.",
+        hint: "How closely the waves are packed along X.",
     },
     yscale: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y scale",
-        hint: "Multiplier on Y before the cosh term.",
+        hint: "How closely the waves are packed along Y.",
     },
 };
 

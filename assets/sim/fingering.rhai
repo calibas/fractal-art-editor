@@ -17,23 +17,23 @@
 const PARAMS = #{
     log_mobility: #{
         value: 2.0, min: -3.0, max: 5.0, caption: "Log mobility ratio R",
-        hint: "ln of the viscosity ratio between the displaced fluid and the displacing one: mobility is exp(R × concentration), so R > 0 means the entering fluid is thinner. THIS IS THE INSTABILITY: positive and the front fingers, negative and it flattens, zero and it just advects. Larger makes fingers narrower and faster.",
+        hint: "How much thinner the incoming fluid is. Above 0 it breaks into fingers, narrower and faster as it rises; below 0 it stays flat.",
     },
     speed: #{
         value: 0.3, min: 0.02, max: 0.5, caption: "Peak speed (cells/step)",
-        hint: "How far the fastest cell moves in one step. The flow is rescaled to this every step, which is a choice of time unit and also the Courant number of the advection — so it is capped at one half, where an upwind step stays stable.",
+        hint: "How far the fastest cell moves in a step. Lower is slower and more accurate.",
     },
     diffusion: #{
         value: 0.02, min: 0.0, max: 0.2, caption: "Diffusion",
-        hint: "Isotropic mixing of the two fluids, per step. It sets the smallest finger that can survive: less and the front breaks into many fine fingers, more and only a few broad ones grow. Capped at 0.2, where the explicit five-point step is still stable.",
+        hint: "How much the two fluids mix. Low gives many fine fingers, high a few broad ones.",
     },
     disturbance: #{
         value: 0.05, min: 0.0, max: 0.5, caption: "Inlet disturbance ζ",
-        hint: "Random noise on the initial concentration next to the inlet, which the instability amplifies. Zero is a perfectly flat front, which stays flat: the fingers need something to grow from. Holzbecher uses 0.01 with a much finer mesh than a grid this size has.",
+        hint: "Unevenness where the fluid enters, which grows into fingers. At 0 the front stays perfectly flat.",
     },
     relax: #{
         value: 20.0, min: 1.0, max: 200.0, caption: "Pressure sweeps",
-        hint: "Jacobi iterations of the pressure equation per step, warm-started from the last step. Darcy flow is quasi-static, so the pressure has to be re-solved every time the concentration moves; too few sweeps and the flow lags the front.",
+        hint: "How accurately the flow follows the front. Raise it if the flow seems to lag behind.",
     },
 };
 const INFO = #{

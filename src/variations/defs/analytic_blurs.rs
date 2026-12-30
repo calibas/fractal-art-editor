@@ -34,8 +34,8 @@ pub static ANALYTIC_BLUR: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::AnalyticBlur],
     parameters: &[
-        param!("strength", "Strength", float, 1.0, 0.0, 8.0, "Density multiplier for the analytic mean-splat. >1 makes the smooth blur dominate (and mask) other transforms in overlapping regions; <1 dims it. Artistic — deviates from a faithful render."),
-        param!("residual", "Residual", int, 0.0, 0.0, 16.0, "Keep routing the next N plots after this blur through the blur buffer, smoothing the propagated fuzz. Higher = softer trailing blur (and more smoothing of following transforms), but over-blurs detail."),
+        param!("strength", "Strength", float, 1.0, 0.0, 8.0, "How bright the blur is. Above 1 it covers the other transforms; below 1 it dims. 1 is the true brightness."),
+        param!("residual", "Residual", int, 0.0, 0.0, 16.0, "Smooths the points plotted just after this blur. Raise it for softer trails; too high loses detail."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -70,8 +70,8 @@ pub static ANALYTIC_GAUSSIAN_BLUR: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::AnalyticBlur],
     parameters: &[
-        param!("strength", "Strength", float, 1.0, 0.0, 8.0, "Density multiplier for the analytic mean-splat. >1 makes the smooth blur dominate (and mask) other transforms in overlapping regions; <1 dims it. Artistic — deviates from a faithful render."),
-        param!("residual", "Residual", int, 0.0, 0.0, 16.0, "Keep routing the next N plots after this blur through the blur buffer, smoothing the propagated fuzz. Higher = softer trailing blur (and more smoothing of following transforms), but over-blurs detail."),
+        param!("strength", "Strength", float, 1.0, 0.0, 8.0, "How bright the blur is. Above 1 it covers the other transforms; below 1 it dims. 1 is the true brightness."),
+        param!("residual", "Residual", int, 0.0, 0.0, 16.0, "Smooths the points plotted just after this blur. Raise it for softer trails; too high loses detail."),
     ],
     init_param_count: 0,
     wgsl_init: None,

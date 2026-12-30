@@ -10,22 +10,22 @@ const PARAMS = #{
     freq: #{
         value: 1.0, min: 0.0, max: 10.0, free: true,
         caption: "Frequency",
-        hint: "Ripple frequency. How many waves go across the surface.",
+        hint: "How many ripples there are.",
     },
     weight: #{
         value: 0.5, min: -2.0, max: 2.0, free: true,
         caption: "Weight",
-        hint: "How strongly the waves displace points. 0 = no effect.",
+        hint: "How strong the ripples are. 0 is none.",
     },
     scale: #{
         value: 0.5, min: -2.0, max: 2.0, free: true,
         caption: "Scale",
-        hint: "Cross-coupling between X and Y waves. Tunes the diagonal texture.",
+        hint: "How much the waves along X and Y mix, which changes the texture along the diagonals.",
     },
     sym: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Symmetry",
-        hint: "Blend back toward the input. 0 = full displacement, 1 = no displacement.",
+        hint: "How much of the original picture comes back. 0 is the full effect, 1 none.",
     },
 };
 

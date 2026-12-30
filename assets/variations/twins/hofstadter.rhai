@@ -11,52 +11,52 @@ const PARAMS = #{
     size: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Size",
-        hint: "Spatial scale: the full butterfly (E from −4 to 4, flux from 0 to 1) spans size×size units, centered on the origin. The flux axis wraps, so the butterfly tiles vertically.",
+        hint: "The size of the butterfly. It repeats up and down.",
     },
     depth: #{
         value: 20, min: 2, max: 96,
         caption: "Max Denominator",
-        hint: "Largest flux denominator q considered. Higher values add finer flux rows (each with q bands) — more hierarchy levels, thinner structure, and proportionally more computation.",
+        hint: "How fine the smallest bands are. Higher adds detail and takes longer.",
     },
     coupling: #{
         value: 1.0, min: 0.2, max: 3.0,
         caption: "Coupling",
-        hint: "Almost-Mathieu coupling λ. 1 is the classic self-dual butterfly; < 1 fattens the bands (metallic regime), > 1 thins them (insulating regime).",
+        hint: "How wide the bands are. 1 is the classic butterfly, lower fattens them, higher thins them.",
     },
     hierarchy: #{
         value: 2.0, min: 0.5, max: 4.0,
         caption: "Hierarchy",
-        hint: "Farey-basin weight exponent: flux snaps to the rational minimizing q^hierarchy·|α − p/q|. 2 is the natural Diophantine metric; lower values let fine rationals grab more territory (denser rows), higher values favor the simple fractions.",
+        hint: "Which rows take the most space. Higher favors the few large ones, lower the many small ones. 2 is the natural balance.",
     },
     snap: #{
         value: 1.0, min: 0.0, max: 1.0,
         caption: "Flux Snap",
-        hint: "How hard the y coordinate snaps to its rational flux row. 1 collapses points onto discrete rows (the classic look); lower values leave vertical haze between rows.",
+        hint: "How firmly points snap to the rows. 1 is the classic look; lower leaves haze between them.",
     },
     steps: #{
         value: 3, min: 1, max: 6,
         caption: "Steps",
-        hint: "Newton iterations walking the energy to the nearest band edge. Points already inside a band never move.",
+        hint: "How crisp the bands are. More steps are sharper.",
     },
     strength: #{
         value: 0.9, min: 0.0, max: 1.0,
         caption: "Strength",
-        hint: "Blend between the untouched input point (0) and the fully projected point (1).",
+        hint: "How firmly points snap to the lines. 0 leaves them alone, 1 is exact.",
     },
     jitter: #{
         value: 0.0, min: 0.0, max: 0.2,
         caption: "Jitter",
-        hint: "Isotropic random offset added after projection. 0 keeps the band rows razor thin.",
+        hint: "Scatters the points for grainier bands. 0 keeps them razor thin.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Distance", "Order"],
         caption: "Color Mode",
-        hint: "Direct-color source, applied through the transform's Direct Color slider. Distance: palette 1 inside the spectrum, fading with log-distance into the gaps. Order: colors each flux row by its denominator q — the Farey hierarchy painted across the palette (coarse rationals at one end, fine structure at the other).",
+        hint: "What colors the butterfly. Needs the transform's Direct Color above 0.\nDistance: Bright in the bands, fading into the gaps.\nOrder: Every row by its size, from large ones to fine ones.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Color Scale",
-        hint: "Contrast for the direct-color modes: Distance falloff sharpness, Order spread.",
+        hint: "How strong the contrast of the colors is.",
     },
 };
 

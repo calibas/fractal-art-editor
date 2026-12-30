@@ -54,9 +54,9 @@ pub static JAC_ASN: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsTransform],
     parameters: &[
-        param!("jac_asn_kr", "Modulus Real", unlimited_float, 0.5, -10.0, 10.0, "Real part of the elliptic modulus k. Together with `jac_asn_ki` defines the complex modulus used by the Jacobi inverse."),
-        param!("jac_asn_ki", "Modulus Imag", unlimited_float, 0.0, -10.0, 10.0, "Imaginary part of the elliptic modulus k."),
-        param!("jac_asn_type", "Type", enum, 1, &["Inverse DN", "Inverse SN", "Inverse CN", "Inverse SC", "Inverse DN (swap)", "Inverse SN (swap)", "Inverse CN (swap)", "Inverse SC (swap)"], "Which inverse Jacobi function to compute. The `(swap)` variants additionally swap the modulus and phi after the initial branch — same function-kind axis, different parameter roles."),
+        param!("jac_asn_kr", "Modulus Real", unlimited_float, 0.5, -10.0, 10.0, "Reshapes the pattern: the real part of its number k."),
+        param!("jac_asn_ki", "Modulus Imag", unlimited_float, 0.0, -10.0, 10.0, "Reshapes the pattern: the imaginary part of its number k."),
+        param!("jac_asn_type", "Type", enum, 1, &["Inverse DN", "Inverse SN", "Inverse CN", "Inverse SC", "Inverse DN (swap)", "Inverse SN (swap)", "Inverse CN (swap)", "Inverse SC (swap)"], "Which of the inverse elliptic functions is used. The ones marked (swap) trade the roles of its two inputs, for other shapes."),
     ],
     init_param_count: 0,
     wgsl_init: None,

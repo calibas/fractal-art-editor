@@ -10,22 +10,22 @@ const PARAMS = #{
     r: #{
         value: 3.0, min: -10.0, max: 10.0, free: true,
         caption: "R",
-        hint: "Torus radius.",
+        hint: "How wide the ring is.",
     },
     n: #{
         value: 5.0, min: -20.0, max: 20.0, free: true,
         caption: "N",
-        hint: "Number of cosine-modulation cycles around the torus.",
+        hint: "How many waves go around the ring.",
     },
     inv: #{
         value: 1.5, min: -10.0, max: 10.0, free: true,
         caption: "Inv",
-        hint: "Blend between fixed and modulated radius. 0 = fully modulated; 1 = fixed.",
+        hint: "How even the ring is. 0 is wavy, 1 plain.",
     },
     sor: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Sor",
-        hint: "Spherical-coordinate blend factor for the Z output.",
+        hint: "How round the shape is along Z.",
     },
 };
 

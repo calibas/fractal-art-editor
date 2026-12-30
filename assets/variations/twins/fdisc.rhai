@@ -13,42 +13,42 @@ const PARAMS = #{
     ashift: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A shift",
-        hint: "Radial denominator offset added to `sqrt(x² + y²)`.",
+        hint: "Opens or closes the middle.",
     },
     rshift: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "R shift",
-        hint: "Angular offset added to `atan2(y, x) / π`.",
+        hint: "Turns the pattern.",
     },
     xshift: #{
         value: 0.0, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "X shift",
-        hint: "Phase offset on the X cosine wave.",
+        hint: "Shifts the waves along X.",
     },
     yshift: #{
         value: 0.0, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Y shift",
-        hint: "Phase offset on the Y sine wave.",
+        hint: "Shifts the waves along Y.",
     },
     term1: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Term 1",
-        hint: "Weight on the pure `prx`/`pry` (radius × axis-wave) contribution.",
+        hint: "How much the plain waves count.",
     },
     term2: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Term 2",
-        hint: "Weight on the input-scaled `x·prx`/`y·pry` contribution.",
+        hint: "How much the waves count when they also grow with X and Y.",
     },
     term3: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Term 3",
-        hint: "Weight on the `x·pr`/`y·pr` (input-scaled radius) contribution.",
+        hint: "How much the distance from the center counts.",
     },
     term4: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Term 4",
-        hint: "Weight on the pass-through `x`/`y` contribution.",
+        hint: "How much of the original picture comes through.",
     },
 };
 

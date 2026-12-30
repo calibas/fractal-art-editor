@@ -11,37 +11,37 @@ const PARAMS = #{
     axis: #{
         value: 0, choices: ["XY → Z", "YZ → X", "ZX → Y", "Radial"],
         caption: "Axis",
-        hint: "Wave plane and displacement axis. Plane modes wave one coordinate in and out of the other two; Radial waves along the unit vector from the origin.",
+        hint: "Which way the waves push.\nXY → Z: Up and down.\nYZ → X: Left and right.\nZX → Y: Along Y.\nRadial: Away from the center.",
     },
     wavelen: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Wavelength",
-        hint: "Wavelength of the sine perturbation.",
+        hint: "How long the waves are.",
     },
     phase: #{
         value: 0.0, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Phase",
-        hint: "Phase offset on the sine argument.",
+        hint: "Shifts the waves. Animate it to make them move.",
     },
     damping: #{
         value: 0.01, min: -10.0, max: 10.0, free: true,
         caption: "Damping",
-        hint: "Exponential damping rate (proportional to `dl`). 0 disables damping.",
+        hint: "How quickly the waves die out. 0 never does.",
     },
     centre_x: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Center X",
-        hint: "X coordinate of the wave center (subtracted from input before the distance calculation).",
+        hint: "Moves the center of the waves along X.",
     },
     centre_y: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Center Y",
-        hint: "Y coordinate of the wave center.",
+        hint: "Moves the center of the waves along Y.",
     },
     centre_z: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Center Z",
-        hint: "Z coordinate of the wave center.",
+        hint: "Moves the center of the waves along Z.",
     },
 };
 

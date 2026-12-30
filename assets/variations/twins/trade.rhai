@@ -12,22 +12,22 @@ const PARAMS = #{
     r1: #{
         value: 1.0, min: 0.001, max: 10.0, free: true,
         caption: "R1",
-        hint: "Right-disc radius.",
+        hint: "The size of the right disc.",
     },
     d1: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "D1",
-        hint: "Right-disc center offset from origin — center sits at `(r1 + d1, 0)`.",
+        hint: "How far the right disc is from the middle.",
     },
     r2: #{
         value: 1.0, min: 0.001, max: 10.0, free: true,
         caption: "R2",
-        hint: "Left-disc radius.",
+        hint: "The size of the left disc.",
     },
     d2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "D2",
-        hint: "Left-disc center offset from origin — center sits at `(-(r2 + d2), 0)`.",
+        hint: "How far the left disc is from the middle.",
     },
 };
 

@@ -14,62 +14,62 @@ const PARAMS = #{
     iter: #{
         value: 100, min: 1, max: 1000, free: true,
         caption: "Iter",
-        hint: "Maximum escape iterations per seed. **GPU-clamped to 250** to stay within the TDR budget when combined with the 10-retry outer loop and per-dispatch thread count. Values above 250 in the .flame XML round-trip but render at 250.",
+        hint: "How finely the edge of the fractal is resolved. Higher is slower. Above 250 acts as 250.",
     },
     xmin: #{
         value: -1.6, min: -10.0, max: 10.0, free: true,
         caption: "X Min",
-        hint: "Lower X bound of the random-seed sampling rectangle.",
+        hint: "The left edge of the area the fractal is sampled in.",
     },
     xmax: #{
         value: 1.6, min: -10.0, max: 10.0, free: true,
         caption: "X Max",
-        hint: "Upper X bound of the random-seed sampling rectangle.",
+        hint: "The right edge of the area the fractal is sampled in.",
     },
     ymin: #{
         value: -1.2, min: -10.0, max: 10.0, free: true,
         caption: "Y Min",
-        hint: "Lower Y bound of the random-seed sampling rectangle.",
+        hint: "The bottom edge of the area the fractal is sampled in.",
     },
     ymax: #{
         value: 1.2, min: -10.0, max: 10.0, free: true,
         caption: "Y Max",
-        hint: "Upper Y bound of the random-seed sampling rectangle.",
+        hint: "The top edge of the area the fractal is sampled in.",
     },
     invert: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Invert",
-        hint: "When 1, the acceptance criterion flips: plot seeds that escape *quickly* instead of seeds that don't escape. Treated as a probability — the random check runs each retry.",
+        hint: "Draws the outside instead of the inside. Values between 0 and 1 mix the two.",
     },
     skin: #{
         value: 0.012, min: 0.0, max: 1.0, free: true,
         caption: "Skin",
-        hint: "Controls two things: (1) the random-walk step size (next seed is within `skin + 0.001` of the previous), and (2) the acceptance band for normal mode (`iter_count` must be < `0.1 · iter · (1 - skin)`, so smaller skin = stricter near-boundary filter). 1.0 disables the second filter entirely.",
+        hint: "How closely points stay to the fractal's edge. Smaller follows it more tightly; 1 lets them go anywhere.",
     },
     cx: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "CX",
-        hint: "Weight on the final iterate's X added to the seed X for output. 0 = pure-seed output (classic Buddhabrot point cloud); higher = blend with the iterate trajectory.",
+        hint: "Moves points along X toward where they end up, bending the fractal out of shape. 0 leaves it alone.",
     },
     cy: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "CY",
-        hint: "Weight on the final iterate's Y.",
+        hint: "Moves points along Y toward where they end up, bending the fractal out of shape. 0 leaves it alone.",
     },
     max_points: #{
         value: -1, min: -1, max: 1000000, free: true,
         caption: "Max Points",
-        hint: "JWildfire CPU-only: caches the first N visited seeds and replays them. **Not honored on GPU** — value accepted for .flame XML round-trip but the shader always uses fresh randoms. Behavior matches JWildfire's own getGPUCode().",
+        hint: "Does nothing here. Kept so JWildfire flames load.",
     },
     seed: #{
         value: 1234, min: 0, max: 1000000, free: true,
         caption: "Seed",
-        hint: "JWildfire CPU-only: seeds a per-instance Marsaglia RNG. **Not honored on GPU** — the shader uses the thread-shared RNG. Value accepted for round-trip.",
+        hint: "Does nothing here. Kept so JWildfire flames load.",
     },
     rnd_z_range: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Rnd Z Range",
-        hint: "Range of the random Z value picked when starting a fresh seed. Final output Z is `random() · rnd_z_range`. 0 = always Z = 0 (flat 2D plot).",
+        hint: "Spreads the points along Z. 0 keeps the picture flat.",
     },
 };
 

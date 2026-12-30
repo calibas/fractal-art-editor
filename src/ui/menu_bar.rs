@@ -230,7 +230,12 @@ pub fn render_menu_bar(
                     ui.menu_button(format!("{}: {}", t!("menu.upscaler"), t!(menu_state.upscaler.label_key())), |ui| {
                         rows_do_not_wrap(ui);
                         for f in crate::renderer::upscale::UpscaleFilter::ALL {
-                            if ui.radio(menu_state.upscaler == f, t!(f.label_key())).clicked() {
+                            let r = ui.radio(menu_state.upscaler == f, t!(f.label_key()));
+                            let r = match crate::i18n::text_at(&format!("{}_tip", f.label_key())) {
+                                Some(tip) => r.on_hover_text(tip),
+                                None => r,
+                            };
+                            if r.clicked() {
                                 menu_actions.rendering.set_upscaler = Some(f);
                             }
                         }

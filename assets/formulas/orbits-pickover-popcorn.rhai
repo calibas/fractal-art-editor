@@ -11,10 +11,10 @@
 // reads the orbit divided by Size, so its settings carry from map to map.
 
 const PARAMS = #{
-    h: #{ value: 0.05, caption: "Step", hint: "The step h each pass takes (Fractint's real step size)" },
-    c: #{ value: 3.0, caption: "Constant", hint: "The frequency inside the tangent (Fractint's real constant C)" },
-    size: #{ value: 4.5, min: 0.0, caption: "Size", hint: "The length the coloring reads as 1: the orbit, in the map's units, is divided by it before the coloring sees it" },
-    radius: #{ value: 1000.0, min: 0.0, caption: "Radius", hint: "An orbit that goes this far from the origin stops" },
+    h: #{ value: 0.05, caption: "Step", hint: "How far each step goes." },
+    c: #{ value: 3.0, caption: "Constant", hint: "How closely the folds are packed." },
+    size: #{ value: 4.5, min: 0.0, caption: "Size", hint: "The size the coloring counts as 1. Raise it when the colors are all at one end." },
+    radius: #{ value: 1000.0, min: 0.0, caption: "Radius", hint: "How far a point may go before it is dropped." },
 };
 
 const INFO = #{

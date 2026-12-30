@@ -12,72 +12,72 @@ const PARAMS = #{
     r_mult: #{
         value: 1.5, min: -10.0, max: 10.0, free: true,
         caption: "R Mult",
-        hint: "Multiplier on the first atan2's numerator (r-term).",
+        hint: "How much the distance counts in the first turn.",
     },
     r_add: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "R Add",
-        hint: "Offset on the first atan2's numerator.",
+        hint: "Shifts the first turn.",
     },
     xy2_mult: #{
         value: 1.125, min: -10.0, max: 10.0, free: true,
         caption: "XY² Mult",
-        hint: "Multiplier on the first atan2's denominator (xy²-term).",
+        hint: "How much the bent distance counts in the first turn.",
     },
     xy2_add: #{
         value: 0.132, min: -10.0, max: 10.0, free: true,
         caption: "XY² Add",
-        hint: "Offset on the first atan2's denominator.",
+        hint: "Moves where the first turn happens.",
     },
     x_mult: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "X Mult",
-        hint: "Output multiplier on the first atan2.",
+        hint: "How strongly the first turn moves X.",
     },
     x_add: #{
         value: 0.25, min: -10.0, max: 10.0, free: true,
         caption: "X Add",
-        hint: "Output additive offset on X.",
+        hint: "Moves the result along X.",
     },
     yx_div: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "YX Div",
-        hint: "Divisor on x in the second atan2.",
+        hint: "Stretches the second turn along X.",
     },
     yx_add: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "YX Add",
-        hint: "Additive offset on x in the second atan2.",
+        hint: "Moves the center of the second turn along X.",
     },
     yy_div: #{
         value: 1.25, min: -10.0, max: 10.0, free: true,
         caption: "YY Div",
-        hint: "Divisor on y in the second atan2.",
+        hint: "Stretches the second turn along Y.",
     },
     yy_add: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "YY Add",
-        hint: "Additive offset on y in the second atan2.",
+        hint: "Moves the center of the second turn along Y.",
     },
     sin_add: #{
         value: 0.0, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Sin Add",
-        hint: "Phase offset on the sine wrap around the second atan2.",
+        hint: "Shifts the waves around the second turn.",
     },
     y_mult: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y Mult",
-        hint: "Output multiplier on Y.",
+        hint: "How tall the result is.",
     },
     r_power: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "R Power",
-        hint: "Exponent on the radial term `r = (x²+y²)^r_power`.",
+        hint: "How the distance from the center is bent.",
     },
     x2y2_pow: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X²Y² Pow",
-        hint: "Exponent on the xy² term `xy² = (x²+y²)^x2y2_pow`.",
+        hint: "How the second distance is bent.",
     },
 };
 

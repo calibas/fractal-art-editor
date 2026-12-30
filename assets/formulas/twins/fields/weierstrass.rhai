@@ -8,20 +8,20 @@ const PARAMS = #{
     a: #{
         value: 0.55, min: 0.05, max: 0.95,
         caption: "Amplitude Ratio",
-        hint: "Per-octave amplitude factor a. Roughness rises toward 1 (the sum stays convergent below 1).",
+        hint: "How strong each finer layer is. Higher is rougher; keep it below 1.",
     },
     b: #{
         value: 2.0, min: 1.2, max: 8.0,
         caption: "Frequency Ratio",
-        hint: "Per-octave frequency factor b (the lacunary sequence bⁿ). Classic Weierstrass needs ab ≥ 1 for nowhere-differentiability.",
+        hint: "How much finer each layer is than the last.",
     },
     generator: #{
         value: 0,
         caption: "Generator",
-        hint: "0 = cosine, 1 = sine, 2 = triangle wave (Takagi/blancmange).",
+        hint: "The shape of the waves: 0 and 1 are smooth, 2 has sharp corners.",
         choices: ["Cosine", "Sine", "Triangle (Takagi)"],
     },
-    phase: #{ value: 0.0, min: 0.0, max: 6.28318, caption: "Phase", hint: "Phase offset added inside every octave's generator." },
+    phase: #{ value: 0.0, min: 0.0, max: 6.28318, caption: "Phase", hint: "Shifts the waves of every layer." },
 };
 
 const INFO = #{ title: "Weierstrass Field", description: "A lacunary surface: a sum of octaves of a wave in x and y, each finer and fainter than the last, with its gradient for Hillshade's light.", gradient: true, coloring: "field_hillshade" };

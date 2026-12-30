@@ -11,7 +11,7 @@
 const PARAMS = #{
     p_grow: #{
         value: 0.3, min: 0.01, max: 1.0, caption: "Growth probability",
-        hint: "Chance an eligible empty site is occupied each step. Lower values are closer to the sequential Eden process and take proportionally longer; at 1.0 the cluster is a diamond, because every front site fires at once.",
+        hint: "The chance that an open site is filled each step. Low values grow slowly and naturally; 1 grows a diamond.",
     },
 };
 const INFO = #{

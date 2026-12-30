@@ -13,32 +13,32 @@ const PARAMS = #{
     pow: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Power",
-        hint: "Sign-preserving power exponent applied to each input axis.",
+        hint: "How strongly points are bent before the curl.",
     },
     c1: #{
         value: -0.01, min: -10.0, max: 10.0, free: true,
         caption: "C1",
-        hint: "Linear-term coefficient in the curl warp.",
+        hint: "How strongly the curl pulls.",
     },
     c2: #{
         value: 0.03, min: -10.0, max: 10.0, free: true,
         caption: "C2",
-        hint: "Quadratic-term coefficient in the curl warp.",
+        hint: "How strongly the curl bends.",
     },
     sx: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "SX",
-        hint: "Spread function exponent for the X component.",
+        hint: "How far the result spreads along X.",
     },
     sy: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "SY",
-        hint: "Spread function exponent for the Y component.",
+        hint: "How far the result spreads along Y.",
     },
     dc: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "DC",
-        hint: "Color drift amount. Preserved as a parameter for preset compatibility, but the actual color write was dropped during the port (see module header).",
+        hint: "Does nothing. Kept so old flames load.",
     },
 };
 

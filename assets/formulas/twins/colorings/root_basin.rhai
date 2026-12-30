@@ -7,22 +7,22 @@ const PARAMS = #{
     roots: #{
         value: 3.0, min: 2.0, max: 12.0,
         caption: "Root count",
-        hint: "Number of basins to bucket the final angle into - match the formula's power.",
+        hint: "How many regions there are. Match the formula's power.",
     },
     speed: #{
         value: 0.01, min: 0.0, max: 0.2,
         caption: "Speed shading",
-        hint: "Palette offset per iteration of convergence time, shading within each basin.",
+        hint: "How much each basin is shaded by how quickly its points settle. 0 is flat.",
     },
     key: #{
         value: 0, choices: ["Angle buckets", "General"],
         caption: "Basin key",
-        hint: "0: Angle buckets - the true basin index, but only when the roots are evenly spaced on a circle (z^p - 1). 1: General - folds in log|z| so roots that share an angle still separate; use it for every other function.",
+        hint: "How the pixels' roots are told apart.\nAngle buckets: By direction. Right when the roots sit evenly on a circle, as for z^p - 1.\nGeneral: By direction and size. Use it for every other function.",
     },
     key_scale: #{
         value: 0.25, min: -2.0, max: 2.0,
         caption: "Key scale",
-        hint: "How strongly the General key weighs log|z| against the angle. Tune until neighboring basins stop sharing a color.",
+        hint: "Adjust until neighboring regions have different colors. For the General key.",
     },
 };
 

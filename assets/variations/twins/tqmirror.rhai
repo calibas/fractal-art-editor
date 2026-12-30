@@ -16,47 +16,47 @@ const PARAMS = #{
     a: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Y threshold for the central-region diagonal-mirror branch.",
+        hint: "How large the mirrored region is.",
     },
     b: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "X offset added to the central-region's right-side gate.",
+        hint: "Moves the right edge of the middle region.",
     },
     c: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "Y offset added to the central-region's top-side gate.",
+        hint: "Moves the top edge of the middle region.",
     },
     d: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "D",
-        hint: "X offset added to the outer-boundary swap gate.",
+        hint: "Moves the outer edge along X.",
     },
     e: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "E",
-        hint: "Y offset added to the outer-boundary swap gate.",
+        hint: "Moves the outer edge along Y.",
     },
     f: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "F",
-        hint: "Additive X shift in the third-quadrant branch (scaled by weight).",
+        hint: "Moves one quarter of the picture along X.",
     },
     g: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "G",
-        hint: "Additive Y shift in the third-quadrant branch.",
+        hint: "Moves one quarter of the picture along Y.",
     },
     h: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "H",
-        hint: "Scale factor on the central-region diagonal-mirror output.",
+        hint: "The size of the mirrored middle.",
     },
     type: #{
         value: false,
         caption: "Type",
-        hint: "When on, pass the input through. When off, swap (x ↔ y).",
+        hint: "On keeps X and Y; Off swaps them.",
     },
 };
 

@@ -12,62 +12,62 @@ const PARAMS = #{
     q_ode01: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Q ODE 01",
-        hint: "Constant term on X output.",
+        hint: "Moves X. One of twelve numbers that shape the flow.",
     },
     q_ode02: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Q ODE 02",
-        hint: "x linear coefficient on X output.",
+        hint: "How much X changes X. One of twelve numbers that shape the flow.",
     },
     q_ode03: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Q ODE 03",
-        hint: "x² coefficient on X output.",
+        hint: "How much X squared changes X. One of twelve numbers that shape the flow.",
     },
     q_ode04: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Q ODE 04",
-        hint: "xy coefficient on X output.",
+        hint: "How much X times Y changes X. One of twelve numbers that shape the flow.",
     },
     q_ode05: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Q ODE 05",
-        hint: "y linear coefficient on X output.",
+        hint: "How much Y changes X. One of twelve numbers that shape the flow.",
     },
     q_ode06: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Q ODE 06",
-        hint: "y² coefficient on X output.",
+        hint: "How much Y squared changes X. One of twelve numbers that shape the flow.",
     },
     q_ode07: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Q ODE 07",
-        hint: "Constant term on Y output.",
+        hint: "Moves Y. One of twelve numbers that shape the flow.",
     },
     q_ode08: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Q ODE 08",
-        hint: "x linear coefficient on Y output.",
+        hint: "How much X changes Y. One of twelve numbers that shape the flow.",
     },
     q_ode09: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Q ODE 09",
-        hint: "x² coefficient on Y output.",
+        hint: "How much X squared changes Y. One of twelve numbers that shape the flow.",
     },
     q_ode10: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Q ODE 10",
-        hint: "xy coefficient on Y output.",
+        hint: "How much X times Y changes Y. One of twelve numbers that shape the flow.",
     },
     q_ode11: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Q ODE 11",
-        hint: "y linear coefficient on Y output.",
+        hint: "How much Y changes Y. One of twelve numbers that shape the flow.",
     },
     q_ode12: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Q ODE 12",
-        hint: "y² coefficient on Y output.",
+        hint: "How much Y squared changes Y. One of twelve numbers that shape the flow.",
     },
 };
 

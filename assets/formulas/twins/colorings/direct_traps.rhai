@@ -9,42 +9,42 @@ const PARAMS = #{
     shape: #{
         value: 1, choices: ["Point", "Ring", "Cross", "Hypercross", "Diamond", "Box", "Astroid", "Lines"],
         caption: "Trap shape",
-        hint: "The shape each iterate is measured against, at the origin: a point (beads), a ring of the given radius (overlapping scales), the axes' cross, the cross with its diagonals, diamond and square contours, a four-pointed astroid, or the real axis alone (horizontal bands).",
+        hint: "The shape each step of the orbit is compared with: point draws beads, ring draws overlapping scales, lines draws horizontal bands.",
     },
     radius: #{
         value: 1.0, min: 0.01, max: 4.0,
         caption: "Ring radius",
-        hint: "The ring's radius (the other shapes do not use it).",
+        hint: "The size of the ring. For Ring only.",
     },
     threshold: #{
         value: 0.0597, min: 0.0, max: 4.0,
         caption: "Threshold",
-        hint: "How near an iterate must come to paint. 0 takes the shape's own default, calibrated so every shape paints about the same share of a frame: point 0.6, ring 0.078, cross 0.1, hypercross 0.074, diamond 0.8, box 0.55, astroid 1.06, lines 0.127.",
+        hint: "How near the orbit must come to paint. 0 uses the value that suits the shape.",
     },
     opacity: #{
         value: 0.45, min: 0.0, max: 1.0,
         caption: "Opacity",
-        hint: "How strongly each near miss paints, before its feathering by closeness. A Screen cross is held to 0.15, where it would otherwise blow out to white.",
+        hint: "How strongly each near pass paints. Lower it when the picture washes out.",
     },
     blend: #{
         value: 2, choices: ["Normal", "Multiply", "Screen", "Overlay", "Min", "Add"],
         caption: "Blend",
-        hint: "How each sample merges with the color so far: Screen brightens (start from black), Multiply darkens (start from white), Overlay does both, Min clamps, Add lifts by the same amount everywhere, Normal replaces.",
+        hint: "How each pass mixes with the color so far.\nNormal: Covers it.\nMultiply: Darkens. Start from white.\nScreen: Brightens. Start from black.\nOverlay: Darkens the darks and brightens the lights.\nMin: Keeps the darker of the two.\nAdd: Brightens by the same amount everywhere.",
     },
     order: #{
         value: 0, choices: ["Bottom up", "Top down"],
         caption: "Order",
-        hint: "Bottom up: each near miss goes over the ones before it. Top down: the earliest stays on top.",
+        hint: "Which passes end up on top: the latest (Bottom up) or the earliest (Top down).",
     },
     start: #{
         value: 0, choices: ["Black", "White"],
         caption: "Start",
-        hint: "The color the samples land on, where no near miss paints.",
+        hint: "The color that is painted on.",
     },
     transform: #{
         value: 0, choices: ["Linear", "Square root", "Log", "S-curve"],
         caption: "Curve",
-        hint: "A curve on the closeness before it picks the sample and its feathering.",
+        hint: "How the paint fades away from the shape.",
     },
 };
 

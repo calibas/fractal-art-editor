@@ -12,10 +12,10 @@
 // `INFO.radius` is the ball the set lies in: the march starts there.
 
 const PARAMS = #{
-    scale: #{ value: 2.0, min: 1.05, max: 4.0, caption: "Scale", hint: "How much each iteration enlarges space after the folds" },
-    min_radius: #{ value: 0.5, min: 0.0, max: 2.0, caption: "Minimum Radius", hint: "Inside this radius the sphere fold scales linearly" },
-    fixed_radius: #{ value: 1.0, min: 0.1, max: 3.0, caption: "Fixed Radius", hint: "The radius the sphere fold inverts in" },
-    fold_limit: #{ value: 1.0, min: 0.1, max: 3.0, caption: "Folding Limit", hint: "Where the box fold reflects each axis" },
+    scale: #{ value: 2.0, min: 1.05, max: 4.0, caption: "Scale", hint: "How much each step enlarges space. 2 is the classic box, and -1.5 the classic inside-out one." },
+    min_radius: #{ value: 0.5, min: 0.0, max: 2.0, caption: "Minimum Radius", hint: "How round the smallest hollows are. Smaller gives deeper, finer ones." },
+    fixed_radius: #{ value: 1.0, min: 0.1, max: 3.0, caption: "Fixed Radius", hint: "How large the round hollows are." },
+    fold_limit: #{ value: 1.0, min: 0.1, max: 3.0, caption: "Folding Limit", hint: "Where the sides are folded in. 1 is the classic box." },
 };
 
 // The ball at scale 2: 2 L (s + 1) / (s - 1), times the root of 3.

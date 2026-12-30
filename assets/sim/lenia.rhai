@@ -16,15 +16,15 @@
 const PARAMS = #{
     radius: #{
         value: 13.0, min: 4.0, max: 32.0, caption: "Kernel radius (R)",
-        hint: "Half-width of the ring, in cells — it sets the size of everything the rule builds. Cost grows as R²: 729 taps a cell at 13, 4,225 at 32.",
+        hint: "How far each cell looks, in cells: the size of everything that lives here. Doubling it takes four times as long.",
     },
     mu: #{
         value: 0.15, min: 0.0, max: 0.5, caption: "μ (growth center)",
-        hint: "The neighborhood average a cell is rewarded for having. Higher values need a denser neighborhood to survive.",
+        hint: "How crowded a cell likes it. Higher needs more neighbors to live.",
     },
     sigma: #{
         value: 0.015, min: 0.001, max: 0.1, caption: "σ (growth width)",
-        hint: "How forgiving that reward is, and the parameter that decides whether there is anything to look at — measured, 0.015 gives a living field and 0.03 upward freezes into saturated blobs.",
+        hint: "How forgiving the rule is. 0.015 stays alive; from about 0.03 the picture freezes into blobs.",
     },
 };
 const INFO = #{

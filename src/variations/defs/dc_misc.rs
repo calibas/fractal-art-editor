@@ -56,12 +56,12 @@ pub static DC_CYLINDER: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::NeedsTransform, Feature::WritesColor, Feature::AlwaysZ],
     parameters: &[
-        param!("offset", "Offset", unlimited_float, 0.0, -10.0, 10.0, "Color-projection offset. Init precomputes `offset · π` for parity (unused) and the raw `offset` is added to the projection."),
-        param!("angle", "Angle", unlimited_radians, 0.0, -10.0, 10.0, "Color-projection rotation angle. Init precomputes `cos(angle)` and `sin(angle)`."),
-        param!("scale", "Scale", unlimited_float, 0.5, -10.0, 10.0, "Color-projection scale. Init precomputes `1/scale` (with zero-guard)."),
-        param!("x", "X", unlimited_float, 0.125, -10.0, 10.0, "X-axis output scale (multiplies the `sin(x + rr·sin(a))` term)."),
-        param!("y", "Y", unlimited_float, 0.125, -10.0, 10.0, "Y-axis output scale (multiplies the input Y in the output)."),
-        param!("blur", "Blur", unlimited_float, 1.0, -10.0, 10.0, "Gaussian blur amplitude — multiplies the sum-of-4-uniforms approximation."),
+        param!("offset", "Offset", unlimited_float, 0.0, -10.0, 10.0, "Moves the colors."),
+        param!("angle", "Angle", unlimited_radians, 0.0, -10.0, 10.0, "Turns the direction the colors run in."),
+        param!("scale", "Scale", unlimited_float, 0.5, -10.0, 10.0, "How tightly the colors are packed."),
+        param!("x", "X", unlimited_float, 0.125, -10.0, 10.0, "How wide the picture is."),
+        param!("y", "Y", unlimited_float, 0.125, -10.0, 10.0, "How tall the picture is."),
+        param!("blur", "Blur", unlimited_float, 1.0, -10.0, 10.0, "How strong the blur is."),
     ],
     // 4 init slots (6..10):
     //   6: ldcs = 1/scale
@@ -175,12 +175,12 @@ pub static DC_CYLINDER2: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::NeedsTransform, Feature::WritesColor, Feature::AlwaysZ],
     parameters: &[
-        param!("offset", "Offset", unlimited_float, 0.0, -10.0, 10.0, "Color-projection offset. Init precomputes `offset · π` for parity (unused) and the raw `offset` is added to the projection."),
-        param!("angle", "Angle", unlimited_radians, 0.0, -10.0, 10.0, "Color-projection rotation angle. Init precomputes `cos(angle)` and `sin(angle)`."),
-        param!("scale", "Scale", unlimited_float, 0.5, -10.0, 10.0, "Color-projection scale. Init precomputes `1/scale` (with zero-guard)."),
-        param!("x", "X", unlimited_float, 0.125, -10.0, 10.0, "X-axis output scale (multiplies the `sin(x + rr·sin(a))` term)."),
-        param!("y", "Y", unlimited_float, 0.125, -10.0, 10.0, "Y-axis output scale (multiplies the input Y in the output)."),
-        param!("blur", "Blur", unlimited_float, 1.0, -10.0, 10.0, "Gaussian blur amplitude — multiplies the sum-of-4-uniforms approximation."),
+        param!("offset", "Offset", unlimited_float, 0.0, -10.0, 10.0, "Moves the colors."),
+        param!("angle", "Angle", unlimited_radians, 0.0, -10.0, 10.0, "Turns the direction the colors run in."),
+        param!("scale", "Scale", unlimited_float, 0.5, -10.0, 10.0, "How tightly the colors are packed."),
+        param!("x", "X", unlimited_float, 0.125, -10.0, 10.0, "How wide the picture is."),
+        param!("y", "Y", unlimited_float, 0.125, -10.0, 10.0, "How tall the picture is."),
+        param!("blur", "Blur", unlimited_float, 1.0, -10.0, 10.0, "How strong the blur is."),
     ],
     init_param_count: 4,
     wgsl_init: Some(r#"
@@ -288,8 +288,8 @@ pub static DC_TRIANGLE: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::NeedsTransform, Feature::WritesColor],
     parameters: &[
-        param!("scatter_area", "Scatter Area", unlimited_float, 0.0, -1.0, 1.0, "Random scatter amount applied to points outside the triangle. Clamped to `[-1, 1]` internally."),
-        param!("zero_edges", "Zero Edges", bool, false, "When on, out-of-triangle points collapse to the origin. When off, they scatter by `scatter_area`."),
+        param!("scatter_area", "Scatter Area", unlimited_float, 0.0, -1.0, 1.0, "How far points outside the triangle are scattered."),
+        param!("zero_edges", "Zero Edges", bool, false, "Gathers points outside the triangle at the center. Off, they are scattered."),
     ],
     init_param_count: 1,
     wgsl_init: Some(r#"

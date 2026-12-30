@@ -11,22 +11,22 @@ const PARAMS = #{
     r: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "R",
-        hint: "Magnitude of the complex exponent.",
+        hint: "How strongly the picture is bent.",
     },
     d: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "D",
-        hint: "Logarithmic argument scaling. Negative values are absorbed via `-log(-d)`.",
+        hint: "How strongly the distance from the center counts.",
     },
     divisor: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Divisor",
-        hint: "Number of rotational branches.",
+        hint: "How many arms there are.",
     },
     spread: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Spread",
-        hint: "Logarithmic spread of the random angle perturbation.",
+        hint: "How far the arms are spread.",
     },
 };
 

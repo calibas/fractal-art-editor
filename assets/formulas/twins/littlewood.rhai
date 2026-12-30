@@ -7,10 +7,10 @@ const PARAMS = #{
     digit_set: #{
         value: 0,
         caption: "Digit set",
-        hint: "0: {+1,-1} (Littlewood), 1: {0,+1,-1}, 2: {+1,-1,+i,-i}.",
+        hint: "Which numbers the polynomials are made of. More of them give a denser picture.",
         choices: ["{+1,-1} (Littlewood)", "{0,+1,-1}", "{+1,-1,+i,-i}"],
     },
-    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "The squared radius past which a pixel has escaped" },
+    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "How far a point may go before it has escaped. Raise it for smoother colors." },
 };
 
 const INFO = #{ title: "Littlewood", description: "The pixel is a lambda; each step `w -> lambda w + d` adds whichever digit d of the chosen set leaves w smallest, and lambda belongs to the root cloud when w stays bounded.", center: complex(0.0, 0.0), maxiter: 48 };

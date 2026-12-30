@@ -13,32 +13,32 @@ const PARAMS = #{
     a: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "x² weight in the second power term.",
+        hint: "How much X counts in the second part of the shape.",
     },
     b: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "y² weight in the first power term.",
+        hint: "How much Y counts in the first part of the shape.",
     },
     effect: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Effect",
-        hint: "Scale on the final radial-warp magnitude.",
+        hint: "How strong the effect is.",
     },
     warp: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Warp",
-        hint: "Power exponent for both radial terms.",
+        hint: "How strongly the distance from the center is bent.",
     },
     rmin: #{
         value: -0.24, min: -100.0, max: 100.0, free: true,
         caption: "R min",
-        hint: "Lower clamp on the radial-warp magnitude.",
+        hint: "The least that points are moved.",
     },
     rmax: #{
         value: 100.0, min: -1000.0, max: 1000.0, free: true,
         caption: "R max",
-        hint: "Upper clamp on the radial-warp magnitude.",
+        hint: "The most that points are moved.",
     },
 };
 

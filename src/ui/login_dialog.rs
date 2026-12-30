@@ -264,7 +264,7 @@ fn render_sign_in_form(
         #[cfg(not(target_arch = "wasm32"))]
         {
             ui.add_space(4.0);
-            ui.checkbox(&mut state.remember_me, t!("login.remember_me"));
+            ui.checkbox(&mut state.remember_me, t!("login.remember_me")).on_hover_text(t!("login.remember_me_tip"));
         }
 
         ui.add_space(8.0);
@@ -312,7 +312,7 @@ fn render_register_form(
 
         // Display name field
         ui.horizontal(|ui| {
-            ui.label(t!("login.display_name"));
+            ui.label(t!("login.display_name")).on_hover_text(t!("login.display_name_tip"));
             let r = ui.add(
                 egui::TextEdit::singleline(&mut state.reg_display_name)
                     .desired_width(200.0)

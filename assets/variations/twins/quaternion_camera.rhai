@@ -11,52 +11,52 @@ const PARAMS = #{
     cam_x: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "Camera X",
-        hint: "4D eye position, x/i component (subtracted from the point before rotation/projection).",
+        hint: "Moves the camera along X.",
     },
     cam_y: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "Camera Y",
-        hint: "4D eye position, y/j component.",
+        hint: "Moves the camera along Y.",
     },
     cam_z: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "Camera Z",
-        hint: "4D eye position, z/k component.",
+        hint: "Moves the camera along Z.",
     },
     cam_w: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "Camera W",
-        hint: "4D eye position along the 4th axis — THE slider this variation exists for. Sweep it to fly through the object in w; with Perspective > 0, parts you pass are clipped away like a real fly-through.",
+        hint: "Moves the camera through the fourth dimension. Animate it to fly through the shape.",
     },
     rot_xw: #{
         value: 0.0, min: -3.1416, max: 3.1416, free: true, type: "radians",
         caption: "Rotate XW",
-        hint: "Rotation of the (x, w) plane — turns the view into the 4th dimension (a '4D yaw'). The ordinary xy/xz/yz rotations belong to the engine's 3D camera.",
+        hint: "Turns the view into the fourth dimension.",
     },
     rot_yw: #{
         value: 0.0, min: -3.1416, max: 3.1416, free: true, type: "radians",
         caption: "Rotate YW",
-        hint: "Rotation of the (y, w) plane (a '4D pitch').",
+        hint: "Turns the view into the fourth dimension, with Y.",
     },
     rot_zw: #{
         value: 0.0, min: -3.1416, max: 3.1416, free: true, type: "radians",
         caption: "Rotate ZW",
-        hint: "Rotation of the (z, w) plane.",
+        hint: "Turns the view into the fourth dimension, with Z.",
     },
     persp: #{
         value: 1.0, min: 0.0, max: 4.0,
         caption: "Perspective",
-        hint: "4D perspective strength: p' = xyz / (1 - persp*w) after the eye transform — a pinhole on the w axis. 0 = orthographic (drop w). Higher = stronger w-foreshortening and a closer eye; points behind the eye are hidden.",
+        hint: "How strongly the fourth dimension shrinks what is farther away. 0 is flat; higher hides what is behind the camera.",
     },
     w_depth: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "W to Depth",
-        hint: "Shear the camera-space w into the plotted DEPTH: z' = z + w_depth*w (before the perspective divide). This hands w to the engine's entire per-sample depth stack — DoF blur, depth fog, far-density fade, depth-density compensation — so their existing View-panel sliders become 4th-dimension effects: w-driven blur, w-driven dimming/fade. 0 = off.",
+        hint: "Turns the fourth dimension into depth, so blur, fog and fading follow it. 0 is off.",
     },
     model: #{
         value: 0, choices: ["Off", "Poincaré H3", "Half-Space H3", "Poincaré H4", "Half-Space H4"],
         caption: "Hyperbolic Model",
-        hint: "Hyperbolic model conversion applied BEFORE the eye/rotation/projection pipeline. Feed it Beltrami–Klein coordinates (the honeycomb variations' Klein projection — Klein is information-preserving, so the camera can re-derive any model from it). H3 modes convert xyz and pass w through; H4 modes convert the full (xyz, w) 4-ball — Half-Space H4 puts the height in w, ready for the pinhole and W-to-Depth stages. Off = plain 4D camera.",
+        hint: "For the honeycombs with their Beltrami–Klein projection: shows them in another model. Poincaré is a ball, Half-Space sits above a floor.",
     },
 };
 

@@ -11,22 +11,22 @@ const PARAMS = #{
     x: #{
         value: 0.25, min: -5.0, max: 5.0, free: true,
         caption: "X",
-        hint: "Border push offset in one direction.",
+        hint: "How far the borders are pushed along X.",
     },
     y: #{
         value: 0.25, min: -5.0, max: 5.0, free: true,
         caption: "Y",
-        hint: "Border push offset in the other direction.",
+        hint: "How far the borders are pushed along Y.",
     },
     px: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "PX",
-        hint: "Linear pass-through scaling for X — adds a fraction of the input X to the output.",
+        hint: "Mixes in some of the original X.",
     },
     py: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "PY",
-        hint: "Linear pass-through scaling for Y.",
+        hint: "Mixes in some of the original Y.",
     },
 };
 

@@ -10,17 +10,17 @@ const PARAMS = #{
     a: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Coefficient on `|x|` — controls the fold strength.",
+        hint: "How sharp the fold is.",
     },
     b: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "Coefficient scaling X to the Y output.",
+        hint: "How much X moves points up or down.",
     },
     c: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "Constant offset added to X output.",
+        hint: "Moves the picture along X.",
     },
 };
 

@@ -170,13 +170,13 @@ fn render_post_symmetry_section(
     egui::ComboBox::from_label(t!("view.post_symmetry_type").as_ref())
         .selected_text(type_label)
         .show_ui(ui, |ui| {
-            for (ty, lbl) in [
-                (PostSymmetryType::None, t!("view.post_symmetry_none")),
-                (PostSymmetryType::XAxis, t!("view.post_symmetry_x_axis")),
-                (PostSymmetryType::YAxis, t!("view.post_symmetry_y_axis")),
-                (PostSymmetryType::Point, t!("view.post_symmetry_point")),
+            for (ty, key) in [
+                (PostSymmetryType::None, "view.post_symmetry_none"),
+                (PostSymmetryType::XAxis, "view.post_symmetry_x_axis"),
+                (PostSymmetryType::YAxis, "view.post_symmetry_y_axis"),
+                (PostSymmetryType::Point, "view.post_symmetry_point"),
             ] {
-                if ui.selectable_label(current_ty == ty, lbl).clicked() && current_ty != ty {
+                if super::choice(ui, current_ty == ty, t!(key), &format!("{key}_tip")).clicked() && current_ty != ty {
                     let _ = config_manager.update_param(
                         ConfigPath::PostSymmetryType,
                         (ty.as_u32() as i32).into(),

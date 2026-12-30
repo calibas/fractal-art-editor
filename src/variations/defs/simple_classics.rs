@@ -176,7 +176,7 @@ pub static FUNNEL: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("effect", "Effect", int, 8.0, -100.0, 100.0, "Added (times π) to sec(x) and sec(y) before they scale tanh of each axis. Higher = more horizontal/vertical bias."),
+        param!("effect", "Effect", int, 8.0, -100.0, 100.0, "How strongly the picture is stretched along its axes."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -304,8 +304,8 @@ pub static PERSPECTIVE: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("angle", "Angle", unlimited_float, 0.62, -10.0, 10.0, "Tilt of the projection plane (in units of π/2). 0 = parallel (no perspective); 1 = perpendicular."),
-        param!("dist", "Dist", unlimited_float, 2.2, -10.0, 10.0, "Viewing distance from the projection plane. Larger = milder perspective effect."),
+        param!("angle", "Angle", unlimited_float, 0.62, -10.0, 10.0, "How far the picture is tilted away from you, in quarter turns. 0 is flat."),
+        param!("dist", "Dist", unlimited_float, 2.2, -10.0, 10.0, "How far away the picture is seen from. Farther gives a milder perspective."),
     ],
     // 2 derived values at slots 2..4:
     //   2: vsin  = sin(angle · π/2)
@@ -373,8 +373,8 @@ pub static LINE: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::NeedsTransform, Feature::AlwaysZ],
     parameters: &[
-        param!("delta", "Delta", unlimited_float, 0.0, -10.0, 10.0, "Azimuthal angle of the line direction (in units of π)."),
-        param!("phi", "Phi", unlimited_float, 0.0, -10.0, 10.0, "Polar angle of the line direction (in units of π). When `δ = φ = 0`, the line projects onto the X axis."),
+        param!("delta", "Delta", unlimited_float, 0.0, -10.0, 10.0, "Which way the line points around the center, in half turns."),
+        param!("phi", "Phi", unlimited_float, 0.0, -10.0, 10.0, "How far the line leans out of the picture, in half turns."),
     ],
     init_param_count: 0,
     wgsl_init: None,

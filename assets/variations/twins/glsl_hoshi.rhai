@@ -14,37 +14,37 @@ const PARAMS = #{
     density_pixels: #{
         value: 1000000, min: 100, max: 10000000, free: true,
         caption: "Density Pixels",
-        hint: "Discrete grid resolution.",
+        hint: "How fine the picture is. Lower shows square pixels.",
     },
     seed: #{
         value: 100000, min: 0, max: 1000000, free: true,
         caption: "Seed",
-        hint: "JWildfire CPU-only — set `time` directly.",
+        hint: "Does nothing here. Set Time instead. Kept so JWildfire flames load.",
     },
     time: #{
         value: 10.0, min: 0.0001, max: 10000.0, free: true, exponential: false,
         caption: "Time",
-        hint: "Animation parameter. Drives per-iteration rotation angles. Avoid 0 — `10/time` divides by it. Clamped to ≥ 1e-4 at runtime.",
+        hint: "Turns the pattern's layers.",
     },
     steps: #{
         value: 28, min: 1, max: 50, free: true,
         caption: "Steps",
-        hint: "Iteration count. **GPU-clamped to ≤ 50.** Default 28.",
+        hint: "How detailed the pattern is. Higher is slower. Above 50 acts as 50.",
     },
     scale: #{
         value: 1.25, min: 0.0, max: 5.0, free: true,
         caption: "Scale",
-        hint: "Per-iteration scale multiplier applied after the fold.",
+        hint: "How much each fold enlarges the pattern.",
     },
     translate: #{
         value: 1.5, min: -5.0, max: 5.0, free: true,
         caption: "Translate",
-        hint: "Per-iteration translation along both x and y (applied as `p -= vec2(translate, translate)` after scaling).",
+        hint: "How far each fold moves the pattern.",
     },
     gradient: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Gradient",
-        hint: "JWildfire color output mode. **Only mode 0 honored.**",
+        hint: "Does nothing here. Kept so JWildfire flames load.",
     },
 };
 

@@ -13,19 +13,19 @@
 const PARAMS = #{
     a: #{
         value: 0.1, min: 0.0, max: 1.0, caption: "a",
-        hint: "Supply of u. With b it fixes the uniform state at u = a + b.",
+        hint: "How much of the first material is supplied.",
     },
     b: #{
         value: 0.9, min: 0.0, max: 2.0, caption: "b",
-        hint: "Supply of v. The a:b ratio decides whether spots or gaps form.",
+        hint: "How much of the second material is supplied. With a, it decides between spots and gaps.",
     },
     diffusion_u: #{
         value: 1.0, min: 0.0, max: 4.0, caption: "Diffusion u",
-        hint: "Spread of the activator.",
+        hint: "How far the activator spreads.",
     },
     diffusion_v: #{
         value: 40.0, min: 0.0, max: 80.0, caption: "Diffusion v",
-        hint: "Spread of the inhibitor; about 40x the activator's for spots. Scaling BOTH rates together grows the features — measured, 16x the rates gives 4.6x the wavelength, and costs proportionally more steps.",
+        hint: "How far the inhibitor spreads. About 40 times the activator's gives spots; raise both together for larger features, which need more steps.",
     },
 };
 const INFO = #{

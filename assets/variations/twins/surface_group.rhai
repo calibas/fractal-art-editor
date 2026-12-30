@@ -11,52 +11,52 @@ const PARAMS = #{
     bend_re: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "Bend re",
-        hint: "Real part added to the pairing translation length c = arccosh(cot π/8). 0 is the exact genus-2 octagon group; nonzero changes the octagon's side length (the corners no longer close up exactly — cone-angle shear in the tiling).",
+        hint: "Changes the tiles' size. 0 makes the octagons fit exactly; other values shear them.",
     },
     bend_im: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "Bend im",
-        hint: "Imaginary part of the pairing translation — the quasi-Fuchsian-style bend into SL(2,ℂ). 0 keeps the group Fuchsian (limit set a round circle); small values fragment the boundary into fractal quasi-circle dust while the interior tiling shears. Large values leave discreteness entirely — wilder, denser orbits.",
+        hint: "Breaks up the edge. 0 keeps it a circle, small values turn it into fractal dust, and large ones run wild.",
     },
     size: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Size",
-        hint: "Radius of the Poincaré disk in world units.",
+        hint: "The size of the disc.",
     },
     steps: #{
         value: 2, min: 1, max: 8,
         caption: "Steps",
-        hint: "Group elements applied per call (backtrack-avoiding random walk).",
+        hint: "How many moves each point makes. More shows finer detail near the edge.",
     },
     seed: #{
         value: 0, choices: ["Input", "Vertices", "Edges", "Faces"],
         caption: "Seed",
-        hint: "What the walk stamps through the tiling: the incoming flame measure, the octagon's vertex orbit (8 corners, one orbit), its edge skeleton, or face-fan fragments.",
+        hint: "What is repeated through the tiling.\nInput: The flame itself.\nVertices: A dot at each corner.\nEdges: The octagons' outlines.\nFaces: The octagons, filled.",
     },
     thickness: #{
         value: 0.0, min: 0.0, max: 2.0,
         caption: "Thickness",
-        hint: "Seed modes: geodesic tangent-space offset by exact hyperbolic distance — balls, tubes, slabs of uniform hyperbolic radius.",
+        hint: "Turns dots into balls, edges into tubes and faces into slabs. Not for Input.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Generator", "Steps"],
         caption: "Color Mode",
-        hint: "Direct-color source (needs the transform's Direct Color > 0). Generator: each of the 8 side-pairings has its own palette position, blended through a persistent register at Color Speed. Steps: palette cycles with the walk depth since the last reseed (wraps, so deep levels stay distinct).",
+        hint: "What colors the tiling. Needs the transform's Direct Color above 0.\nGenerator: Each of the eight moves has its own color, mixed at Color Speed.\nSteps: How far from the start a tile is, repeating the palette.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 8.0,
         caption: "Color Scale",
-        hint: "Palette-index multiplier for the color modes.",
+        hint: "How far apart the colors are.",
     },
     color_speed: #{
         value: 0.5, min: 0.0, max: 1.0,
         caption: "Color Speed",
-        hint: "Generator mode: pull strength toward each pairing's palette position. Steps mode: palette advance per reflection (cyclic — wraps instead of saturating).",
+        hint: "How fast the colors change: for Generator, how quickly they mix; for Steps, how far the palette moves with each step.",
     },
     space: #{
         value: 0, choices: ["Euclidean", "Hyperbolic H3"],
         caption: "Space",
-        hint: "3D render mode only. Euclidean: the disk tiling in the xy plane (z passes through). Hyperbolic H3: the Poincaré extension — seeds plant on the hemisphere dome over the unit circle, draping the octagon tiling over a curved dome; bent (complex) groups act genuinely 3-dimensionally.",
+        hint: "3D only.\nEuclidean: The flat tiling.\nHyperbolic H3: The tiling draped over a dome.",
     },
 };
 

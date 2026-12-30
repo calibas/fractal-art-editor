@@ -10,22 +10,22 @@ const PARAMS = #{
     sides: #{
         value: 5, min: -10, max: 10, free: true,
         caption: "Sides",
-        hint: "Number of sides of the polygon (e.g. 5 = pentagon, 6 = hexagon).",
+        hint: "How many sides the polygon has.",
     },
     power: #{
         value: 3.0, min: -2.0, max: 20.0, free: true,
         caption: "Power",
-        hint: "Radial exponent. Stretches or compresses the polygon shape outward.",
+        hint: "How far the polygon is stretched outward.",
     },
     circle: #{
         value: 1.0, min: -20.0, max: 20.0, free: true,
         caption: "Circle",
-        hint: "Blend between polygon and circle. 0 = pure circle, higher = sharper corners.",
+        hint: "How sharp the corners are. 0 is a circle.",
     },
     corners: #{
         value: 2.0, min: -20.0, max: 20.0, free: true,
         caption: "Corners",
-        hint: "Horizontal output offset. Useful for tiling the polygon outward.",
+        hint: "Moves the picture sideways.",
     },
 };
 

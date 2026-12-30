@@ -9,9 +9,9 @@
 // it leaves the bailout's circle is the picture.
 
 const PARAMS = #{
-    h: #{ value: 0.739, min: 0.0, max: 1.0, caption: "h", hint: "The step (Fractint's first parameter), 0 to 1" },
-    p: #{ value: 0.739, min: 0.0, max: 1.0, caption: "p", hint: "The scheme's weight (Fractint's second parameter), 0 to 1" },
-    bailout: #{ value: 256.0, min: 4.0, caption: "Bailout", hint: "The squared radius past which a pixel has escaped (Fractint's 256)" },
+    h: #{ value: 0.739, min: 0.0, max: 1.0, caption: "h", hint: "The size of each step, from 0 to 1." },
+    p: #{ value: 0.739, min: 0.0, max: 1.0, caption: "p", hint: "How the steps are blended, from 0 to 1." },
+    bailout: #{ value: 256.0, min: 4.0, caption: "Bailout", hint: "How far a point may go before it has escaped." },
 };
 
 const INFO = #{ title: "Volterra-Lotka", center: complex(3.0, 2.25), magn: 0.8888888888888888, maxiter: 150 };

@@ -11,17 +11,17 @@ const PARAMS = #{
     high: #{
         value: 1.0, min: -3.0, max: 3.0, free: true,
         caption: "High",
-        hint: "Outer radius - how far the bumps reach at their peaks.",
+        hint: "How far out the bumps reach.",
     },
     low: #{
         value: 1.0, min: -3.0, max: 3.0, free: true,
         caption: "Low",
-        hint: "Inner radius - how close the bumps recede in the troughs.",
+        hint: "How far in the bumps go.",
     },
     waves: #{
         value: 6, min: 1, max: 20, free: true,
         caption: "Waves",
-        hint: "How many bumps go around the perimeter. More waves = finer-grained edge.",
+        hint: "How many bumps go around the edge.",
     },
 };
 

@@ -7,12 +7,12 @@ const PARAMS = #{
     size: #{
         value: 0.1, min: 1.0e-7, max: 10.0, free: true, exponential: false,
         caption: "Size",
-        hint: "Pixel cell size. Smaller = finer grid; larger = chunkier pixels.",
+        hint: "How large the pixels are.",
     },
     scale: #{
         value: 1.0, min: -20.0, max: 20.0, free: true,
         caption: "Scale",
-        hint: "How much each point can jitter within its cell. 0 = points snap to cell centers; 1 = points scatter across the cell.",
+        hint: "How far points scatter inside each pixel. 0 leaves one dot, 1 fills it.",
     },
 };
 

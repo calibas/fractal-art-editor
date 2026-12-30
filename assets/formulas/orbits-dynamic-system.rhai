@@ -11,12 +11,12 @@
 // settings carry from map to map.
 
 const PARAMS = #{
-    dt: #{ value: 0.1, caption: "Time step", hint: "How far each pass flows" },
-    a: #{ value: 1.0, caption: "a", hint: "How much the inner sine bends the flow" },
-    b: #{ value: 3.0, caption: "b", hint: "The inner sine's frequency" },
-    update: #{ value: 0, caption: "Update", choices: ["Both from the old point", "y first (Euler)"], hint: "Fractint's two orders: both parts from the old point, or y first and x from the new y (its negative time step)" },
-    size: #{ value: 3.4, min: 0.0, caption: "Size", hint: "The length the coloring reads as 1: the orbit, in the map's units, is divided by it before the coloring sees it" },
-    radius: #{ value: 1000.0, min: 0.0, caption: "Radius", hint: "An orbit that goes this far from the origin stops" },
+    dt: #{ value: 0.1, caption: "Time step", hint: "How far each step goes. Smaller draws smoother lines." },
+    a: #{ value: 1.0, caption: "a", hint: "How strongly the flow bends." },
+    b: #{ value: 3.0, caption: "b", hint: "How closely the bends are packed." },
+    update: #{ value: 0, caption: "Update", choices: ["Both from the old point", "y first (Euler)"], hint: "How each step moves a point. The two ways give different pictures." },
+    size: #{ value: 3.4, min: 0.0, caption: "Size", hint: "The size the coloring counts as 1. Raise it when the colors are all at one end." },
+    radius: #{ value: 1000.0, min: 0.0, caption: "Radius", hint: "How far a point may go before it is dropped." },
 };
 
 const INFO = #{

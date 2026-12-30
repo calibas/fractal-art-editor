@@ -75,27 +75,27 @@ pub static SUBFLAME_WF: VariationDef = VariationDef {
         // to u32 before indexing the metadata array. Range is the
         // current MAX_SUBFLAMES (8) — bumping the cap requires only
         // changing the constant in gpu/buffers.rs.
-        param!("subflame_id", "Subflame", int, 0.0, 0.0, 7.0, "Index into `FractalConfig.subflames` (0..MAX_SUBFLAMES-1). Selects which inner flame definition this variation iterates. Not really an enum — `MAX_SUBFLAMES` is a config-time constant in `gpu/buffers.rs` and the param range tracks it."),
+        param!("subflame_id", "Subflame", int, 0.0, 0.0, 7.0, "Which of the flame's subflames to draw."),
         // scale & angle: applied to the subflame's q INSIDE the
         // variation, before adding to FP. The sanctuary spec
         // recommends users go through the parent xform's post-affine
         // instead, but we keep these for round-trip fidelity with
         // existing JWildfire / Apophysis flame files that set them.
-        param!("scale", "Scale", unlimited_float, 1.0, -10.0, 10.0, "Scale factor applied to the subflame's per-step XY output (and Z output in 3D mode) before adding to the parent's accumulator. JWildfire's spec recommends using the parent xform's post-affine for this instead; the param is preserved for round-trip fidelity with files that set it."),
-        param!("angle", "Angle", angle, 0.0, "Rotation angle (degrees) applied to the subflame's XY output before adding to the parent's accumulator. Same round-trip-fidelity note as `scale`."),
-        param!("offset_x", "Offset X", unlimited_float, 0.0, -10.0, 10.0, "X translation added to the subflame's output after scale + rotation."),
-        param!("offset_y", "Offset Y", unlimited_float, 0.0, -10.0, 10.0, "Y translation."),
-        param!("offset_z", "Offset Z", unlimited_float, 0.0, -10.0, 10.0, "Z translation (3D mode only — added to the subflame's Z after `scale · q.z` and `colorscale_z · q.w`)."),
+        param!("scale", "Scale", unlimited_float, 1.0, -10.0, 10.0, "The size of the subflame. The transform's Post Affine does the same."),
+        param!("angle", "Angle", angle, 0.0, "Turns the subflame."),
+        param!("offset_x", "Offset X", unlimited_float, 0.0, -10.0, 10.0, "Moves the subflame along X."),
+        param!("offset_y", "Offset Y", unlimited_float, 0.0, -10.0, 10.0, "Moves the picture along Y."),
+        param!("offset_z", "Offset Z", unlimited_float, 0.0, -10.0, 10.0, "Moves the subflame along Z. 3D only."),
         // colorscale_z: multiplies the subflame's color scalar and
         // adds the product to the variation's z output. JWildfire's
         // `colorscale_wf`-style mechanism.
-        param!("colorscale_z", "Color Scale Z", unlimited_float, 0.0, -10.0, 10.0, "Multiplier applied to the subflame's color scalar (0..1) and added to the Z output. JWildfire's `colorscale_wf`-style depth-from-color mechanism — non-zero values let the subflame's color drive a Z offset for pseudo-3D effects in 2D-classified subflames. 3D mode only."),
+        param!("colorscale_z", "Color Scale Z", unlimited_float, 0.0, -10.0, 10.0, "Lifts the subflame along Z by its color. 3D only."),
         // color_mode: -1 (Off, default) leaves the parent's color
         // alone. 0 (Direct) overrides with the subflame's color
         // scalar. 1..4 are JWildfire's CM_RED / GREEN / BLUE /
         // BRIGHTNESS modes (rarely used in practice, but supported
         // for round-trip fidelity).
-        param!("color_mode", "Color Mode", int, -1.0, -1.0, 4.0, "How the subflame's color scalar interacts with the parent's color register. -1 = Off (leave parent's color alone). 0 = Direct (overwrite with subflame's color). 1-4 are JWildfire's CM_RED/GREEN/BLUE/BRIGHTNESS, which in JWF pick a specific channel of the subflame's RGB output. Our flat single-channel color model collapses those four to the same behavior as Direct — they still trigger the override, just with the subflame's `vc` instead of a per-channel value. Use Off to keep parent color; any other value to pull from subflame."),
+        param!("color_mode", "Color Mode", int, -1.0, -1.0, 4.0, "Whose color is used: -1 keeps the transform's, anything else takes the subflame's."),
     ],
     init_param_count: 0,
     wgsl_init: None,

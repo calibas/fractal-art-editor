@@ -11,42 +11,42 @@ const PARAMS = #{
     left: #{
         value: -1.0, min: -10.0, max: 10.0, free: true,
         caption: "Left",
-        hint: "Left bound of the cropping box (X axis).",
+        hint: "The left side of the box.",
     },
     top: #{
         value: -1.0, min: -10.0, max: 10.0, free: true,
         caption: "Top",
-        hint: "Top bound (Y axis).",
+        hint: "The top of the box, along Y.",
     },
     floor: #{
         value: -1.0, min: -10.0, max: 10.0, free: true,
         caption: "Floor",
-        hint: "Floor bound (Z axis).",
+        hint: "The back of the box, along Z.",
     },
     right: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Right",
-        hint: "Right bound (X axis).",
+        hint: "The right side of the box.",
     },
     bottom: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Bottom",
-        hint: "Bottom bound (Y axis).",
+        hint: "The bottom of the box, along Y.",
     },
     ceiling: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Ceiling",
-        hint: "Ceiling bound (Z axis).",
+        hint: "The front of the box, along Z.",
     },
     scatter_area: #{
         value: 0.0, min: 0.0, max: 1.0, free: true,
         caption: "Scatter Area",
-        hint: "Width of the scatter band along each box edge. 0 = snap to edge; 1 = scatter across the full box width.",
+        hint: "How far points outside are scattered along the sides. 0 puts them exactly on them.",
     },
     zero: #{
         value: false,
         caption: "Zero",
-        hint: "When on, out-of-box points collapse to origin. When off, they scatter back toward the nearest edge.",
+        hint: "Gathers points outside the box at the center. Off, they land on its sides.",
     },
 };
 

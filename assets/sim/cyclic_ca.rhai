@@ -12,19 +12,19 @@
 const PARAMS = #{
     states: #{
         value: 14.0, min: 3.0, max: 24.0, caption: "States (N)",
-        hint: "Length of the cycle. More states means a longer path back around, so spirals have more arms and take longer to form.",
+        hint: "How many states the cycle has. More gives spirals more arms, and they take longer to form.",
     },
     range: #{
         value: 1.0, min: 1.0, max: 5.0, caption: "Range (R)",
-        hint: "Neighborhood radius. Cost grows as R²: range 5 is 121 taps a cell.",
+        hint: "How far a cell sees its neighbors. Larger is much slower.",
     },
     threshold: #{
         value: 1.0, min: 1.0, max: 25.0, caption: "Threshold (T)",
-        hint: "How many neighbors must already hold the next state. Written R/T/N in the literature.",
+        hint: "How many neighbors must be ahead before a cell follows.",
     },
     neighbourhood: #{
         value: 0, choices: ["Von Neumann", "Moore"], caption: "Neighborhood",
-        hint: "Von Neumann counts the diamond (|dx| + |dy| ≤ R) and gives 45° fronts; Moore counts the square.",
+        hint: "Which neighbors count.\nVon Neumann: A diamond around the cell.\nMoore: A square around it.",
     },
 };
 const INFO = #{

@@ -16,47 +16,47 @@ const PARAMS = #{
     density_pixels: #{
         value: 1000000, min: 100, max: 10000000, free: true,
         caption: "Density Pixels",
-        hint: "Discrete grid resolution.",
+        hint: "How fine the picture is. Lower shows square pixels.",
     },
     seed: #{
         value: 10000, min: 0, max: 10000, free: true,
         caption: "Seed",
-        hint: "JWildfire CPU-only — set `time` directly.",
+        hint: "Does nothing here. Set Time instead. Kept so JWildfire flames load.",
     },
     time: #{
         value: 0.0, min: -10000.0, max: 10000.0, free: true,
         caption: "Time",
-        hint: "Animation parameter. Embedded into the complex multiply as `cmult(z, vec2(sin(time), cos(time)))`.",
+        hint: "Moves the pattern.",
     },
     i_max: #{
         value: 12, min: 1, max: 50, free: true,
         caption: "iMax",
-        hint: "Inner iteration cap. **GPU-clamped to ≤ 50.** Inner loop also breaks early when |z|² > 1e7 or the (z, w) pair magnitudes diverge.",
+        hint: "How detailed the pattern is. Higher is slower. Above 50 acts as 50.",
     },
     color: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "Color",
-        hint: "Color intensity scalar. Multiplies the per-iteration `exp(-|...|)` accumulators (the variable name is `fc` in the JWildfire source — kept the JWF UI label 'Color').",
+        hint: "How strong the color is.",
     },
     fr: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Red Fac.",
-        hint: "Red-channel frequency: final red = `cos(col.r · fr)`.",
+        hint: "How fast the red changes across the pattern.",
     },
     fg: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Green Fac.",
-        hint: "Green-channel frequency.",
+        hint: "How fast the green changes across the pattern.",
     },
     fb: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Blue Fac.",
-        hint: "Blue-channel frequency.",
+        hint: "How fast the blue changes across the pattern.",
     },
     gradient: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Gradient",
-        hint: "JWildfire color output mode. **Only mode 0 honored.**",
+        hint: "Does nothing here. Kept so JWildfire flames load.",
     },
 };
 

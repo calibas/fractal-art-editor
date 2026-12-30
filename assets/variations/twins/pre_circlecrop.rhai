@@ -14,27 +14,27 @@ const PARAMS = #{
     radius: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Radius",
-        hint: "Crop circle radius.",
+        hint: "The size of the circle.",
     },
     x: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "X",
-        hint: "X center of the crop circle.",
+        hint: "Moves the circle along X.",
     },
     y: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Y",
-        hint: "Y center of the crop circle.",
+        hint: "Moves the circle along Y.",
     },
     scatter_area: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "Scatter Area",
-        hint: "Random scatter band along the circle boundary. 0 = snap to boundary; ±1 = scatter across full half-radius.",
+        hint: "How far points outside the circle are scattered along its edge. 0 puts them exactly on it.",
     },
     zero: #{
         value: true,
         caption: "Zero",
-        hint: "When on, points outside the circle collapse to the origin. When off, they scatter onto the boundary.",
+        hint: "Gathers points outside the circle at the center. Off, they land on its edge.",
     },
 };
 

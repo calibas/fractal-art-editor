@@ -11,12 +11,12 @@ const PARAMS = #{
     power: #{
         value: 2, min: -10, max: 10, free: true,
         caption: "Power",
-        hint: "Number of branches the output is split into. Higher = more arms; negative values flip the rotation direction.",
+        hint: "How many arms there are. Negative values turn them the other way.",
     },
     dist: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Distance",
-        hint: "Stretches or compresses each arm radially. 1.0 is balanced; larger pushes arms outward, smaller pulls them in.",
+        hint: "How far the arms reach. Larger pushes them outward, smaller pulls them in.",
     },
 };
 

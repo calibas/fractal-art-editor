@@ -9,22 +9,22 @@ const PARAMS = #{
     sepx: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "sepx",
-        hint: "Network-symmetry parameter (see JWildfire SymNetG8).",
+        hint: "How wide the gap between the mirrored parts is, along X.",
     },
     sepy: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "sepy",
-        hint: "Network-symmetry parameter (see JWildfire SymNetG8).",
+        hint: "How wide the gap between the mirrored parts is, along Y.",
     },
     skewx: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "skewx",
-        hint: "Network-symmetry parameter (see JWildfire SymNetG8).",
+        hint: "How far apart the two groups of copies are, along X.",
     },
     skewy: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "skewy",
-        hint: "Network-symmetry parameter (see JWildfire SymNetG8).",
+        hint: "How far apart the two groups of copies are, along Y.",
     },
 };
 

@@ -151,9 +151,9 @@ pub static BOARDERS2: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("c", "C", unlimited_float, 0.4, -5.0, 5.0, "Cell scale factor — how much the in-cell offset shrinks toward the cell center."),
-        param!("left", "Left", unlimited_float, 0.65, -5.0, 5.0, "Border push-out distance — how far points get pushed toward the nearest cell border."),
-        param!("right", "Right", unlimited_float, 0.35, -5.0, 5.0, "Threshold for border behavior vs pass-through. Higher = more points get pushed to borders."),
+        param!("c", "C", unlimited_float, 0.4, -5.0, 5.0, "How much each cell shrinks toward its middle."),
+        param!("left", "Left", unlimited_float, 0.65, -5.0, 5.0, "How far points are pushed toward the nearest cell edge."),
+        param!("right", "Right", unlimited_float, 0.35, -5.0, 5.0, "How many points are pushed to the borders. Higher is more."),
     ],
     // 3 derived values at slots 3..6:
     //   3: _c   (max(|c|, ε))
@@ -274,9 +274,9 @@ pub static PRE_BOARDERS2: VariationDef = VariationDef {
     phase: VariationPhase::Pre,
     features: &[Feature::NeedsRng, Feature::NeedsTransform],
     parameters: &[
-        param!("c", "C", unlimited_float, 0.4, -5.0, 5.0, "Cell scale factor — how much the in-cell offset shrinks toward the cell center."),
-        param!("left", "Left", unlimited_float, 0.65, -5.0, 5.0, "Border push-out distance — how far points get pushed toward the nearest cell border."),
-        param!("right", "Right", unlimited_float, 0.35, -5.0, 5.0, "Threshold for border behavior vs pass-through. Higher = more points get pushed to borders."),
+        param!("c", "C", unlimited_float, 0.4, -5.0, 5.0, "How much each cell shrinks toward its middle."),
+        param!("left", "Left", unlimited_float, 0.65, -5.0, 5.0, "How far points are pushed toward the nearest cell edge."),
+        param!("right", "Right", unlimited_float, 0.35, -5.0, 5.0, "How many points are pushed to the borders. Higher is more."),
     ],
     init_param_count: 3,
     wgsl_init: Some(r#"
@@ -393,10 +393,10 @@ pub static SPLITBRDR: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::NeedsTransform],
     parameters: &[
-        param!("x", "X", unlimited_float, 0.25, -5.0, 5.0, "Border push offset in one direction."),
-        param!("y", "Y", unlimited_float, 0.25, -5.0, 5.0, "Border push offset in the other direction."),
-        param!("px", "PX", unlimited_float, 0.0, -5.0, 5.0, "Linear pass-through scaling for X — adds a fraction of the input X to the output."),
-        param!("py", "PY", unlimited_float, 0.0, -5.0, 5.0, "Linear pass-through scaling for Y."),
+        param!("x", "X", unlimited_float, 0.25, -5.0, 5.0, "How far the borders are pushed along X."),
+        param!("y", "Y", unlimited_float, 0.25, -5.0, 5.0, "How far the borders are pushed along Y."),
+        param!("px", "PX", unlimited_float, 0.0, -5.0, 5.0, "Mixes in some of the original X."),
+        param!("py", "PY", unlimited_float, 0.0, -5.0, 5.0, "Mixes in some of the original Y."),
     ],
     init_param_count: 0,
     wgsl_init: None,

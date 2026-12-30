@@ -12,7 +12,7 @@ const PARAMS = #{
     d_spher_weight: #{
         value: 0.5, min: 0.0, max: 1.0, free: true,
         caption: "D Spher Weight",
-        hint: "Probability of applying the spherical inversion (vs linear pass-through).",
+        hint: "How many points are turned inside out first.",
     },
 };
 

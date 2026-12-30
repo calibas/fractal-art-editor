@@ -24,27 +24,27 @@ const PARAMS = #{
     cellsize: #{
         value: 1.0, min: 0.01, max: 10.0, free: true,
         caption: "Cell Size",
-        hint: "Side length of the underlying square Voronoi grid. See `crackle`.",
+        hint: "How large the cells are. Smaller gives finer detail.",
     },
     power: #{
         value: 0.2, min: -10.0, max: 10.0, free: true,
         caption: "Power",
-        hint: "Exponent on cell inside-ness `L`. See `crackle`.",
+        hint: "How points move inside a cell. Below 1 pushes them to the edges, above 1 to the middles.",
     },
     distort: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Distort",
-        hint: "Strength of the per-cell hash offset applied to cell centers. Defaults ON — this is what turns the grid into irregular cells. 0 = perfect square grid.",
+        hint: "How irregular the cells are. 0 is a perfect square grid.",
     },
     scale: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Multiplier after the `pow(L, power)` warp.",
+        hint: "How large the pattern in each cell is.",
     },
     z: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "Z",
-        hint: "Z-slice through the cell-offset field. Animating this gives a flowing 'living' effect, same as `crackle`.",
+        hint: "Reshapes the cells. Animate it for a living, flowing pattern.",
     },
 };
 

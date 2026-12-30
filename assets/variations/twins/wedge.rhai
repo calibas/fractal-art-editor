@@ -11,22 +11,22 @@ const PARAMS = #{
     angle: #{
         value: 90.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Angle",
-        hint: "Wedge angle in degrees — how wide each pie slice is before compression.",
+        hint: "How wide the gaps between the slices are.",
     },
     hole: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "Hole",
-        hint: "Radial offset added to the output. Positive pushes the pattern outward, negative pulls it inward.",
+        hint: "Opens a hole in the middle. Negative values pull the pattern inward.",
     },
     count: #{
         value: 2, min: 1, max: 20,
         caption: "Count",
-        hint: "Number of pie wedges arranged around the center.",
+        hint: "How many slices the pie has.",
     },
     swirl: #{
         value: 0.0, min: -30.0, max: 30.0, free: true,
         caption: "Swirl",
-        hint: "Extra rotation that grows with distance. 0 = no swirl, positive = curves arms outward.",
+        hint: "How strongly the arms curve, more with distance.",
     },
 };
 

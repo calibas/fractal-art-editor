@@ -10,37 +10,37 @@ const PARAMS = #{
     tmin: #{
         value: -3.1415927, min: -100.0, max: 100.0, free: true,
         caption: "T Min",
-        hint: "Minimum value of the random parameter `t`.",
+        hint: "Where the curve starts.",
     },
     tmax: #{
         value: 3.1415927, min: -100.0, max: 100.0, free: true,
         caption: "T Max",
-        hint: "Maximum value of the random parameter `t`.",
+        hint: "Where the curve ends.",
     },
     a: #{
         value: 3.0, min: -20.0, max: 20.0, free: true,
         caption: "A",
-        hint: "X-axis frequency multiplier.",
+        hint: "How many waves there are along X. With B, it sets the figure.",
     },
     b: #{
         value: 2.0, min: -20.0, max: 20.0, free: true,
         caption: "B",
-        hint: "Y-axis frequency multiplier.",
+        hint: "How many waves there are along Y. With A, it sets the figure.",
     },
     c: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "Linear drift added to both axes.",
+        hint: "How far the figure drifts as it is drawn.",
     },
     d: #{
         value: 0.0, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "D",
-        hint: "Phase offset on the X axis.",
+        hint: "Shifts the waves along X, which changes the figure.",
     },
     e: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "E",
-        hint: "Noise scale added to both axes.",
+        hint: "How grainy the line is.",
     },
 };
 

@@ -13,57 +13,57 @@ const PARAMS = #{
     density_pixels: #{
         value: 1000000, min: 100, max: 10000000, free: true,
         caption: "Density Pixels",
-        hint: "Discrete grid resolution.",
+        hint: "How fine the picture is. Lower shows square pixels.",
     },
     iterations: #{
         value: 9, min: 1, max: 20, free: true,
         caption: "Iterations",
-        hint: "Soft early-exit threshold for the inner loop. The loop runs at most `max_iterations` times but breaks when `i > iterations`. **GPU-clamped to ≤ 20**.",
+        hint: "How many times the pattern is folded. Above 20 acts as 20.",
     },
     dot_size: #{
         value: 400.0, min: 1.0, max: 1000.0, free: true,
         caption: "Dot Size",
-        hint: "Numerator of the circle-test radius: `circleSize = dot_size / (3 · 2^max_iterations)`. Higher = larger visible dots.",
+        hint: "How large the dots are.",
     },
     max_iterations: #{
         value: 5, min: 1, max: 20, free: true,
         caption: "Max Iterations",
-        hint: "Outer iteration cap and exponent in `circleSize`. **GPU-clamped to ≤ 20**.",
+        hint: "The most folds the pattern may have. Above 20 acts as 20.",
     },
     complexity: #{
         value: 0.5, min: -5.0, max: 5.0, free: true,
         caption: "Complexity",
-        hint: "Per-iteration translation vector (`uv -= vec2(complexity)`). Negative values move detail inward.",
+        hint: "How far each fold moves the detail. Negative values move it inward.",
     },
     pattern: #{
         value: 2.0, min: 0.1, max: 10.0, free: true,
         caption: "Pattern",
-        hint: "Per-iteration spacing divisor (`s /= pattern`). 1.0 = no spacing change; higher = tighter.",
+        hint: "How much tighter each fold is. 1 keeps the spacing.",
     },
     spacing: #{
         value: 0.05, min: -2.0, max: 2.0, free: true,
         caption: "Spacing",
-        hint: "Initial fold offset (`uv = abs(uv) - spacing`).",
+        hint: "How far apart the first folds are.",
     },
     rotate1: #{
         value: 0.0, min: -6.28, max: 6.28, free: true, type: "radians",
         caption: "Rotate 1",
-        hint: "Global pre-iteration rotation angle.",
+        hint: "Turns the pattern before it is folded.",
     },
     rotate2: #{
         value: 0.0, min: -6.28, max: 6.28, free: true, type: "radians",
         caption: "Rotate 2",
-        hint: "Per-iteration rotation angle.",
+        hint: "Turns the pattern with each fold.",
     },
     zoom: #{
         value: 1.0, min: 0.1, max: 10.0, free: true,
         caption: "Zoom",
-        hint: "Global zoom factor (`uv *= zoom`).",
+        hint: "Zooms the pattern.",
     },
     gradient: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Gradient",
-        hint: "JWildfire color output mode. **Only mode 0 honored.** Output is monochrome — `color = vec3(1)` inside the dot, `vec3(0)` outside.",
+        hint: "Does nothing here: the pattern is always white. Kept so JWildfire flames load.",
     },
 };
 

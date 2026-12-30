@@ -10,14 +10,14 @@ const PARAMS = #{
         value: 0,
         caption: "Word",
         choices: ["First (v0)", "Second (v1)", "Both, xored", "The cell's column", "The cell's row"],
-        hint: "Which of the formula's words to draw: the cipher's outputs, or the cell it enciphered",
+        hint: "Which number of the formula is drawn.",
     },
-    bits: #{ value: 8, min: 1, max: 24, caption: "Bits", hint: "The word's bits kept: 1 is two colors, 8 is 256" },
+    bits: #{ value: 8, min: 1, max: 24, caption: "Bits", hint: "How many colors there are: 1 gives two, 8 gives 256." },
     from: #{
         value: 0,
         caption: "From",
         choices: ["The top", "The bottom"],
-        hint: "Which end of the word: at a few rounds the cipher has not reached the top bits yet, and its structure shows in the bottom ones",
+        hint: "Which end of the number is shown. With only a few rounds, the bottom shows the most structure.",
     },
 };
 
