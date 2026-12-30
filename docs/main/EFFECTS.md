@@ -100,12 +100,12 @@ density-keyed effect behaves differently in those modes.
 
 ## The registry
 
-`global_effect_registry()` returns a read guard on a lazily built
-`EffectRegistry`; `global_effect_registry_mut()` a write guard. It is
-behind a lock because effects are not a closed set: downloads and Rhai
-effects register at runtime. Bind the guard to a variable before
-borrowing from it -- `global_effect_registry().get(x)` drops the guard
-at the end of the statement.
+`global_effect_registry()` returns a snapshot of a lazily built
+`EffectRegistry` ([src/snapshot.rs](../../src/snapshot.rs));
+`global_effect_registry_mut()` a write guard. Effects are not a closed set:
+downloads and Rhai effects register at runtime. Bind the snapshot to a
+variable before borrowing from it -- `global_effect_registry().get(x)`
+drops it at the end of the statement.
 
 Iteration is in **registration order** (`all`, `by_category`). The panel's
 Add lists and the corpus exporter (sorted by name) read it.

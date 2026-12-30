@@ -3681,8 +3681,6 @@ mod tests {
         let mut flame = flame_moving("blur", -1);
         flame.transforms[1].set_variation("blur", 0.25);
         flame.transforms[1].variation_priorities.insert("blur".to_string(), -1);
-        // The builder first: it takes the registry's read lock itself, and
-        // a second read on a thread already holding one can deadlock.
         let builder = test_builder();
         let registry = crate::variations::global_registry();
         let ids = |f: &crate::scene::transforms::Flame| {

@@ -37,6 +37,8 @@ mod ui;
 #[cfg(all(feature = "web-app", not(target_arch = "wasm32")))]
 pub use ui::preview_export;
 mod util;
+/// The registries' reads: snapshots, which block no writer.
+pub mod snapshot;
 pub mod camera;
 pub mod scene;
 pub mod renderer;

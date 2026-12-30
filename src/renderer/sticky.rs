@@ -280,10 +280,8 @@ impl StickyVariations {
             self.last_live.insert(name.clone(), self.generation);
         }
 
-        // `registry` is already held here; passing it down rather than
-        // re-acquiring avoids taking a second read guard on the same
-        // thread, which std's RwLock documents as deadlock-prone if a
-        // writer (the API variation fetch) queues between the two.
+        // `registry` is already in hand: passed down, so both read the same
+        // one though a variation be registered meanwhile.
         if !Self::chain_order_safe(flame, &registry) {
             // Chained-phase order could change under the canonical map:
             // compile this flame specialized. Retention still updated

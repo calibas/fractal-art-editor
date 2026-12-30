@@ -90,13 +90,14 @@ category, and legacy configs that stored weights as an array are read
 by it.
 
 **Global access.** The registry is a process-wide
-`RwLock<VariationRegistry>`. `global_registry()` returns a
-`RwLockReadGuard`; `global_registry_mut()` a write guard, used to
-register downloads and plugins at run time and to clear the download
-cache. Every runtime add or remove bumps `version()`, which the shader
-cache watches. Drop a read guard before anything that may take the write
-lock -- `variations::custom::ensure`, which registers a config's Rhai
-variations, does.
+`Snapshot<VariationRegistry>` ([src/snapshot.rs](../../src/snapshot.rs)).
+`global_registry()` returns the registry as it stands, which stays so
+however long it is kept and blocks no writer; `global_registry_mut()` a
+write guard, used to register downloads and plugins at run time and to
+clear the download cache. Every runtime add or remove bumps `version()`,
+which the shader cache watches. What is registered while a snapshot is held
+-- by `variations::custom::ensure`, say, for a config's Rhai variations --
+is not in it: ask again after.
 
 **Lookups.**
 - `get(name)` and `has(name)` resolve aliases.
@@ -920,10 +921,9 @@ stays unknown.
 
 - **Unit tests never write the global registry** (`register`,
   `register_from_api`, `custom::ensure` on a flame that carries a
-  source). Tests run in parallel, and some read it under a guard they
-  re-take inside (`every_variation_validates_in_the_layer_warp`): a
-  writer queued behind the first read blocks the second, and the suite
-  hangs. Use a local `VariationRegistry`, or the `custom` module's own
+  source). Tests run in parallel, and some count or walk what is
+  registered. (It also hung the suite until 2026-12-29, when reads became
+  snapshots.) Use a local `VariationRegistry`, or the `custom` module's own
   map; GPU gates (`#[ignore]`, run alone) may register.
 - **Shader lints** (`shader_lint` in [mod.rs](../../src/variations/mod.rs))
   scan every registered variation's four WGSL strings and every file
