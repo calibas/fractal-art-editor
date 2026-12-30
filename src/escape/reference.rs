@@ -13,6 +13,7 @@
 //! (center strings, limb count); a max_iter increase extends the hit
 //! in place.
 
+use crate::gpu::background::Sided;
 use super::bigfloat::{BigComplex, BigFloat};
 use super::fixedpoint::{limbs_for_zoom, FixedComplex, FixedPoint};
 
@@ -359,7 +360,7 @@ pub fn newton_decode(variant: u32) -> (u32, u32) {
 /// detection finds deeper periods as a dive continues and retires
 /// shallow ones, so this changes under the user mid-zoom - which is
 /// exactly what makes it worth showing rather than leaving implicit.
-static LIVE_PERIOD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static LIVE_PERIOD: Sided<std::sync::atomic::AtomicU32> = Sided::new(std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicU32::new(0));
 
 /// Seconds a reference of `iters` iterations at `n_limbs` will take
 /// to compute, from the measured cost of the step.
@@ -377,8 +378,8 @@ pub fn predicted_orbit_seconds(iters: u32, n_limbs: usize) -> f64 {
 /// How far along the reference the renderer is waiting for is:
 /// (iterations computed, iterations wanted). Both zero when nothing
 /// is pending.
-static ORBIT_HAVE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-static ORBIT_WANT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static ORBIT_HAVE: Sided<std::sync::atomic::AtomicU32> = Sided::new(std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicU32::new(0));
+static ORBIT_WANT: Sided<std::sync::atomic::AtomicU32> = Sided::new(std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicU32::new(0));
 
 /// Publish reference-build progress for the viewport overlay. `want`
 /// of zero clears it.

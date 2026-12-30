@@ -9,21 +9,14 @@
 //! and only while the gallery is drawn: the cards show at once, a
 //! placeholder where a preview is missing, and the missing ones fill in
 //! -- those on screen first, then the rest of the gallery. Closing the
-//! panel or switching its tab stops them. On desktop the app renders one
-//! a frame, blocking (`generate_one_preview`); on WASM one is spawned at
-//! a time (`start_next_preview`).
+//! panel or switching its tab stops them. They are drawn off the window's
+//! thread (`gpu::background`), one at a time (`start_next_preview`).
 
 use egui::{self, Color32, CursorIcon, Sense, Vec2};
 
 use crate::config::FractalConfig;
+use crate::gpu::background::{self, Landing, Order};
 use crate::storage::{shared_thumbnail_cache, GalleryItem, TextureCache};
-
-#[cfg(target_arch = "wasm32")]
-use std::cell::RefCell;
-#[cfg(target_arch = "wasm32")]
-use std::collections::HashMap;
-#[cfg(target_arch = "wasm32")]
-use std::rc::Rc;
 
 /// View mode for the gallery
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -54,9 +47,6 @@ pub struct GalleryResponse {
     pub session_expired: bool,
 }
 
-/// Shared state for async thumbnail results (WASM only)
-#[cfg(target_arch = "wasm32")]
-type AsyncThumbnailResults = Rc<RefCell<HashMap<String, Option<image::RgbaImage>>>>;
 
 /// Reusable gallery widget for browsing FractalConfigs
 pub struct FractalConfigGallery {
@@ -95,13 +85,8 @@ pub struct FractalConfigGallery {
     releases_seen: u32,
     rebuilds: crate::gpu::device::RebuildWatch,
 
-    /// WASM: Shared state for receiving async thumbnail results
-    #[cfg(target_arch = "wasm32")]
-    async_results: AsyncThumbnailResults,
-
-    /// WASM: Set of hashes currently being rendered (to avoid duplicate spawns)
-    #[cfg(target_arch = "wasm32")]
-    in_flight: std::collections::HashSet<String>,
+    /// The preview being drawn (its item's hash).
+    in_flight: Option<(String, Landing<Option<image::RgbaImage>>)>,
 }
 
 impl FractalConfigGallery {
@@ -121,10 +106,7 @@ impl FractalConfigGallery {
             placeholders: Vec::new(),
             releases_seen: crate::gpu::recovery::releases(),
             rebuilds: Default::default(),
-            #[cfg(target_arch = "wasm32")]
-            async_results: Rc::new(RefCell::new(HashMap::new())),
-            #[cfg(target_arch = "wasm32")]
-            in_flight: std::collections::HashSet::new(),
+            in_flight: None,
         }
     }
 
@@ -172,9 +154,7 @@ impl FractalConfigGallery {
             !shared_thumbnail_cache().exists(hash)
         }
         #[cfg(target_arch = "wasm32")]
-        {
-            !self.in_flight.contains(hash)
-        }
+        true
     }
 
     /// The next preview to make: a card on screen first, then the rest
@@ -217,61 +197,29 @@ impl FractalConfigGallery {
         (0..self.items.len()).filter(|&i| self.is_missing(i)).count()
     }
 
-    /// Desktop: make the next missing preview with `render_fn` (one call
-    /// a frame, blocking), save it to the disk cache and upload it.
-    /// Returns whether one was made.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn generate_one_preview<F>(&mut self, ctx: &egui::Context, render_fn: F) -> bool
-    where
-        F: FnOnce(&FractalConfig) -> Option<image::RgbaImage>,
-    {
-        let Some(index) = self.next_missing() else {
-            return false;
-        };
-        let image = render_fn(&self.items[index].config);
-        self.made(ctx, index, image);
-        true
-    }
-
-    /// WASM: spawn the next missing preview, one at a time; its result
-    /// is taken in `render()` (`poll_async_thumbnails`).
-    #[cfg(target_arch = "wasm32")]
-    pub fn start_next_preview(
-        &mut self,
-        device: &egui_wgpu::wgpu::Device,
-        queue: &egui_wgpu::wgpu::Queue,
-        ctx: &egui::Context,
-    ) {
-        use wasm_bindgen_futures::spawn_local;
-
-        if !self.in_flight.is_empty() {
+    /// Start the next missing preview, one at a time, off the window's
+    /// thread (`gpu::background`); its picture is taken in `render()`.
+    pub fn start_next_preview(&mut self, device: &egui_wgpu::wgpu::Device, queue: &egui_wgpu::wgpu::Queue, ctx: &egui::Context) {
+        if self.in_flight.is_some() {
             return;
         }
-        let Some(index) = self.next_missing() else { return };
-        let hash = self.items[index].hash.clone();
-        self.in_flight.insert(hash.clone());
-
-        let config = self.items[index].config.clone();
-        let results = Rc::clone(&self.async_results);
-        // wgpu's Device and Queue are internally Arc-wrapped, so these
-        // clones are cheap.
-        let device = device.clone();
-        let queue = queue.clone();
-        let ctx = ctx.clone();
-        spawn_local(async move {
-            let image = crate::renderer::render_gallery_preview(&device, &queue, &config).await;
-            results.borrow_mut().insert(hash, image);
-            // Drawn again, the gallery takes it and starts the next.
-            ctx.request_repaint();
-        });
+        let Some(index) = self.next_missing() else {
+            // One the GPU stopped under may be drawn again later.
+            if self.missing_count() > 0 {
+                ctx.request_repaint_after(std::time::Duration::from_secs(5));
+            }
+            return;
+        };
+        let item = &self.items[index];
+        let (config, ctx) = (item.config.clone(), ctx.clone());
+        let draw = async move |device: egui_wgpu::wgpu::Device, queue: egui_wgpu::wgpu::Queue| crate::renderer::render_gallery_preview(&device, &queue, &config).await;
+        self.in_flight = Some((item.hash.clone(), background::run(device, queue, Order::Later, draw, move || ctx.request_repaint())));
     }
 
     /// Render the gallery UI
     /// Returns GalleryResponse with selected config if any
     pub fn render(&mut self, ui: &mut egui::Ui) -> GalleryResponse {
-        // WASM: Poll for completed async thumbnails and upload them
-        #[cfg(target_arch = "wasm32")]
-        self.poll_async_thumbnails(ui.ctx());
+        self.take_landed(ui.ctx());
 
         self.shown = true;
         if self.rebuilds.moved() {
@@ -304,21 +252,12 @@ impl FractalConfigGallery {
         }
     }
 
-    /// WASM: Poll for completed async thumbnail results and upload them
-    #[cfg(target_arch = "wasm32")]
-    fn poll_async_thumbnails(&mut self, ctx: &egui::Context) {
-        // Check for completed async renders
-        let completed: Vec<(String, Option<image::RgbaImage>)> = {
-            let mut results = self.async_results.borrow_mut();
-            results.drain().collect()
-        };
-
-        // Upload completed thumbnails
-        for (hash, image) in completed {
-            self.in_flight.remove(&hash);
-            if let Some(index) = self.items.iter().position(|i| i.hash == hash) {
-                self.made(ctx, index, image);
-            }
+    /// Take the preview that was drawn since the last frame, if one was.
+    fn take_landed(&mut self, ctx: &egui::Context) {
+        let Some(image) = self.in_flight.as_ref().and_then(|(_, landing)| landing.take()) else { return };
+        let Some((hash, _)) = self.in_flight.take() else { return };
+        if let Some(index) = self.items.iter().position(|i| i.hash == hash) {
+            self.made(ctx, index, image.flatten());
         }
     }
 

@@ -170,7 +170,14 @@ static LOST_UNTIL_REBUILD: std::sync::atomic::AtomicBool = std::sync::atomic::At
 /// destroyed on purpose behaves more kindly: its callback fires inside
 /// `poll`, which returns -- measured, so it cannot stand in for a reset in
 /// a test.)
+///
+/// On the previews' thread, whether THEIR device is dead
+/// (`gpu::background`).
 pub fn lost_pending() -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(lost) = crate::gpu::background::device_lost_here() {
+        return lost;
+    }
     LOST_UNTIL_REBUILD.load(std::sync::atomic::Ordering::Acquire)
 }
 

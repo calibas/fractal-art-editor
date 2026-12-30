@@ -15,6 +15,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::config::escape::{EscapeTexture, ShadingTexture, TextureFit};
 use crate::config::{ConfigChange, ConfigManager, ConfigPath, ConfigValue, FractalConfig};
+use crate::gpu::background::{self, Landing, Order};
 use crate::provenance::Origin;
 use crate::textures::TextureLibrary;
 
@@ -42,10 +43,8 @@ pub struct TexturesPanel {
     announced: HashSet<String>,
     /// A user texture being renamed: (its name, the edit buffer).
     rename: Option<(String, String)>,
-    #[cfg(target_arch = "wasm32")]
-    in_flight: HashSet<String>,
-    #[cfg(target_arch = "wasm32")]
-    async_results: std::rc::Rc<std::cell::RefCell<Vec<(String, Result<image::RgbaImage, String>)>>>,
+    /// The texture being made (its key).
+    in_flight: Option<(String, Landing<Result<image::RgbaImage, String>>)>,
 }
 
 impl Default for TexturesPanel {
@@ -67,10 +66,7 @@ impl TexturesPanel {
             failed: HashSet::new(),
             announced: HashSet::new(),
             rename: None,
-            #[cfg(target_arch = "wasm32")]
-            in_flight: HashSet::new(),
-            #[cfg(target_arch = "wasm32")]
-            async_results: Default::default(),
+            in_flight: None,
         }
     }
 
@@ -128,40 +124,26 @@ impl TexturesPanel {
         }
     }
 
-    /// Desktop: generate one missing preview, blocking (a cache hit is a
-    /// PNG read; a miss renders the recipe, about half a second for the
-    /// shipped presets). Call once a frame while [`Self::next_pending`].
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn generate_one(&mut self, ctx: &egui::Context, device: &egui_wgpu::wgpu::Device, queue: &egui_wgpu::wgpu::Queue) {
-        if let Some((key, recipe)) = self.next_pending() {
-            let image = pollster::block_on(crate::textures::obtain(device, queue, &recipe)).map_err(|e| e.to_string());
-            self.deliver(ctx, key, image);
+    /// Take a finished preview and start the next missing one, one at a
+    /// time, off the window's thread; a cached texture is only read. Call
+    /// once a frame.
+    pub fn start_next(&mut self, ctx: &egui::Context, device: &egui_wgpu::wgpu::Device, queue: &egui_wgpu::wgpu::Queue) {
+        if let Some((key, image)) = self.in_flight.as_ref().and_then(|(key, landing)| Some((key.clone(), landing.take()?))) {
+            self.in_flight = None;
+            self.deliver(ctx, key, image.unwrap_or_else(|| Err("the GPU stopped under it".into())));
         }
-    }
-
-    /// Web: spawn every missing preview, and take the finished ones.
-    #[cfg(target_arch = "wasm32")]
-    pub fn start_async(&mut self, ctx: &egui::Context, device: &egui_wgpu::wgpu::Device, queue: &egui_wgpu::wgpu::Queue) {
-        let done: Vec<_> = self.async_results.borrow_mut().drain(..).collect();
-        for (key, image) in done {
-            self.in_flight.remove(&key);
-            self.deliver(ctx, key, image);
+        if self.in_flight.is_some() {
+            return;
         }
-        for (entry, key) in self.library.entries.iter().zip(&self.keys) {
-            if self.previews.contains_key(key) || self.failed.contains(key) || self.in_flight.contains(key) {
-                continue;
-            }
-            if !crate::textures::may_generate(&entry.config, key) {
-                continue;
-            }
-            self.in_flight.insert(key.clone());
-            let (key, recipe, results) = (key.clone(), entry.config.clone(), std::rc::Rc::clone(&self.async_results));
-            let (device, queue) = (device.clone(), queue.clone());
-            wasm_bindgen_futures::spawn_local(async move {
-                let image = crate::textures::obtain(&device, &queue, &recipe).await.map_err(|e| e.to_string());
-                results.borrow_mut().push((key, image));
-            });
+        let Some((key, recipe)) = self.next_pending() else { return };
+        if let Some(image) = crate::textures::cache::load(&key) {
+            self.deliver(ctx, key, Ok(image));
+            ctx.request_repaint();
+            return;
         }
+        let ctx = ctx.clone();
+        let make = async move |device: egui_wgpu::wgpu::Device, queue: egui_wgpu::wgpu::Queue| crate::textures::obtain(&device, &queue, &recipe).await.map_err(|e| e.to_string());
+        self.in_flight = Some((key, background::run(device, queue, Order::Texture, make, move || ctx.request_repaint())));
     }
 
     pub fn render(&mut self, ui: &mut egui::Ui, config_manager: &mut ConfigManager) {

@@ -13,7 +13,6 @@ it goes to [docs/archive/](../archive/) with a banner saying so.
 | [basin-distance-estimates.md](basin-distance-estimates.md) | Research 2026-12-21: distance estimates for basin (convergent) solids -- the literature's super-attracting log form, why the error-over-tangent heuristic bands, the 3D/4D refinements (successive differences, the potential's gradient), and three tiers the engine could provide. Checked in float64 (`scripts/research/`). |
 | [buddhabrot.md](buddhabrot.md) | The Buddhabrot variation's next steps: deep zoom by Metropolis-Hastings sampling of `c` (needs a variation's point weight and the 2D view), more speed, and lowering any formula to such a variation (engine-work A1 step 2). Written 2026-12-10; measure first. |
 | [terrain-speed.md](terrain-speed.md) | A deep escape terrain's section renders out of the governor's reach. A rough outline; measure first. |
-| [preview-slicing.md](preview-slicing.md) | The Fractal Browser's previews as a job advanced a few ms a frame. Planned 2026-11-04; four decisions. |
 | [camera-lens-everywhere.md](camera-lens-everywhere.md) | The camera lens in every mode. Planned 2026-10-10; three decisions. |
 | [slow-frame-slider-hold.md](slow-frame-slider-hold.md) | Hold any slider's drag once its frames turn slow. Planned 2026-10-12. |
 | [online-assets.md](online-assets.md) | Skies and textures from providers (Poly Haven first). Planned and decided 2026-10-21. |

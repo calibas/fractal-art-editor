@@ -8,7 +8,7 @@
 //! Empty lists = zero cost (no render passes, no texture allocations).
 
 use std::collections::HashMap;
-use std::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
+use crate::snapshot::{Reading, Snapshot, Writing};
 
 use std::sync::LazyLock;
 use serde::{Deserialize, Serialize};
@@ -403,6 +403,7 @@ impl EffectInstance {
 }
 
 /// Registry of all available effects
+#[derive(Clone)]
 pub struct EffectRegistry {
     /// Effects by name
     effects: HashMap<String, EffectInfo>,
@@ -511,13 +512,14 @@ impl Default for EffectRegistry {
 }
 
 /// Global effect registry singleton
-static EFFECT_REGISTRY: LazyLock<RwLock<EffectRegistry>> = LazyLock::new(|| {
+static EFFECT_REGISTRY: LazyLock<Snapshot<EffectRegistry>> = LazyLock::new(|| {
     let mut registry = EffectRegistry::new();
     register_builtin_effects(&mut registry);
-    RwLock::new(registry)
+    Snapshot::new(registry)
 });
 
-/// Read guard on the global effect registry.
+/// The global effect registry as it stands: a snapshot
+/// (`crate::snapshot`).
 ///
 /// Behind a lock because effects are no longer a closed set: a
 /// downloaded or locally installed effect is registered at runtime, the
@@ -525,17 +527,17 @@ static EFFECT_REGISTRY: LazyLock<RwLock<EffectRegistry>> = LazyLock::new(|| {
 /// used to be compile-time only, which is why this returned a plain
 /// reference.
 ///
-/// **Bind the guard to a variable** before using what it lends out.
-/// `global_effect_registry().get(x)` drops the guard at the end of the
+/// **Bind it to a variable** before using what it lends out.
+/// `global_effect_registry().get(x)` drops it at the end of the
 /// statement, so anything borrowed from it dies with it.
-pub fn global_effect_registry() -> RwLockReadGuard<'static, EffectRegistry> {
-    EFFECT_REGISTRY.read().expect("effect registry RwLock poisoned")
+pub fn global_effect_registry() -> Reading<EffectRegistry> {
+    EFFECT_REGISTRY.read()
 }
 
 /// Write guard on the global effect registry. Use sparingly — only for
 /// adding or removing effects that did not ship with the app.
-pub fn global_effect_registry_mut() -> RwLockWriteGuard<'static, EffectRegistry> {
-    EFFECT_REGISTRY.write().expect("effect registry RwLock poisoned")
+pub fn global_effect_registry_mut() -> Writing<'static, EffectRegistry> {
+    EFFECT_REGISTRY.write()
 }
 
 /// Effect names a flame asked for that this build does not have.

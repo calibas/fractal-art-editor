@@ -14,6 +14,7 @@
 //! writes are a handful per frame, and every reader is on the UI
 //! thread.
 
+use crate::gpu::background::Sided;
 use std::sync::LazyLock;
 use std::sync::Mutex;
 
@@ -109,7 +110,8 @@ pub struct EscapeDiag {
     pub render_cpu_ms: f32,
 }
 
-static DIAG: LazyLock<Mutex<EscapeDiag>> = LazyLock::new(|| Mutex::new(EscapeDiag::default()));
+/// The window's, and the previews' (which nothing shows).
+static DIAG: Sided<LazyLock<Mutex<EscapeDiag>>> = Sided::new(LazyLock::new(Default::default), LazyLock::new(Default::default));
 
 /// Coherent copy of the current snapshot.
 pub fn snapshot() -> EscapeDiag {

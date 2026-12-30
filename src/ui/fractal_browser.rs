@@ -178,25 +178,9 @@ impl FractalBrowserPanel {
         shown
     }
 
-    /// Desktop: make one preview for the gallery drawn this frame (one
-    /// call a frame, after the UI). Returns whether one was made.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn generate_one_preview<F>(&mut self, ctx: &egui::Context, render_fn: F) -> bool
-    where
-        F: FnOnce(&FractalConfig) -> Option<image::RgbaImage>,
-    {
-        self.shown_gallery().is_some_and(|g| g.generate_one_preview(ctx, render_fn))
-    }
-
-    /// WASM: spawn the next preview of the gallery drawn this frame, one
-    /// at a time.
-    #[cfg(target_arch = "wasm32")]
-    pub fn start_next_preview(
-        &mut self,
-        device: &egui_wgpu::wgpu::Device,
-        queue: &egui_wgpu::wgpu::Queue,
-        ctx: &egui::Context,
-    ) {
+    /// Start the next preview of the gallery drawn this frame, one at a time
+    /// (call once a frame, after the UI).
+    pub fn start_next_preview(&mut self, device: &egui_wgpu::wgpu::Device, queue: &egui_wgpu::wgpu::Queue, ctx: &egui::Context) {
         if let Some(g) = self.shown_gallery() {
             g.start_next_preview(device, queue, ctx);
         }

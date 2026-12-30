@@ -641,7 +641,7 @@ model and colouring registries, and Save as texture. See
 The simulation textures an escape-time config can use: the shipped
 presets (`assets/textures/*.fae`) and the user's own, saved from
 Simulation mode with Save as texture, each with a generated preview
-(desktop generates one a frame; the web spawns them). Picking one
+(one at a time, off the window's thread: `gpu::background`). Picking one
 writes it into the config as one undo step and, from another mode,
 enters Escape with it; in Simulation the panel also manages the saved
 list. The Overlay section sets how the texture is drawn over the

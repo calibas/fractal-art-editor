@@ -103,6 +103,8 @@ pub struct RenderJob<'a> {
     /// in 70 s; none queued: 0; dispatches a quarter as long, still queued:
     /// 7. It costs a render about 2.5% (a 2-billion-sample frame, 5.0 s to
     /// 5.1 s), so the command line, alone on the card, keeps its queue.
+    /// The escape-time and simulation loops then aim each submission at
+    /// [`BESIDE_WINDOW_MS`]: the window's frame waits behind one.
     pub shares_gpu: bool,
 
     /// Where the picture is in an animation, for the effects that read
@@ -139,6 +141,11 @@ pub struct RenderJob<'a> {
     pub(crate) restarted_orbits: bool,
 }
 
+/// What a submission of a render that shares the card with the window aims
+/// at, in milliseconds ([`RenderJob::shares_gpu`]): a frame at 60 Hz. Shorter
+/// costs the slow ones too much -- a preview of 52 s took 77 at 10 ms.
+const BESIDE_WINDOW_MS: f32 = 16.0;
+
 impl<'a> RenderJob<'a> {
     /// Create a render job from a FractalConfig with sensible defaults
     pub fn new(config: &'a FractalConfig, width: u32, height: u32) -> Self {
@@ -162,7 +169,8 @@ impl<'a> RenderJob<'a> {
             engines: None,
             pixel_scale: 1.0,
             run_budget: 1.0,
-            shares_gpu: false,
+            // A preview beside the window (`gpu::background`).
+            shares_gpu: crate::gpu::background::on_worker(),
             effect_clock: EffectClock::STILL,
             moments: &[],
             raw: false,
@@ -1080,6 +1088,9 @@ async fn render_sim(
     // A persistent renderer may have been built for another size; a
     // fresh one is already right and this is a no-op.
     sim.resize(device, &job.config.sim, job.width, job.height);
+    if job.shares_gpu {
+        sim.set_beside_window(BESIDE_WINDOW_MS);
+    }
     if job.config.sim.use_transforms {
         sim.set_layer_transforms(device, queue, &job.config.flame);
     }
@@ -1398,6 +1409,7 @@ async fn render_escape(
     let caller_owned = job.engines.is_some();
     let (config, width, height, transparent) = (job.config, job.width, job.height, job.transparent);
     let want_raw = job.raw;
+    let job_shares_gpu = job.shares_gpu;
     let mut owned: Option<crate::escape::EscapeRenderer> = None;
     let make = || crate::escape::EscapeRenderer::new(device, job.width, job.height);
     let mut effects_slot: Option<&mut Option<EffectChainRunner>> = None;
@@ -1465,7 +1477,11 @@ async fn render_escape(
     }
     // No UI to keep responsive here, and every chunk pays a downsample
     // pass over the supersampled image — so chunk for throughput.
-    escape_renderer.set_chunk_time_target(200.0);
+    if job_shares_gpu {
+        escape_renderer.set_beside_window(BESIDE_WINDOW_MS);
+    } else {
+        escape_renderer.set_chunk_time_target(200.0);
+    }
 
     // What the supersampled grid could actually give. At export sizes
     // it is often less than was asked for -- 8x over 4000x3000 is 768
@@ -1908,7 +1924,11 @@ async fn render_escape_terrain(
     let palette = renderer.escape_palette_view(config.escape.palette_map.stepped);
     let generation = renderer.palette_generation();
     prepare_escape(terrain.footprint_renderer(), device, queue, config).await;
-    terrain.footprint_renderer().set_chunk_time_target(200.0);
+    if job.shares_gpu {
+        terrain.footprint_renderer().set_beside_window(BESIDE_WINDOW_MS);
+    } else {
+        terrain.footprint_renderer().set_chunk_time_target(200.0);
+    }
     // No blocking wait in a browser -- see `render_escape`.
     #[cfg(target_arch = "wasm32")]
     terrain.footprint_renderer().set_fixed_chunk(true);

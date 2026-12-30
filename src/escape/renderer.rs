@@ -23,6 +23,7 @@ use wgpu::{
 };
 
 use crate::config::escape::EscapeConfig;
+use crate::gpu::background::Sided;
 
 use super::assembler::{self, LAYER_PARAM_VEC4S, PARAM_VEC4S};
 use super::reference::OrbitCache;
@@ -117,9 +118,10 @@ pub const PERTURB_FLOATEXP_ZOOM: f64 = 48.0;
 /// Reported through a static for the same reason reference-build
 /// progress is: the panel has no handle on the renderer, and threading
 /// one through the whole UI to display a number would be a worse
-/// trade than two atomics. Both zero means nothing is in flight.
-static RENDER_DONE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-static RENDER_WANT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// trade than two atomics. Both zero means nothing is in flight. The
+/// window's: a preview's is its own (`gpu::background::Sided`).
+static RENDER_DONE: Sided<std::sync::atomic::AtomicU32> = Sided::new(std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicU32::new(0));
+static RENDER_WANT: Sided<std::sync::atomic::AtomicU32> = Sided::new(std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicU32::new(0));
 
 /// (done, wanted) while an escape render still has chunks to submit,
 /// else None. A settled render reports nothing -- there is no progress
@@ -338,28 +340,28 @@ fn direct_band_rows(budget: u32, stride: u32, height: u32) -> u32 {
 /// to go -- the window in which a device loss is attributed to our
 /// band size. (A loss during the LAST band goes uncounted; the next
 /// attempt re-opens the window on its first band.)
-static DIRECT_RENDER_IN_FLIGHT: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+static DIRECT_RENDER_IN_FLIGHT: Sided<std::sync::atomic::AtomicBool> =
+    Sided::new(std::sync::atomic::AtomicBool::new(false), std::sync::atomic::AtomicBool::new(false));
 
 /// True while a perturbed render still has chunks to go -- the window
 /// in which a device loss is attributed to our chunk size. Mutually
 /// exclusive with [`DIRECT_RENDER_IN_FLIGHT`] by construction: a
 /// render is one path or the other, and each closes the other's flag.
-static PERTURB_RENDER_IN_FLIGHT: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+static PERTURB_RENDER_IN_FLIGHT: Sided<std::sync::atomic::AtomicBool> =
+    Sided::new(std::sync::atomic::AtomicBool::new(false), std::sync::atomic::AtomicBool::new(false));
 
 /// The solid path tracer's calls submitted and not yet complete -- the
 /// window in which a device loss is attributed to its dispatch size. A
 /// count, not a flag: a viewport's and an export's can overlap.
-pub(super) static PATH_CALLS_IN_FLIGHT: std::sync::atomic::AtomicU32 =
-    std::sync::atomic::AtomicU32::new(0);
+pub(super) static PATH_CALLS_IN_FLIGHT: Sided<std::sync::atomic::AtomicU32> =
+    Sided::new(std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicU32::new(0));
 
 /// The solid path tracer's pipeline compiles not yet done (the empty
 /// submission after a new pipeline, `SolidPath::compiling`): a device
 /// lost meanwhile is the compile's, which no dispatch size changes, and
 /// is said so in the log rather than learned as a halving.
-pub(super) static PATH_COMPILES_IN_FLIGHT: std::sync::atomic::AtomicU32 =
-    std::sync::atomic::AtomicU32::new(0);
+pub(super) static PATH_COMPILES_IN_FLIGHT: Sided<std::sync::atomic::AtomicU32> =
+    Sided::new(std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicU32::new(0));
 
 /// Ceiling on an adaptively grown chunk, before the session shift.
 /// The feedback loop stops well below this on any real configuration;
@@ -367,7 +369,8 @@ pub(super) static PATH_COMPILES_IN_FLIGHT: std::sync::atomic::AtomicU32 =
 /// ~0 ms) cannot run away into a TDR-length dispatch.
 const CHUNK_ITERS_MAX_BASE: u32 = 1_048_576;
 
-/// Called by the GPU device-lost callback (`gpu::device`): halve the
+/// Called by a device-lost callback -- the window's (`gpu::device`), or
+/// the previews' on their thread, each for its own calls: halve the
 /// budget of whichever generator was mid-render, so the
 /// post-recovery retry cannot repeat the fatal dispatch. The flags
 /// are mutually exclusive, and a loss with neither open (an
@@ -1044,6 +1047,8 @@ pub struct EscapeRenderer {
     /// Explicit per-chunk time target (headless sets one). Zero means
     /// derive it from `chunk_base_ms`, the interactive behaviour.
     chunk_target_ms: f32,
+    /// The GPU time a measured direct band is held to.
+    band_target_ms: f32,
     /// Diagnostic escape hatch (ESCAPE_CHUNK_MS): force a per-chunk
     /// time target. The render must be IDENTICAL at every setting -
     /// that is the property the chunk-invariance test checks.
@@ -2016,6 +2021,7 @@ impl EscapeRenderer {
             chunk_base_ms: f32::MAX,
             chunk_last: None,
             chunk_target_ms: 0.0,
+            band_target_ms: DIRECT_TARGET_MS,
             chunk_target_env: std::env::var("ESCAPE_CHUNK_MS")
                 .ok()
                 .and_then(|v| v.parse::<f32>().ok())
@@ -2452,6 +2458,18 @@ impl EscapeRenderer {
     /// target derived from the observed frame baseline.
     pub fn set_chunk_time_target(&mut self, ms: f32) {
         self.chunk_target_ms = ms.max(0.0);
+        self.band_target_ms = self.chunk_target_ms.max(DIRECT_TARGET_MS);
+    }
+
+    /// The card is shared with the app's window, whose frame waits behind
+    /// what this submits: chunks and bands of `ms` milliseconds.
+    pub fn set_beside_window(&mut self, ms: f32) {
+        self.chunk_target_ms = ms;
+        self.band_target_ms = ms;
+    }
+
+    fn beside_window(&self) -> bool {
+        self.band_target_ms < DIRECT_TARGET_MS
     }
 
     /// Consume a landed timestamp result, and advance the pacer's
@@ -5096,9 +5114,11 @@ impl EscapeRenderer {
         (self.width.max(1) as f64 * per_pixel, DIRECT_DISPATCH_BUDGET)
     }
 
-    /// What someone wrote is priced by an estimate, a colouring not at all.
-    fn cost_is_a_guess(escape: &EscapeConfig) -> bool {
-        [&escape.formula, &escape.coloring].iter().any(|n| n.starts_with(super::custom::PREFIX))
+    /// What someone wrote is priced by an estimate, a colouring not at all;
+    /// and beside the window ([`Self::set_beside_window`]) the model, made
+    /// for the watchdog's two seconds, is no measure of a few milliseconds.
+    fn cost_is_a_guess(&self, escape: &EscapeConfig) -> bool {
+        self.beside_window() || [&escape.formula, &escape.coloring].iter().any(|n| n.starts_with(super::custom::PREFIX))
     }
 
     /// The next direct band's rows of samples at full stride: the budget's,
@@ -5109,9 +5129,10 @@ impl EscapeRenderer {
         let (per_row, budget) = self.direct_model(escape);
         // What this machine has learned (`breaker`).
         let budget = (budget >> breaker::DIRECT.shift()) as f64;
-        let guess = Self::cost_is_a_guess(escape);
-        let first = per_row / self.width.max(1) as f64 * FIRST_BAND_PIXELS;
-        let measured = self.band_times.holds(self.chunk_target_ms.max(DIRECT_TARGET_MS), guess, first);
+        let guess = self.cost_is_a_guess(escape);
+        let pixels = if self.beside_window() { FIRST_BAND_PIXELS / 16.0 } else { FIRST_BAND_PIXELS };
+        let first = per_row / self.width.max(1) as f64 * pixels;
+        let measured = self.band_times.holds(self.band_target_ms, guess, first);
         let rows = (budget.min(measured) / per_row.max(1.0)).max(1.0).min(self.height.max(1) as f64) as u32;
         (rows, per_row, budget <= measured && rows < self.height)
     }
@@ -9383,7 +9404,7 @@ fn downsample_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
         let tile_y0 = self.direct_tile_y;
         let band = rows.min(self.height - tile_y0);
         let units = per_row * band as f64 / (stride * stride) as f64;
-        if self.band_times.full(units, Self::cost_is_a_guess(escape)) {
+        if self.band_times.full(units, self.cost_is_a_guess(escape)) {
             return false;
         }
         params.tile_y0 = tile_y0;

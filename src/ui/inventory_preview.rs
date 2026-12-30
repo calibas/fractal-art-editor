@@ -28,9 +28,11 @@
 //!
 //! One set of previews serves the Catalog and every picker ([`with`]): its
 //! frame begins in the UI's frame, before any panel draws
-//! ([`begin_frame`]), and the app makes one a frame of what was asked.
+//! ([`begin_frame`]), and the app starts the next of what was asked, off
+//! the window's thread ([`Previews::start_next`], `gpu::background`).
 
 use crate::config::{ConfigManager, FractalConfig};
+use crate::gpu::background::{self, Landing, Order};
 use crate::gpu::recovery::{self, Standing};
 use crate::inventory::{Entry, EntryKey, Family, Kind};
 use std::collections::{HashMap, HashSet};
@@ -463,11 +465,8 @@ pub struct Previews {
     placeholders: HashSet<String>,
     releases_seen: u32,
     rebuilds: crate::gpu::device::RebuildWatch,
-    #[cfg(target_arch = "wasm32")]
-    in_flight: Option<String>,
-    /// Made on the web: the preview, and its pictures as `made` takes them.
-    #[cfg(target_arch = "wasm32")]
-    landed: std::rc::Rc<std::cell::RefCell<Vec<(Preview, Vec<Option<image::RgbaImage>>)>>>,
+    /// The preview being drawn, and its pictures as `made` takes them.
+    in_flight: Option<(Preview, Landing<Vec<Option<image::RgbaImage>>>)>,
 }
 
 /// Keep a picture in the shared thumbnail cache (not a test's: on disk,
@@ -510,14 +509,10 @@ impl Previews {
                 self.textures.remove(&key);
             }
         }
-        #[cfg(target_arch = "wasm32")]
-        {
-            let landed: Vec<_> = self.landed.borrow_mut().drain(..).collect();
-            for (p, images) in landed {
-                if self.in_flight.as_deref() == Some(p.key.as_str()) {
-                    self.in_flight = None;
-                }
-                self.made(ctx, p, images);
+        if let Some(images) = self.in_flight.as_ref().and_then(|(_, landing)| landing.take()) {
+            if let Some((p, _)) = self.in_flight.take() {
+                let none = vec![None; p.configs.len()];
+                self.made(ctx, p, images.unwrap_or(none));
             }
         }
     }
@@ -628,7 +623,9 @@ impl Previews {
         if !self.wanted.iter().any(|w| w.key == p.key) {
             self.wanted.push(p);
         }
-        ctx.request_repaint();
+        // The one being drawn wakes the UI when it lands; this is for when
+        // none can be yet.
+        ctx.request_repaint_after(std::time::Duration::from_millis(250));
         Shown::Pending
     }
 
@@ -639,9 +636,9 @@ impl Previews {
         p.sources.iter().enumerate().map(|(i, s)| self.server.picture(s, i < last)).collect()
     }
 
-    /// Desktop: make the next preview asked for (one a frame, after the
-    /// UI). Gives whether one was tried.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// Make the next preview asked for here and now, with `render`. Gives
+    /// whether one was tried.
+    #[cfg(test)]
     pub fn generate_one<F>(&mut self, ctx: &egui::Context, render: F) -> bool
     where
         F: Fn(&FractalConfig) -> Option<image::RgbaImage>,
@@ -653,27 +650,26 @@ impl Previews {
         true
     }
 
-    /// The web: start the next preview asked for, one at a time.
-    #[cfg(target_arch = "wasm32")]
+    /// Start the next preview asked for, one at a time, off the window's
+    /// thread (`gpu::background`): call once a frame, after the UI.
     pub fn start_next(&mut self, device: &egui_wgpu::wgpu::Device, queue: &egui_wgpu::wgpu::Queue, ctx: &egui::Context) {
         if self.in_flight.is_some() {
             return;
         }
         let Some(p) = self.next_wanted().map(|i| self.wanted[i].clone()) else { return };
-        self.in_flight = Some(p.key.clone());
         let downloaded = self.downloaded(&p);
-        let (device, queue, ctx, landed) = (device.clone(), queue.clone(), ctx.clone(), self.landed.clone());
-        wasm_bindgen_futures::spawn_local(async move {
+        let (configs, ctx) = (p.configs.clone(), ctx.clone());
+        let draw = async move |device: egui_wgpu::wgpu::Device, queue: egui_wgpu::wgpu::Queue| {
             let mut images = Vec::new();
-            for (c, downloaded) in p.configs.iter().zip(downloaded) {
+            for (c, downloaded) in configs.iter().zip(downloaded) {
                 images.push(match downloaded {
                     Some(image) => Some(image),
                     None => crate::renderer::render_gallery_preview(&device, &queue, c).await,
                 });
             }
-            landed.borrow_mut().push((p, images));
-            ctx.request_repaint();
-        });
+            images
+        };
+        self.in_flight = Some((p, background::run(device, queue, Order::Later, draw, move || ctx.request_repaint())));
     }
 }
 

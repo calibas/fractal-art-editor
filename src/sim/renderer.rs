@@ -646,6 +646,8 @@ pub struct SimRenderer {
     /// pipeline or the grid changes and the old measurement no longer
     /// describes the kernel.
     steps_per_submit: u32,
+    /// The GPU time a submission is sized to, in milliseconds.
+    submit_budget_ms: f64,
     /// Measured cost of one step, in milliseconds, from the same
     /// timing that sizes `steps_per_submit`. Zero until a batch has
     /// run. Used by the interactive driver to size a per-display-frame
@@ -860,6 +862,7 @@ impl SimRenderer {
             layer_map: None,
             color_layers_buffer,
             steps_per_submit: FIRST_SUBMIT,
+            submit_budget_ms: SUBMIT_BUDGET_MS,
             ms_per_step: 0.0,
             web_timing: std::sync::Arc::new(WebStepTiming::default()),
             batches_timed: 0,
@@ -3078,6 +3081,12 @@ impl SimRenderer {
         }
     }
 
+    /// The card is shared with the app's window, whose frame waits behind
+    /// what this submits: submissions of `ms` milliseconds.
+    pub fn set_beside_window(&mut self, ms: f32) {
+        self.submit_budget_ms = f64::from(ms);
+    }
+
     /// Advance exactly `count` steps, in watchdog-sized submissions.
     ///
     /// Batching does not change the sequence: each step reads the
@@ -3426,7 +3435,7 @@ impl SimRenderer {
                 per_step
             };
             self.steps_per_submit = if per_step > 0.0 {
-                (SUBMIT_BUDGET_MS / per_step).floor().clamp(1.0, MAX_STEPS_PER_SUBMIT as f64) as u32
+                (self.submit_budget_ms / per_step).floor().clamp(1.0, MAX_STEPS_PER_SUBMIT as f64) as u32
             } else {
                 MAX_STEPS_PER_SUBMIT
             };

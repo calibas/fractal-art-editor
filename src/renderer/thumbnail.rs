@@ -5,8 +5,7 @@
 //! the API wants), and the Fractal Browser's previews (256, lit; see
 //! [`render_preview_async`]).
 //!
-//! On desktop: Uses pollster::block_on() for synchronous rendering
-//! On WASM: Uses async rendering with spawn_local()
+//! The app draws them off the window's thread (`gpu::background`).
 
 use wgpu::*;
 
@@ -63,12 +62,14 @@ pub const PREVIEW_BUDGET: std::time::Duration = std::time::Duration::from_secs(1
 struct TimeLimit {
     limit: std::time::Duration,
     ran: std::cell::Cell<std::time::Duration>,
+    /// Put off for work somebody waits for (`gpu::background`).
+    put_off: std::cell::Cell<bool>,
     last: std::cell::Cell<web_time::Instant>,
 }
 
 impl TimeLimit {
     fn new(limit: std::time::Duration) -> Self {
-        Self { limit, ran: Default::default(), last: std::cell::Cell::new(web_time::Instant::now()) }
+        Self { limit, ran: Default::default(), put_off: Default::default(), last: std::cell::Cell::new(web_time::Instant::now()) }
     }
 }
 
@@ -76,6 +77,11 @@ impl RenderProgress for TimeLimit {
     fn on_progress(&mut self, _current: u64, _total: u64) {}
 
     fn is_cancelled(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::gpu::background::someone_waits() {
+            self.put_off.set(true);
+            return true;
+        }
         let waited = self.last.replace(web_time::Instant::now()).elapsed();
         self.ran.set(self.ran.get() + waited.min(std::time::Duration::from_secs(10)));
         self.ran.get() > self.limit
@@ -85,13 +91,19 @@ impl RenderProgress for TimeLimit {
 /// A gallery's preview of `config`, in [`PREVIEW_BUDGET`] and written down
 /// while it renders (`gpu::recovery`): the one way the Catalog and the
 /// Fractal Browser make one, on every platform. `None` where there is none
-/// to show: it is stopped or waiting (`recovery::standing`), or the device
-/// was lost under it.
+/// to show: it is stopped or waiting (`recovery::standing`), the device
+/// was lost under it, or it was put off for something somebody waits for, to
+/// be asked for again.
 pub async fn render_gallery_preview(device: &Device, queue: &Queue, config: &FractalConfig) -> Option<image::RgbaImage> {
     use crate::gpu::recovery;
     let flight = recovery::start_preview(config)?;
     recovery::simulate_loss_at("preview");
-    let image = render_sized(device, queue, config, PREVIEW_SIZE, PREVIEW_SIZE, &mut TimeLimit::new(PREVIEW_BUDGET)).await;
+    let mut limit = TimeLimit::new(PREVIEW_BUDGET);
+    let image = render_sized(device, queue, config, PREVIEW_SIZE, PREVIEW_SIZE, &mut limit).await;
+    if image.is_none() && limit.put_off.get() {
+        flight.put_off();
+        return None;
+    }
     flight.finish(image.is_some());
     image.filter(|_| !crate::gpu::device::lost_pending())
 }

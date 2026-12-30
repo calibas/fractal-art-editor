@@ -103,10 +103,9 @@ when it changes.
   (`ui::inventory::compiled` -> `library::compile_file`, once per file and
   version, a file with no `INFO.id` under one derived from its name).
   **Never inside a draw**: a list's ask is queued and compiled before the
-  next frame's panels (`inventory::compile_requested`), as a panel may
-  hold a registry's read guard while it draws a picker and registering
-  takes the write lock (it hung the Add Variation picker:
-  `a_pickers_filter_never_compiles_under_a_registry_guard`). Meanwhile
+  next frame's panels (`inventory::compile_requested`): a compile takes
+  tens of milliseconds, and a panel may be drawing from the registry it
+  adds to (`a_pickers_filter_never_compiles_under_a_registry_guard`). Meanwhile
   the row is offered and a preview shows its spinner.
 - **In a picker, what can be downloaded comes last**, after every kind's
   own groups.
@@ -263,7 +262,7 @@ be picked here is greyed with the reason on hover, one not installed is
 greyed with its Download in the pane. The Catalog and the pickers share
 one set of previews (`inventory_preview::with`, a thread-local store):
 its frame begins in the UI's frame before any panel draws, and the app
-makes one a frame of what was asked, so a closed Catalog does not stop
+starts the next of what was asked, so a closed Catalog does not stop
 a picker's (`the_picker_grid_asks_for_the_previews_on_screen`).
 
 | Picker | Filter | A pick |
@@ -481,8 +480,10 @@ management actions work unchanged inside the two screens.
 
 An entry's preview is the config that shows it, built through what Use
 does (a scratch `ConfigManager` and `use_entry`) and rendered by the
-gallery's machinery -- `renderer::render_gallery_preview`, at 256 points, one a
-frame on desktop, one in flight on the web -- then kept in the shared
+gallery's machinery -- `renderer::render_gallery_preview`, at 256 points, one
+at a time off the window's thread
+([FRACTAL-BROWSER.md](FRACTAL-BROWSER.md), *Off the window's thread*) -- then
+kept in the shared
 `ThumbnailCache` (its limit, its eviction) under the configs' hash and the
 entry's version, so an update or an edit makes a new one.
 

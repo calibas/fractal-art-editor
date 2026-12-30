@@ -848,7 +848,7 @@ impl Default for VariationRegistry {
     }
 }
 
-use std::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
+use crate::snapshot::{Reading, Snapshot, Writing};
 
 /// Parameters renamed from a reserved word or a name that is none (the
 /// user, 2026-11-06: no Rhai or WGSL reserved word as a name): the
@@ -890,22 +890,23 @@ pub fn current_param_key(key: &str) -> std::borrow::Cow<'_, str> {
     }
 }
 
-fn registry_lock() -> &'static RwLock<VariationRegistry> {
+fn registry_lock() -> &'static Snapshot<VariationRegistry> {
     use std::sync::LazyLock;
-    static REGISTRY: LazyLock<RwLock<VariationRegistry>> = LazyLock::new(|| RwLock::new(VariationRegistry::new()));
+    static REGISTRY: LazyLock<Snapshot<VariationRegistry>> = LazyLock::new(|| Snapshot::new(VariationRegistry::new()));
     &REGISTRY
 }
 
-/// Get a read guard to the global variation registry singleton.
+/// The global variation registry as it stands: a snapshot, which blocks no
+/// writer however long it is kept (`crate::snapshot`).
 /// Initialized once, shared across all code paths.
-pub fn global_registry() -> RwLockReadGuard<'static, VariationRegistry> {
-    registry_lock().read().expect("variation registry RwLock poisoned")
+pub fn global_registry() -> Reading<VariationRegistry> {
+    registry_lock().read()
 }
 
 /// Get a write guard to the global variation registry. Use sparingly —
 /// only for adding/removing API-loaded variations at runtime.
-pub fn global_registry_mut() -> RwLockWriteGuard<'static, VariationRegistry> {
-    registry_lock().write().expect("variation registry RwLock poisoned")
+pub fn global_registry_mut() -> Writing<'static, VariationRegistry> {
+    registry_lock().write()
 }
 
 /// Why a name a flame references cannot be resolved.
