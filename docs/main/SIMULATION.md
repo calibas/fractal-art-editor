@@ -617,9 +617,9 @@ what was saved).
 for this session (`approve`). Anything else waits: the panel shows a
 Generate button with its size and step count, and Generate all; the
 viewport draws an escape picture without it and says so once
-(`texture_sync`), until the panel's Generate. An asked-for generation
-still blocks the frame while it runs, but its "generating" label is drawn
-first. Exports do not ask: a file must hold the picture its config
+(`texture_sync`), until the panel's Generate. A generation runs off the
+window's thread (`gpu::background`), and the picture is drawn without its
+texture until it lands; a cached one is read at once. Exports do not ask: a file must hold the picture its config
 names.
 
 **The image** is derived data. `textures::obtain` reads it from the

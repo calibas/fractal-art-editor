@@ -68,8 +68,8 @@ Each blocks the items it names; most carry a recommendation in their doc.
     [online-assets.md](../experimental/online-assets.md) §"Still open".
 13. **Camera lens everywhere**: three decisions before starting.
     [camera-lens-everywhere.md](../experimental/camera-lens-everywhere.md) §"5".
-14. **Previews off the window's thread**: in hand, nothing to decide.
-    [preview-thread.md](preview-thread.md).
+14. **Previews off the window's thread**: built, to merge; nothing to
+    decide. [preview-thread.md](preview-thread.md).
 15. **Web app loading on demand**: is splitting off the language module
     and audio worth 1.7 of 6.5 MB gzip, or are variations-as-data
     enough; serve built-in variation files from `pkg/assets/` or the
@@ -573,17 +573,12 @@ tracker's P9 has the table).
   [doc-review-findings.md](../archive/projects/doc-review-findings.md) §"Still open".
 - **Move the flame dispatch governor** (`Batch`, `Knee`,
   `adjust_iter_scale`) out of `app/mod.rs` beside `app/governor.rs`.
-- **A Fractal Browser thumbnail of an escape config with a long
-  uncached texture** generates it, blocking.
 - **~60 stale comments** and possibly dead public functions, never
   re-audited. §"Stale comments", §"Dead code".
 - **The Catalog's known gaps** ([CATALOG.md](../main/CATALOG.md),
   [one-catalog-view.md](../archive/projects/one-catalog-view.md)):
   Rössler has no preview (its presets run 2,000,000 steps,
-  past the 25,000 a preview runs); a preview blocks the desktop UI while
-  it renders, 3 s for the heaviest simulations and as long as it takes for
-  a formula of your own (52 s for a four-body one of 20,000 iterations):
-  [preview-thread.md](preview-thread.md); offline,
+  past the 25,000 a preview runs); offline,
   a list with Source All or Online shows the network error under it;
   Refresh does not rescan the palette packs folder; an adopted curated
   script may read Owner Others; whether the Variations catalog shows one

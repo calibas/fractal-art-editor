@@ -17,6 +17,8 @@ pub mod device {
     }
 }
 pub mod activity;
+/// Previews and the like, drawn off the window's thread.
+pub mod background;
 pub mod buffers;
 /// Firefox's late GPU callbacks, hurried by empty submits.
 pub mod kick;
@@ -25,6 +27,47 @@ pub mod recovery;
 /// What the renderer asks of a GPU: every device's limits and features.
 pub mod requirements;
 pub mod timer;
+
+/// A device of the adapter's own, for an export off the window's: what
+/// the CLI renders on, the app's background export of a terrain, which on
+/// the window's device would hold the window for minutes, and what draws
+/// its previews ([`background`]).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) async fn headless_device() -> Result<(wgpu::Device, wgpu::Queue), String> {
+    // Create headless GPU instance
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+        backends: wgpu::Backends::all(),
+        ..wgpu::InstanceDescriptor::new_without_display_handle()
+    });
+
+    let adapter = instance
+        .request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            force_fallback_adapter: false,
+            compatible_surface: None,
+        })
+        .await
+        .map_err(|e| format!("Failed to find adapter: {:?}", e))?;
+
+    // The renderer's limits and features (`gpu::requirements`): the
+    // adapter's own buffer and texture sizes, which 4K+ histograms and 8K+
+    // pictures need past WebGPU's floors.
+    let limits = requirements::limits(&adapter.limits());
+    let required_features = requirements::features(adapter.features(), requirements::APP_OPTIONAL);
+
+    let (device, queue) = adapter
+        .request_device(&wgpu::DeviceDescriptor {
+            label: Some("Headless Device"),
+            required_features,
+            required_limits: limits,
+            memory_hints: wgpu::MemoryHints::Performance,
+            experimental_features: Default::default(),
+            trace: Default::default(),
+        })
+        .await
+        .map_err(|e| format!("Failed to create a device: {e}"))?;
+    Ok((device, queue))
+}
 
 /// Until the GPU has done the work submitted so far: a blocking poll on
 /// the desktop; in a browser, which cannot block, a future the queue's

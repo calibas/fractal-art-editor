@@ -1,7 +1,7 @@
 # Previews off the window's thread
 
-**Status:** started 2026-12-29 on branch `preview-thread` (the user: "let's
-do preview slicing"). It replaces the plan of 2026-11-04, which would have
+**Status:** built 2026-12-29 on branch `preview-thread` (the user: "let's
+do preview slicing"); what it measured is at the end. It replaces the plan of 2026-11-04, which would have
 drawn a preview a few milliseconds a frame on the window's own thread; that
 plan is in git (`docs/experimental/preview-slicing.md`).
 
@@ -76,8 +76,8 @@ dropped after half a minute without work.
 
 1. **The budget a frame:** no longer a question; the window waits for
    nothing.
-2. **Pause while the picture is dragged, edited or played:** decided by
-   measuring (step 5 below).
+2. **Pause while the picture is dragged, edited or played:** no. A playing
+   animation keeps 60 frames a second while previews fill (below).
 3. **Keeping one renderer across previews:** no. It would save compiles, and
    they no longer hold anything up.
 4. **Scope:** everything in the list above.
@@ -92,3 +92,31 @@ dropped after half a minute without work.
    the picture is playing; a simulated loss
    (`FAE_SIMULATE_DEVICE_LOSS=preview`); closing the app mid-preview.
 6. The web build, checked in Chrome; docs.
+
+## Built, and measured
+
+On a GTX 1660 SUPER, 2026-12-29.
+
+- **All 82 presets' previews**, drawn beside a stand-in for the window that
+  draws an empty frame every 8 ms: 12.2 s for the lot. The frame waits about
+  0.3 ms for most of them; the longest single wait was 27 ms. The same
+  measurement is `measure_previews_beside_a_window` (an ignored test).
+- **In the app, an animation playing**, a flame and then a simulation, while
+  a batch of ten random flames was looked for and drawn: 60 frames a second
+  through all of it, a few frames of 30 to 60 ms. The window's own thread was
+  busy for at most 25 ms of any.
+- **A formula of 20,000 iterations** (a four-body one, the slowest known):
+  70 s for its preview, the window's frame waiting 6 ms for most of it and
+  74 ms at worst.
+- **A lost preview device** (simulated): the window kept its own, the other
+  previews were drawn, the one to blame was put off.
+- **Closing the app** in the middle of a preview, three times: a clean exit,
+  and no preview blamed.
+
+**Beside the window a piece of GPU work is about 16 ms**
+(`BESIDE_WINDOW_MS`). At 10 ms the four-body preview took 76 s.
+
+**Textures have a thread of their own**, since one can take minutes.
+
+**Not tested:** an actual driver reset, which takes both devices down; only
+a simulated loss of the preview's.

@@ -126,7 +126,7 @@ From the module list in `src/lib.rs`. Gating is noted where it applies.
 | `src/shader_builder_v2.rs` | Assembles a flame's WGSL from `shaders/core/` templates and the active variations, with a per-flame local index map and template flags | [SHADERS.md](main/SHADERS.md) |
 | `src/shader_cache.rs` | Compiled pipelines keyed by the WGSL that produced them, each with a bind-group layout holding only the bindings its shader uses (`gpu::pipelines::used_bindings`) | [SHADERS.md](main/SHADERS.md) |
 | `src/renderer/` | `FlameRenderer` (`compute_kernel.rs`: compute, accumulate and tonemap passes, targeting state); the unified render API (`render.rs`); `effect_chain.rs`; `shade_pass.rs` and `dof_pass.rs` (solid 3D); `sticky.rs` (sticky variation superset, to avoid recompiles); `thumbnail.rs`; `histogram.rs` (density histogram for the UI); `density_stats.rs` (attractor bounds for shadow fit). Test-only: `density_gates.rs`, `orbit_gates.rs` | [RENDERER.md](main/RENDERER.md) |
-| `src/gpu/` | `GpuContext` (`device.rs`), `FlamePipelines` and the compute layout (`pipelines.rs`), `FlameBuffers` and the GPU structs (`buffers.rs`) | [BUFFERS.md](main/BUFFERS.md) |
+| `src/gpu/` | `GpuContext` (`device.rs`), `FlamePipelines` and the compute layout (`pipelines.rs`), `FlameBuffers` and the GPU structs (`buffers.rs`); previews and textures drawn off the window's thread (`background.rs`), what is done after a lost device (`recovery.rs`) | [BUFFERS.md](main/BUFFERS.md) |
 
 ### Escape and simulation engines
 
@@ -211,7 +211,8 @@ tests, which Edit as Rhai or Edit as Formula puts in the built-in's
 place.
 
 The registries also change at runtime, which is why
-`global_registry()` and `global_effect_registry()` return lock guards:
+`global_registry()` and `global_effect_registry()` return snapshots
+(`src/snapshot.rs`; a long read never blocks a writer):
 - Downloaded variations and effects, cached from the online API,
   register through `storage::load_installed_resources`; a Rhai file of a
   list's kind registers when a list first compiles it

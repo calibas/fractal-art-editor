@@ -447,6 +447,39 @@ const FLAME_PATH_FRAME_MS: f64 = 12.0;
 
 const ESCAPE_INTERACTION_WINDOW: std::time::Duration = std::time::Duration::from_millis(250);
 
+/// While a frame is drawn. What is asked for in it is honoured by the event
+/// loop after it (`App::ui_repaint_at`); what asks outside one -- a preview
+/// drawn off the window's thread, a download -- wakes the window
+/// ([`wake_on_repaint`]).
+struct Drawing;
+
+static DRAWING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+impl Drawing {
+    fn begin() -> Self {
+        DRAWING.store(true, std::sync::atomic::Ordering::Release);
+        Drawing
+    }
+}
+
+impl Drop for Drawing {
+    fn drop(&mut self) {
+        DRAWING.store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
+/// Wake the window for a repaint asked for on another thread, or between
+/// frames: egui on its own only notes it, and an idle event loop sleeps.
+fn wake_on_repaint(ctx: &egui_dock::egui::Context, window: &Arc<Window>) {
+    let (window, ui) = (window.clone(), std::thread::current().id());
+    ctx.set_request_repaint_callback(move |info| {
+        let in_frame = std::thread::current().id() == ui && DRAWING.load(std::sync::atomic::Ordering::Acquire);
+        if info.delay.is_zero() && !in_frame {
+            window.request_redraw();
+        }
+    });
+}
+
 pub struct App {
     // Window reference (needed for fullscreen toggle)
     pub(super) window: Arc<Window>,
@@ -1196,6 +1229,8 @@ impl App {
             }
         }
 
+        wake_on_repaint(&app.egui_layer.ctx, &window);
+
         // The Start panel, unless the user turned it off: a window over the
         // picture, or on a phone the sheet under it.
         if app.config_manager.system_settings().show_help_on_startup {
@@ -1490,6 +1525,7 @@ impl App {
                             // as it should (crash-safe-rendering.md).
                             #[cfg(not(target_arch = "wasm32"))]
                             let frame = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                let _drawing = Drawing::begin();
                                 app.update();
                                 app.render(&window)
                             })) {
@@ -1508,6 +1544,7 @@ impl App {
                             };
                             #[cfg(target_arch = "wasm32")]
                             let frame = {
+                                let _drawing = Drawing::begin();
                                 app.update();
                                 app.render(&window)
                             };
@@ -4128,39 +4165,18 @@ impl App {
             }
         }
 
-        // Generate thumbnails for fractal browser (unified panel)
-        // The Fractal Browser's previews, for the gallery drawn this
-        // frame. Desktop: one a frame, blocking -- and the next frame
-        // asked for while one was made. WASM: one spawned at a time.
-        // Not on a device this frame's submits found dead: a preview's
-        // readback polls it, and wgpu aborts on that (`lost_pending`).
-        #[cfg(not(target_arch = "wasm32"))]
-        if !crate::gpu::device::lost_pending()
-            && !crate::gpu::recovery::previews_held()
-            && self.egui_layer.generate_fractal_browser_preview(&self.gpu.device, &self.gpu.queue)
-        {
-            window.request_redraw();
-        }
-
-        #[cfg(target_arch = "wasm32")]
-        if !crate::gpu::recovery::previews_held() {
-            self.egui_layer.start_fractal_browser_preview(&self.gpu.device, &self.gpu.queue);
-        }
-
-        // Texture previews (the Texture panel): the same pattern -- one
-        // blocking generation a frame on desktop, spawned on the web.
-        #[cfg(not(target_arch = "wasm32"))]
-        if !crate::gpu::device::lost_pending() && !crate::gpu::recovery::previews_held() && self.egui_layer.textures_need_previews() {
-            self.egui_layer.generate_texture_preview(&self.gpu.device, &self.gpu.queue);
-            window.request_redraw();
-        }
-        #[cfg(target_arch = "wasm32")]
-        self.egui_layer.start_texture_previews(&self.gpu.device, &self.gpu.queue);
-
         // The Start panel's search for a random picture, or a look at this
-        // one: a step a frame, the same pattern.
-        if self.advance_start() {
-            window.request_redraw();
+        // one: a step a frame.
+        let searching = self.advance_start();
+        // The galleries' previews, for what was drawn this frame, and the
+        // Textures panel's: one at a time, off the window's thread
+        // (`gpu::background`), and none started beside a search, whose looks
+        // go first. Not on a device this frame's submits found dead.
+        if !crate::gpu::device::lost_pending() && !crate::gpu::recovery::previews_held() {
+            if !searching {
+                self.egui_layer.start_previews(&self.gpu.device, &self.gpu.queue);
+            }
+            self.egui_layer.start_texture_previews(&self.gpu.device, &self.gpu.queue);
         }
 
         // Handle PathMap mode: query path at clicked pixel or close overlay
@@ -4284,6 +4300,9 @@ impl App {
         // TODO: Perform cleanup tasks
 
         log::info!("Graceful shutdown initiated");
+        // A preview being drawn is stopped by this, not by its own fault.
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::gpu::recovery::forget_previews_on_exit();
         event_loop.exit();
     }
 

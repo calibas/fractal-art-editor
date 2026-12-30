@@ -1589,32 +1589,6 @@ impl App {
         }
     }
 
-    /// Render a thumbnail for the given config and encode as PNG bytes.
-    ///
-    /// Must be called on the main thread (needs GPU device/queue access).
-    /// Returns None if rendering or encoding fails.
-    /// Desktop only — on WASM, thumbnail rendering is done inside spawn_local.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn render_thumbnail_jpg(&self, config: &FractalConfig) -> Option<Vec<u8>> {
-        let image = pollster::block_on(
-            crate::renderer::thumbnail::render_thumbnail_async(
-                &self.gpu.device,
-                &self.gpu.queue,
-                config,
-            )
-        );
-        match encode_rgba_to_jpeg(image.width(), image.height(), &image.into_raw()) {
-            Ok(data) => {
-                log::info!("Thumbnail rendered: {} JPEG bytes", data.len());
-                Some(data)
-            }
-            Err(e) => {
-                log::error!("Failed to encode thumbnail JPEG: {}", e);
-                None
-            }
-        }
-    }
-
     fn handle_save_online(&mut self, ui_response: &UiResponse) {
         use crate::ui::ApiSaveAction;
 
@@ -1746,14 +1720,8 @@ impl App {
                     }
                     #[cfg(not(target_arch = "wasm32"))]
                     {
-                        // On desktop, render thumbnail synchronously before spawning thread
-                        let thumbnail_jpg = if upload_thumbnail {
-                            log::info!("Rendering thumbnail for upload...");
-                            self.render_thumbnail_jpg(&config)
-                        } else {
-                            None
-                        };
                         std::thread::spawn(move || {
+                            let thumbnail_jpg = if upload_thumbnail { thumbnail_for_upload(&config) } else { None };
                             let result = pollster::block_on(save_flame_online(&token, config, &name, visibility, thumbnail_jpg));
                             if let Ok(mut slot) = result_slot.lock() {
                                 *slot = Some(result);
@@ -1802,13 +1770,8 @@ impl App {
                         }
                         #[cfg(not(target_arch = "wasm32"))]
                         {
-                            let thumbnail_jpg = if upload_thumbnail {
-                                log::info!("Rendering thumbnail for upload...");
-                                self.render_thumbnail_jpg(&config)
-                            } else {
-                                None
-                            };
                             std::thread::spawn(move || {
+                                let thumbnail_jpg = if upload_thumbnail { thumbnail_for_upload(&config) } else { None };
                                 let result = pollster::block_on(update_flame_online(&token, config, &flame_id, &name, visibility, thumbnail_jpg));
                                 if let Ok(mut slot) = result_slot.lock() {
                                     *slot = Some(result);
@@ -2111,8 +2074,7 @@ impl App {
     }
 }
 
-/// Render a thumbnail and encode as PNG bytes (async helper for WASM).
-#[cfg(target_arch = "wasm32")]
+/// Render a thumbnail and encode it as JPEG bytes.
 async fn render_thumbnail_jpg_async(
     device: &egui_wgpu::wgpu::Device,
     queue: &egui_wgpu::wgpu::Queue,
@@ -2129,6 +2091,16 @@ async fn render_thumbnail_jpg_async(
             None
         }
     }
+}
+
+/// [`render_thumbnail_jpg_async`] off the window's thread
+/// (`gpu::background`), waited for: called on the upload's.
+#[cfg(not(target_arch = "wasm32"))]
+fn thumbnail_for_upload(config: &crate::config::FractalConfig) -> Option<Vec<u8>> {
+    use crate::gpu::background::{run_and_wait, Order};
+    log::info!("Rendering thumbnail for upload...");
+    let config = config.clone();
+    run_and_wait(Order::First, async move |device: egui_wgpu::wgpu::Device, queue: egui_wgpu::wgpu::Queue| render_thumbnail_jpg_async(&device, &queue, &config).await).flatten()
 }
 
 /// Save a flame to the API as new (async helper).

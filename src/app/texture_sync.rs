@@ -2,9 +2,9 @@
 //! names (`EscapeConfig::texture`, docs/archive/projects/sim-textures.md).
 //!
 //! The config carries the texture's recipe, never its pixels; the image
-//! comes from the cache or is generated. Desktop does that blocking -- a
-//! texture picked from the panel is almost always a cache hit, since its
-//! preview generated it -- and the web spawns it and polls.
+//! comes from the cache, or is generated off the window's thread
+//! (`gpu::background`) and polled for, the picture drawn without it until
+//! then.
 //!
 //! Only what may generate on its own (`textures::may_generate`: cached,
 //! cheap, or asked for) does. A file whose texture is minutes of
@@ -12,15 +12,15 @@
 //! (`take_notice`), until the Textures panel's Generate asks for it.
 //!
 //! Checked only on frames that re-render anyway, plus every frame while
-//! a web generation is in flight: the cache key hashes the recipe's
+//! a generation is in flight: the cache key hashes the recipe's
 //! JSON, which is not a per-frame cost to pay for nothing.
 
 use crate::config::escape::EscapeConfig;
 use crate::escape::EscapeRenderer;
+use crate::gpu::background::{self, Landing, Order};
 use egui_wgpu::wgpu::{Device, Queue};
 
-#[cfg(target_arch = "wasm32")]
-type Slot = std::rc::Rc<std::cell::RefCell<Option<Result<image::RgbaImage, String>>>>;
+type Making = Landing<Result<image::RgbaImage, String>>;
 
 #[derive(Default)]
 pub(crate) struct TextureSync {
@@ -30,9 +30,8 @@ pub(crate) struct TextureSync {
     /// (its cache key), and whether that has been said yet.
     waiting: Option<String>,
     notice: Option<String>,
-    /// The web: the generation in flight, by cache key.
-    #[cfg(target_arch = "wasm32")]
-    pending: Option<(String, Slot)>,
+    /// The generation in flight, by cache key.
+    pending: Option<(String, Making)>,
 }
 
 impl TextureSync {
@@ -40,14 +39,7 @@ impl TextureSync {
     /// been asked for (the frame loop keeps turning, and looks again).
     pub(crate) fn busy(&self) -> bool {
         let asked = self.waiting.as_deref().is_some_and(crate::textures::is_approved);
-        #[cfg(target_arch = "wasm32")]
-        {
-            asked || self.pending.is_some()
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            asked
-        }
+        asked || self.pending.is_some()
     }
 
     /// The name of a texture the picture has just started being drawn
@@ -57,10 +49,7 @@ impl TextureSync {
     }
 
     fn drop_pending(&mut self) {
-        #[cfg(target_arch = "wasm32")]
-        {
-            self.pending = None;
-        }
+        self.pending = None;
     }
 
     /// Bring the renderer's texture in line with the config. Returns
@@ -97,49 +86,35 @@ impl TextureSync {
         }
         self.waiting = None;
 
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            match pollster::block_on(crate::textures::obtain(device, queue, &texture.config)) {
-                Ok(image) => escape.set_texture(device, queue, &key, &image),
-                Err(e) => {
-                    log::warn!("texture '{}' could not be generated: {e}", texture.name);
-                    self.failed = Some(key);
-                    false
-                }
-            }
-        }
-
-        #[cfg(target_arch = "wasm32")]
-        {
-            if let Some((pending_key, slot)) = self.pending.take() {
-                if pending_key == key {
-                    let done = slot.borrow_mut().take();
-                    match done {
-                        Some(Ok(image)) => return escape.set_texture(device, queue, &key, &image),
-                        Some(Err(e)) => {
-                            log::warn!("texture '{}' could not be generated: {e}", texture.name);
-                            self.failed = Some(key);
-                            return false;
-                        }
-                        None => {
-                            self.pending = Some((pending_key, slot));
-                            return false;
-                        }
+        if let Some((pending_key, making)) = self.pending.take() {
+            if pending_key == key {
+                match making.take() {
+                    Some(Some(Ok(image))) => return escape.set_texture(device, queue, &key, &image),
+                    Some(failed) => {
+                        let why = match failed {
+                            Some(Err(e)) => e,
+                            _ => "the GPU stopped under it".to_string(),
+                        };
+                        log::warn!("texture '{}' could not be generated: {why}", texture.name);
+                        self.failed = Some(key);
+                        return false;
+                    }
+                    None => {
+                        self.pending = Some((pending_key, making));
+                        return false;
                     }
                 }
-                // A different texture was picked meanwhile: the old
-                // generation finishes into a slot nobody reads.
             }
-            let slot: Slot = Default::default();
-            let (out, recipe) = (std::rc::Rc::clone(&slot), (*texture.config).clone());
-            let (device, queue) = (device.clone(), queue.clone());
-            wasm_bindgen_futures::spawn_local(async move {
-                let image = crate::textures::obtain(&device, &queue, &recipe).await.map_err(|e| e.to_string());
-                *out.borrow_mut() = Some(image);
-            });
-            self.pending = Some((key, slot));
-            false
+            // A different texture was picked meanwhile: nobody takes the old
+            // one's.
         }
+        if let Some(image) = crate::textures::cache::load(&key) {
+            return escape.set_texture(device, queue, &key, &image);
+        }
+        let recipe = (*texture.config).clone();
+        let make = async move |device: Device, queue: Queue| crate::textures::obtain(&device, &queue, &recipe).await.map_err(|e| e.to_string());
+        self.pending = Some((key, background::run(device, queue, Order::Texture, make, || {})));
+        false
     }
 }
 

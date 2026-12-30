@@ -5,13 +5,13 @@
 //! A random flame is a speck, a haze or half out of frame about as often as
 //! it is a picture, so each is rendered small, framed and measured
 //! (`scene::screening`) and another tried until one is a picture -- or
-//! [`TRIES`] were, and the best of them is kept. One a frame, as the
-//! galleries make their previews: blocking on the desktop, spawned on the
-//! web.
+//! [`TRIES`] were, and the best of them is kept. One after another, off
+//! the window's thread (`gpu::background`), before any gallery's previews.
 
 use super::App;
 use crate::animation::{Animation, LoopMode, Track, TrackSource};
 use crate::config::{ConfigPath, ConfigValue, FractalConfig};
+use crate::gpu::background::{self, Landing, Order};
 use crate::scene::presets::PresetCategory;
 use crate::scene::screening::{busiest, look, settle, Look, View};
 use crate::scene::start_flames;
@@ -89,19 +89,23 @@ enum Done {
 pub(super) struct Start {
     search: Option<Search>,
     task: Option<Task>,
-    #[cfg(target_arch = "wasm32")]
-    in_flight: bool,
-    #[cfg(target_arch = "wasm32")]
-    landed: std::rc::Rc<std::cell::RefCell<Option<Done>>>,
+    /// The look being taken, and the picture it is about where what it finds
+    /// changes that picture: another there by then is left alone.
+    in_flight: Option<(Option<FractalConfig>, Landing<Done>)>,
 }
 
 impl Start {
     fn is_busy(&self) -> bool {
-        #[cfg(target_arch = "wasm32")]
-        if self.in_flight {
-            return true;
-        }
-        self.search.is_some() || self.task.is_some()
+        self.in_flight.is_some() || self.search.is_some() || self.task.is_some()
+    }
+
+    /// A new search, instead of what was in hand.
+    fn look_for(&mut self, search: Search) {
+        *self = Start { search: Some(search), ..Default::default() };
+    }
+
+    fn ask(&mut self, task: Task) {
+        *self = Start { task: Some(task), ..Default::default() };
     }
 }
 
@@ -109,6 +113,12 @@ impl Start {
 /// it was made goes when another picture comes.
 const DIVE: &str = "Dive";
 const TURN: &str = "Turn";
+
+/// Whether what was found in `a` is about `b`: the same fractal, wherever
+/// the view has gone since (an animation may be moving it).
+fn same_picture(a: &FractalConfig, b: &FractalConfig) -> bool {
+    a.render_mode == b.render_mode && a.escape.formula == b.escape.formula
+}
 
 fn is_ours(a: &Animation) -> bool {
     (a.name == DIVE || a.name == TURN) && a.tracks.len() == 1
@@ -130,18 +140,18 @@ impl App {
                         let config = (0..TRIES).find_map(|_| next());
                         self.load_random(config, "history.action.random_fractal");
                     } else {
-                        self.start.search = Some(Search::new(next, View::Keep, 1, Then::Load("history.action.random_fractal")));
+                        self.start.look_for(Search::new(next, View::Keep, 1, Then::Load("history.action.random_fractal")));
                     }
                 }
             },
             StartAction::Mutate => {
                 let next = move || start_flames::mutated(&config, rand::random_range(0..1_000_000_000));
-                self.start.search = Some(Search::new(Box::new(next), View::Keep, 1, Then::Load("history.action.start_mutate")));
+                self.start.look_for(Search::new(Box::new(next), View::Keep, 1, Then::Load("history.action.start_mutate")));
             }
-            StartAction::JuliaFromHere => self.start.task = Some(Task::Julia(config)),
+            StartAction::JuliaFromHere => self.start.ask(Task::Julia(config)),
             StartAction::Dive => {
                 self.end_start_animation();
-                self.start.task = Some(Task::Dive(self.config_manager.active_config().clone()));
+                self.start.ask(Task::Dive(self.config_manager.active_config().clone()));
             }
             StartAction::Turn => {
                 if let Some(a) = turn(&config) {
@@ -154,7 +164,7 @@ impl App {
     /// A random flame, looked at: the Start panel's and the File menu's.
     pub(super) fn random_flame(&mut self) {
         let next = || start_flames::random(rand::random());
-        self.start.search = Some(Search::new(Box::new(next), View::Frame, 1, Then::Load("history.action.random_flame")));
+        self.start.look_for(Search::new(Box::new(next), View::Frame, 1, Then::Load("history.action.random_flame")));
     }
 
     /// The Random Generator's Generate.
@@ -164,7 +174,7 @@ impl App {
         let (wanted, then) = if request.batch { (request.settings.batch_count, Then::Batch) } else { (1, Then::Load("history.action.random_flame")) };
         let mut search = Search::new(next, View::Frame, wanted, then);
         if request.check {
-            self.start.search = Some(search);
+            self.start.look_for(search);
             return;
         }
         while search.found.len() < search.wanted {
@@ -198,16 +208,14 @@ impl App {
     /// One step of what the Start panel has in hand: call once a frame,
     /// after its picture. Whether there is more to do.
     pub(super) fn advance_start(&mut self) -> bool {
-        #[cfg(target_arch = "wasm32")]
-        {
-            let landed = self.start.landed.borrow_mut().take();
-            if let Some(done) = landed {
-                self.start.in_flight = false;
-                self.start_landed(done);
+        if let Some(done) = self.start.in_flight.as_ref().and_then(|(_, landing)| landing.take()) {
+            let about = self.start.in_flight.take().and_then(|(about, _)| about);
+            if about.is_none_or(|c| same_picture(&c, self.config_manager.active_config())) {
+                self.start_landed(done.unwrap_or(Done::Settled(None)));
             }
-            if self.start.in_flight {
-                return true;
-            }
+        }
+        if self.start.in_flight.is_some() {
+            return true;
         }
         // Not on a dead device, nor while a lost one has the previews held
         // back (`gpu::recovery`), nor under an export: it waits.
@@ -230,23 +238,13 @@ impl App {
             }
         });
         if let Some(task) = task {
-            let (device, queue) = (self.gpu.device.clone(), self.gpu.queue.clone());
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                let done = pollster::block_on(work(&device, &queue, task));
-                self.start_landed(done);
-            }
-            #[cfg(target_arch = "wasm32")]
-            {
-                self.start.in_flight = true;
-                let landed = self.start.landed.clone();
-                let ctx = self.egui_layer.ctx.clone();
-                wasm_bindgen_futures::spawn_local(async move {
-                    let done = work(&device, &queue, task).await;
-                    *landed.borrow_mut() = Some(done);
-                    ctx.request_repaint();
-                });
-            }
+            let about = match &task {
+                Task::Settle(..) => None,
+                Task::Julia(config) | Task::Dive(config) => Some(config.clone()),
+            };
+            let ctx = self.egui_layer.ctx.clone();
+            let look = async move |device: wgpu::Device, queue: wgpu::Queue| work(&device, &queue, task).await;
+            self.start.in_flight = Some((about, background::run(&self.gpu.device, &self.gpu.queue, Order::First, look, move || ctx.request_repaint())));
         }
         let busy = self.start.is_busy();
         crate::ui::start::set_searching(busy.then(|| self.start.search.as_ref().map_or((0, 1), |s| (s.found.len(), s.found.len() + s.wanted))));

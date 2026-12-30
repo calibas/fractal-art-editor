@@ -343,45 +343,8 @@ async fn probe_max_binding_size() -> Option<u64> {
     Some(adapter.limits().max_storage_buffer_binding_size as u64)
 }
 
-/// A device of the adapter's own, for an export off the window's: what
-/// the CLI renders on, and the app's background export of a terrain,
-/// which on the window's device would hold the window for minutes.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) async fn headless_device() -> Result<(egui_wgpu::wgpu::Device, egui_wgpu::wgpu::Queue), String> {
-    // Create headless GPU instance
-    let instance = egui_wgpu::wgpu::Instance::new(egui_wgpu::wgpu::InstanceDescriptor {
-        backends: egui_wgpu::wgpu::Backends::all(),
-        ..egui_wgpu::wgpu::InstanceDescriptor::new_without_display_handle()
-    });
-
-    let adapter = instance
-        .request_adapter(&egui_wgpu::wgpu::RequestAdapterOptions {
-            power_preference: egui_wgpu::wgpu::PowerPreference::HighPerformance,
-            force_fallback_adapter: false,
-            compatible_surface: None,
-        })
-        .await
-        .map_err(|e| format!("Failed to find adapter: {:?}", e))?;
-
-    // The renderer's limits and features (`gpu::requirements`): the
-    // adapter's own buffer and texture sizes, which 4K+ histograms and 8K+
-    // pictures need past WebGPU's floors.
-    let limits = crate::gpu::requirements::limits(&adapter.limits());
-    let required_features = crate::gpu::requirements::features(adapter.features(), crate::gpu::requirements::APP_OPTIONAL);
-
-    let (device, queue) = adapter
-        .request_device(&egui_wgpu::wgpu::DeviceDescriptor {
-            label: Some("Headless Device"),
-            required_features,
-            required_limits: limits,
-            memory_hints: egui_wgpu::wgpu::MemoryHints::Performance,
-            experimental_features: Default::default(),
-            trace: Default::default(),
-        })
-        .await
-        .map_err(|e| format!("Failed to create a device: {e}"))?;
-    Ok((device, queue))
-}
+pub(crate) use crate::gpu::headless_device;
 
 /// GPU-based export using unified render API
 #[cfg(not(target_arch = "wasm32"))]

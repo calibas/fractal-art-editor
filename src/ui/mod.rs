@@ -2837,53 +2837,16 @@ impl EguiLayer {
         }
     }
 
-    /// Desktop: make one Fractal Browser preview, for the gallery drawn
-    /// this frame (call once a frame, after the UI). Returns whether one
-    /// was made, so the caller asks for the next frame.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn generate_fractal_browser_preview(
-        &mut self,
-        device: &egui_wgpu::wgpu::Device,
-        queue: &egui_wgpu::wgpu::Queue,
-    ) -> bool {
-        let ctx = self.ctx.clone();
-        let render = |config: &crate::config::FractalConfig| pollster::block_on(crate::renderer::render_gallery_preview(device, queue, config));
-        let browser = self.fractal_browser_panel.as_mut().is_some_and(|panel| panel.generate_one_preview(&ctx, render));
-        // The Catalog's presets, when its gallery is the one shown.
-        let catalog = self.inventory_panel.generate_one_preview(&ctx, render);
-        browser || catalog
-    }
-
-    /// Desktop: whether the Texture panel still owes a preview.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn textures_need_previews(&self) -> bool {
-        self.textures_panel.as_ref().is_some_and(|p| p.next_pending().is_some())
-    }
-
-    /// Desktop: generate one texture preview (call once per frame).
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn generate_texture_preview(&mut self, device: &egui_wgpu::wgpu::Device, queue: &egui_wgpu::wgpu::Queue) {
-        if let Some(panel) = self.textures_panel.as_mut() {
-            panel.generate_one(&self.ctx, device, queue);
-        }
-    }
-
-    /// WASM: spawn the Texture panel's missing previews, take finished ones.
-    #[cfg(target_arch = "wasm32")]
+    /// Start the Textures panel's next preview, and take a finished one.
     pub fn start_texture_previews(&mut self, device: &egui_wgpu::wgpu::Device, queue: &egui_wgpu::wgpu::Queue) {
         if let Some(panel) = self.textures_panel.as_mut() {
-            panel.start_async(&self.ctx, device, queue);
+            panel.start_next(&self.ctx, device, queue);
         }
     }
 
-    /// WASM: spawn the Fractal Browser's next preview, for the gallery
-    /// drawn this frame, one at a time.
-    #[cfg(target_arch = "wasm32")]
-    pub fn start_fractal_browser_preview(
-        &mut self,
-        device: &egui_wgpu::wgpu::Device,
-        queue: &egui_wgpu::wgpu::Queue,
-    ) {
+    /// Start the galleries' next previews -- the Fractal Browser's and the
+    /// Catalog's, what was drawn this frame -- off the window's thread.
+    pub fn start_previews(&mut self, device: &egui_wgpu::wgpu::Device, queue: &egui_wgpu::wgpu::Queue) {
         let ctx = self.ctx.clone();
         if let Some(ref mut panel) = self.fractal_browser_panel {
             panel.start_next_preview(device, queue, &ctx);

@@ -31,6 +31,11 @@ use crate::config::FractalConfig;
 /// A second loss this soon after the last stops automatic rendering.
 pub const LOSS_WINDOW: std::time::Duration = std::time::Duration::from_secs(120);
 
+/// The window's device lost this soon after the previews' went with it: a
+/// driver's reset takes about two seconds to be seen, and the window may be
+/// waiting on another job.
+const SAME_LOSS: std::time::Duration = std::time::Duration::from_secs(20);
+
 /// The previews in flight, written before they render.
 const INFLIGHT_FILE: &str = "gpu_inflight.json";
 /// The previews that did not finish ([`TroubleFile`]).
@@ -68,7 +73,50 @@ pub fn viewport_held() -> bool {
 
 /// Whether previews are to wait.
 pub fn previews_held() -> bool {
-    hold() == Some(Hold::All)
+    hold() == Some(Hold::All) || BACKGROUND.lock().is_ok_and(|b| b.held_until.is_some_and(|t| web_time::Instant::now() < t))
+}
+
+/// What the previews' own device went through ([`on_background_loss`]).
+struct Background {
+    /// Its last loss, and the previews it took.
+    lost: Option<(web_time::Instant, Vec<String>)>,
+    /// Lost twice within [`LOSS_WINDOW`]: previews wait until then.
+    held_until: Option<web_time::Instant>,
+}
+
+static BACKGROUND: Mutex<Background> = Mutex::new(Background { lost: None, held_until: None });
+
+/// The previews' own device was lost under one of them, or it panicked
+/// (`gpu::background`): counted against it, as the window's loss would be.
+/// A driver often takes every device down together, so the window's loss
+/// just after is known as this one ([`LossPolicy::on_recovered_loss`]),
+/// and where the window noticed first there is nothing left to count here.
+/// A second loss within [`LOSS_WINDOW`] makes every preview wait as long.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn on_background_loss() {
+    let now = web_time::Instant::now();
+    let previews = count_inflight(now);
+    let Ok(mut b) = BACKGROUND.lock() else { return };
+    if previews.is_empty() && b.lost.is_some() {
+        // Told of already: the textures' device and the previews' are lost
+        // together.
+        return;
+    }
+    if b.lost.as_ref().is_some_and(|(t, _)| now.duration_since(*t) < LOSS_WINDOW) {
+        b.held_until = Some(now + LOSS_WINDOW);
+    }
+    b.lost = Some((now, previews));
+}
+
+/// Count a loss against the previews in flight, to be drawn again after
+/// [`LOSS_WINDOW`]; their names.
+fn count_inflight(now: web_time::Instant) -> Vec<String> {
+    let mut previews = Vec::new();
+    change_inflight(|list| previews = std::mem::take(list));
+    for (key, label) in &previews {
+        note_loss(key, label, Some(now + LOSS_WINDOW));
+    }
+    previews.into_iter().map(|(_, label)| label).collect()
 }
 
 fn set_hold(h: Option<Hold>) {
@@ -84,6 +132,9 @@ fn set_hold(h: Option<Hold>) {
 
 /// The user resumes (Render again, Undo, Resume): nothing held.
 pub fn resume() {
+    if let Ok(mut b) = BACKGROUND.lock() {
+        b.held_until = None;
+    }
     set_hold(None);
 }
 
@@ -292,6 +343,9 @@ pub struct InFlight {
 /// The preview of `config` is about to render; `None` where it is not to
 /// ([`Standing::Later`], or stopped).
 pub fn start_preview(config: &FractalConfig) -> Option<InFlight> {
+    if CLOSING.load(Ordering::Acquire) {
+        return None;
+    }
     let key = preview_key(config);
     let standing = standing_of(&key);
     if standing == Standing::Later || standing.is_stopped() {
@@ -303,6 +357,12 @@ pub fn start_preview(config: &FractalConfig) -> Option<InFlight> {
 }
 
 impl InFlight {
+    /// Stopped for something else, to be drawn later: neither drawn nor at
+    /// fault.
+    pub fn put_off(self) {
+        change_inflight(|list| list.retain(|(k, _)| *k != self.key));
+    }
+
     /// It rendered (`in_time`), or ran out of its time.
     pub fn finish(self, in_time: bool) {
         // The device lost under it without a panic (the callback fired in
@@ -321,10 +381,20 @@ impl InFlight {
     }
 }
 
+/// Set when the app is closing: no preview starts.
+static CLOSING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The app is closed with a preview in flight: not the preview's doing.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn forget_previews_on_exit() {
+    CLOSING.store(true, Ordering::Release);
+    change_inflight(Vec::clear);
+}
+
 /// The page is closed or reloaded with a preview in flight: not the
 /// preview's doing, unless the GPU is gone. A tab that hung on it runs no
 /// events, so that one is still found at the next start.
-#[cfg(target_arch = "wasm32")]
+#[cfg(browser)]
 pub fn forget_previews_on_page_hide() {
     use wasm_bindgen::JsCast;
     let Some(window) = web_sys::window() else { return };
@@ -387,7 +457,10 @@ pub fn simulate_loss_at(point: &str) {
     if p != point || FIRED.fetch_add(1, Ordering::AcqRel) >= *n {
         return;
     }
-    crate::gpu::device::raise_lost_for_simulation();
+    // On the previews' thread it is their device that is lost.
+    if !crate::gpu::background::lose_device_for_simulation() {
+        crate::gpu::device::raise_lost_for_simulation();
+    }
     panic!("Error in Device::poll: Parent device is lost (simulated at the {point}: FAE_SIMULATE_DEVICE_LOSS)");
 }
 
@@ -428,16 +501,18 @@ pub struct LossPolicy {
 impl LossPolicy {
     /// The device was lost and the GPU context rebuilt, at `now`. The
     /// previews in flight are counted against, to be drawn again after
-    /// [`LOSS_WINDOW`]; with none the viewport is held; a loss within
+    /// [`LOSS_WINDOW`]; with none the viewport is held, unless the
+    /// previews' device was lost [`SAME_LOSS`] ago or less; a loss within
     /// [`LOSS_WINDOW`] of the last holds all.
     pub fn on_recovered_loss(&mut self, now: web_time::Instant) -> Outcome {
         let again = self.last.is_some_and(|t| now.duration_since(t) < LOSS_WINDOW);
         self.last = Some(now);
-        let previews = inflight().lock().map(|l| l.clone()).unwrap_or_default();
-        for (key, label) in &previews {
-            note_loss(key, label, Some(now + LOSS_WINDOW));
+        let mut previews = count_inflight(now);
+        if let Some((at, names)) = BACKGROUND.lock().ok().and_then(|b| b.lost.clone()) {
+            if now.saturating_duration_since(at) < SAME_LOSS {
+                previews.extend(names);
+            }
         }
-        change_inflight(Vec::clear);
         let hold = if again {
             Some(Hold::All)
         } else if !previews.is_empty() {
@@ -452,9 +527,13 @@ impl LossPolicy {
             (None, h) => h,
         };
         set_hold(hold);
-        Outcome { previews: previews.into_iter().map(|(_, label)| label).collect(), hold }
+        Outcome { previews, hold }
     }
 }
+
+/// Held by the tests that lose a device: what a loss does is process-wide.
+#[cfg(test)]
+pub(crate) static STATE_TEST: Mutex<()> = Mutex::new(());
 
 #[cfg(test)]
 mod tests {
@@ -493,6 +572,7 @@ mod tests {
     #[test]
     fn the_loss_policy_retries_stops_and_holds() {
         use std::time::Duration;
+        let _alone = STATE_TEST.lock().unwrap_or_else(|e| e.into_inner());
         resume();
         change_troubles(Vec::clear);
         change_inflight(Vec::clear);
@@ -565,6 +645,33 @@ mod tests {
         assert_eq!(policy.on_recovered_loss(web_time::Instant::now() + 2 * LOSS_WINDOW).hold, Some(Hold::All));
         resume();
         assert_eq!(hold(), None);
+
+        // The previews' own device: the preview is counted, once, and the
+        // window's loss just after is put down to it.
+        change_troubles(Vec::clear);
+        BACKGROUND.lock().unwrap().lost = None;
+        let again = named("again");
+        let mut policy = LossPolicy::default();
+        let _ = start_preview(&again).unwrap();
+        on_background_loss();
+        on_background_loss(); // the textures', lost with it
+        assert_eq!(standing(&again), Standing::Later);
+        assert_eq!(troubles().lock().unwrap().iter().map(|t| t.losses).collect::<Vec<_>>(), [1]);
+        assert!(!previews_held());
+        let out = policy.on_recovered_loss(web_time::Instant::now());
+        assert_eq!((out.previews.as_slice(), out.hold), (["again".to_string()].as_slice(), None));
+        assert_eq!(troubles().lock().unwrap()[0].losses, 1);
+        // Another preview within the window: every one waits, the viewport
+        // does not.
+        let _ = start_preview(&fine).unwrap();
+        on_background_loss();
+        assert!(previews_held() && !viewport_held());
+        resume();
+        assert!(!previews_held());
+        // Put off for a search: nothing against it.
+        start_preview(&named("put off")).unwrap().put_off();
+        assert_eq!(standing(&named("put off")), Standing::Clear);
+        assert!(inflight().lock().unwrap().is_empty());
         change_troubles(Vec::clear);
     }
 }

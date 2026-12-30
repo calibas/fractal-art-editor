@@ -881,17 +881,7 @@ impl InventoryPanel {
         end_visible
     }
 
-    /// Desktop: make one preview a frame of what the lists asked for.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn generate_one_preview<F>(&mut self, ctx: &egui::Context, render_fn: F) -> bool
-    where
-        F: Fn(&FractalConfig) -> Option<image::RgbaImage>,
-    {
-        super::inventory_preview::with(|p| p.generate_one(ctx, render_fn))
-    }
-
-    /// WASM: start the next preview the lists asked for.
-    #[cfg(target_arch = "wasm32")]
+    /// Start the next preview the lists asked for.
     pub fn start_next_preview(&mut self, device: &egui_wgpu::wgpu::Device, queue: &egui_wgpu::wgpu::Queue, ctx: &egui::Context) {
         super::inventory_preview::with(|p| p.start_next(device, queue, ctx));
     }
