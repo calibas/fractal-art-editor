@@ -100,9 +100,10 @@ const ROWS: [Row; 4] = [
 /// from the presets by `write_the_start_pictures`.
 const SHEET: &[u8] = include_bytes!("../../assets/start/pictures.jpg");
 
-/// The sheet's texture, uploaded the first time the panel is drawn.
+/// The sheet's texture, uploaded the first time the panel is drawn, and
+/// after the GPU was rebuilt.
 fn sheet(ctx: &egui::Context) -> Option<egui::TextureHandle> {
-    let id = egui::Id::new("start_pictures");
+    let id = egui::Id::new(("start_pictures", crate::gpu::device::rebuilds()));
     if let Some(t) = ctx.data(|d| d.get_temp::<Option<egui::TextureHandle>>(id)) {
         return t;
     }

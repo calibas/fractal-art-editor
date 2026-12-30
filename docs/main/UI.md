@@ -199,6 +199,10 @@ straight back into it ([crash-safe-rendering.md](../archive/projects/crash-safe-
   (`recovery::MAX_LOSSES`). Its tile is a dark square crossed in red, and the
   Catalog's info pane says why under it, with **Try Again**. Another build of
   the app forgets both.
+- **The interface's own pictures are made again.** A rebuilt GPU context has
+  none of egui's textures, while their handles look as good as ever and draw
+  nothing: whoever keeps one drops it when `gpu::device::rebuilds` moves
+  (`RebuildWatch`).
 
 ---
 

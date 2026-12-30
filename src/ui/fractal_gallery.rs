@@ -93,6 +93,7 @@ pub struct FractalConfigGallery {
     /// for one (`releases_seen` behind `recovery::releases`).
     placeholders: Vec<String>,
     releases_seen: u32,
+    rebuilds: crate::gpu::device::RebuildWatch,
 
     /// WASM: Shared state for receiving async thumbnail results
     #[cfg(target_arch = "wasm32")]
@@ -119,6 +120,7 @@ impl FractalConfigGallery {
             visible_missing: Vec::new(),
             placeholders: Vec::new(),
             releases_seen: crate::gpu::recovery::releases(),
+            rebuilds: Default::default(),
             #[cfg(target_arch = "wasm32")]
             async_results: Rc::new(RefCell::new(HashMap::new())),
             #[cfg(target_arch = "wasm32")]
@@ -272,6 +274,10 @@ impl FractalConfigGallery {
         self.poll_async_thumbnails(ui.ctx());
 
         self.shown = true;
+        if self.rebuilds.moved() {
+            self.texture_cache = TextureCache::new();
+            self.placeholders.clear();
+        }
         let releases = crate::gpu::recovery::releases();
         if releases != self.releases_seen {
             self.releases_seen = releases;

@@ -173,15 +173,20 @@ fn enable_pack(ctx: &egui::Context, library: &mut PaletteLibrary, pack_idx: usiz
     }
 }
 
+/// Another after the GPU was rebuilt, which the texture did not survive.
+fn palette_preview_id(key: &str, size: [usize; 2]) -> egui::Id {
+    egui::Id::new(("palette_preview", key, size, crate::gpu::device::rebuilds()))
+}
+
 /// A palette's gradient as [`palette_preview`] made it, if it did.
 pub fn palette_preview_made(ctx: &egui::Context, key: &str, size: [usize; 2]) -> Option<egui::TextureHandle> {
-    ctx.data_mut(|d| d.get_temp::<egui::TextureHandle>(egui::Id::new(("palette_preview", key, size))))
+    ctx.data_mut(|d| d.get_temp::<egui::TextureHandle>(palette_preview_id(key, size)))
 }
 
 /// A palette's gradient as a texture, made once and kept in egui's
 /// memory under `key` (a content hash names a palette exactly).
 pub fn palette_preview(ctx: &egui::Context, key: &str, palette: &crate::scene::palette::Palette, size: [usize; 2]) -> egui::TextureHandle {
-    let id = egui::Id::new(("palette_preview", key, size));
+    let id = palette_preview_id(key, size);
     if let Some(t) = ctx.data_mut(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return t;
     }

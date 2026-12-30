@@ -178,6 +178,31 @@ pub fn lost_pending() -> bool {
 /// again.
 pub fn mark_rebuilt() {
     LOST_UNTIL_REBUILD.store(false, std::sync::atomic::Ordering::Release);
+    REBUILDS.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+}
+
+static REBUILDS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// How many times the GPU context was rebuilt, after a lost device or a
+/// lost surface (a sleep, a display change). egui's textures went with the
+/// old one while their handles look as good as ever, and draw nothing: who
+/// keeps one drops it when this moves ([`RebuildWatch`]), or keeps it under
+/// this number.
+pub fn rebuilds() -> u32 {
+    REBUILDS.load(std::sync::atomic::Ordering::Acquire)
+}
+
+/// [`rebuilds`], watched by a cache of pictures.
+#[derive(Default)]
+pub struct RebuildWatch(u32);
+
+impl RebuildWatch {
+    /// Whether the GPU was rebuilt since the last call: every texture kept
+    /// is gone.
+    pub fn moved(&mut self) -> bool {
+        let now = rebuilds();
+        std::mem::replace(&mut self.0, now) != now
+    }
 }
 
 /// The web app's notice that the GPU device is gone: HTML over the

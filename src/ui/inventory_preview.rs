@@ -462,6 +462,7 @@ pub struct Previews {
     /// for one (`releases_seen` behind `recovery::releases`).
     placeholders: HashSet<String>,
     releases_seen: u32,
+    rebuilds: crate::gpu::device::RebuildWatch,
     #[cfg(target_arch = "wasm32")]
     in_flight: Option<String>,
     /// Made on the web: the preview, and its pictures as `made` takes them.
@@ -498,6 +499,10 @@ impl Previews {
         self.wanted.clear();
         self.asked = 0;
         self.server.poll(ctx.input(|i| i.time));
+        if self.rebuilds.moved() {
+            self.textures.clear();
+            self.placeholders.clear();
+        }
         let releases = crate::gpu::recovery::releases();
         if releases != self.releases_seen {
             self.releases_seen = releases;

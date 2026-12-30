@@ -959,6 +959,7 @@ const THUMB_SIZES: usize = 3;
 #[derive(Default)]
 struct Thumbnails {
     map: HashMap<String, Thumb>,
+    rebuilds: crate::gpu::device::RebuildWatch,
 }
 
 impl Thumbnails {
@@ -967,6 +968,9 @@ impl Thumbnails {
     /// size, and made again from the shared cache when it moves a step
     /// (`ui::thumb_size`).
     fn get(&mut self, ctx: &egui::Context, url: &str, account: &CloudAccount, shown: f32) -> Option<egui::TextureHandle> {
+        if self.rebuilds.moved() {
+            self.map.retain(|_, t| !matches!(t, Thumb::Ready { .. }));
+        }
         let upload = |image: &image::RgbaImage, side: u32| {
             ctx.load_texture(format!("online_thumb_{url}_{side}"), super::thumb_size::shrunk(image, side), egui::TextureOptions::LINEAR)
         };
