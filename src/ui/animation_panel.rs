@@ -319,7 +319,9 @@ fn render_playback_controls(
                 ui.selectable_value(&mut controller.speed, 1.0, "1x");
                 ui.selectable_value(&mut controller.speed, 2.0, "2x");
                 ui.selectable_value(&mut controller.speed, 4.0, "4x");
-            });
+            })
+            .response
+            .on_hover_text(t!("animation_panel.speed_tip"));
     });
 
     // Row 2: Duration and Loop Mode. Wrapped, not clipped: on a phone
@@ -332,7 +334,8 @@ fn render_playback_controls(
             ui.add(super::VkbDragValue::new(&mut animation.duration)
                 .range(0.1..=3600.0)
                 .speed(0.1)
-                .suffix("s"));
+                .suffix("s"))
+                .on_hover_text(t!("animation_panel.duration_tip"));
         } else {
             ui.label("--");
         }
@@ -346,10 +349,14 @@ fn render_playback_controls(
                 .selected_text(loop_mode_label(animation.loop_mode))
                 .width(80.0)
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut animation.loop_mode, LoopMode::Once, loop_mode_label(LoopMode::Once));
-                    ui.selectable_value(&mut animation.loop_mode, LoopMode::Loop, loop_mode_label(LoopMode::Loop));
-                    ui.selectable_value(&mut animation.loop_mode, LoopMode::PingPong, loop_mode_label(LoopMode::PingPong));
-                });
+                    for (mode, tip) in [(LoopMode::Once, "loop_once_tip"), (LoopMode::Loop, "loop_repeat_tip"), (LoopMode::PingPong, "loop_pingpong_tip")] {
+                        if super::choice(ui, animation.loop_mode == mode, loop_mode_label(mode), &format!("animation_panel.{tip}")).clicked() {
+                            animation.loop_mode = mode;
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(t!("animation_panel.loop_mode_tip"));
         } else {
             ui.label("--");
         }
@@ -420,6 +427,7 @@ pub fn render_file_controls(
     if let Some(ref mut animation) = controller.animation {
         let r = ui.add(egui::TextEdit::singleline(&mut animation.name).desired_width(120.0));
         super::vkb_sync(ui, &r, &animation.name);
+        r.on_hover_text(t!("animation_panel.name_tip"));
     } else {
         let mut empty = String::new();
         ui.add_enabled(false, egui::TextEdit::singleline(&mut empty).desired_width(120.0));
@@ -481,7 +489,7 @@ pub fn render_file_controls(
     if let Some(ctx) = api_context {
         if ctx.is_signed_in {
             ui.horizontal(|ui| {
-                if ui.button(t!("api.animation_save_online")).clicked() {
+                if ui.button(t!("api.animation_save_online")).on_hover_text(t!("api.animation_save_online_tip")).clicked() {
                     response.open_save_online_dialog = true;
                 }
             });
@@ -727,9 +735,11 @@ fn render_export_settings(
         egui::ComboBox::from_id_salt("video_codec")
             .selected_text(settings.video_codec.display_name())
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut settings.video_codec, VideoCodec::H264, VideoCodec::H264.display_name());
-                ui.selectable_value(&mut settings.video_codec, VideoCodec::H265, VideoCodec::H265.display_name());
-                ui.selectable_value(&mut settings.video_codec, VideoCodec::VP9, VideoCodec::VP9.display_name());
+                for (codec, tip) in [(VideoCodec::H264, "codec_h264_tip"), (VideoCodec::H265, "codec_h265_tip"), (VideoCodec::VP9, "codec_vp9_tip")] {
+                    if super::choice(ui, settings.video_codec == codec, codec.display_name(), &format!("animation_panel.{tip}")).clicked() {
+                        settings.video_codec = codec;
+                    }
+                }
             });
         // Update extension when codec changes
         if old_codec != settings.video_codec {
@@ -765,7 +775,9 @@ fn render_export_settings(
                         ui.selectable_value(&mut settings.hardware_accel, accel, label);
                     });
                 }
-            });
+            })
+            .response
+            .on_hover_text(t!("animation_panel.encoder_tip"));
         // Reset to software if current accel doesn't support new codec
         if old_accel != settings.hardware_accel || !settings.hardware_accel.supports_codec(settings.video_codec) {
             if !settings.hardware_accel.supports_codec(settings.video_codec) {
@@ -777,9 +789,9 @@ fn render_export_settings(
     // Quality slider
     ui.horizontal(|ui| {
         ui.label(t!("animation_panel.quality"));
-        ui.add(super::VkbSlider::new(&mut settings.video_quality, 0..=51).text(t!("animation_panel.crf").as_ref()));
+        ui.add(super::VkbSlider::new(&mut settings.video_quality, 0..=51).text(t!("animation_panel.crf").as_ref()))
+            .on_hover_text(t!("animation_panel.quality_hint"));
     });
-    ui.small(t!("animation_panel.quality_hint"));
 
     // Preset dropdown
     ui.horizontal(|ui| {
@@ -815,10 +827,11 @@ fn render_export_settings(
                             preset.display_name()
                         );
                     }
-                });
+                })
+                .response
+                .on_hover_text(t!("animation_panel.preset_hint"));
         }
     });
-    ui.small(t!("animation_panel.preset_hint"));
 
     // Tune dropdown (CPU encoders only)
     if settings.hardware_accel == HardwareAccel::None {
@@ -836,9 +849,10 @@ fn render_export_settings(
                             tune.display_name()
                         );
                     }
-                });
+                })
+                .response
+                .on_hover_text(t!("animation_panel.tune_hint"));
         });
-        ui.small(t!("animation_panel.tune_hint"));
     }
 
     ui.separator();
@@ -881,7 +895,7 @@ fn render_export_settings(
     // FPS
     ui.horizontal(|ui| {
         ui.label(t!("animation_panel.frame_rate"));
-        ui.add(super::VkbDragValue::new(&mut settings.fps).range(1..=120).suffix(" fps"));
+        ui.add(super::VkbDragValue::new(&mut settings.fps).range(1..=120).suffix(" fps")).on_hover_text(t!("animation_panel.frame_rate_tip"));
 
         if ui.small_button("24").clicked() { settings.fps = 24; }
         if ui.small_button("30").clicked() { settings.fps = 30; }
@@ -891,7 +905,7 @@ fn render_export_settings(
     // Iterations per thread (GPU batching)
     ui.horizontal(|ui| {
         ui.label(t!("animation_panel.iterations_thread"));
-        ui.add(super::VkbDragValue::new(&mut settings.iterations_per_thread).range(32..=10000));
+        ui.add(super::VkbDragValue::new(&mut settings.iterations_per_thread).range(32..=10000)).on_hover_text(t!("animation_panel.iterations_thread_tip"));
     });
 
     // Max iterations (quality)
@@ -939,6 +953,7 @@ fn render_export_settings(
                 }
             }));
         super::vkb_sync_full(ui, &r, &format!("{}", settings.max_iterations), "integer", Some(0.0), None);
+        r.on_hover_text(t!("animation_panel.max_iterations_tip"));
     });
 
     // ── Speed: the same for every frame (docs/archive/projects/quality-governor.md,
@@ -968,9 +983,13 @@ fn render_export_settings(
                         .selected_text(t!(settings.rung.upscaler.label_key()))
                         .show_ui(ui, |ui| {
                             for f in crate::renderer::upscale::UpscaleFilter::ALL {
-                                ui.selectable_value(&mut settings.rung.upscaler, f, t!(f.label_key()));
+                                if super::choice(ui, settings.rung.upscaler == f, t!(f.label_key()), &format!("{}_tip", f.label_key())).clicked() {
+                                    settings.rung.upscaler = f;
+                                }
                             }
-                        });
+                        })
+                        .response
+                        .on_hover_text(t!("animation_panel.upscaler_tip"));
                 });
             });
             gated(ui, Control::ExportSimGrid, mode, tone, |ui| {
@@ -992,7 +1011,9 @@ fn render_export_settings(
                         for n in (1..full).rev() {
                             ui.selectable_value(&mut settings.rung.escape_supersample, Some(n), label(Some(n)));
                         }
-                    });
+                    })
+                    .response
+                    .on_hover_text(t!("animation_panel.escape_aa_tip"));
             });
         });
         ui.small(t!("animation_panel.speed_hint"));
@@ -1026,7 +1047,7 @@ fn render_export_settings(
                 }
             });
             ui.horizontal(|ui| {
-                if ui.button(t!("animation_panel.audio_browse")).clicked() {
+                if ui.button(t!("animation_panel.audio_browse")).on_hover_text(t!("animation_panel.audio_browse_tip")).clicked() {
                     #[cfg(not(target_arch = "wasm32"))]
                     if let Some(path) = rfd::FileDialog::new()
                         .set_parent(window)
@@ -1037,7 +1058,7 @@ fn render_export_settings(
                     }
                 }
                 if settings.audio_file.is_some() {
-                    if ui.button(t!("animation_panel.audio_clear")).clicked() {
+                    if ui.button(t!("animation_panel.audio_clear")).on_hover_text(t!("animation_panel.audio_clear_tip")).clicked() {
                         settings.audio_file = None;
                     }
                 }
@@ -1049,7 +1070,8 @@ fn render_export_settings(
                     ui.add(super::VkbDragValue::new(&mut settings.audio_offset)
                         .range(-300.0..=300.0)
                         .speed(0.1)
-                        .suffix(" s"));
+                        .suffix(" s"))
+                        .on_hover_text(t!("animation_panel.audio_offset_tip"));
                 });
                 ui.horizontal(|ui| {
                     ui.label(t!("animation_panel.audio_fade_in"));
@@ -1069,7 +1091,8 @@ fn render_export_settings(
                     ui.label(t!("animation_panel.audio_bitrate"));
                     ui.add(super::VkbDragValue::new(&mut settings.audio_bitrate)
                         .range(64..=320)
-                        .suffix(" kbps"));
+                        .suffix(" kbps"))
+                        .on_hover_text(t!("animation_panel.audio_bitrate_tip"));
                 });
             }
         });
@@ -1079,7 +1102,7 @@ fn render_export_settings(
 
     // Export button. A size set here was this export's: the next one starts
     // from the picture's again.
-    if ui.button(t!("animation_panel.export_video")).clicked() {
+    if ui.button(t!("animation_panel.export_video")).on_hover_text(t!("animation_panel.export_video_tip")).clicked() {
         *export_request = Some(settings.clone());
         settings.size_override = None;
     }

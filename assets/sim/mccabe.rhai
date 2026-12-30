@@ -510,8 +510,8 @@ fn past_reach(cells, p, ctx) {
     }
     let reach = ctx.pyramid_reach.round().to_int();
     if ctx.preview {
-        `⚠ Scale ${ctx.row + 1} reaches past what the pyramid can average at this grid (about ${reach} cells), so it will win everywhere. Use fewer scales, a smaller finest radius, or a larger grid.`
+        `⚠ Scale ${ctx.row + 1} is too large for the grid (it reaches about ${reach} cells). Use fewer scales, a smaller finest radius, or a larger grid.`
     } else {
-        `This scale's inhibitor reaches past what the pyramid can average at this grid (about ${reach} cells). Its averages clamp to the top level, its variation goes to zero, and it wins everywhere. Shrink it, or use a larger grid.`
+        `This scale is too large for the grid (it reaches about ${reach} cells), so it takes over everywhere. Shrink it, or use a larger grid.`
     }
 }

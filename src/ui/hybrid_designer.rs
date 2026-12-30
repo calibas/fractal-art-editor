@@ -167,7 +167,7 @@ impl HybridDesignerPanel {
         if live.is_none() {
             ui.horizontal_wrapped(|ui| {
                 ui.label(t!("hybrid_designer.not_in_use"));
-                if ui.button(t!("hybrid_designer.use")).clicked() {
+                if ui.button(t!("hybrid_designer.use")).on_hover_text(t!("hybrid_designer.use_tip")).clicked() {
                     let h = self.hybrid.clone();
                     self.apply(cm, h, true);
                 }
@@ -194,7 +194,7 @@ impl HybridDesignerPanel {
                         let mut r = next.groups[g].repeats;
                         // A recompile a value: the drag commits on release.
                         let (_, changed) = super::slow_controls::on_release(ui, egui::Id::new(("hybrid_repeats", g)), &mut r, |ui, v| {
-                            ui.add(egui::DragValue::new(v).range(1..=hybrid::MAX_REPEATS).speed(0.05))
+                            ui.add(egui::DragValue::new(v).range(1..=hybrid::MAX_REPEATS).speed(0.05)).on_hover_text(t!("hybrid_designer.repeats_tip"))
                         });
                         if changed && r != next.groups[g].repeats {
                             next.groups[g].repeats = r;
@@ -306,7 +306,7 @@ impl HybridDesignerPanel {
                         next.groups[g].lines.remove(l);
                         structural = true;
                     }
-                    if n_lines < hybrid::MAX_LINES && ui.small_button(t!("hybrid_designer.add_line")).clicked() {
+                    if n_lines < hybrid::MAX_LINES && ui.small_button(t!("hybrid_designer.add_line")).on_hover_text(t!("hybrid_designer.add_line_tip")).clicked() {
                         next.groups[g].lines.push(Line { one: Operator { power: 1, ..Operator::default() }, two: None, combine: Combine::Add });
                         structural = true;
                     }
@@ -319,7 +319,7 @@ impl HybridDesignerPanel {
                 }
                 structural = true;
             }
-            if next.groups.len() < hybrid::MAX_GROUPS && ui.button(t!("hybrid_designer.add_group")).clicked() {
+            if next.groups.len() < hybrid::MAX_GROUPS && ui.button(t!("hybrid_designer.add_group")).on_hover_text(t!("hybrid_designer.add_group_tip")).clicked() {
                 next.groups.push(Group::of_lines(1, vec![Line { one: Operator::default(), two: None, combine: Combine::Add }]));
                 structural = true;
             }

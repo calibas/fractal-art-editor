@@ -136,9 +136,6 @@ common:
 
 # Tooltips
 tooltips:
-  blend_rate: "各フレームで新しいサンプルをブレンドする速度"
-  dynamic_blend: "指数関数的収束（古いデフォルト）vs固定レート（新オプション）"
-  density_compression: "明るい領域での累積を遅くして詳細を明らかに"
 
 # Messages
 messages:

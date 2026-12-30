@@ -264,7 +264,7 @@ pub fn render_xaos_editor_content(
                                     }
 
                                     let changed = response.changed();
-                                    response.on_hover_text(tooltip);
+                                    response.on_hover_text(format!("{tooltip}\n{}", t!("xaos_editor.weight_tip")));
 
                                     if changed {
                                         if let Ok(update) = config_manager.update_param(

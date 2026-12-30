@@ -59,7 +59,7 @@ pub fn audio_file(ui: &mut egui::Ui, audio_manager: &AudioManager, load_audio_fi
         } else {
             ui.label(t!("audio.no_file_loaded"));
         }
-        if ui.button(t!("audio.load_button")).clicked() {
+        if ui.button(t!("audio.load_button")).on_hover_text(t!("audio.load_button_tip")).clicked() {
             *load_audio_file = true;
         }
     });
@@ -76,11 +76,11 @@ pub fn bpm_row(ui: &mut egui::Ui, audio_manager: &mut AudioManager, signal_manag
     ui.horizontal(|ui| {
         ui.label("BPM");
         let mut bpm = state.user_bpm.unwrap_or(detected);
-        if ui.add(super::VkbDragValue::new(&mut bpm).range(30.0..=300.0).speed(0.1).fixed_decimals(1)).changed() {
+        if ui.add(super::VkbDragValue::new(&mut bpm).range(30.0..=300.0).speed(0.1).fixed_decimals(1)).on_hover_text(t!("audio.bpm_tip")).changed() {
             state.user_bpm = Some(bpm);
             changed = Some(bpm);
         }
-        if state.user_bpm.is_some() && ui.small_button("↺").clicked() {
+        if state.user_bpm.is_some() && ui.small_button("↺").on_hover_text(t!("audio.bpm_reset_tip")).clicked() {
             state.user_bpm = None;
             changed = Some(detected);
         }
@@ -97,7 +97,7 @@ pub fn live_capture(ui: &mut egui::Ui, audio_capture: &mut AudioCapture, state: 
         state.refresh_device_list();
     }
     ui.horizontal(|ui| {
-        if ui.button(t!("audio.refresh_devices")).clicked() {
+        if ui.button(t!("audio.refresh_devices")).on_hover_text(t!("audio.refresh_devices_tip")).clicked() {
             state.refresh_device_list();
         }
         let current = state.device_list.get(state.selected_device_index).cloned().unwrap_or_else(|| "Default".to_string());
@@ -117,7 +117,9 @@ pub fn live_capture(ui: &mut egui::Ui, audio_capture: &mut AudioCapture, state: 
                     }
                 }
             }
-        });
+        })
+        .response
+        .on_hover_text(t!("audio.device_tip"));
     });
     ui.horizontal(|ui| {
         let capture_state = audio_capture.state();
@@ -125,7 +127,7 @@ pub fn live_capture(ui: &mut egui::Ui, audio_capture: &mut AudioCapture, state: 
             CaptureState::Capturing => t!("audio.stop_capture"),
             _ => t!("audio.start_capture"),
         };
-        if ui.button(label.as_ref()).clicked() {
+        if ui.button(label.as_ref()).on_hover_text(t!("audio.capture_tip")).clicked() {
             if capture_state == CaptureState::Capturing {
                 audio_capture.stop();
             } else {
@@ -192,7 +194,7 @@ pub fn osc_connection(ui: &mut egui::Ui, osc: &mut crate::signal::osc::OscInput,
     let mut apply = false;
     #[cfg(not(target_arch = "wasm32"))]
     ui.horizontal(|ui| {
-        apply |= ui.checkbox(&mut s.udp, t!("track_editor.osc_udp")).changed();
+        apply |= ui.checkbox(&mut s.udp, t!("track_editor.osc_udp")).on_hover_text(t!("track_editor.osc_udp_tip")).changed();
         let port = ui.add(egui::DragValue::new(&mut s.udp_port).range(1..=65535).speed(0.0));
         apply |= port.lost_focus() || port.drag_stopped();
         apply |= ui
@@ -202,7 +204,7 @@ pub fn osc_connection(ui: &mut egui::Ui, osc: &mut crate::signal::osc::OscInput,
         link_label(ui, &osc.udp_state(), true);
     });
     ui.horizontal(|ui| {
-        apply |= ui.checkbox(&mut s.websocket, t!("track_editor.osc_websocket")).changed();
+        apply |= ui.checkbox(&mut s.websocket, t!("track_editor.osc_websocket")).on_hover_text(t!("track_editor.osc_websocket_tip")).changed();
         let url = ui.add(egui::TextEdit::singleline(&mut s.websocket_url).desired_width(180.0));
         apply |= url.lost_focus();
         link_label(ui, &osc.websocket_state(), false);
@@ -222,16 +224,17 @@ pub fn signal_files(ui: &mut egui::Ui, ctx: &mut SourcesContext, selected: &str)
         // (BACKLOG.md).
         if ui
             .add_enabled(!cfg!(target_arch = "wasm32"), egui::Button::new(t!("signal.load_signal_file")))
+            .on_hover_text(t!("signal.load_signal_file_tip"))
             .on_disabled_hover_text(t!("signal.files_not_on_web"))
             .clicked()
         {
             *ctx.load_signal_file = true;
         }
         if !selected.is_empty() && ctx.signal_manager.get(selected).is_some() {
-            if ui.small_button(t!("signal.save_signal")).clicked() {
+            if ui.small_button(t!("signal.save_signal")).on_hover_text(t!("signal.save_signal_tip")).clicked() {
                 *ctx.save_signal_file = Some(selected.to_string());
             }
-            if ctx.state.loaded_signal_files.iter().any(|n| n == selected) && ui.small_button(t!("signal.remove_signal_file")).clicked() {
+            if ctx.state.loaded_signal_files.iter().any(|n| n == selected) && ui.small_button(t!("signal.remove_signal_file")).on_hover_text(t!("signal.remove_signal_file_tip")).clicked() {
                 ctx.state.loaded_signal_files.retain(|n| n != selected);
                 ctx.signal_manager.remove(selected);
                 removed = Some(selected.to_string());
@@ -253,7 +256,7 @@ pub fn soundtrack_row(ui: &mut egui::Ui, audio_manager: &AudioManager, audio_pla
             (Some(name), None) => ui.weak(t!("animation_panel.soundtrack_not_loaded", name = name)),
             (None, None) => ui.weak(t!("audio.no_file_loaded")),
         };
-        if ui.small_button(t!("audio.load_button")).clicked() {
+        if ui.small_button(t!("audio.load_button")).on_hover_text(t!("audio.load_button_tip")).clicked() {
             *load_audio_file = true;
         }
         if let Some(duration) = audio_manager.duration() {

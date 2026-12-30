@@ -64,8 +64,8 @@ transform:
 
   # Affine parameters
   affine_a: "A (escala X)"
-  affine_b: "B (cizallamiento Y)"
-  affine_c: "C (cizallamiento X)"
+  affine_b: "B (cizallamiento X)"
+  affine_c: "C (cizallamiento Y)"
   affine_d: "D (escala Y)"
   affine_e: "E (desplazamiento X)"
   affine_f: "F (desplazamiento Y)"
@@ -222,9 +222,6 @@ tooltips:
   transform_weight: "Probabilidad de seleccionar esta transformación.\nMayor = más influencia en la imagen final."
   transform_color: "Posición en la paleta de colores (0.0-1.0)."
 
-  blend_rate: "Qué tan rápido se mezclan las nuevas muestras con las existentes.\n0.01 = lento/suave, 1.0 = rápido/parpadeante"
-  dynamic_blend: "Convergencia exponencial (antiguo) vs tasa fija (nuevo).\nLa tasa fija da resultados más consistentes."
-  density_compression: "Ralentiza la acumulación en áreas brillantes.\n0 = desactivado, 100 = efecto fuerte"
 
 # Messages
 messages:

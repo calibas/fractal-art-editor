@@ -498,6 +498,7 @@ pub fn render_escape_content(
             let mut re = esc.julia_re;
             if ui
                 .add(egui::DragValue::new(&mut re).speed(0.002).prefix("re: "))
+                .on_hover_text(t!("escape_panel.tooltip_julia_seed"))
                 .changed()
             {
                 let _ = config_manager.update_param(ConfigPath::EscapeJuliaRe, re.into());
@@ -505,6 +506,7 @@ pub fn render_escape_content(
             let mut im = esc.julia_im;
             if ui
                 .add(egui::DragValue::new(&mut im).speed(0.002).prefix("im: "))
+                .on_hover_text(t!("escape_panel.tooltip_julia_seed"))
                 .changed()
             {
                 let _ = config_manager.update_param(ConfigPath::EscapeJuliaIm, im.into());
@@ -651,6 +653,7 @@ pub fn render_escape_content(
                 if esc.reference_period.unwrap_or(0) != live
                     && ui
                         .small_button(t!("escape_panel.use_detected_period").as_ref())
+                        .on_hover_text(t!("escape_panel.use_detected_period_tip"))
                         .clicked()
                 {
                     let _ = config_manager.update_param(
@@ -886,7 +889,7 @@ pub fn render_escape_content(
                             ContrastMode::Flatten,
                             ContrastMode::Equalize,
                         ] {
-                            if ui.selectable_label(m == cur, name(m)).clicked() && m != cur {
+                            if super::choice(ui, m == cur, name(m), &format!("escape_panel.contrast_{}_tip", crate::config::escape::contrast_mode_to_str(m))).clicked() && m != cur {
                                 let _ = config_manager.update_param(
                                     ConfigPath::EscapeContrastMode,
                                     ConfigValue::String(
@@ -1087,7 +1090,7 @@ pub fn render_escape_content(
                                         t!("escape_panel.shading_field_creases")
                                     }
                                 };
-                                if ui.selectable_label(f == cur, label).clicked() && f != cur {
+                                if super::choice(ui, f == cur, label, &format!("escape_panel.shading_field_{}_tip", crate::config::escape::shading_field_to_str(f))).clicked() && f != cur {
                                     let _ = config_manager.update_param(
                                         ConfigPath::EscapeShadingField,
                                         ConfigValue::String(
@@ -1121,7 +1124,7 @@ pub fn render_escape_content(
                                 .selected_text(name(sh.emboss))
                                 .show_ui(ui, |ui| {
                                     for m in EmbossType::ALL {
-                                        if ui.selectable_label(m == sh.emboss, name(m)).clicked() && m != sh.emboss {
+                                        if super::choice(ui, m == sh.emboss, name(m), &format!("escape_panel.emboss_{}_tip", m.as_str())).clicked() && m != sh.emboss {
                                             let _ = config_manager.update_param(
                                                 ConfigPath::EscapeShadingEmboss,
                                                 ConfigValue::String(m.as_str().to_string()),
@@ -1283,6 +1286,7 @@ pub fn render_escape_content(
             let mut dre = esc.damping_re;
             if ui
                 .add(egui::DragValue::new(&mut dre).speed(0.005).prefix("re: "))
+                .on_hover_text(t!("escape_panel.tooltip_damping"))
                 .changed()
             {
                 let _ = config_manager.update_param(ConfigPath::EscapeDampingRe, dre.into());
@@ -1290,6 +1294,7 @@ pub fn render_escape_content(
             let mut dim = esc.damping_im;
             if ui
                 .add(egui::DragValue::new(&mut dim).speed(0.005).prefix("im: "))
+                .on_hover_text(t!("escape_panel.tooltip_damping"))
                 .changed()
             {
                 let _ = config_manager.update_param(ConfigPath::EscapeDampingIm, dim.into());
@@ -1314,7 +1319,9 @@ pub fn render_escape_content(
                             );
                         }
                     }
-                });
+                })
+                .response
+                .on_hover_text(t!("escape_panel.tooltip_biomorph"));
         });
     }
 
@@ -1592,7 +1599,7 @@ pub(crate) fn show_render_tier(
             .selected_text(label(tier))
             .show_ui(ui, |ui| {
                 for s in RenderTier::ALL {
-                    if ui.selectable_label(tier == s, label(s)).clicked() && s != tier {
+                    if super::choice(ui, tier == s, label(s), &format!("{}_{}_tip", if flame { "lighting.flame_tier" } else { "escape_panel.terrain_tier" }, s.as_str())).clicked() && s != tier {
                         let value = ConfigValue::String(s.as_str().to_string());
                         // A flame that is not lit has nothing to trace.
                         if flame && s != RenderTier::Lit && !config_manager.active_config().solid_shading.active() {
@@ -1784,14 +1791,16 @@ fn show_terrain_section(
                             if s == TerrainSource::Creases && !folds && t.source != s {
                                 continue;
                             }
-                            if ui.selectable_label(t.source == s, label(s)).clicked() && s != t.source {
+                            if super::choice(ui, t.source == s, label(s), &format!("escape_panel.terrain_source_{}_tip", s.as_str())).clicked() && s != t.source {
                                 let _ = config_manager.update_param(
                                     ConfigPath::EscapeTerrainSource,
                                     ConfigValue::String(s.as_str().to_string()),
                                 );
                             }
                         }
-                    });
+                    })
+                    .response
+                    .on_hover_text(t!("escape_panel.terrain_source_tip"));
             });
             if t.source == TerrainSource::Distance
                 && crate::escape::get_formula(&esc.formula).wgsl_derivative.is_empty()
@@ -1932,7 +1941,7 @@ fn show_terrain_section(
                         .selected_text(label(t.curve))
                         .show_ui(ui, |ui| {
                             for s in TerrainCurve::ALL {
-                                if ui.selectable_label(t.curve == s, label(s)).clicked() && s != t.curve {
+                                if super::choice(ui, t.curve == s, label(s), &format!("escape_panel.terrain_curve_{}_tip", s.as_str())).clicked() && s != t.curve {
                                     let _ = config_manager.update_param(
                                         ConfigPath::EscapeTerrainCurve,
                                         ConfigValue::String(s.as_str().to_string()),
@@ -1963,14 +1972,16 @@ fn show_terrain_section(
                     .selected_text(label(t.interior))
                     .show_ui(ui, |ui| {
                         for s in TerrainInterior::ALL {
-                            if ui.selectable_label(t.interior == s, label(s)).clicked() && s != t.interior {
+                            if super::choice(ui, t.interior == s, label(s), &format!("escape_panel.terrain_interior_{}_tip", s.as_str())).clicked() && s != t.interior {
                                 let _ = config_manager.update_param(
                                     ConfigPath::EscapeTerrainInterior,
                                     ConfigValue::String(s.as_str().to_string()),
                                 );
                             }
                         }
-                    });
+                    })
+                    .response
+                    .on_hover_text(t!("escape_panel.terrain_interior_tip"));
             });
             if t.interior == TerrainInterior::Lake {
                 // Its tint and roughness are a material: the Lighting &
@@ -2664,7 +2675,7 @@ fn texture_layer_controls(
             .selected_text(name(layer.blend))
             .show_ui(ui, |ui| {
                 for b in LayerBlend::ALL {
-                    if ui.selectable_label(b == layer.blend, name(b)).clicked() && b != layer.blend {
+                    if super::choice(ui, b == layer.blend, name(b), &format!("escape_panel.layer_{}_tip", b.as_str())).clicked() && b != layer.blend {
                         let _ = config_manager.update_param(
                             ConfigPath::EscapeLayerBlend,
                             ConfigValue::String(b.as_str().to_string()),
@@ -3374,17 +3385,17 @@ pub(crate) fn surface_texture_controls(
             .selected_text(name(cur))
             .show_ui(ui, |ui| {
                 for k in ShadingTexture::ALL {
-                    if ui.selectable_label(cur == k, name(k).as_ref()).clicked() && cur != k {
+                    if super::choice(ui, cur == k, name(k), &format!("escape_panel.texture_{}_tip", k.as_str())).clicked() && cur != k {
                         let _ = config_manager.update_param(
                             ConfigPath::EscapeShadingTextureKind,
                             ConfigValue::String(k.as_str().to_string()),
                         );
                     }
                 }
-            });
-    })
-    .response
-    .on_hover_text(t!("escape_panel.tooltip_shading_texture"));
+            })
+            .response
+            .on_hover_text(t!("escape_panel.tooltip_shading_texture"));
+    });
     if sh.texture_kind == ShadingTexture::Simulation && esc.texture.is_none() {
         ui.weak(t!("escape_panel.texture_simulation_none"));
     }
@@ -3486,7 +3497,7 @@ fn crease_controls(
             .selected_text(name(creases.pattern))
             .show_ui(ui, |ui| {
                 for p in CreasePattern::ALL {
-                    if ui.selectable_label(p == creases.pattern, name(p)).clicked() && p != creases.pattern {
+                    if super::choice(ui, p == creases.pattern, name(p), &format!("escape_panel.crease_{}_tip", p.as_str())).clicked() && p != creases.pattern {
                         let _ = config_manager.update_param(
                             ConfigPath::EscapeShadingCreasePattern,
                             ConfigValue::String(p.as_str().to_string()),
@@ -3567,7 +3578,7 @@ fn shading_side(
             .selected_text(blend_label(blend))
             .show_ui(ui, |ui| {
                 for b in ShadingBlend::all() {
-                    if ui.selectable_label(b == blend, blend_label(b)).clicked() && b != blend {
+                    if super::choice(ui, b == blend, blend_label(b), &format!("escape_panel.shading_blend_{}_tip", crate::config::escape::shading_blend_to_str(b))).clicked() && b != blend {
                         let _ = config_manager.update_param(
                             blend_path.clone(),
                             ConfigValue::String(
@@ -3600,7 +3611,7 @@ fn relief_lighting_controls(
             .selected_text(name(sh.model))
             .show_ui(ui, |ui| {
                 for m in ReliefModel::ALL {
-                    if ui.selectable_label(m == sh.model, name(m)).clicked() && m != sh.model {
+                    if super::choice(ui, m == sh.model, name(m), &format!("escape_panel.model_{}_tip", m.as_str())).clicked() && m != sh.model {
                         let _ = config_manager.update_param(
                             ConfigPath::EscapeShadingModel,
                             ConfigValue::String(m.as_str().to_string()),
@@ -3679,7 +3690,7 @@ fn relief_lighting_controls(
             .selected_text(name(sh.stencil))
             .show_ui(ui, |ui| {
                 for m in SlopeStencil::ALL {
-                    if ui.selectable_label(m == sh.stencil, name(m)).clicked() && m != sh.stencil {
+                    if super::choice(ui, m == sh.stencil, name(m), &format!("escape_panel.stencil_{}_tip", m.as_str())).clicked() && m != sh.stencil {
                         let _ = config_manager.update_param(
                             ConfigPath::EscapeShadingStencil,
                             ConfigValue::String(m.as_str().to_string()),

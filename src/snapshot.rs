@@ -5,7 +5,7 @@
 //! they call asks for another. Under an `RwLock` guard that deadlocks as
 //! soon as another thread waits to write between the two -- a variation
 //! downloaded, or a script's registered, while a background thread draws
-//! (docs/projects/preview-thread.md) -- and a thread that writes while it
+//! (docs/archive/projects/preview-thread.md) -- and a thread that writes while it
 //! reads deadlocks alone. A snapshot does neither: the lock is held to
 //! clone an `Arc`, and a writer changes a copy where one is still being
 //! read.

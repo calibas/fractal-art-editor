@@ -18976,6 +18976,10 @@
         "builtin": "lenia",
         "kind": "sim_model"
       },
+      "custom-e843166ff1c92d3a": {
+        "builtin": "mccabe",
+        "kind": "sim_model"
+      },
       "custom-e89372de5f007aa5": {
         "builtin": "field_hillshade",
         "kind": "field_coloring"

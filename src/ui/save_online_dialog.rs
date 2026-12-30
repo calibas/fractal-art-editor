@@ -118,8 +118,8 @@ pub fn render_save_online_dialog(
     ui.add_space(4.0);
 
     // Options
-    ui.checkbox(&mut state.upload_thumbnail, t!("api.save_dialog_thumbnail"));
-    ui.checkbox(&mut state.make_public, t!("api.save_dialog_public"));
+    ui.checkbox(&mut state.upload_thumbnail, t!("api.save_dialog_thumbnail")).on_hover_text(t!("api.save_dialog_thumbnail_tip"));
+    ui.checkbox(&mut state.make_public, t!("api.save_dialog_public")).on_hover_text(t!("api.save_dialog_public_tip"));
 
     ui.add_space(8.0);
 
@@ -156,7 +156,11 @@ pub fn render_save_online_dialog(
 
         if has_flame {
             // Update (only if owned)
-            if ui.add_enabled(name_valid && state.flame_owned, egui::Button::new(t!("api.save_dialog_update"))).clicked() {
+            let mut update = ui.add_enabled(name_valid && state.flame_owned, egui::Button::new(t!("api.save_dialog_update"))).on_hover_text(t!("api.save_dialog_update_tip"));
+            if !state.flame_owned {
+                update = update.on_disabled_hover_text(t!("api.save_dialog_not_owned_tip"));
+            }
+            if update.clicked() {
                 state.flame_action = Some(ApiSaveAction::Update {
                     name: name.clone(),
                     upload_thumbnail: state.upload_thumbnail,
@@ -164,7 +168,7 @@ pub fn render_save_online_dialog(
                 });
             }
             // Save as Copy
-            if ui.add_enabled(name_valid, egui::Button::new(t!("api.save_dialog_save_as_copy"))).clicked() {
+            if ui.add_enabled(name_valid, egui::Button::new(t!("api.save_dialog_save_as_copy"))).on_hover_text(t!("api.save_dialog_save_as_copy_tip")).clicked() {
                 state.flame_action = Some(ApiSaveAction::SaveNew {
                     name,
                     upload_thumbnail: state.upload_thumbnail,
@@ -207,11 +211,12 @@ pub fn render_save_online_dialog(
         if has_animation {
             // Update (only if user owns the animation AND the flame)
             let can_update = state.animation_owned && state.flame_owned;
-            if ui.add_enabled(can_update, egui::Button::new(t!("api.save_dialog_update"))).clicked() {
+            let update = ui.add_enabled(can_update, egui::Button::new(t!("api.save_dialog_update")));
+            if update.on_hover_text(t!("api.save_dialog_update_tip")).on_disabled_hover_text(t!("api.save_dialog_not_owned_tip")).clicked() {
                 state.animation_action = Some(ApiAnimationSaveAction::Update { make_public });
             }
             // Save as Copy (also requires owning the flame)
-            if ui.add_enabled(can_save_animation, egui::Button::new(t!("api.save_dialog_save_as_copy"))).clicked() {
+            if ui.add_enabled(can_save_animation, egui::Button::new(t!("api.save_dialog_save_as_copy"))).on_hover_text(t!("api.save_dialog_save_as_copy_tip")).clicked() {
                 state.animation_action = Some(ApiAnimationSaveAction::SaveNew { make_public });
             }
         } else {

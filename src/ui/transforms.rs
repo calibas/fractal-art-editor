@@ -979,7 +979,7 @@ pub fn render_transforms_content(
 
     // Add transform button
     ui.horizontal(|ui| {
-        if ui.add(egui::Button::new(t!("transform.add")).fill(Color32::from_rgb(0, 68, 0))).clicked() {
+        if ui.add(egui::Button::new(t!("transform.add")).fill(Color32::from_rgb(0, 68, 0))).on_hover_text(t!("transform.add_tip")).clicked() {
             *add_transform = true;
             // The new transform is appended at the current end; open it.
             let new_idx = flame.transforms.len();

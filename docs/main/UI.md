@@ -1024,6 +1024,22 @@ converts.
 What the variation audit left, a decision each, is in
 [angle-audit.md](../projects/angle-audit.md).
 
+## Tooltips
+
+A tooltip says **what the control does, then when to use it, in 25 words or
+fewer**, in plain words: no history, no measurements, nothing of how it works
+inside. Those belong in the docs. `i18n::tests::tooltips_are_short_and_plain`
+checks every tip in `locales/en.yml`; its list of exceptions is empty.
+
+- **A list of choices gives each choice its own tip**, shown on that choice:
+  `ui::choice(ui, selected, label, "group.name_tip")`, which shows none where
+  the text is missing. The dropdown's own tip says only what is being chosen.
+- A button whose label says it all (Cancel, Delete) needs none.
+- A greyed control says why: `on_disabled_hover_text`.
+- Write a tip from the code it describes, not from the old tip.
+
+A parameter's tip is its `ParamDef`'s description, which this does not check.
+
 ## Common UI Modification Tasks
 
 ### Add a panel

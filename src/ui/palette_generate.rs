@@ -188,6 +188,7 @@ pub fn render(
                 ui.add(super::VkbU64::new(&mut gen.seed, "palette_gen_seed").desired_width(150.0));
                 if ui
                     .button(t!("palette_editor.generate_reroll"))
+                    .on_hover_text(t!("palette_editor.generate_reroll_tip"))
                     .clicked()
                 {
                     gen.seed = gen.seed.wrapping_add(1);

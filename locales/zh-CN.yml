@@ -136,9 +136,6 @@ common:
 
 # Tooltips
 tooltips:
-  blend_rate: "每帧混合新样本的速度"
-  dynamic_blend: "指数收敛（旧默认）vs 固定速率（新选项）"
-  density_compression: "减慢明亮区域的累积以显示细节"
 
 # Messages
 messages:

@@ -238,7 +238,24 @@ Help's first page becomes **Start**, and it is pictures:
 
 ### Tooltips
 
-Counted from the text: about 580 tips, half under 20 words, **90 over 40
+**Status 2026-12-29: built** on the branch `tooltips`. Every tip in
+`locales/en.yml` is 25 words or fewer and was read against its control; the
+panels in the table below have theirs; a test holds the rule
+([UI.md](../main/UI.md), *Tooltips*). What differs from the plan:
+
+- **No More link.** `docs/main` is written for developers, so a link there
+  would tell a new user more, not less. A place for users to read is a
+  question for later.
+- **Each choice of a dropdown has its own tip** instead of one long tip for
+  all of them. Most of the longest tips were lists of choices.
+- **Two options of the Random Generator had never done anything**: Include
+  Final Transform and Include 3D Variations. Both work now.
+- The tips of the affine `b` and `c` had each other's meaning.
+- **Left**: 466 variation parameters have descriptions over 25 words, up to
+  138 (Hyperbolic Camera). They are in the registry, not in `en.yml`, and the
+  online catalog shows them too.
+
+What it was before, counted from the text: about 580 tips, half under 20 words, **90 over 40
 words, 35 over 60, the longest 272** (relief's Field). The long ones are
 Escape (34), Simulation (18), View (14) and the menus (10). Too few:
 
@@ -257,7 +274,7 @@ stopped being true with transformations and the flame attractors.
 
 - **The rule**: what it does, then when to use it, in 25 words. No dates, no
   measurements, no inner workings. What is worth keeping past that goes in
-  the docs, and the tip ends with a **More** link to that section.
+  the docs.
 - **A check** in the tests: the length, and words that mark history, over
   `locales/en.yml`, with a list of exceptions that only shrinks.
 - **Each tip read against the code it describes**, a panel at a time, the

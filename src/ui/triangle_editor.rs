@@ -1345,10 +1345,10 @@ fn render_triangle_editor_core(
                 });
 
                 ui.horizontal(|ui| {
-                    if ui.selectable_label(coord_tab == CoordTab::TriangleCoords, t!("triangle_editor.triangle_coords_tab")).clicked() {
+                    if ui.selectable_label(coord_tab == CoordTab::TriangleCoords, t!("triangle_editor.triangle_coords_tab")).on_hover_text(t!("triangle_editor.triangle_coords_tab_tip")).clicked() {
                         coord_tab = CoordTab::TriangleCoords;
                     }
-                    if ui.selectable_label(coord_tab == CoordTab::AffineCoeffs, t!("triangle_editor.affine_coeffs_tab")).clicked() {
+                    if ui.selectable_label(coord_tab == CoordTab::AffineCoeffs, t!("triangle_editor.affine_coeffs_tab")).on_hover_text(t!("triangle_editor.affine_coeffs_tab_tip")).clicked() {
                         coord_tab = CoordTab::AffineCoeffs;
                     }
                 });

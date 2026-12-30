@@ -68,8 +68,9 @@ Each blocks the items it names; most carry a recommendation in their doc.
     [online-assets.md](../experimental/online-assets.md) §"Still open".
 13. **Camera lens everywhere**: three decisions before starting.
     [camera-lens-everywhere.md](../experimental/camera-lens-everywhere.md) §"5".
-14. **Previews off the window's thread**: built, to merge; nothing to
-    decide. [preview-thread.md](preview-thread.md).
+14. **Long variation parameter descriptions**: 466 are over 25 words, up to
+    138. Shorten them as the tooltips were, with the detail moved to the
+    variation's docs? [easier-start.md](easier-start.md) §"Tooltips".
 15. **Web app loading on demand**: is splitting off the language module
     and audio worth 1.7 of 6.5 MB gzip, or are variations-as-data
     enough; serve built-in variation files from `pkg/assets/` or the
