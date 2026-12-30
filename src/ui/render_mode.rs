@@ -101,7 +101,7 @@ pub fn space_runs_the_simulation(mode: RenderMode) -> bool {
 /// each, but for the escape engine, which makes two things -- a flat
 /// picture from a formula, and a 3D solid -- told apart by the formula
 /// (`config::mode::EscapeSide`). Files, scripts and the API know
-/// `RenderMode` alone (docs/projects/easier-start.md, section 2).
+/// `RenderMode` alone (docs/archive/projects/easier-start.md, section 2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModeChoice {
     Flame2d,

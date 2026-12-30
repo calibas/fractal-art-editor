@@ -140,7 +140,7 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 - **Variation twins**: 7 left -- mondrianomies (refused for its
   host-baked table; retry now that parameter storage landed),
   analytic_blur / analytic_gaussian_blur / subflame_wf /
-  pre_subflame_wf (out of plan), the two volume emitters (decision 17).
+  pre_subflame_wf (out of plan), the two volume emitters (decision 16).
   [rhai-plugins.md](../archive/projects/rhai-plugins.md) §"P7".
 
 ## .flame import (JWildfire / Apophysis)
@@ -513,7 +513,7 @@ tracker's P9 has the table).
 - **Browser export gaps**: texture layers not generated; the custom-size
   export never run in a page ([v0.6.0-release.md](../archive/projects/v0.6.0-release.md)).
 - **Load on demand** (A variations as data, B a language module, C
-  wasm-split): [small-modules.md](small-modules.md) and decision 15.
+  wasm-split): [small-modules.md](small-modules.md) and decision 14.
 - **`ship`'s stages**, found in the 0.6.0 run: not stages yet, the
   previews upload, and a curated sync that `deploy-api` skipped for want
   of `FFAPI_TOKEN`. (Its order is fixed: `deploy-web` accepts builds
@@ -531,10 +531,21 @@ tracker's P9 has the table).
   linked/final, post-affine, xaos, subflames, solo, post-symmetry,
   effects; type stubs, PyPI, an API reference; animations from Python,
   seed batches, `_repr_png_`, numpy, `python -m pyfae convert`.
-- **The copied-code review** (decision 18).
+- **The copied-code review** (decision 17).
 
 ## App, UI and code health
 
+- **Tooltips on a touch screen**: put off by the user 2026-12-30. Holding a
+  control shows its tip today, but touching a slider can move it, letting go
+  early taps a button, and nothing says that holding does anything. The
+  proposal: a "?" button beside the menu button, lit while on, on any touch
+  device. A tap then explains a control instead of using it, by handing egui
+  the tap as a hover, so every tip there is works. A drag must still scroll,
+  and a dropdown's choices have tips of their own: a second tap on the same
+  control uses it. Needs a real phone to test.
+- **Perceptual palettes from matplotlib** (viridis, magma and kin, CC0): the
+  Perceptual pack is our own; adding them is the user's call.
+  [easier-start.md](../archive/projects/easier-start.md) §"7".
 - **Signals in tracks** (merged 2026-12-17, PR #199; OSC over WebSocket
   tried by the user in Firefox and Chrome): left -- Safari untried (it
   refuses `ws://` from an https page); a web
@@ -624,7 +635,7 @@ back to `docs/projects/` when work starts.
   -- pathing and navigation through the animation system (parabolic
   isometries first), then the deferred extras.
 - [wasm-modules.md](../experimental/wasm-modules.md) -- the web app's
-  gaps and ways to load parts on demand (decision 15; the size study
+  gaps and ways to load parts on demand (decision 14; the size study
   measures it).
 - [buddhabrot.md](../experimental/buddhabrot.md) -- the Buddhabrot
   variation's deep zoom by Metropolis-Hastings sampling of `c` (a

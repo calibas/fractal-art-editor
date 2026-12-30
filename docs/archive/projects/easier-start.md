@@ -1,7 +1,9 @@
 # Easier to start
 
-**Status 2026-12-29: decided, in part; the presets are first**, on the
-branch `new-presets` (section 3, *The set chosen*). The user's aim: less
+**Status 2026-12-30: done and merged** (PRs #207 to #212: the presets, the
+names, the palettes, the start panel, previews off the window's thread, the
+tooltips). Left, in [BACKLOG.md](../../projects/BACKLOG.md): tooltips on a
+touch screen, and matplotlib's palettes. The user's aim: less
 intimidating for somebody new, without taking any control away; show, do
 not tell. Five parts, each its own branch: the names, the presets and
 palettes, the start panel, the Catalog, the tooltips. Decisions are in
@@ -21,7 +23,7 @@ section 7.
 ## 2. Names
 
 **Built 2026-12-29** (merged, PR #208; the rules are in
-[UI.md](../main/UI.md), *What there is to make*). Two things settled while
+[UI.md](../../main/UI.md), *What there is to make*). Two things settled while
 building: an escape-time terrain is Escape-Time, not 3D Solid, being its
 flat formula's picture raised; and Escape-Time and 3D Solid each keep
 their own picture and look, so a switch there and back loses nothing.
@@ -119,7 +121,7 @@ The proposal it came from:
 ## 4. Palettes
 
 **Built 2026-12-29** (PR #209;
-[PALETTE_LIBRARY.md](../main/PALETTE_LIBRARY.md)): 122 palettes in the
+[PALETTE_LIBRARY.md](../../main/PALETTE_LIBRARY.md)): 122 palettes in the
 eight packs below, 149 on in all. What was settled while building:
 
 - **Every one is our own**, the perceptual ones included
@@ -164,7 +166,7 @@ the names (section 2), and what it leaves out.
 
 **Built 2026-12-29** (PR #209): the presets of formulas, fields
 and models, and the layered simulations, are entries
-([CATALOG.md](../main/CATALOG.md)). A formula's first preset is left out:
+([CATALOG.md](../../main/CATALOG.md)). A formula's first preset is left out:
 choosing the formula applies it. **The skies are left**: one lights a 3D
 view only, so a click on one has nothing to do in most pictures.
 
@@ -180,7 +182,7 @@ view only, so a click on one has nothing to do in most pictures.
 ### The start panel
 
 **Built 2026-12-29** (branch `start-panel`;
-[UI.md](../main/UI.md), *The Start panel, and random pictures*). What was
+[UI.md](../../main/UI.md), *The Start panel, and random pictures*). What was
 settled while building:
 
 - **The random flame has its own switch** in Settings (the user), apart from
@@ -241,7 +243,7 @@ Help's first page becomes **Start**, and it is pictures:
 **Status 2026-12-29: built** on the branch `tooltips`. Every tip in
 `locales/en.yml` is 25 words or fewer and was read against its control; the
 panels in the table below have theirs; a test holds the rule
-([UI.md](../main/UI.md), *Tooltips*). What differs from the plan:
+([UI.md](../../main/UI.md), *Tooltips*). What differs from the plan:
 
 - **No More link.** `docs/main` is written for developers, so a link there
   would tell a new user more, not less. A place for users to read is a

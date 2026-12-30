@@ -1,5 +1,5 @@
 //! The random flames the app begins with, and draws from
-//! (docs/projects/easier-start.md, section 6).
+//! (docs/archive/projects/easier-start.md, section 6).
 //!
 //! The first picture of a session is one of about 200 flames checked
 //! beforehand ([`FLAMES`], `assets/start/flames.json`): a shipped generator

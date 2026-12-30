@@ -1,5 +1,5 @@
 //! The Start panel's requests, and every random picture the app draws
-//! (docs/projects/easier-start.md, section 6): the Start panel's buttons,
+//! (docs/archive/projects/easier-start.md, section 6): the Start panel's buttons,
 //! File > Random Flame, the Random Generator.
 //!
 //! A random flame is a speck, a haze or half out of frame about as often as

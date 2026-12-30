@@ -191,7 +191,7 @@ too. They are the mode button's names ([UI.md](UI.md), *What there is to
 make*).
 
 The file holds 82 presets (0.8.0's set; how it was chosen is in
-[easier-start.md](../projects/easier-start.md)):
+[easier-start.md](../archive/projects/easier-start.md)):
 
 | Category | Count | Presets |
 |---|---|---|

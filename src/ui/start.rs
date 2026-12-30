@@ -1,5 +1,5 @@
 //! The Start panel (`PanelType::Help`, the name saved layouts know;
-//! docs/projects/easier-start.md, section 6): the app's first page, and it
+//! docs/archive/projects/easier-start.md, section 6): the app's first page, and it
 //! is pictures. A random flame or a random anything, four pictures of each
 //! kind, and "Change it", whose buttons follow the picture on screen
 //! (`visibility::changes`).

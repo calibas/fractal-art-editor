@@ -1,5 +1,5 @@
 //! Whether a random picture is worth showing, and where to look at it
-//! (docs/projects/easier-start.md, section 6): a small render of it
+//! (docs/archive/projects/easier-start.md, section 6): a small render of it
 //! measured -- how much of the frame it lights, how much shape it has --
 //! and the view moved to hold it. A random flame is a speck, a formless
 //! haze or half out of frame about as often as it is a picture.
