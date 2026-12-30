@@ -61,6 +61,9 @@ pub(crate) struct Prior {
     xaos: bool,
     /// Whether some map draws (`draws`): each step then carries a seed.
     seeded: bool,
+    /// Each transform's opacity (`Flame::shown`): the share of the
+    /// points it makes that the game plots.
+    shown: Vec<f64>,
 }
 
 /// **Whether some live map of `flame` draws** beyond its arm: an active
@@ -84,14 +87,21 @@ impl Prior {
         for (sym, _) in &alphabet {
             arms[sym_transform(*sym) as usize].push(*sym);
         }
-        Prior { syms: alphabet.iter().map(|l| l.0).collect(), arms, chain: Chain::of(flame), xaos: flame.has_xaos(), seeded: draws(flame, registry) }
+        Prior { syms: alphabet.iter().map(|l| l.0).collect(), arms, chain: Chain::of(flame), xaos: flame.has_xaos(), seeded: draws(flame, registry), shown: (0..flame.transforms.len()).map(|i| flame.shown(i)).collect() }
     }
 
     /// A word's probability in a plan: its first symbol drawn by weight,
     /// each one after by the chain (`Chain::word`) -- without xaos, the
-    /// product of its symbols' chances.
+    /// product of its symbols' chances -- times how much of its last
+    /// transform shows.
     fn of_word(&self, w: &[u32]) -> f64 {
-        self.chain.word(w, |t| self.arms.get(t).map_or(1.0, |a| a.len() as f64))
+        self.chain.word(w, |t| self.arms.get(t).map_or(1.0, |a| a.len() as f64)) * self.shows(w)
+    }
+
+    /// How much of the points of a word show: its last transform's
+    /// opacity.
+    fn shows(&self, w: &[u32]) -> f64 {
+        w.last().and_then(|s| self.shown.get(sym_transform(*s) as usize)).copied().unwrap_or(1.0)
     }
 
     /// A symbol drawn after transform `prev` (by weight alone, after none).
@@ -428,6 +438,10 @@ pub(crate) struct Climb<'a> {
 /// one word of `k + 1` symbols, found by all of them together, where each
 /// would be a head of its own found once.
 ///
+/// **A sample whose last transform is hidden** (opacity 0) is in no disc:
+/// the game plots nothing there. One partly shown counts whole here and by
+/// its opacity where the runs are read (`read`).
+///
 /// **Under xaos** a word is drawn by the chain from its start's last
 /// transform, and a move that keeps the newest `d` symbols changes what
 /// the first of them was drawn after: the move is taken with the chance
@@ -501,7 +515,7 @@ fn run_with(gpu: &mut PlanGpu, prior: &Prior, starts: &Starts, centre: [f64; 2],
     };
     for k in 0..levels {
         let radius = sched.radii[k];
-        let alive: Vec<usize> = (0..n).filter(|i| if relative { self::inside(&pts[*i], origin, radius) } else { inside(&pts[*i], centre, radius) }).collect();
+        let alive: Vec<usize> = (0..n).filter(|i| prior.shows(&words[..(i + 1) * l]) > 0.0 && if relative { self::inside(&pts[*i], origin, radius) } else { inside(&pts[*i], centre, radius) }).collect();
         let share = alive.len() as f64 / n as f64;
         out.shares.push(share);
         out.share *= share;
@@ -628,7 +642,7 @@ fn run_with(gpu: &mut PlanGpu, prior: &Prior, starts: &Starts, centre: [f64; 2],
                 } else {
                     1.0
                 };
-                let lands = if relative { self::inside(&ppts[i], origin, radius) } else { inside(&ppts[i], centre, radius) };
+                let lands = prior.shows(&prop[..(i + 1) * l]) > 0.0 && if relative { self::inside(&ppts[i], origin, radius) } else { inside(&ppts[i], centre, radius) };
                 if lands && (follows >= 1.0 || rng.unit() < follows) {
                     out.moves[k][d].1 += 1;
                     if let (Some(a), Some(b)) = (pts[i], ppts[i]) {
@@ -886,14 +900,14 @@ struct Reading<'a> {
     unfound: f64,
 }
 
-fn read(founds: &[Found], d: usize) -> Reading<'_> {
+fn read<'a>(founds: &'a [Found], prior: &Prior, d: usize) -> Reading<'a> {
     // Per word: the light through it, and which run saw it (or MANY).
     const MANY: usize = usize::MAX;
     let mut tally: HashMap<&[u32], (f64, usize)> = HashMap::new();
     let runs = founds.len() as f64;
     for (r, f) in founds.iter().enumerate() {
         for (h, count) in &f.heads {
-            let light = f.share * *count as f64 / f.samples.max(1) as f64 / runs;
+            let light = f.share * prior.shows(h) * *count as f64 / f.samples.max(1) as f64 / runs;
             // A head cut at a step that forgets is shorter than the rest,
             // and whole at any length that holds it.
             let e = tally.entry(&h[h.len().saturating_sub(d)..]).or_insert((0.0, r));
@@ -923,7 +937,7 @@ fn assemble(founds: &[Found], prior: &Prior, view: View, top: usize, head: usize
     let shortest = top.saturating_sub(2).max(min_len).clamp(1, longest);
     let mut chosen: Option<Reading> = None;
     for d in (shortest..=longest).rev() {
-        let r = read(founds, d);
+        let r = read(founds, prior, d);
         if r.words.is_empty() || r.words.len() > WORD_CAP {
             continue;
         }
@@ -937,7 +951,7 @@ fn assemble(founds: &[Found], prior: &Prior, view: View, top: usize, head: usize
     }
     // Over the cap at every length: the shortest, cut to the cap's
     // brightest words is not a plan; the shortest as it is.
-    let r = chosen.or_else(|| Some(read(founds, shortest)).filter(|r| !r.words.is_empty()))?;
+    let r = chosen.or_else(|| Some(read(founds, prior, shortest)).filter(|r| !r.words.is_empty()))?;
     let mut words: Vec<Cylinder> = r
         .words
         .iter()
@@ -1928,12 +1942,13 @@ mod gates {
         out
     }
 
-    /// A point of `flame`'s attractor: one of the kernel's start points.
+    /// A point of `flame`'s attractor that shows: one of the kernel's
+    /// start points.
     fn on_attractor(device: &wgpu::Device, queue: &wgpu::Queue, flame: &Flame, at: f64) -> Option<[f64; 2]> {
         let prior = Prior::of(flame, &global_registry());
         let (_, starts) = kernel(device, queue, flame, &prior, &mut Lcg(0x0A77_AC70))?;
-        let starts = starts.points;
-        Some(starts[((starts.len() as f64 * at) as usize).min(starts.len() - 1)])
+        let from = ((starts.points.len() as f64 * at) as usize).min(starts.points.len() - 1);
+        (from..starts.points.len()).find(|&i| flame.shown(starts.last[i] as usize) > 0.0).map(|i| starts.points[i])
     }
 
     /// **Which flames of the corpus the ladder is what plans** (step 1):
@@ -2223,6 +2238,105 @@ mod gates {
             judged += judge(&device, &queue, &planner, name, flame, Must::Plan, &mut failures);
         }
         assert_eq!(judged, 16, "every flame at every zoom");
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    /// **Hidden and half-shown transforms under a plan.** The chaos game
+    /// goes through a transform of opacity 0 and plots nothing there; a
+    /// forced sample shows as its word's LAST transform does. (It used to
+    /// show as the free orbit's did: the user's Penrose tiling, 2026-12-30,
+    /// whose shapes are all hidden and whose ten turned copies are drawn,
+    /// lost all but a corner of the picture.) One hidden and one half
+    /// shown for each planner -- the forward one, the ladder, both with
+    /// xaos, the walk -- and a small flame made as the tiling is: hidden
+    /// shapes, each shown copy undone by a hidden one after it
+    /// (`Chain::folded`).
+    /// `FFLAME=path` judges that file's flame instead.
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn a_planned_render_with_hidden_transforms_is_the_untargeted_render() {
+        let (device, queue) = device();
+        let planner = std::sync::Mutex::new(GpuPlanner::new(&device, &queue));
+        let mut flames: Vec<(String, Flame)> = Vec::new();
+        if let Ok(path) = std::env::var("FFLAME") {
+            let cfg: FractalConfig = serde_json::from_str(&std::fs::read_to_string(&path).expect("file")).expect("config");
+            flames.push((path, cfg.flame));
+        } else {
+            let linear = |a: f32, b: f32, c: f32, d: f32, e: f32, f: f32, w: f32, opacity: f32| {
+                let mut t = Transform::default();
+                (t.a, t.b, t.c, t.d, t.e, t.f, t.weight, t.opacity) = (a, b, c, d, e, f, w, opacity);
+                t.variations.clear();
+                t.variation_order.clear();
+                t.set_variation("linear", 1.0);
+                t
+            };
+            let mut affine = Flame::default();
+            affine.transforms = vec![linear(0.5, 0.0, 0.0, 0.5, 0.0, 0.0, 1.0, 1.0), linear(0.5, 0.0, 0.0, 0.5, 0.5, 0.0, 1.0, 0.0), linear(0.5, 0.0, 0.0, 0.5, 0.25, 0.5, 1.0, 0.4)];
+            let mut bent = nonlinear();
+            bent.transforms[1].opacity = 0.0;
+            bent.transforms[2].opacity = 0.4;
+            let mixed = vec![vec![1.0, 0.0, 1.0], vec![1.0, 1.0, 0.2], vec![0.5, 1.0, 1.0]];
+            for (name, flame) in [("affine", &affine), ("nonlinear", &bent)] {
+                flames.push((name.into(), flame.clone()));
+                let mut chained = flame.clone();
+                chained.xaos = Some(mixed.clone());
+                flames.push((format!("{name}-xaos"), chained));
+            }
+            // Three shapes, and three copies a third of a turn apart.
+            let mut tiling = Flame::default();
+            tiling.transforms = vec![linear(0.5, 0.0, 0.0, 0.5, 0.6, 0.0, 1.0, 0.0), linear(0.4, 0.3, -0.3, 0.4, 0.9, 0.2, 1.0, 0.0), linear(-0.5, 0.0, 0.0, 0.5, 1.1, 0.5, 1.0, 0.0)];
+            for k in 0..3 {
+                let (s, c) = (k as f32 * std::f32::consts::TAU / 3.0).sin_cos();
+                tiling.transforms.push(linear(c, -s, s, c, 0.0, 0.0, 0.5, 1.0));
+                tiling.transforms.push(linear(c, s, -s, c, 0.0, 0.0, 0.5, 0.0));
+            }
+            // Neither a copy nor its way back changes the colour.
+            tiling.transforms[3..].iter_mut().for_each(|t| t.color_speed = 1.0);
+            let mut xaos = vec![vec![0.0f32; 9]; 9];
+            for (from, row) in xaos.iter_mut().enumerate() {
+                match from {
+                    // A shape: another, or a copy shown.
+                    0..=2 => [0, 1, 2, 3, 5, 7].iter().for_each(|&t| row[t] = 1.0),
+                    // A copy: what undoes it, then a shape.
+                    f if f % 2 == 1 => row[f + 1] = 1.0,
+                    _ => row[..3].fill(1.0),
+                }
+            }
+            tiling.xaos = Some(xaos);
+            flames.push(("tiling".into(), tiling));
+            // The walk's: a cube root's three arms, whose own points show.
+            let mut armed = affine.clone();
+            let mut root = linear(1.0, 0.0, 0.0, 1.0, 0.3, 0.2, 1.0, 1.0);
+            root.variations.clear();
+            root.variation_order.clear();
+            root.set_variation("julian", 0.8);
+            root.variation_params.insert("julian.power".into(), 3.0);
+            root.variation_params.insert("julian.dist".into(), 1.0);
+            armed.transforms[0] = root;
+            assert!(Cylinders::walks(&armed, crate::scene::cylinder::PlanChoice::Auto));
+            flames.push(("armed".into(), armed));
+        }
+        let mut failures = Vec::new();
+        for (name, flame) in &flames {
+            let must = if name == "tiling" { Must::Plan } else { Must::Nothing };
+            judge(&device, &queue, &planner, name, flame, must, &mut failures);
+            // The picture too, Levels and all, where the frame holds the
+            // whole flame: Levels measures both renders by one mean
+            // (`Cylinders::levels_mean`).
+            let mut cfg = FractalConfig { flame: flame.clone(), render_mode: RenderMode::TwoD, zoom: 0.5, max_iterations: 400_000_000, ..Default::default() };
+            assert!(cfg.levels_enabled);
+            let mut mean = |on: bool| {
+                (cfg.cylinder_targeting, cfg.cylinder_always) = (on, on);
+                let job = crate::renderer::RenderJob::new(&cfg, 256, 256).with_iterations(cfg.max_iterations);
+                let out = pollster::block_on(crate::renderer::render(&device, &queue, job, &mut crate::renderer::NoProgress)).expect("render").rgba_data;
+                out.chunks(4).map(|p| (0..3).map(|k| f64::from(p[k])).sum::<f64>()).sum::<f64>() / (out.len() as f64 * 0.75)
+            };
+            let (plain, planned) = (mean(false), mean(true));
+            println!("{name}, whole: a mean level of {planned:.2} planned, {plain:.2} plain");
+            if (planned / plain - 1.0).abs() > 0.02 {
+                failures.push(format!("{name}, whole: a mean level of {planned:.2} planned, {plain:.2} plain"));
+            }
+        }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 

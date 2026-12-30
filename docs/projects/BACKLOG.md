@@ -442,8 +442,19 @@ tracker's P9 has the table).
   kernel is added.
 - **C16**: the GPU planner's f32 drops landing children at 1e5-1e6
   (0.1-3.7%); visibility unknown; likely fix: lower `GPU_PLAN_RADIUS`.
-- **C17**: opacity and Speed colour under targeting use the free orbit's
-  transform (quick fix: decline; right fix: the word's last symbol).
+- **C17**: Speed colour under targeting uses the free orbit's step (quick
+  fix: decline; right fix: the word's last symbol). Opacity, the rest of
+  it, was fixed 2026-12-30.
+- **A forced sample is hidden by the free iteration's hide flag** (`CanHide`,
+  the `cut_*` variations), not its word's last step's: the same kind of
+  mistake as C17's opacity.
+- **Undone copies in the ladder** (`Chain::folded`): only the forward planner
+  leaves them out, so a tiling of nonlinear shapes is refused by a zoom of
+  a few thousand.
+- **Grand Julian at zoom 20 lights a few blocks at the view's lower left in
+  the plain render that its plan never does** (the walk's; 1.3% of the
+  light, 22 of 256 blocks). Found 2026-12-30 beside the opacity fix, there
+  without it; not looked into.
 - **C4** Schottky flames (Möbius analysis); **C5** over the forward word
   cap; **C6** blur-beside-kernel draw conditioned on the target; **C7**
   leftovers (pole tail, geometric candidate test); **C11** accuracy

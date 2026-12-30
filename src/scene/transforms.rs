@@ -2215,6 +2215,16 @@ impl Default for Flame {
 }
 
 impl Flame {
+    /// **How much of the points transform `i` makes show**: its opacity, as
+    /// the shader's draw against it takes it, and nothing where another is
+    /// soloed.
+    pub fn shown(&self, i: usize) -> f64 {
+        if self.solo_transform.is_some_and(|solo| solo != i) {
+            return 0.0;
+        }
+        self.transforms.get(i).map(|t| t.opacity).filter(|o| o.is_finite()).map_or(0.0, |o| o.clamp(0.0, 1.0) as f64)
+    }
+
     /// Total GPU transform slot count: normals + linkeds + finals.
     pub fn total_gpu_transform_slots(&self) -> usize {
         self.transforms.len()
