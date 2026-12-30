@@ -503,7 +503,10 @@ pub struct Cylinder {
     /// replay is a forward loop. The composed map is
     /// `S_{last} ∘ … ∘ S_{first}`.
     pub word: Vec<u32>,
-    /// `p_a = ∏ p(symbol)`, the true probability of this word.
+    /// `p_a = ∏ p(symbol)`, the true probability of this word -- times
+    /// its last transform's opacity (`Flame::shown`), the share of its
+    /// points the chaos game plots. A word that ends in a hidden transform
+    /// is in no plan: the game goes through it and draws nothing there.
     pub prob: f64,
     /// Where the ball lands under this word, and how big it is — the
     /// bound the enumeration stopped on.
@@ -724,6 +727,36 @@ impl Cylinders {
         } else {
             1.0
         }
+    }
+
+    /// **What Levels takes for the mean**, over the plan's samples a pixel.
+    /// The plain render's mean counts every sample as one, those of hidden
+    /// transforms with the rest, so a flame half hidden is half as dense
+    /// by it. A forced sample always shows, and under xaos deposits what
+    /// its word's first symbol is likelier by, on average not 1: so the
+    /// mean is that average over the share of the game's samples that
+    /// show, and Levels finds the picture as dense as the plain render's.
+    /// Exactly 1 for an opaque flame without xaos.
+    pub fn levels_mean(&self, flame: &Flame) -> f64 {
+        let shown: Vec<f64> = (0..flame.transforms.len()).map(|i| flame.shown(i)).collect();
+        let xaos = flame.has_xaos();
+        if !xaos && flame.transforms.iter().zip(&shown).all(|(t, s)| *s == 1.0 || !(t.weight > 0.0)) {
+            return 1.0;
+        }
+        let chain = crate::scene::chain::Chain::of(flame);
+        let shares = if xaos { chain.shares() } else { (0..shown.len()).map(|t| chain.by_weight(t)).collect() };
+        let shows: f64 = shares.iter().zip(&shown).map(|(a, s)| a * s).sum();
+        let deposit = if xaos && self.mass > 0.0 {
+            let first = |c: &Cylinder| c.word.first().map_or(1.0, |s| {
+                let t = sym_transform(*s) as usize;
+                shares.get(t).copied().unwrap_or(0.0) / chain.by_weight(t).max(f64::MIN_POSITIVE)
+            });
+            self.words.iter().map(|c| c.prob * first(c)).sum::<f64>() / self.mass
+        } else {
+            1.0
+        };
+        let mean = deposit / shows;
+        if mean.is_finite() && mean > 0.0 { mean } else { 1.0 }
     }
 
     /// **How many iterations of the unbiased chaos game one targeted
@@ -1397,7 +1430,15 @@ impl Cylinders {
         // ladder give their words the chain's probabilities. The inverse
         // walk's bookkeeping draws every symbol by weight, so it refuses a
         // flame with xaos, by name; the ladder may take it.
-        let chain = flame.has_xaos().then(|| crate::scene::chain::Chain::of(flame));
+        // Copies that are undone at once are left out of the words
+        // (`Chain::folded`), so a tiling's turns, which shrink nothing, are
+        // no reason to refuse it.
+        let folded = if armed { None } else { crate::scene::chain::Chain::folded(flame, registry) };
+        let aside = |i: usize| folded.as_ref().is_some_and(|f| f.aside[i]);
+        let chain = match &folded {
+            Some(f) => Some(f.chain.clone()),
+            None => flame.has_xaos().then(|| crate::scene::chain::Chain::of(flame)),
+        };
         if armed && chain.is_some() {
             return Err(Self::walk_refused(flame, "it has xaos, which the walk's probabilities do not follow"));
         }
@@ -1439,7 +1480,8 @@ impl Cylinders {
         // The module stays fully exercised by its own tests; this is
         // the one place that decides whether a real render may wait on
         // it, and today it may not.
-        let mobius = (crate::scene::mobius::ENABLED && chain.is_none() && copies.is_none())
+        let opaque = (0..n).all(|i| flame.shown(i) == 1.0);
+        let mobius = (crate::scene::mobius::ENABLED && opaque && chain.is_none() && copies.is_none())
             .then(|| {
                 crate::scene::mobius::MobiusFlame::read(
                     flame,
@@ -1543,7 +1585,7 @@ impl Cylinders {
         // `floor(n · rng_nextf())` means.
         let mut alphabet: Vec<(u32, f64)> = Vec::new();
         for (i, w) in weights.iter().enumerate() {
-            if !(*w > 0.0) {
+            if !(*w > 0.0) || folded.as_ref().is_some_and(|f| f.back.contains(&i)) {
                 continue;
             }
             let arms = if armed { bounders[i].arms().max(1) } else { 1 };
@@ -1566,7 +1608,16 @@ impl Cylinders {
         // the ordinary cheap one. See
         // `docs/archive/deep-zoom/inversive-targeting.md` §22.
         let mut root_images: Option<std::collections::HashMap<u32, Vec<Ball>>> = None;
-        let (root_c, root_r, sampling_leak) = match invariant_ball(flame, registry) {
+        // Where copies are left out, the ball of the shapes alone: a word
+        // begins where a shape or a way back left the point, never out at
+        // a copy.
+        let shapes = folded.as_ref().map(|f| {
+            let mut shapes = flame.clone();
+            shapes.xaos = None;
+            shapes.transforms.iter_mut().zip(&f.aside).filter(|(_, aside)| **aside).for_each(|(t, _)| t.weight = 0.0);
+            shapes
+        });
+        let (root_c, root_r, sampling_leak) = match invariant_ball(shapes.as_ref().unwrap_or(flame), registry) {
             Ok((c, r)) => (c, r, 0.0),
             Err(no_ball) => {
                 let cover_root = if armed {
@@ -1595,7 +1646,7 @@ impl Cylinders {
         // WORD, measured at −0.30 per step, and the cover is what can
         // see it.
         for (i, t) in flame.transforms.iter().enumerate() {
-            if mobius.is_some() || root_images.is_some() || weights[i] <= 0.0 {
+            if mobius.is_some() || root_images.is_some() || weights[i] <= 0.0 || aside(i) {
                 continue;
             }
             let _ = t;
@@ -1817,6 +1868,12 @@ impl Cylinders {
                         None => node.prob * (w / total_w),
                     };
                     if chain.is_some() && !(prob > 0.0) {
+                        continue;
+                    }
+                    // The first symbol a word is given is the last one
+                    // applied, whose opacity says whether its points show.
+                    let prob = if node.word.is_empty() { prob * flame.shown(i) } else { prob };
+                    if !(prob > 0.0) {
                         continue;
                     }
                     // **The view test has to see the COVER, not the
@@ -6979,6 +7036,42 @@ mod tests {
                 cyl.mass / sampled.max(1e-12)
             );
         }
+    }
+
+    /// A word shows as its last transform does: a plan holds none that
+    /// ends in a hidden one, and the rest at their probability times its
+    /// opacity -- the share of the game's points it plots.
+    #[test]
+    fn a_plan_holds_what_shows() {
+        let reg = global_registry();
+        let view = View::of(8.0, ON_SET, 96, 96);
+        let plain = Cylinders::plan(&gasket(), &reg, view).expect("a gasket is affine");
+        let mut flame = gasket();
+        let last = |c: &Cylinder| sym_transform(*c.word.last().unwrap()) as usize;
+        // The two transforms most of the view's words end in.
+        let mut ends = vec![0usize; flame.transforms.len()];
+        plain.words.iter().for_each(|c| ends[last(c)] += 1);
+        let mut by_count: Vec<usize> = (0..ends.len()).collect();
+        by_count.sort_by_key(|&i| std::cmp::Reverse(ends[i]));
+        let (half, hidden) = (by_count[0], by_count[1]);
+        flame.transforms[half].opacity = 0.4;
+        flame.transforms[hidden].opacity = 0.0;
+        let want: Vec<(Vec<u32>, f64)> =
+            plain.words.iter().filter(|c| last(c) != hidden).map(|c| (c.word.clone(), c.prob * if last(c) == half { flame.shown(half) } else { 1.0 })).collect();
+        let got = Cylinders::plan(&flame, &reg, view).expect("some of it shows");
+        assert_eq!(got.words.len(), want.len());
+        for (c, (word, prob)) in got.words.iter().zip(&want) {
+            assert!(c.word == *word && (c.prob - prob).abs() < 1e-12, "{:?} at {} against {word:?} at {prob}", c.word, c.prob);
+        }
+        assert!((got.mass - want.iter().map(|w| w.1).sum::<f64>()).abs() < 1e-12);
+        // Soloed, the others are hidden whatever their opacity.
+        flame.transforms.iter_mut().for_each(|t| t.opacity = 1.0);
+        flame.solo_transform = Some(half);
+        let solo = Cylinders::plan(&flame, &reg, view).expect("the soloed one shows");
+        assert!(solo.words.iter().all(|c| last(c) == half) && solo.words.len() == ends[half]);
+        flame.solo_transform = None;
+        flame.transforms.iter_mut().for_each(|t| t.opacity = 0.0);
+        assert!(matches!(Cylinders::plan(&flame, &reg, view), Err(NoCylinders::ViewIsEmpty)));
     }
 
     /// The antichain is PREFIX-FREE, which is what makes the unrolled

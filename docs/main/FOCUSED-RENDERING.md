@@ -226,6 +226,29 @@ the first symbol's chance after `s` to its chance by weight. An xaos plan
 is always replayed. The inverse walk and family M do not plan xaos flames;
 the forward planner and the ladder do.
 
+**Hidden transforms.** The game goes through a transform of opacity 0 and
+plots nothing there; so a plan holds only the words whose *last* transform
+shows, each at its probability times that transform's opacity
+(`Flame::shown`, which also hides what a solo hides), and the kernel plots
+every forced sample without a draw of its own. Until 2026-12-30 it drew
+against the *free orbit's* transform's opacity, which says nothing of the
+point plotted: a flame most of whose transforms are hidden kept only the
+words that could follow a visible one.
+
+**Copies that are undone** (`Chain::folded`). A tiling is often made of a
+few hidden shapes and, beside them, pairs of transforms joined by xaos: one
+that turns the point into its place in the picture and shows it, and a
+hidden one after it that turns it back. A turn shrinks nothing, so the
+forward planner refused such a flame, and the ladder met every word again
+with any number of pairs in it. A pair whose maps undo each other to 1e-6,
+affine, both leaving the colour alone (`color_speed` 1), the copy followed
+by its way back only and the way back hidden and reached from nowhere else,
+is now a step of nothing: the chain is summed over any number of them, the
+shapes alone have to shrink, and a copy is a word's last symbol or none of
+it. The user's Penrose tiling -- 5 shapes, 10 copies, 10 ways back -- plans
+at once, at any zoom, where the ladder took 8 to 17 seconds and refused it
+by 3,000.
+
 **A plan learns its rates from the render**
 ([plan-reuse.md](../archive/projects/plan-reuse.md), part D; the desktop app). A
 plan holds every word that reaches the view's disc, and most of what it
@@ -296,6 +319,7 @@ told the render did `N / P(A_V)` iterations instead of `N`.
 | `Cylinder::draw` | A word drawn off its probability -- `prob · draw` -- deposits `1 / draw` per sample, so the picture is unchanged and fewer samples go where few land |
 | `Cylinders::draw_scale` | The probability-weighted mean draw rate `S`. It is 1 when every word is drawn at its probability, or when the replay table has no room for the per-word weights (`weights_fit`) |
 | `levels_density` | Levels measures against the frame's *real* mean, `sample_density / iteration_scale`, written beside it from the same expression |
+| `Cylinders::levels_mean` | What that mean is multiplied by so that both renders count it alike: the plain one counts hidden transforms' samples too, and under xaos a forced sample deposits other than 1 on average. 1 for an opaque flame without xaos |
 
 Two consequences:
 
@@ -461,7 +485,7 @@ Its budget is `MOBIUS_TIME_BUDGET` (1 s) and `MAX_NODES`; what it cannot
 follow is charged to `Cylinders::lost` and shown.
 
 **Not declined, but wrong:** see [Known gaps](#known-gaps-and-open-work)
-for opacity and Speed colour mode.
+for Speed colour mode and variations that hide points.
 
 ---
 
@@ -804,6 +828,8 @@ accumulator instead:
 | `which_render_is_right_at_a_blocks_edge` | Experiment: a carried plan, the same without references and the plain render against an affine flame's game in f64, block by block |
 | `a_planned_render_under_post_symmetry_is_the_untargeted_render` | Flames turned about a point and mirrored in an axis (the forward planner's and the ladder's) through a plan against the plain render, by density |
 | `a_planned_render_under_xaos_is_the_untargeted_render` | Xaos flames (the forward planner's and the ladder's, one with a chain that cycles) through a plan against the plain render, by density |
+| `a_planned_render_with_hidden_transforms_is_the_untargeted_render` | Flames with a hidden and a half-shown transform for each planner, and a small tiling of undone copies, against the plain render: by density at four zooms, and by the picture, Levels on, where the frame holds it all. `FFLAME=path` judges a file's flame |
+| `a_folded_chain_sums_the_copies_it_leaves_out`, `only_a_copy_undone_is_folded`, `a_plan_holds_what_shows` | On the CPU: the folded chain against every way walked, what is a pair and what is not, and a plan's words under opacity and solo (not ignored) |
 | `a_plans_deposits_under_xaos_are_the_games` | On the CPU: a plan's words forced on the game's points with the xaos deposit, against the game itself (not ignored) |
 
 Most are GPU tests marked `#[ignore]`, so run them deliberately. Many
@@ -818,11 +844,13 @@ The open items, their measurements and their order are in
 [deep-zoom-tracker.md](../archive/deep-zoom/deep-zoom-tracker.md). The
 ones a user can meet:
 
-- **Opacity** (tracker C17). A forced sample is plotted by the free
-  orbit's transform's opacity (`should_plot = rng < xform.opacity`), not
-  by its word's last transform's. A flame with a transform below full
-  opacity draws the targeted picture with the wrong transforms hidden.
+- **Variations that hide points** (`CanHide`, the `cut_*` family). A
+  forced sample is hidden by the free iteration's own flag, not by its
+  word's last step's ([replay.wgsl](../../shaders/core/replay.wgsl)).
   Nothing declines such a flame.
+- **Undone copies are folded for the forward planner only**, so a tiling
+  whose shapes need the ladder still meets the words' many spellings there;
+  and a copy that is its own way back is not told.
 - **Speed colour mode** (C17). The forced sample wears the free orbit's
   step's speed colour, which says nothing of the point it plots.
   Nothing declines it.

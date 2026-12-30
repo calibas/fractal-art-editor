@@ -899,6 +899,9 @@ pub struct FlameRenderer {
     /// too shallow for it to pay -- which is most of the time, and is
     /// the state that leaves the shader byte-identical.
     cylinders: Option<std::sync::Arc<crate::scene::cylinder::Cylinders>>,
+    /// What Levels takes for the mean under that plan
+    /// (`Cylinders::levels_mean`); 1 without one.
+    cylinder_levels: f64,
     surface_thickness: f32, // Solid rendering: depth shell (world units)
     /// Solid rendering: the mass that makes a surface
     /// (`FractalConfig::surface_density`), the pass that finds it, made on
@@ -1350,6 +1353,7 @@ impl FlameRenderer {
             solid_strength: crate::config::DEFAULT_SOLID_STRENGTH,
             importance: Default::default(),
             cylinders: None,
+            cylinder_levels: 1.0,
             surface_thickness: crate::config::DEFAULT_SURFACE_THICKNESS,
             surface_density: crate::config::DEFAULT_SURFACE_DENSITY,
             solid_surface: None,
@@ -2333,12 +2337,13 @@ impl FlameRenderer {
         );
     }
 
-    /// The frame's mean density without Focused Rendering's inflation:
+    /// The frame's mean density without Focused Rendering's inflation,
+    /// counted as the plain render's is (`Cylinders::levels_mean`):
     /// what Levels measures in, and what a density effect divides a
     /// pixel's hit count by (`density_blur`'s threshold). Written to the
     /// tone map as `levels_density` by `refresh_sample_density`.
     pub fn mean_density(&self) -> f32 {
-        (self.sample_density() / self.cylinder_iteration_scale() as f32).max(1e-6)
+        (self.sample_density() / self.cylinder_iteration_scale() as f32 * self.cylinder_levels as f32).max(1e-6)
     }
 
     /// The tone map's `sample_density`: the plotted samples per pixel,
@@ -5229,7 +5234,13 @@ impl FlameRenderer {
     fn flame_key(config: &FractalConfig) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        config.flame.has_xaos().hash(&mut h);
+        // Every weight of it: a word's chance is the chain's. (Only whether
+        // there was any used to be hashed, so an edited weight kept the
+        // old plan.)
+        if config.flame.has_xaos() {
+            crate::scene::backward::hash_xaos(&config.flame, &mut h);
+        }
+        config.flame.solo_transform.hash(&mut h);
         // Which planner and how complete (docs/archive/projects/plan-controls.md):
         // each is another plan.
         (config.cylinder_planner, config.cylinder_completeness).hash(&mut h);
@@ -5250,7 +5261,7 @@ impl FlameRenderer {
             t.final_attachments.hash(&mut h);
             t.linked_attachments.hash(&mut h);
             for v in [
-                t.a, t.b, t.c, t.d, t.e, t.f, t.weight, t.color, t.color_speed, t.post_a,
+                t.a, t.b, t.c, t.d, t.e, t.f, t.weight, t.opacity, t.color, t.color_speed, t.post_a,
                 t.post_b, t.post_c, t.post_d, t.post_e, t.post_f,
             ] {
                 v.to_bits().hash(&mut h);
@@ -5855,6 +5866,7 @@ impl FlameRenderer {
         }
         let was = self.cylinder_arm();
         self.cylinder_rated = rated;
+        self.cylinder_levels = planned.as_ref().map_or(1.0, |c| c.levels_mean(&config.flame));
         self.cylinders = planned;
         self.write_cylinder_shift(queue, config);
         let now = self.cylinder_arm();
@@ -7947,6 +7959,29 @@ mod plan_key_tests {
         let mut symmetric = config.clone();
         symmetric.flame.post_symmetry.ty = PostSymmetryType::Point;
         assert_ne!(FlameRenderer::flame_key(&config), FlameRenderer::flame_key(&symmetric));
+    }
+
+    /// An opacity and each xaos weight are too: a plan holds the words
+    /// whose last transform shows, at the chain's chances.
+    #[test]
+    fn opacity_and_xaos_are_part_of_the_flame_key() {
+        let mut config = FractalConfig::default();
+        config.flame.transforms = vec![crate::scene::transforms::Transform::default(); 2];
+        let keys = |c: &FractalConfig| (FlameRenderer::flame_key(c), crate::scene::backward::Backward::flame_key(&c.flame));
+        let mut seen = vec![keys(&config)];
+        config.flame.transforms[1].opacity = 0.0;
+        seen.push(keys(&config));
+        config.flame.xaos = Some(vec![vec![1.0, 0.5], vec![1.0, 1.0]]);
+        seen.push(keys(&config));
+        config.flame.xaos = Some(vec![vec![1.0, 0.25], vec![1.0, 1.0]]);
+        seen.push(keys(&config));
+        config.flame.solo_transform = Some(1);
+        seen.push(keys(&config));
+        for (i, a) in seen.iter().enumerate() {
+            for b in &seen[i + 1..] {
+                assert!(a.0 != b.0 && a.1 != b.1, "{seen:?}");
+            }
+        }
     }
 }
 

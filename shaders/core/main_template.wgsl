@@ -279,8 +279,14 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
 
         // Opacity check (stochastic transparency)
         // Note: We still apply the transform even when opacity=0 - opacity affects
-        // visibility only, not IFS dynamics. Transform must update position for correct chaos game.
-        var should_plot = rng_nextf(&rng) < xform.opacity;
+        // visibility only, not IFS dynamics. Transform must update position for correct chaos game.{{#if CYLINDER_TARGETING}}
+        // A forced sample is its word's last transform's, not this one's:
+        // the plan holds only words that end in one that shows, at their
+        // probability times its opacity (`Flame::shown`). The draw is
+        // made all the same, so the free orbit's stream is as it was.
+        _ = rng_nextf(&rng);
+        var should_plot = true;{{else}}
+        var should_plot = rng_nextf(&rng) < xform.opacity;{{/if}}
 {{#if IMPORTANCE_SAMPLING}}
         // Warm-up: the product has to cover at least `m` choices
         // before it is the right weight, because it is only over the

@@ -867,6 +867,8 @@ struct Sym {
     /// The probability the chaos game draws this transform AND this
     /// arm.
     prob: f64,
+    /// How much of what it makes shows (`Flame::shown`).
+    shown: f64,
     /// Set for a blurred transform: see [`Renewal`].
     renewal: Option<Renewal>,
 }
@@ -1281,6 +1283,16 @@ fn forward_batch(map: &IfsMap<Map2>, xs: &mut [[f64; 2]], k: u32) {
         Map2::Nonlinear(n) => n.apply_branch_batch(xs, k),
         Map2::Sum(s) => s.apply_branch_batch(xs, k),
         other => xs.iter_mut().for_each(|x| *x = other.apply(*x)),
+    }
+}
+
+/// A flame's xaos, every row as it stands, into a plan's key.
+pub(crate) fn hash_xaos(flame: &Flame, h: &mut impl std::hash::Hasher) {
+    for row in flame.xaos.iter().flatten() {
+        h.write_usize(row.len());
+        for v in row {
+            h.write_u32(v.to_bits());
+        }
     }
 }
 
@@ -1761,6 +1773,11 @@ impl Backward {
         let json = serde_json::to_string(&(&live, &flame.final_transforms, &flame.linked_transforms)).unwrap_or_default();
         let mut h = std::collections::hash_map::DefaultHasher::new();
         json.hash(&mut h);
+        flame.solo_transform.hash(&mut h);
+        // The ladder's start points and words are the chain's.
+        if flame.has_xaos() {
+            hash_xaos(flame, &mut h);
+        }
         h.finish()
     }
 
@@ -1866,6 +1883,7 @@ impl Backward {
                     branches: t.branches.clone(),
                     arm,
                     prob,
+                    shown: flame.shown(t.index),
                     renewal: t.renewal,
                 });
             }
@@ -3367,7 +3385,12 @@ impl Backward {
             .into_iter()
             .filter_map(|(ai, pts)| {
                 let a = &self.alphabet[ai];
-                let prob = node.prob * a.prob;
+                // The first symbol a word is given is the last one applied,
+                // whose opacity says whether its points show.
+                let prob = node.prob * a.prob * if node.word.is_empty() { a.shown } else { 1.0 };
+                if !(prob > 0.0) {
+                    return None;
+                }
                 let mut word = Vec::with_capacity(node.word.len() + 1);
                 word.push(a.sym);
                 word.extend_from_slice(&node.word);
