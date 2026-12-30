@@ -119,8 +119,8 @@ order drawn, then the rest of the gallery in its order (`next_missing`),
 so a scroll finds them made. Closing the panel or switching its tab
 stops them.
 
-- **Desktop**: one a frame, blocking (`render_preview`, which wraps the
-  async function in `pollster::block_on`), after the UI; the app asks
+- **Desktop**: one a frame, blocking (`render_gallery_preview` in
+  `pollster::block_on`), after the UI; the app asks
   for the next frame while one is made.
 - **Web**: one spawned at a time (`start_next_preview`); a finished one
   is picked up when the gallery is next drawn, and asks for that frame.

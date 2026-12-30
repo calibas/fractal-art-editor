@@ -481,7 +481,7 @@ management actions work unchanged inside the two screens.
 
 An entry's preview is the config that shows it, built through what Use
 does (a scratch `ConfigManager` and `use_entry`) and rendered by the
-gallery's machinery -- `renderer::render_preview`, at 256 points, one a
+gallery's machinery -- `renderer::render_gallery_preview`, at 256 points, one a
 frame on desktop, one in flight on the web -- then kept in the shared
 `ThumbnailCache` (its limit, its eviction) under the configs' hash and the
 entry's version, so an update or an edit makes a new one.

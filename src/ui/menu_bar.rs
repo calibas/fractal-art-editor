@@ -313,18 +313,6 @@ pub fn render_menu_bar(
                     .response
                     .on_hover_text(t!("menu.tooltip_target_rate"));
                 });
-                // Previews quarantined after a lost device (`gpu::recovery`).
-                let stopped = crate::gpu::recovery::quarantined();
-                if !stopped.is_empty() {
-                    let names: Vec<&str> = stopped.iter().map(|(_, name)| name.as_str()).collect();
-                    if ui
-                        .button(t!("gpu_recovery.stopped_previews", count = stopped.len()))
-                        .on_hover_text(t!("gpu_recovery.tooltip_stopped_previews", names = names.join("\n")))
-                        .clicked()
-                    {
-                        crate::gpu::recovery::release_all();
-                    }
-                }
                 ui.separator();
                 if !chaos_game {
                     ui.weak(t!(super::visibility::CHAOS_GAME));
@@ -483,10 +471,9 @@ pub fn render_menu_bar(
             // Help Menu
             ui.menu_button(t!("menu.help"), |ui| {
                 rows_do_not_wrap(ui);
-                // Help panel opens as floating window in docking system
                 let help_open = workspace.panel_exists(super::workspace::PanelType::Help);
-                if ui.selectable_label(help_open, t!("menu.help_panel").as_ref()).clicked() {
-                    workspace.open_floating_panel(super::workspace::PanelType::Help, ctx);
+                if ui.selectable_label(help_open, t!("menu.start_panel").as_ref()).clicked() {
+                    workspace.open_start_panel(ctx.content_rect().size(), ctx);
                 }
 
                 let shortcuts_open = workspace.panel_exists(super::workspace::PanelType::KeyboardShortcuts);

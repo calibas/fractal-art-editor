@@ -1,5 +1,6 @@
 //! The Settings panel (`PanelType::Preferences`): the device's preferences
-//! that belong to no other panel -- the online account, the pickers'
+//! that belong to no other panel -- what the app begins with, the online
+//! account, the pickers'
 //! downloads, the language. `SystemSettings` only, saved at once and
 //! outside the undo history; never anything of the loaded config. And what
 //! the app has learned of the GPU, shown, to be reset and not set.
@@ -15,6 +16,20 @@ use crate::config::ConfigManager;
 /// Draw the panel.
 pub fn render_preferences_panel(ui: &mut egui::Ui, config_manager: &mut ConfigManager) {
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        // ---- At start ----
+        ui.heading(t!("preferences.at_start"));
+        let mut random = config_manager.system_settings().random_flame_at_start;
+        if ui.checkbox(&mut random, t!("preferences.random_flame").as_ref()).on_hover_text(t!("preferences.random_flame_tip").as_ref()).changed() {
+            let settings = config_manager.system_settings_mut();
+            settings.random_flame_at_start = random;
+            let _ = settings.save();
+        }
+        let mut panel = config_manager.system_settings().show_help_on_startup;
+        if ui.checkbox(&mut panel, t!("preferences.start_panel").as_ref()).changed() {
+            let _ = config_manager.update_system_setting(crate::config::ConfigPath::SystemShowHelpOnStartup, panel.into());
+        }
+        ui.add_space(8.0);
+
         // ---- Online ----
         ui.heading(t!("preferences.online"));
         // The online account (ONLINE.md, Online account): off, the app is

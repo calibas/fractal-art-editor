@@ -123,14 +123,23 @@ pub fn download_failure(e: &Entry) -> Option<String> {
 
 /// A panel asked to show the Catalog at a catalog and source, with an
 /// entry selected.
-static OPEN: Mutex<Option<(Family, Source, Option<EntryKey>)>> = Mutex::new(None);
+static OPEN: Mutex<Option<Open>> = Mutex::new(None);
+
+/// Where the Catalog is asked to open.
+pub struct Open {
+    family: Family,
+    source: Source,
+    select: Option<EntryKey>,
+    /// One of the catalog's categories (`inventory_view::categories`).
+    category: Option<u32>,
+}
 
 /// Show the Catalog at `family`, Source `source` (opening its panel): the
 /// Catalog menu's rows, and what a panel whose online section moved into
 /// the Catalog offers instead.
 pub fn request_open(family: Family, source: Source) {
     if let Ok(mut o) = OPEN.lock() {
-        *o = Some((family, source, None));
+        *o = Some(Open { family, source, select: None, category: None });
     }
 }
 
@@ -138,7 +147,15 @@ pub fn request_open(family: Family, source: Source) {
 /// Catalog).
 pub fn request_open_select(family: Family, key: EntryKey) {
     if let Ok(mut o) = OPEN.lock() {
-        *o = Some((family, Source::All, Some(key)));
+        *o = Some(Open { family, source: Source::All, select: Some(key), category: None });
+    }
+}
+
+/// Show the Catalog at one of a catalog's categories (the Start panel's
+/// More).
+pub fn request_open_category(family: Family, category: u32) {
+    if let Ok(mut o) = OPEN.lock() {
+        *o = Some(Open { family, source: Source::All, select: None, category: Some(category) });
     }
 }
 
@@ -157,7 +174,7 @@ pub fn picker_downloads() -> bool {
 }
 
 /// The open asked for since the last call.
-pub fn take_open() -> Option<(Family, Source, Option<EntryKey>)> {
+pub fn take_open() -> Option<Open> {
     OPEN.lock().ok()?.take()
 }
 
@@ -388,12 +405,15 @@ impl InventoryPanel {
         self.entries.iter().find(|e| &e.key == key)
     }
 
-    /// Show `family` (when given) at `source`, with `select` selected.
-    pub fn open_at(&mut self, family: Family, source: Source, select: Option<EntryKey>) {
-        self.open_on(family);
-        self.filters.source = source;
-        if select.is_some() {
-            self.selected = select;
+    /// Show the Catalog where it was asked to open.
+    pub fn open_at(&mut self, open: Open) {
+        self.open_on(open.family);
+        self.filters.source = open.source;
+        if open.select.is_some() {
+            self.selected = open.select;
+        }
+        if open.category.is_some() {
+            self.filters.category = open.category;
         }
     }
 

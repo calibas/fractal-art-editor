@@ -3361,7 +3361,8 @@ impl ReferenceOrbit {
         plain.custom_watch = None;
         let found = plain.custom_found.take();
         if let Some((nre, nim, period, off)) = found.zip(search.as_ref()).and_then(|(p, s)| custom_nucleus_at(s, center_re, center_im, zoom_log2, height_px, p)) {
-            let nn = super::fixedpoint::limbs_for_view(&nre, &nim, zoom_log2);
+            // At the view's precision at least: see compute_nucleus_aware.
+            let nn = super::fixedpoint::limbs_for_view(&nre, &nim, zoom_log2).max(n);
             if let Some(mut orbit) = Self::compute(&nre, &nim, zoom_log2, Some(nn), period, None, 2, false, MAP_CUSTOM, map_params) {
                 // Its own closure detection is the check: the orbit
                 // closes at the period (or one dividing it) below the
@@ -3454,6 +3455,7 @@ impl ReferenceOrbit {
                 }
             }
         }
+        let n = super::fixedpoint::limbs_for_view(center_re, center_im, zoom_log2);
         if let Some((nre, nim, period, off)) = (!skip_nucleus)
             .then(|| nucleus_for_view(center_re, center_im, zoom_log2, height_px, power))
             .flatten()
@@ -3463,11 +3465,17 @@ impl ReferenceOrbit {
                 off[0],
                 off[1]
             );
+            // The view's precision at least, not only the nucleus's: a
+            // centre written with more digits than its zoom needs asks for
+            // more limbs than the nucleus does, and the cache then found
+            // the orbit short of them on the next call and rebuilt it,
+            // each call, the picture starting over with it.
+            let nn = super::fixedpoint::limbs_for_view(&nre, &nim, zoom_log2).max(n);
             if let Some(mut orbit) = Self::compute(
                 &nre,
                 &nim,
                 zoom_log2,
-                None,
+                Some(nn),
                 period,
                 None,
                 power,
@@ -3489,7 +3497,6 @@ impl ReferenceOrbit {
                 }
             }
         }
-        let n = super::fixedpoint::limbs_for_view(center_re, center_im, zoom_log2);
         Self::compute(
             center_re, center_im, zoom_log2, Some(n), max_iter, None, power, false, 0,
             [0.0, 0.0],
@@ -5687,6 +5694,22 @@ mod tests {
         assert_eq!(orbit.orbit_e[0], 0);
         assert_eq!(orbit.orbit_e[1], 0);
         assert_eq!(orbit.z_f32(1), orbit.orbit[1]);
+    }
+
+    /// A centre with more digits than its zoom needs (the Deep Zoom Mini
+    /// Mandelbrot preset) keeps its nucleus reference from one call to the
+    /// next: it was rebuilt each call, and a render of several chunks
+    /// started over for ever.
+    #[test]
+    fn a_nucleus_reference_serves_a_center_of_many_digits() {
+        let (re, im) = ("-0.743641779415829514360032689638645211989575233", "0.131826880140667149115007045122301763970821093");
+        let mut cache = OrbitCache::default();
+        cache.set_height(512.0);
+        for _ in 0..3 {
+            let orbit = cache.get(re, im, 54.5, 8000, None, 2, false, 0, [0.0, 0.0]).expect("an orbit");
+            assert!(orbit.periodic.is_some());
+            assert_eq!(cache.generation(), 1);
+        }
     }
 
     #[test]

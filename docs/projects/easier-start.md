@@ -118,7 +118,7 @@ The proposal it came from:
 
 ## 4. Palettes
 
-**Built 2026-12-29** (branch `palettes`;
+**Built 2026-12-29** (PR #209;
 [PALETTE_LIBRARY.md](../main/PALETTE_LIBRARY.md)): 122 palettes in the
 eight packs below, 149 on in all. What was settled while building:
 
@@ -162,7 +162,7 @@ It lists every built-in already: 647 variations, the formulas, fields,
 solids, colourings, models and effects. Two things make it look otherwise:
 the names (section 2), and what it leaves out.
 
-**Built 2026-12-29** (branch `palettes`): the presets of formulas, fields
+**Built 2026-12-29** (PR #209): the presets of formulas, fields
 and models, and the layered simulations, are entries
 ([CATALOG.md](../main/CATALOG.md)). A formula's first preset is left out:
 choosing the formula applies it. **The skies are left**: one lights a 3D
@@ -178,6 +178,23 @@ view only, so a click on one has nothing to do in most pictures.
 ## 6. The start panel, and tooltips
 
 ### The start panel
+
+**Built 2026-12-29** (branch `start-panel`;
+[UI.md](../main/UI.md), *The Start panel, and random pictures*). What was
+settled while building:
+
+- **The random flame has its own switch** in Settings (the user), apart from
+  the panel's.
+- **It floats over the picture** (the user), rather than docked beside Colors:
+  covering some of the picture is fine.
+- **The pictures are bundled**, one sheet of sixteen: a preset has no picture
+  on the server.
+- **Dive and Turn are animations**, not controls moved once: they show the
+  Animation panel.
+- **The checked list holds about 200** flames: of 300 screened, those
+  measured as pictures, less nine refused by eye.
+
+What was planned:
 
 Help's first page becomes **Start**, and it is pictures:
 

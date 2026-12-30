@@ -166,18 +166,12 @@ fn random_render_settings<R: Rng>(settings: &RandomGeneratorSettings, rng: &mut 
     }
 }
 
-/// Generate a random flame **with** its render settings (the form the Random
-/// Generator panel needs, since `enable_3d` now sets config-level fields).
-pub fn generate_random_flame_bundle(settings: &RandomGeneratorSettings) -> RandomFlame {
-    let mut rng = rand::rng();
-    let (render_mode, perspective_strength) = random_render_settings(settings, &mut rng);
-    let flame = generate_random_flame_with_rng(settings, &mut rng);
+/// Generate a random flame **with** its render settings, `enable_3d` being
+/// config-level: the settings are drawn first, then the flame.
+pub fn generate_with<R: Rng>(settings: &RandomGeneratorSettings, rng: &mut R) -> RandomFlame {
+    let (render_mode, perspective_strength) = random_render_settings(settings, rng);
+    let flame = generate_random_flame_with_rng(settings, rng);
     RandomFlame { flame, render_mode, perspective_strength }
-}
-
-/// Generate a random flame with visually interesting properties (using default settings)
-pub fn generate_random_flame() -> Flame {
-    generate_random_flame_with_settings(&RandomGeneratorSettings::default())
 }
 
 /// Generate a random flame using the provided settings
@@ -211,8 +205,8 @@ pub fn generate_random_flame_with_rng<R: Rng>(settings: &RandomGeneratorSettings
 
     // This builds the IFS only. `settings.enable_3d` / `perspective_*` are
     // scene-level (FractalConfig) since config v3 — `random_render_settings`
-    // derives them and `generate_random_flame_bundle` / `generate_batch`
-    // carry them out to the caller, which applies them to the config.
+    // derives them and `generate_with` carries them out to the caller, which
+    // applies them to the config.
     Flame {
         id: crate::scene::transforms::next_id(),
         name: "Random".to_string(),
@@ -225,35 +219,6 @@ pub fn generate_random_flame_with_rng<R: Rng>(settings: &RandomGeneratorSettings
         post_symmetry: crate::scene::transforms::PostSymmetry::default(),
         custom_variations: Vec::new(),
     }
-}
-
-/// Generate a batch of random flames
-pub fn generate_batch(settings: &RandomGeneratorSettings) -> Vec<RandomFlame> {
-    // Derive render settings first (same rng) so seeded batches stay
-    // reproducible, then the flame.
-    fn gen_one<R: Rng>(settings: &RandomGeneratorSettings, rng: &mut R, i: usize) -> RandomFlame {
-        let (render_mode, perspective_strength) = random_render_settings(settings, rng);
-        let mut flame = generate_random_flame_with_rng(settings, rng);
-        flame.name = format!("Random {}", i + 1);
-        RandomFlame { flame, render_mode, perspective_strength }
-    }
-
-    let mut results = Vec::with_capacity(settings.batch_count);
-    if let Some(seed) = settings.seed {
-        // Use seeded RNG for reproducibility
-        use rand::SeedableRng;
-        let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
-        for i in 0..settings.batch_count {
-            results.push(gen_one(settings, &mut rng, i));
-        }
-    } else {
-        // Use thread RNG
-        let mut rng = rand::rng();
-        for i in 0..settings.batch_count {
-            results.push(gen_one(settings, &mut rng, i));
-        }
-    }
-    results
 }
 
 /// Add symmetry transforms to the flame
@@ -459,7 +424,7 @@ mod tests {
     fn test_generate_random_flame() {
         // Generate a few flames and check basic properties
         for _ in 0..10 {
-            let flame = generate_random_flame();
+            let flame = generate_random_flame_with_settings(&RandomGeneratorSettings::default());
 
             // Should have 2-5 transforms
             assert!(flame.transforms.len() >= 2);
@@ -578,19 +543,14 @@ mod tests {
 
     #[test]
     fn test_batch_generation() {
-        let mut settings = RandomGeneratorSettings::default();
-        settings.batch_count = 5;
-        settings.seed = Some(12345);
-
-        let batch = generate_batch(&settings);
-        assert_eq!(batch.len(), 5);
-
-        // With same seed, should get same results
-        let batch2 = generate_batch(&settings);
-        assert_eq!(batch.len(), batch2.len());
-        for (f1, f2) in batch.iter().zip(batch2.iter()) {
-            assert_eq!(f1.flame.transforms.len(), f2.flame.transforms.len());
-        }
+        // The same seed, the same flames one after another.
+        use rand::SeedableRng;
+        let settings = RandomGeneratorSettings::default();
+        let batch = || {
+            let mut rng = rand::rngs::StdRng::seed_from_u64(12345);
+            (0..5).map(|_| generate_with(&settings, &mut rng).flame.transforms.len()).collect::<Vec<_>>()
+        };
+        assert_eq!(batch(), batch());
     }
 
     /// The rng draws index into the enabled-variations list, so its

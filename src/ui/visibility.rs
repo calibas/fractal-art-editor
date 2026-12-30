@@ -98,6 +98,35 @@ pub fn light_kind(kind: crate::config::LightKind, view: crate::camera::gesture::
     }
 }
 
+/// The changes the Start panel offers for the picture (`ui::start`): each
+/// one that acts on it, and shows something in this kind of view.
+pub fn changes(config: &crate::config::FractalConfig) -> &'static [super::start::Change] {
+    use super::start::Change::*;
+    use crate::camera::gesture::{view_kind, ViewKind};
+    match view_kind(config) {
+        ViewKind::Flame2d => &[NewColors, Mutate, Symmetry],
+        // Lit, or its own colours: Relight would light nothing on a flame
+        // whose shading is off.
+        ViewKind::Flame3d if config.solid_shading.shading_strength > 0.0 => &[NewColors, Mutate, Turn, Relight],
+        ViewKind::Flame3d => &[NewColors, Mutate, Turn],
+        ViewKind::EscapePlane if julia_from_here(config) => &[NewColors, JuliaFromHere, Dive],
+        ViewKind::EscapePlane => &[NewColors, Dive],
+        ViewKind::Solid | ViewKind::EscapeTerrain => &[NewColors, Turn, Relight],
+        ViewKind::Sim2d => &[NewColors, NewSeed],
+        ViewKind::SimTerrain => &[NewColors, NewSeed, Turn, Relight],
+    }
+}
+
+/// Whether the plane shown is a plane of Julia sets: a formula with a
+/// parameter, not one's Julia set already, nor a field.
+fn julia_from_here(config: &crate::config::FractalConfig) -> bool {
+    let esc = &config.escape;
+    !esc.julia
+        && crate::escape::fields::get_field(&esc.formula).is_none()
+        && crate::escape::ifs::get_ifs(&esc.formula).is_none()
+        && crate::escape::formula_julia_is_meaningful(crate::escape::get_formula(&esc.formula))
+}
+
 /// Whether a view's directional lights may follow the camera
 /// (`SolidShadingSettings::lights_follow_camera`): a solid's choose; a 3D
 /// flame's always do (its shade pass lights the projected picture); a

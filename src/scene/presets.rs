@@ -52,6 +52,10 @@ impl PresetCategory {
         }
     }
 
+    pub fn is_flame(self) -> bool {
+        matches!(self, Self::Flame2d | Self::Flame3d)
+    }
+
     pub fn index(self) -> usize {
         self as usize
     }

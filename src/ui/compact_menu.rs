@@ -327,8 +327,8 @@ fn render_compact_menu_items(
     }
 
     // --- Help ---
-    if ui.button(t!("menu.help_panel")).clicked() {
-        workspace.open_compact_panel(PanelType::Help, ctx);
+    if ui.button(t!("menu.start_panel")).clicked() {
+        workspace.open_start_panel(ctx.content_rect().size(), ctx);
         ui.close();
     }
 

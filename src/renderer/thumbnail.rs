@@ -11,7 +11,7 @@
 use wgpu::*;
 
 use crate::config::FractalConfig;
-use crate::renderer::{render, NoProgress, RenderJob};
+use crate::renderer::{render, NoProgress, RenderError, RenderJob, RenderProgress};
 
 /// Thumbnail rendering configuration
 pub const THUMBNAIL_SIZE: u32 = 512;
@@ -53,6 +53,49 @@ pub const PREVIEW_SIZE: u32 = 256;
 pub const PREVIEW_ITERATIONS: u64 =
     THUMBNAIL_ITERATIONS * (PREVIEW_SIZE * PREVIEW_SIZE) as u64 / (THUMBNAIL_SIZE * THUMBNAIL_SIZE) as u64;
 
+/// The longest a gallery's preview may take: generous, the slowest that
+/// ship being under a minute on a modest card.
+pub const PREVIEW_BUDGET: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// A render stopped once it has run for `limit`. One wait counts for ten
+/// seconds at most: a computer that slept, or a long shader compile, is
+/// not a slow picture.
+struct TimeLimit {
+    limit: std::time::Duration,
+    ran: std::cell::Cell<std::time::Duration>,
+    last: std::cell::Cell<web_time::Instant>,
+}
+
+impl TimeLimit {
+    fn new(limit: std::time::Duration) -> Self {
+        Self { limit, ran: Default::default(), last: std::cell::Cell::new(web_time::Instant::now()) }
+    }
+}
+
+impl RenderProgress for TimeLimit {
+    fn on_progress(&mut self, _current: u64, _total: u64) {}
+
+    fn is_cancelled(&self) -> bool {
+        let waited = self.last.replace(web_time::Instant::now()).elapsed();
+        self.ran.set(self.ran.get() + waited.min(std::time::Duration::from_secs(10)));
+        self.ran.get() > self.limit
+    }
+}
+
+/// A gallery's preview of `config`, in [`PREVIEW_BUDGET`] and written down
+/// while it renders (`gpu::recovery`): the one way the Catalog and the
+/// Fractal Browser make one, on every platform. `None` where there is none
+/// to show: it is stopped or waiting (`recovery::standing`), or the device
+/// was lost under it.
+pub async fn render_gallery_preview(device: &Device, queue: &Queue, config: &FractalConfig) -> Option<image::RgbaImage> {
+    use crate::gpu::recovery;
+    let flight = recovery::start_preview(config)?;
+    recovery::simulate_loss_at("preview");
+    let image = render_sized(device, queue, config, PREVIEW_SIZE, PREVIEW_SIZE, &mut TimeLimit::new(PREVIEW_BUDGET)).await;
+    flight.finish(image.is_some());
+    image.filter(|_| !crate::gpu::device::lost_pending())
+}
+
 /// A gallery preview of `config`: smaller and cheaper than the
 /// thumbnail Save Online uploads (`render_thumbnail_async`), which is
 /// 512 because the API wants that size.
@@ -78,20 +121,26 @@ pub async fn render_preview_at_async(device: &Device, queue: &Queue, config: &Fr
 /// Open Graph images (docs/archive/projects/og-images.md), at the same sample
 /// density, so a wider picture is no noisier.
 pub async fn render_preview_sized_async(device: &Device, queue: &Queue, config: &FractalConfig, width: u32, height: u32) -> image::RgbaImage {
+    render_sized(device, queue, config, width, height, &mut NoProgress).await.unwrap_or_else(|| image::RgbaImage::new(width, height))
+}
+
+/// [`render_preview_sized_async`]; `None` where `progress` stopped it.
+async fn render_sized<P: RenderProgress>(device: &Device, queue: &Queue, config: &FractalConfig, width: u32, height: u32, progress: &mut P) -> Option<image::RgbaImage> {
     // Not the picture's cost, to the flame governor (`gpu::activity`).
     let _work = crate::gpu::activity::begin();
     let config = preview_config(config);
     let iterations = THUMBNAIL_ITERATIONS * (width as u64 * height as u64) / (THUMBNAIL_SIZE as u64 * THUMBNAIL_SIZE as u64);
     let job = RenderJob::new(&config, width, height).with_iterations(iterations);
     let job = if config.resets_orbits() { job } else { job.with_iterations_per_thread(THUMBNAIL_ITERATIONS_PER_THREAD) };
-    match render(device, queue, job, &mut NoProgress).await {
+    Some(match render(device, queue, job, progress).await {
         Ok(output) => image::RgbaImage::from_raw(output.width, output.height, output.rgba_data)
             .unwrap_or_else(|| image::RgbaImage::new(width, height)),
+        Err(RenderError::Cancelled) => return None,
         Err(e) => {
             log::error!("Failed to render a preview: {}", e);
             image::RgbaImage::new(width, height)
         }
-    }
+    })
 }
 
 /// `config` as a preview renders it: every 3D view in the Lit tier.
@@ -105,9 +154,8 @@ fn preview_config(config: &FractalConfig) -> FractalConfig {
     c
 }
 
-/// Render a gallery preview (desktop only - blocks); see
-/// [`render_preview_async`].
-#[cfg(not(target_arch = "wasm32"))]
+/// [`render_preview_async`], waited for.
+#[cfg(test)]
 pub fn render_preview(device: &Device, queue: &Queue, config: &FractalConfig) -> image::RgbaImage {
     pollster::block_on(render_preview_async(device, queue, config))
 }
@@ -132,6 +180,21 @@ mod tests {
         c.flame_tier = RenderTier::PathTraced;
         let p = preview_config(&c);
         assert_eq!([p.escape.solid_tier, p.escape.terrain.tier, p.sim.terrain.tier, p.flame_tier], [RenderTier::Lit; 4]);
+    }
+
+    /// The limit counts waits, a long one for no more than ten seconds.
+    #[test]
+    fn a_time_limit_counts_no_sleep() {
+        let s = std::time::Duration::from_secs;
+        let limit = TimeLimit::new(s(25));
+        for stopped in [false, false, true] {
+            limit.last.set(web_time::Instant::now().checked_sub(s(3600)).unwrap_or_else(web_time::Instant::now));
+            if limit.last.get().elapsed() < s(10) {
+                return; // a machine up for less than an hour
+            }
+            assert_eq!(limit.is_cancelled(), stopped);
+        }
+        assert!(!TimeLimit::new(s(25)).is_cancelled());
     }
 
     /// A solid's preview renders, at the preview's size, through the lit
@@ -162,5 +225,10 @@ mod tests {
         // The default solid fills about a tenth of its frame; an error
         // leaves none of it.
         assert!(drawn > (PREVIEW_SIZE * PREVIEW_SIZE / 64) as usize, "the solid shows in {drawn} pixels");
+        // Out of time, no picture; in time, one.
+        let flame = FractalConfig::default();
+        let mut within = |limit| pollster::block_on(render_sized(&device, &queue, &flame, 64, 64, &mut TimeLimit::new(limit))).is_some();
+        assert!(!within(std::time::Duration::ZERO));
+        assert!(within(PREVIEW_BUDGET));
     }
 }

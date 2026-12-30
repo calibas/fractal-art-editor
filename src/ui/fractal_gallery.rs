@@ -56,7 +56,7 @@ pub struct GalleryResponse {
 
 /// Shared state for async thumbnail results (WASM only)
 #[cfg(target_arch = "wasm32")]
-type AsyncThumbnailResults = Rc<RefCell<HashMap<String, image::RgbaImage>>>;
+type AsyncThumbnailResults = Rc<RefCell<HashMap<String, Option<image::RgbaImage>>>>;
 
 /// Reusable gallery widget for browsing FractalConfigs
 pub struct FractalConfigGallery {
@@ -88,11 +88,12 @@ pub struct FractalConfigGallery {
     /// draw, in the order they were drawn: made first.
     visible_missing: Vec<usize>,
 
-    /// The hashes showing a quarantined preview's placeholder
-    /// (`gpu::recovery`), dropped -- so made again -- when previews are let
-    /// out of quarantine (`releases_seen` behind `recovery::releases`).
+    /// The hashes showing a stopped preview's placeholder
+    /// (`gpu::recovery`), dropped -- so made again -- when the user asks
+    /// for one (`releases_seen` behind `recovery::releases`).
     placeholders: Vec<String>,
     releases_seen: u32,
+    rebuilds: crate::gpu::device::RebuildWatch,
 
     /// WASM: Shared state for receiving async thumbnail results
     #[cfg(target_arch = "wasm32")]
@@ -119,6 +120,7 @@ impl FractalConfigGallery {
             visible_missing: Vec::new(),
             placeholders: Vec::new(),
             releases_seen: crate::gpu::recovery::releases(),
+            rebuilds: Default::default(),
             #[cfg(target_arch = "wasm32")]
             async_results: Rc::new(RefCell::new(HashMap::new())),
             #[cfg(target_arch = "wasm32")]
@@ -176,9 +178,29 @@ impl FractalConfigGallery {
     }
 
     /// The next preview to make: a card on screen first, then the rest
-    /// of the gallery in its order, so a scroll finds them made.
+    /// of the gallery in its order, so a scroll finds them made. One that
+    /// was drawing when the GPU stopped comes after every other, and not at
+    /// once (`recovery::Standing`).
     fn next_missing(&self) -> Option<usize> {
-        self.next_of(|i| self.is_missing(i))
+        use crate::gpu::recovery::{standing, Standing};
+        let stands = |i: usize| standing(&self.items[i].config);
+        self.next_of(|i| self.is_missing(i) && !matches!(stands(i), Standing::Again | Standing::Later))
+            .or_else(|| self.next_of(|i| self.is_missing(i) && stands(i) == Standing::Again))
+    }
+
+    /// `index`'s picture. Without one: the placeholder, never cached, where
+    /// it is stopped (`gpu::recovery`), and where the device was lost under
+    /// it nothing, so it is made again.
+    fn made(&mut self, ctx: &egui::Context, index: usize, image: Option<image::RgbaImage>) {
+        let hash = self.items[index].hash.clone();
+        if let Some(image) = image {
+            #[cfg(not(target_arch = "wasm32"))]
+            shared_thumbnail_cache().save(&hash, &image).ok();
+            self.upload_texture(ctx, &hash, image);
+        } else if crate::gpu::recovery::standing(&self.items[index].config).is_stopped() {
+            self.placeholders.push(hash.clone());
+            self.upload_texture(ctx, &hash, crate::gpu::recovery::placeholder(crate::renderer::PREVIEW_SIZE));
+        }
     }
 
     /// [`next_missing`](Self::next_missing)'s order, over any `missing`.
@@ -206,20 +228,8 @@ impl FractalConfigGallery {
         let Some(index) = self.next_missing() else {
             return false;
         };
-        let hash = self.items[index].hash.clone();
-        // `None`: quarantined after a lost device (`gpu::recovery`): the
-        // placeholder shown, never cached.
-        let image = match render_fn(&self.items[index].config) {
-            Some(image) => {
-                shared_thumbnail_cache().save(&hash, &image).ok();
-                image
-            }
-            None => {
-                self.placeholders.push(hash.clone());
-                crate::gpu::recovery::placeholder(crate::renderer::PREVIEW_SIZE)
-            }
-        };
-        self.upload_texture(ctx, &hash, image);
+        let image = render_fn(&self.items[index].config);
+        self.made(ctx, index, image);
         true
     }
 
@@ -249,7 +259,7 @@ impl FractalConfigGallery {
         let queue = queue.clone();
         let ctx = ctx.clone();
         spawn_local(async move {
-            let image = crate::renderer::render_preview_async(&device, &queue, &config).await;
+            let image = crate::renderer::render_gallery_preview(&device, &queue, &config).await;
             results.borrow_mut().insert(hash, image);
             // Drawn again, the gallery takes it and starts the next.
             ctx.request_repaint();
@@ -264,6 +274,10 @@ impl FractalConfigGallery {
         self.poll_async_thumbnails(ui.ctx());
 
         self.shown = true;
+        if self.rebuilds.moved() {
+            self.texture_cache = TextureCache::new();
+            self.placeholders.clear();
+        }
         let releases = crate::gpu::recovery::releases();
         if releases != self.releases_seen {
             self.releases_seen = releases;
@@ -294,7 +308,7 @@ impl FractalConfigGallery {
     #[cfg(target_arch = "wasm32")]
     fn poll_async_thumbnails(&mut self, ctx: &egui::Context) {
         // Check for completed async renders
-        let completed: Vec<(String, image::RgbaImage)> = {
+        let completed: Vec<(String, Option<image::RgbaImage>)> = {
             let mut results = self.async_results.borrow_mut();
             results.drain().collect()
         };
@@ -302,7 +316,9 @@ impl FractalConfigGallery {
         // Upload completed thumbnails
         for (hash, image) in completed {
             self.in_flight.remove(&hash);
-            self.upload_texture(ctx, &hash, image);
+            if let Some(index) = self.items.iter().position(|i| i.hash == hash) {
+                self.made(ctx, index, image);
+            }
         }
     }
 

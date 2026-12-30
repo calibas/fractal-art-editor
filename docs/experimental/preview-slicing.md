@@ -31,6 +31,14 @@ inside `renderer::render`, in `device.poll(PollType::Wait)` between:
 once. A spawned preview therefore encodes its batches back to back on
 the page's only thread, until it reaches an awaited readback.
 
+**Since 2026-12-29** the web awaits the GPU between an escape picture's
+chunks, a simulation's batches and a terrain's sections (`gpu::settled`), so
+only a flame's batches still run back to back there, and every gallery makes
+its previews through one function with a time limit
+(`render_gallery_preview`). What is left is mostly the desktop, whose window
+still waits for each whole preview, now for two minutes at most: `settled`
+is the one place to make it yield.
+
 **What B left alone.** B made flames and solids 3-8 times cheaper
 (FRACTAL-BROWSER.md, *Rendering*). A simulation's preview still runs
 its whole step count, because its picture is the run at that count.

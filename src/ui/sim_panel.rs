@@ -307,26 +307,14 @@ pub fn render_sim_content(
                 // ---- Seed, init, boundary: everything that restarts the run ----
                 ui.horizontal(|ui| {
                     let mut seed = sim.seed as u32;
-                    // An older file's seed goes to the shaders unhashed
-                    // (`plain_seed`), and near seeds give near runs: a new one
-                    // is hashed, both in one undo step.
-                    let pick = |config_manager: &mut ConfigManager, seed: u32| {
-                        if !sim.plain_seed {
-                            let _ = config_manager.update_param(ConfigPath::SimSeed, seed.into());
-                            return;
-                        }
-                        let mut after = config.clone();
-                        after.sim.pick_seed(u64::from(seed));
-                        let _ = config_manager.apply_config_edit(after, "history.param.sim_seed".to_string());
-                    };
                     ui.label(t!("sim_panel.seed").as_ref());
                     if ui.add(egui::DragValue::new(&mut seed)).changed() {
-                        pick(config_manager, seed);
+                        pick_seed(config_manager, seed);
                         *state.reseed = true;
                     }
                     if ui.small_button(t!("sim_panel.randomize").as_ref()).clicked() {
                         let n: u32 = rand::random();
-                        pick(config_manager, n);
+                        pick_seed(config_manager, n);
                         *state.reseed = true;
                     }
                 });
@@ -1312,6 +1300,20 @@ fn first_layer(sim: &SimConfig) -> LayerSlot {
     } else {
         LayerSlot::At(0)
     }
+}
+
+/// Give the simulation another seed (the run starts over: the caller's).
+/// An older file's seed goes to the shaders unhashed (`plain_seed`), and
+/// near seeds give near runs: a new one is hashed, both in one undo step.
+pub(super) fn pick_seed(config_manager: &mut ConfigManager, seed: u32) {
+    let config = config_manager.active_config();
+    if !config.sim.plain_seed {
+        let _ = config_manager.update_param(ConfigPath::SimSeed, seed.into());
+        return;
+    }
+    let mut after = config.clone();
+    after.sim.pick_seed(u64::from(seed));
+    let _ = config_manager.apply_config_edit(after, "history.param.sim_seed".to_string());
 }
 
 /// Choosing a model from outside the panel (the Catalog): the first

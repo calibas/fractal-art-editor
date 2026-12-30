@@ -34,6 +34,7 @@ pub struct TexturesPanel {
     keys: Vec<String>,
     seen_generation: u64,
     previews: HashMap<String, egui::TextureHandle>,
+    rebuilds: crate::gpu::device::RebuildWatch,
     failed: HashSet<String>,
     /// Asked-for textures whose "generating" label has been drawn. A
     /// long generation blocks the frame, so it starts the frame after,
@@ -62,6 +63,7 @@ impl TexturesPanel {
             keys,
             seen_generation: crate::textures::library_generation(),
             previews: HashMap::new(),
+            rebuilds: Default::default(),
             failed: HashSet::new(),
             announced: HashSet::new(),
             rename: None,
@@ -75,6 +77,9 @@ impl TexturesPanel {
     /// Reload the list when a texture was saved, renamed or deleted
     /// anywhere since it was last read.
     fn refresh(&mut self) {
+        if self.rebuilds.moved() {
+            self.previews.clear();
+        }
         let generation = crate::textures::library_generation();
         if generation != self.seen_generation {
             self.library = TextureLibrary::load();

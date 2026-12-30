@@ -1689,6 +1689,12 @@ impl ConfigManager {
             return false;
         }
 
+        // A press of one of the Start panel's buttons is a choice: undo
+        // returns the last one, however fast they were pressed.
+        if new_change.description.rsplit('.').next().is_some_and(|k| k.starts_with("start_")) {
+            return false;
+        }
+
         // Never coalesce if no deltas (safety check)
         if new_change.deltas.is_empty() {
             return false;

@@ -2759,7 +2759,10 @@ Windows) loses the device, so no path issues an unbounded one.
   known to cost. A formula or colouring someone wrote starts at 64k pixels
   and grows at most eightfold past the largest band measured. **And no
   more than 250 ms of bands is queued at once** (`BandTimes::full`): a call
-  that would pass it sends nothing. The app has several frames in flight,
+  that would pass it sends nothing. So a loop that renders to the end must
+  await `gpu::settled` between calls: in a browser `device.poll` returns at
+  once and the queue empties only when the page's event loop runs, and a
+  loop that only polled froze the tab. The app has several frames in flight,
   and a window that waits 1 s for its next frame loses the device (wgpu 29
   takes the timeout for a loss; Windows logs no driver reset) -- a formula
   whose full budget came to about 1.7 s a band did that whenever the

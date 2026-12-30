@@ -1446,11 +1446,9 @@ async fn render_escape(
                 moment,
                 renderer.escape_palette_view(job.config.escape.palette_map.stepped),
                 samples,
-                || {
-                    let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
-                    !progress.is_cancelled()
-                },
-            );
+                || progress.is_cancelled(),
+            )
+            .await;
             if progress.is_cancelled() {
                 if !caller_owned {
                     escape_renderer.destroy();
@@ -1533,7 +1531,11 @@ async fn render_escape(
             let mut guard = 0u32;
             while !settled {
                 queue.submit(std::iter::once(encoder.finish()));
-                let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
+                // Awaited, not polled: a call sends nothing while enough is
+                // queued or a formula's first time is not back, and in a
+                // browser neither changes until the page's event loop runs
+                // -- polling, this loop froze the tab.
+                crate::gpu::settled(device, queue).await;
                 encoder = device.create_command_encoder(&CommandEncoderDescriptor {
                     label: Some("Escape Render Chunk"),
                 });
@@ -1564,7 +1566,7 @@ async fn render_escape(
                 escape_renderer.accumulate_sample(device, queue, &mut encoder);
             }
             queue.submit(std::iter::once(encoder.finish()));
-            let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
+            crate::gpu::settled(device, queue).await;
         }
     }
     let escape_view = match escape_renderer.accumulated_view() {
@@ -1950,7 +1952,8 @@ async fn render_escape_terrain(
         let before = terrain.footprint_renders;
         let mut guard = 0u32;
         while terrain.update(device, queue, ground, job.width, job.height, palette, generation, 1) {
-            let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
+            // Awaited, as `render_escape`'s chunks are and for its reason.
+            crate::gpu::settled(device, queue).await;
             if progress.is_cancelled() {
                 if !caller_owned {
                     terrain.destroy();
