@@ -291,7 +291,6 @@ pub struct PanelContext<'a> {
     pub open_palette_editor: &'a mut bool,
     pub open_palette_library: &'a mut bool,
     pub open_triangle_editor: &'a mut bool,
-    pub open_preset_library: &'a mut bool,
     pub open_random_generator: &'a mut bool,
     /// A panel put a formula in the Formula Editor (the Escape panel's
     /// Edit as Formula): the app opens it.
@@ -419,7 +418,9 @@ pub struct PanelContext<'a> {
 
     // Random generator panel state
     pub random_generator_panel: &'a mut Option<super::random_generator::RandomGeneratorPanel>,
-    pub generated_flame: &'a mut Option<crate::scene::randomize::RandomFlame>,
+    pub generate_request: &'a mut Option<super::random_generator::GenerateRequest>,
+    pub start_action: &'a mut Option<super::start::StartAction>,
+    pub open_shortcuts: &'a mut bool,
     pub generated_batch: &'a mut Option<Vec<crate::config::FractalConfig>>,
     pub script_generated: &'a mut Option<crate::config::FractalConfig>,
     pub script_animation: &'a mut Option<crate::animation::Animation>,
@@ -732,7 +733,7 @@ impl<'a> PanelViewer<'a> {
                 self.render_performance_panel(ui);
             }
             PanelType::Help => {
-                self.render_help_panel(ui);
+                self.render_start_panel(ui);
             }
             PanelType::KeyboardShortcuts => {
                 self.render_keyboard_shortcuts_panel(ui);
@@ -1227,14 +1228,22 @@ impl<'a> PanelViewer<'a> {
         );
     }
 
-    /// Render Help panel (intro and links)
-    fn render_help_panel(&mut self, ui: &mut egui::Ui) {
-        super::help::render_help_panel_content(
-            ui,
-            self.context.config_manager,
-            self.context.open_preset_library,
-            self.context.open_random_generator,
-        );
+    /// The Start panel (`ui::start`)
+    fn render_start_panel(&mut self, ui: &mut egui::Ui) {
+        let cx = &mut self.context;
+        let response = super::start::render(ui, cx.config_manager, cx.palette_library.palettes());
+        if response.action.is_some() {
+            *cx.start_action = response.action;
+        }
+        if response.load.is_some() {
+            *cx.selected_preset_config = response.load;
+        }
+        *cx.open_random_generator |= response.open_random_generator;
+        *cx.open_shortcuts |= response.open_shortcuts;
+        if response.reseed {
+            *cx.sim_reseed = true;
+            *cx.sim_running = true;
+        }
     }
 
     /// Render Keyboard Shortcuts panel
@@ -1815,49 +1824,8 @@ impl<'a> PanelViewer<'a> {
         if let Some(panel) = self.context.random_generator_panel.as_mut() {
             let response = panel.render(ui);
 
-            // Handle generate single request
-            if response.generate_single {
-                let bundle = crate::scene::randomize::generate_random_flame_bundle(&panel.settings);
-                *self.context.generated_flame = Some(bundle);
-            }
-
-            // Handle generate batch request - create configs with palettes, open File Browser
-            if response.generate_batch {
-                let flames = crate::scene::randomize::generate_batch(&panel.settings);
-                log::info!("Generated batch of {} flames", flames.len());
-
-                // Convert flames to FractalConfigs with palettes
-                let use_random_palette = panel.settings.random_palette;
-                let palette_count = self.context.palette_library.len();
-
-                let configs: Vec<crate::config::FractalConfig> = flames
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, rf)| {
-                        let mut config = crate::config::FractalConfig::default();
-                        config.flame = rf.flame;
-                        config.flame.name = format!("Random {}", i + 1);
-                        // Scene render settings (config-level since v3).
-                        config.render_mode = rf.render_mode;
-                        config.perspective_strength = rf.perspective_strength;
-
-                        // Assign palette - configs must be self-contained
-                        if use_random_palette && palette_count > 0 {
-                            // Pick a random palette from the library
-                            let idx = rand::random_range(0..palette_count);
-                            if let Some(palette) = self.context.palette_library.get(idx) {
-                                config.palette = palette.clone();
-                            }
-                        } else {
-                            // Use current palette from config manager
-                            config.palette = self.context.config_manager.active_config().palette.clone();
-                        }
-
-                        config
-                    })
-                    .collect();
-
-                *self.context.generated_batch = Some(configs);
+            if response.is_some() {
+                *self.context.generate_request = response;
             }
         }
     }

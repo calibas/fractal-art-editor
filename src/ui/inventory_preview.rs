@@ -235,7 +235,9 @@ fn is_attractor(name: &str) -> bool {
 
 /// The config that shows `e`, through what Use does; `None` for a kind
 /// with no picture of its own.
-fn configs(e: &Entry, ctx: &egui::Context, palettes: &[crate::scene::palette::Palette]) -> Option<Vec<FractalConfig>> {
+///
+/// A simulation is cut down (`small`): fewer steps on a small grid.
+fn configs(e: &Entry, ctx: &egui::Context, palettes: &[crate::scene::palette::Palette], small: bool) -> Option<Vec<FractalConfig>> {
     let gpu = matches!(e.kind, Kind::Variation | Kind::Effect | Kind::Formula | Kind::Coloring | Kind::Field | Kind::FieldColoring | Kind::Solid | Kind::SolidColoring | Kind::SimModel | Kind::SimColoring);
     let plugin = if gpu { plugin_for(e) } else { None };
     let usable = e.installed && (matches!(e.key, EntryKey::Registered(..) | EntryKey::Recipe(..)) || plugin.is_some());
@@ -337,6 +339,9 @@ fn configs(e: &Entry, ctx: &egui::Context, palettes: &[crate::scene::palette::Pa
                 if sim.steps > SIM_TOO_LONG {
                     return None;
                 }
+            }
+            if small && config.render_mode == crate::scene::transforms::RenderMode::Simulation {
+                let sim = &config.sim;
                 let wide = WIDE_MODELS.contains(&sim.model.as_str()) || sim.layers.iter().any(|l| WIDE_MODELS.contains(&l.model.as_str()));
                 // The grid the presets were measured at the scale of: on
                 // the preview's own 256 cells SmoothLife's gliders die.
@@ -367,6 +372,12 @@ fn configs(e: &Entry, ctx: &egui::Context, palettes: &[crate::scene::palette::Pa
     }
 }
 
+/// The picture an escape or simulation entry shows, at its full size: what
+/// the Start panel's Random Anything loads.
+pub fn picture_of(e: &Entry, ctx: &egui::Context) -> Option<FractalConfig> {
+    configs(e, ctx, &[], false)?.pop()
+}
+
 /// The preview of `e`, or `None` for an entry with none.
 pub fn preview(e: &Entry, ctx: &egui::Context, palettes: &[crate::scene::palette::Palette]) -> Option<Preview> {
     // A preset is its own picture.
@@ -375,7 +386,7 @@ pub fn preview(e: &Entry, ctx: &egui::Context, palettes: &[crate::scene::palette
         let key = crate::storage::thumbnail_cache::ThumbnailCache::config_hash(&config);
         return Some(Preview { configs: vec![config], sources: vec![key.clone()], key, raw: true });
     }
-    let configs = configs(e, ctx, palettes)?;
+    let configs = configs(e, ctx, palettes, true)?;
     let mut sources: Vec<String> = configs.iter().map(crate::storage::thumbnail_cache::ThumbnailCache::config_hash).collect();
     let key = hash16(&format!("catalog-preview-1{}{}", sources.concat(), e.version.as_deref().unwrap_or("")));
     if let Some(last) = sources.last_mut() {

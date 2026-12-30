@@ -45,6 +45,9 @@ impl App {
             return Err(msg);
         }
 
+        // The Start panel's Dive or Turn is about the picture that goes.
+        self.end_start_animation();
+
         // Snapshot the current api_state as the "after" of the previous snapshot
         // (captures any changes since the last load, e.g. saving online)
         self.update_current_api_state_snapshot();
@@ -196,7 +199,7 @@ impl App {
     /// one the config describes -- an undone preset kept running the
     /// pattern the preset had grown under the old parameters.
     fn restarted_the_run(&self, index: usize) -> bool {
-        const RESTARTS: [&str; 9] = [
+        const RESTARTS: [&str; 10] = [
             "history.action.sim_preset",
             "history.action.import_config",
             "history.action.load_config",
@@ -206,6 +209,7 @@ impl App {
             "history.action.run_script",
             "history.action.new_flame",
             "history.action.random_flame",
+            "history.action.random_fractal",
         ];
         self.config_manager
             .history()

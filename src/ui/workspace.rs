@@ -6,6 +6,10 @@
 use egui_dock::{DockState};
 use serde::{Deserialize, Serialize};
 
+/// The Start panel's size: four pictures across beside their headings, and
+/// every row and button without a scroll.
+const START_SIZE: egui::Vec2 = egui::vec2(430.0, 480.0);
+
 /// Identifies which panel to display
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PanelType {
@@ -100,7 +104,7 @@ impl std::fmt::Display for PanelType {
             PanelType::History => t!("panels.history"),
             PanelType::Animation => t!("panels.animation"),
             PanelType::Performance => t!("panels.performance"),
-            PanelType::Help => t!("panels.help"),
+            PanelType::Help => t!("panels.start"),
             PanelType::KeyboardShortcuts => t!("panels.keyboard_shortcuts"),
             PanelType::ConfigDialog => t!("panels.config_dialog"),
             PanelType::Paths => t!("panels.paths"),
@@ -262,12 +266,12 @@ impl Workspace {
             PanelType::History => egui::vec2(350.0, 400.0),
             PanelType::Animation => egui::vec2(600.0, 300.0),
             PanelType::Performance => egui::vec2(350.0, 300.0),
-            PanelType::Help => egui::vec2(400.0, 350.0),
+            PanelType::Help => START_SIZE,
             PanelType::KeyboardShortcuts => egui::vec2(400.0, 500.0),
             PanelType::ConfigDialog => egui::vec2(350.0, 300.0),
             PanelType::Paths => egui::vec2(380.0, 420.0),
             PanelType::Export => egui::vec2(350.0, 400.0),
-            PanelType::RandomGenerator => egui::vec2(400.0, 450.0),
+            PanelType::RandomGenerator => egui::vec2(360.0, 420.0),
             PanelType::Effects => egui::vec2(350.0, 400.0),
             PanelType::XaosEditor => egui::vec2(500.0, 450.0),
             PanelType::SolidLighting => egui::vec2(350.0, 500.0),
@@ -497,29 +501,28 @@ impl Workspace {
         }
     }
 
-    /// Open a panel as a floating window with specific size and centered position
-    /// Size is (width, height), window will be centered on screen
-    pub fn open_floating_panel_centered(&mut self, panel_type: PanelType, size: egui::Vec2, screen_size: egui::Vec2) {
-        if !self.panel_exists(panel_type) {
-            self.dock_state.add_window(vec![panel_type]);
+    /// Open the Start panel, or bring it to the front: the first tab beside
+    /// Colors, so it covers none of the picture it changes and stays when
+    /// a picture brings its mode's editor forward on the left. Floating
+    /// where there is no Colors beside the viewport.
+    pub fn open_start_panel(&mut self, ctx: &egui::Context) {
+        if self.is_compact() {
+            return self.open_compact_panel(PanelType::Help, ctx);
+        }
+        if self.panel_exists(PanelType::Help) || !Self::dock_start(&mut self.dock_state) {
+            self.open_floating_panel(PanelType::Help, ctx);
+        }
+    }
 
-            // Find the newly created window surface and set its position/size
-            // Windows are added at the end of the surfaces list
-            let surface_count = self.dock_state.iter_surfaces().count();
-            if surface_count > 0 {
-                let surface_index = egui_dock::SurfaceIndex(surface_count - 1);
-                if let Some(surface) = self.dock_state.get_surface_mut(surface_index) {
-                    // Surface::Window(Tree, WindowState)
-                    if let egui_dock::Surface::Window(_, state) = surface {
-                        let pos = egui::pos2(
-                            (screen_size.x - size.x) / 2.0,
-                            (screen_size.y - size.y) / 2.0,
-                        );
-                        state.set_position(pos);
-                        state.set_size(size);
-                    }
-                }
+    /// The Start panel as the first tab of the dock that holds Colors, in
+    /// front; false where there is none.
+    fn dock_start(state: &mut DockState<PanelType>) -> bool {
+        match state.find_tab(&PanelType::Colors) {
+            Some(at) if at.surface.is_main() => {
+                state[at.surface][at.node].insert_tab(egui_dock::TabIndex(0), PanelType::Help);
+                true
             }
+            _ => false,
         }
     }
 
@@ -571,9 +574,9 @@ impl Workspace {
         state
     }
 
-    /// `state`, with the Help panel floating again if it was open.
+    /// `state`, with the Start panel again if it was open.
     fn with_help(mut state: DockState<PanelType>, preserve_help: bool) -> DockState<PanelType> {
-        if preserve_help {
+        if preserve_help && !Self::dock_start(&mut state) {
             state.add_window(vec![PanelType::Help]);
         }
         state
@@ -610,14 +613,7 @@ impl Workspace {
             vec![PanelType::Colors, PanelType::View, PanelType::TriangleEditor, PanelType::Rendering, PanelType::History],
         );
 
-        // Re-add Help as a floating window if it was open before the layout switch.
-        // Position/size are not preserved (egui_dock doesn't expose the live rect),
-        // but egui's own window memory will restore them on the next frame.
-        if preserve_help {
-            state.add_window(vec![PanelType::Help]);
-        }
-
-        state
+        Self::with_help(state, preserve_help)
     }
 
     /// Create Scripting layout: the Rhai Editor in the left dock, the
@@ -643,11 +639,7 @@ impl Workspace {
             vec![PanelType::Inventory, PanelType::FractalBrowser],
         );
 
-        if preserve_help {
-            state.add_window(vec![PanelType::Help]);
-        }
-
-        state
+        Self::with_help(state, preserve_help)
     }
 
 }
@@ -661,6 +653,25 @@ impl Default for Workspace {
 #[cfg(test)]
 mod layout_tests {
     use super::*;
+
+    /// Start opens in front beside Colors, covering no picture, and is
+    /// still there, once, after a layout that has Colors and one without.
+    #[test]
+    fn the_start_panel_docks_beside_colors() {
+        let ctx = egui::Context::default();
+        let mut w = Workspace::new();
+        w.open_start_panel(&ctx);
+        w.open_start_panel(&ctx);
+        let docked = |w: &Workspace| w.find_tab(PanelType::Help).unwrap().0.is_main();
+        assert!(docked(&w));
+        let (s, n, _) = w.find_tab(PanelType::Colors).unwrap();
+        assert_eq!(w.find_tab(PanelType::Help).map(|t| (t.0, t.1)), Some((s, n)));
+        for (layout, beside) in [(WorkspaceLayout::Animation, true), (WorkspaceLayout::Scripting, false), (WorkspaceLayout::EscapeTime, true)] {
+            w.apply_layout(layout);
+            assert_eq!(docked(&w), beside, "{layout:?}");
+            assert_eq!(w.dock_state.iter_all_tabs().filter(|(_, t)| **t == PanelType::Help).count(), 1);
+        }
+    }
 
     /// Every preset layout must contain the panels it is named for —
     /// a layout that silently drops one renders as an empty dock area

@@ -40,7 +40,7 @@ the app through `UiResponse` (see [Cross-panel results](#cross-panel-results-uir
 | Appearance, shared by every engine | Colors, Palette Editor, Effects |
 | Light, every 3D view's | Lighting (see [The Lighting panel](#the-lighting-panel)) |
 | Rhai, every kind's | Rhai Editor (see [The Rhai Editor](#the-rhai-editor)) |
-| Workflow | Catalog, Fractal Browser, History, Animation, Signals, Random Generator, Export, Config Import/Export, Rendering, Performance, Help, Keyboard Shortcuts, Account, Save Online |
+| Workflow | Catalog, Fractal Browser, History, Animation, Signals, Random Generator, Export, Config Import/Export, Rendering, Performance, Start, Keyboard Shortcuts, Account, Save Online |
 
 **Every panel is drawn in every render mode**; one the mode does not
 use says so at its top — see
@@ -82,7 +82,7 @@ applies one.
   anew brings the mode's editor forward on its next frame
   (`Workspace::take_needs_main_panel`), so a reset, or a boot, in Escape
   opens on the Escape tab.
-- The layouts other than Standard and Compact re-add the Help panel as a
+- The layouts other than Standard and Compact re-add the Start panel as a
   floating window if it was open.
 - A newly built layout raises the right dock to at least 260 points
   (`MIN_SIDE_DOCK_POINTS`) and the left to 325 (`MIN_LEFT_DOCK_POINTS`,
@@ -113,7 +113,7 @@ actions by folding them into the frame's `UiResponse`.
 | Rendering | First the viewport's **Render Scale** (100/75/50%), its **Upscaler** (Catmull-Rom, the default, bilinear, nearest, or FSR 1: AMD's edge-adaptive upscale and sharpening, `shaders/upscale_fsr.wgsl`) and **Render at Physical Pixels** (`SystemSettings::render_scale`, `upscaler`, `render_physical_pixels`, saved at once; `app/render_scale.rs`, `renderer::upscale`): the picture renders at that share of the viewport each side and is drawn up to the screen's pixels -- in Simulation too, where it changes only how the grid is shown, the grid being the config's (`Control::RenderScale`). With them **2x Antialiasing at Rest** for flames (`SystemSettings::flame_antialiasing`, off by default; [RENDERER.md](RENDERER.md), *2x antialiasing at rest*). Then the **Quality Governor** in every mode, a submenu of four: **Off** / Gentle / Balanced (the default) / Quick, each choice's tooltip saying how it responds (`SystemSettings::governor`; [RENDERER.md](RENDERER.md), *The frame-time governor*; Off, nothing is governed: the flame's batch, escape-time's antialiasing and render scale, a simulation's steps; a flame's render scale is never the governor's), and the **Target Frame Rate** it holds (`SystemSettings::target_rate`: the display's refresh, the video export's frame rate, or 24/30/60/120; `app/governor.rs`). While any preview is quarantined after a lost device, **Try Stopped Previews Again (N)** (its tooltip names them; *After a lost GPU device*, below). Then Pause/Resume, Reset Accumulation, Iterations per Thread (128 to 4096), **Reset Orbits Each Dispatch** (the flame's `reset_orbits`, also in the Settings panel under Iterations per Thread; disabled and on where a variation needs it, its tooltip naming the variation), the Workgroups a frame dispatches while the governor is off, Reset to Defaults. Those configure the chaos game, so outside the flame modes the menu says so and their rows are disabled; it is always there, so nothing after it moves with the mode |
 | Catalog | A row a family -- Fractals, Palettes, Variations, Escape-Time, 3D Solid, Simulation, Effects, Scripts -- opening the Catalog there (online or on this device is the panel's Source filter); the compact menu's Catalog submenu draws the same rows (`inventory::catalog_menu_rows`). The Catalog is not a Window row |
 | Window | Reset Workspace, Mobile View, the panel rows, Workspace Layout |
-| Help | Help, Keyboard Shortcuts, Report Bug, About |
+| Help | Start, Keyboard Shortcuts, Report Bug, About |
 
 **The render mode is a button in the bar itself**, after Help, outlined
 as the Fly Mode button is and named by the current mode ("2D Flame ⏷").
@@ -449,6 +449,63 @@ in [ANIMATION.md](ANIMATION.md).
 
 ---
 
+## The Start panel, and random pictures
+
+`PanelType::Help` ([start.rs](../../src/ui/start.rs)), Help ▸ Start: the
+app's first page, open at start unless **Show at start** is off
+(`SystemSettings::show_help_on_startup`) -- the first tab beside Colors
+(`Workspace::open_start_panel`), where it covers none of the picture and
+stays in front when a picture brings its mode's editor forward on the left;
+floating in a layout without Colors, and a phone's first sheet.
+
+- **Another random flame**, **Random anything** (a random flame; or a preset
+  or a built-in's entry, often in another palette, a simulation from another
+  seed). Escape-time pictures and solids are looked at as flames are, for
+  light and contrast; a simulation is not, being seconds to run.
+- **Four rows of four pictures**, presets by name, each row's **More...**
+  opening the Catalog on that category. A click loads the preset, one undo
+  step, and the panel stays open. The pictures are bundled
+  (`assets/start/pictures.jpg`), never rendered here;
+  `the_start_pictures_are_current` fails when a preset shown has changed and
+  names the test that makes them again.
+- **Change it**, whose buttons follow the picture (`visibility::changes`):
+
+| Button | On | Does |
+|---|---|---|
+| New Colors | everything | another palette that suits the kind of picture (`start::suits`: seamless for escape-time, its ends apart for a simulation, no black in a solid's) |
+| Mutate | flames | the shipped Mutate script at a random seed |
+| Symmetry | 2D flames | the flame's own symmetry, 2 to 8 times about the middle of the view |
+| Julia From Here | an escape plane that has Julia sets | the Julia set of a place on the set's edge in the picture |
+| Dive | an escape plane | centres the busiest place, then an animation: a thousand times in and back |
+| Turn | 3D views | an animation: the camera once round |
+| Relight | lit 3D views | another pair of lights |
+| New Seed | simulations | the run from another seed |
+
+  Each moves a control some panel has, which its tooltip names. Dive and
+  Turn are ordinary animations in the Animation panel; one left as it was
+  made goes when another picture is loaded (`App::end_start_animation`).
+
+**The first picture is a random flame**, another each start: one of about
+200 checked beforehand (`scene::start_flames`, `assets/start/flames.json`: a
+shipped generator, a seed and a view), so it costs a script's run and
+nothing on the GPU. **Begin with a random flame** in the Settings panel
+turns it off (the first preset then). An edited generator gives other
+flames at the same seeds: `the_checked_flames_are_current` fails and names
+the test that makes the list again.
+
+**A random flame after that is looked at first** (`app::start`,
+`scene::screening`): rendered at 256 pixels, its view moved to hold it,
+rendered again and measured -- how much of the frame is lit, the contrast,
+how much of the light is in shapes, whether it ends in a straight line --
+and another tried until one is a picture, or eight were and the best is
+kept. About 70 ms a render on a GTX 1660; one candidate a frame, spawned on
+the web. File ▸ Random Flame is the same.
+
+**The Random Generator** has Generate at the top and its settings in six
+closed sections below. **Skip poor ones**, on, looks at each flame the same
+way, a batch's too; off, every flame is kept as it comes. A seed applies to
+one flame as to a batch.
+
 ## The Settings panel
 
 `PanelType::Preferences` ([preferences.rs](../../src/ui/preferences.rs)),
@@ -501,10 +558,11 @@ contract.
 | Animation | [animation_panel.rs](../../src/ui/animation_panel.rs), [track_editor.rs](../../src/ui/track_editor.rs), [signal_sources.rs](../../src/ui/signal_sources.rs) | signal tracks' sources (audio, live capture, waveforms, signal files) in the track editor; see [ANIMATION.md](ANIMATION.md) |
 | Rhai Editor | [rhai_editor.rs](../../src/ui/rhai_editor.rs), [script_run.rs](../../src/ui/script_run.rs) | below |
 | Fractal Browser | [fractal_browser.rs](../../src/ui/fractal_browser.rs) | see [FRACTAL-BROWSER.md](FRACTAL-BROWSER.md) |
-| Random Generator | [random_generator.rs](../../src/ui/random_generator.rs) | batches land in the Fractal Browser |
+| Random Generator | [random_generator.rs](../../src/ui/random_generator.rs) | below, with the Start panel; batches land in the Fractal Browser |
 | Export | [export_panel.rs](../../src/ui/export_panel.rs) | below |
 | Config Import/Export | [config_dialog.rs](../../src/ui/config_dialog.rs) | |
-| Help, Keyboard Shortcuts | [help.rs](../../src/ui/help.rs) | |
+| Start | [start.rs](../../src/ui/start.rs) (`PanelType::Help`, the name saved layouts know) | below |
+| Keyboard Shortcuts | [help.rs](../../src/ui/help.rs) | |
 | Account, Save Online | [login_dialog.rs](../../src/ui/login_dialog.rs), [save_online_dialog.rs](../../src/ui/save_online_dialog.rs) | see [ONLINE.md](ONLINE.md) |
 
 ### Triangle Editor
@@ -793,7 +851,7 @@ record: [mobile-ui-redesign.md](../archive/projects/mobile-ui-redesign.md).
   the switch is saved too.
 - **The menu** holds the Mode, then File, View, Catalog and Window in
   the desktop bar's order, the transport, Undo, Redo, the account button
-  (the online account), Help, and Desktop View. Kept short for a phone's
+  (the online account), Start, and Desktop View. Kept short for a phone's
   screen (`visibility::COMPACT_VIEW_PANELS`, `compact_window_menu`,
   `compact_more`):
   - **View:** Reset View, then the desktop's picture group: View,
@@ -989,7 +1047,7 @@ need nothing more. For anything else:
 1. Add a case to `handle_keyboard()` in [src/app/input.rs](../../src/app/input.rs).
 2. A key that moves the view goes through `camera::gesture` (as the
    arrows and + / − do), so it moves whichever camera is shown.
-3. List it in the Help panel's controls ([help.rs](../../src/ui/help.rs)).
+3. List it in the Keyboard Shortcuts panel ([help.rs](../../src/ui/help.rs)).
 
 ---
 

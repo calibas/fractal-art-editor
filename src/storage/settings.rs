@@ -115,7 +115,12 @@ pub struct SystemSettings {
     #[serde(default = "default_language")]
     pub language: String,
 
-    /// Show the Help panel on startup (default: true)
+    /// Begin with a random flame, another each start, rather than the first
+    /// preset (default: true).
+    #[serde(default = "default_random_flame_at_start")]
+    pub random_flame_at_start: bool,
+
+    /// Show the Start panel on startup (default: true)
     #[serde(default = "default_show_help_on_startup")]
     pub show_help_on_startup: bool,
 
@@ -450,6 +455,10 @@ fn default_language() -> String {
     "en".to_string()
 }
 
+fn default_random_flame_at_start() -> bool {
+    true
+}
+
 fn default_show_help_on_startup() -> bool {
     true
 }
@@ -505,6 +514,7 @@ impl Default for SystemSettings {
             manual_workgroups: default_manual_workgroups(),
             orbit_cache_mb: default_orbit_cache_mb(),
             language: default_language(),
+            random_flame_at_start: default_random_flame_at_start(),
             show_help_on_startup: default_show_help_on_startup(),
             compact_mode: None,
             online_account: default_online_account(),
@@ -627,6 +637,9 @@ impl SystemSettings {
         // UI/UX
         if current.language == defaults.language {
             obj.remove("language");
+        }
+        if current.random_flame_at_start == defaults.random_flame_at_start {
+            obj.remove("random_flame_at_start");
         }
         if current.show_help_on_startup == defaults.show_help_on_startup {
             obj.remove("show_help_on_startup");
@@ -861,6 +874,7 @@ mod tests {
         assert!(!json.contains("\"manual_workgroups\""), "default manual_workgroups should be omitted");
         assert!(!json.contains("\"language\""), "default language should be omitted");
         assert!(!json.contains("\"show_help_on_startup\""), "default show_help_on_startup should be omitted");
+        assert!(!json.contains("random_flame_at_start"), "at its default, omitted");
         assert!(!json.contains("\"video_encoding\""), "default video_encoding should be omitted");
         assert!(!json.contains("\"viewport_letterbox\""), "default viewport_letterbox should be omitted");
         assert!(!json.contains("\"render_scale\""), "default render_scale should be omitted");

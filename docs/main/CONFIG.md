@@ -700,7 +700,8 @@ no undo, saved on every change, the same for every picture.
 | | `flame_antialiasing` — 2x Antialiasing at Rest: a flame left alone renders again at twice the size and is scaled down (`app/rest_aa.rs`) | false |
 | | `target_rate` — the frame rate the quality governor holds while the user interacts or an animation plays (`Display`, `Animation`: the video export's, or `Fixed(fps)`; never faster than the display; `app/governor.rs`) | `Display` |
 | UI | `language` | `"en"` |
-| | `show_help_on_startup` | true |
+| | `random_flame_at_start` -- the first picture a random flame, else the first preset ([UI.md](UI.md), *The Start panel*) | true |
+| | `show_help_on_startup` -- the Start panel | true |
 | | `compact_mode` | detected on first run |
 | online | `online_account` (was `online_mode`), `auth_token`, `auth_email`, `saved_credentials` (desktop) | see [ONLINE.md](ONLINE.md) |
 | files (desktop) | `recent_files`, `last_opened_file`, `default_save_location` | empty |

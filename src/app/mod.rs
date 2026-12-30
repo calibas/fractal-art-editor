@@ -17,6 +17,7 @@ mod render_scale;
 mod rest_aa;
 mod render_progress;
 pub mod script_cloud;
+mod start;
 mod trust;
 mod fly_camera;
 pub mod export;
@@ -518,6 +519,8 @@ pub struct App {
     /// picture, and saving it would make a file that starts moving as
     /// soon as it opens.
     pub(super) sim_running: bool,
+    /// What the Start panel is looking for or at (start.rs).
+    start: start::Start,
     /// A single Step was requested this frame.
     pub(super) sim_step_once: bool,
     /// Restart from the seed before the next frame (a reseed-class
@@ -894,10 +897,23 @@ impl App {
             (*guard).clone()
         };
 
-        // Use entire FractalConfig from first preset (not just the flame!)
-        let initial_config = preset_library.get(0)
-            .cloned()
-            .unwrap_or_default();
+        // The first picture: a random flame, another each start, from the
+        // checked ones (`scene::start_flames`) -- unless the user would
+        // rather not, or a link is about to load one. Else the first preset.
+        let linked = {
+            #[cfg(target_arch = "wasm32")]
+            {
+                url_flame_id.is_some() || url_animation_id.is_some()
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                false
+            }
+        };
+        let random = (!linked && crate::storage::SystemSettings::load().random_flame_at_start)
+            .then(|| crate::scene::start_flames::checked(rand::random()))
+            .flatten();
+        let initial_config = random.or_else(|| preset_library.get(0).cloned()).unwrap_or_default();
 
         // Note: Device-specific settings (iterations_per_thread, vsync_enabled, target_fps)
         // are loaded by ConfigManager from SystemSettings
@@ -981,6 +997,7 @@ impl App {
             // Runs on entry: a simulation that sits still looks broken,
             // and the first thing anyone does is press Run anyway.
             sim_running: true,
+            start: Default::default(),
             sim_step_once: false,
             sim_reseed: true,
             sim_timeline_target: None,
@@ -1177,12 +1194,10 @@ impl App {
             }
         }
 
-        // Open Help panel on startup if setting is enabled (centered, minimum 350px wide)
-        if !app.workspace.is_compact() && app.config_manager.system_settings().show_help_on_startup {
-            use crate::ui::workspace::PanelType;
-            let screen_size = egui::vec2(app.gpu.size.width as f32, app.gpu.size.height as f32);
-            let help_size = egui::vec2(400.0, 450.0); // Fixed size for Help panel
-            app.workspace.open_floating_panel_centered(PanelType::Help, help_size, screen_size);
+        // The Start panel, unless the user turned it off: a tab beside
+        // Colors, or on a phone the sheet under the picture.
+        if app.config_manager.system_settings().show_help_on_startup {
+            app.workspace.open_start_panel(&app.egui_layer.ctx);
         }
 
         // Trigger initial API health check if a token exists (desktop: Bearer token, WASM: cookie)
@@ -4136,6 +4151,12 @@ impl App {
         }
         #[cfg(target_arch = "wasm32")]
         self.egui_layer.start_texture_previews(&self.gpu.device, &self.gpu.queue);
+
+        // The Start panel's search for a random picture, or a look at this
+        // one: a step a frame, the same pattern.
+        if self.advance_start() {
+            window.request_redraw();
+        }
 
         // Handle PathMap mode: query path at clicked pixel or close overlay
         #[cfg(not(target_arch = "wasm32"))]

@@ -483,10 +483,9 @@ pub fn render_menu_bar(
             // Help Menu
             ui.menu_button(t!("menu.help"), |ui| {
                 rows_do_not_wrap(ui);
-                // Help panel opens as floating window in docking system
                 let help_open = workspace.panel_exists(super::workspace::PanelType::Help);
-                if ui.selectable_label(help_open, t!("menu.help_panel").as_ref()).clicked() {
-                    workspace.open_floating_panel(super::workspace::PanelType::Help, ctx);
+                if ui.selectable_label(help_open, t!("menu.start_panel").as_ref()).clicked() {
+                    workspace.open_start_panel(ctx);
                 }
 
                 let shortcuts_open = workspace.panel_exists(super::workspace::PanelType::KeyboardShortcuts);

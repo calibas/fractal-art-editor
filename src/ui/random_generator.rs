@@ -14,6 +14,8 @@ pub struct RandomGeneratorPanel {
     pub settings: RandomGeneratorSettings,
     /// Symmetry order for rotational/dihedral (UI state)
     symmetry_order: u8,
+    /// Look at each flame before keeping it (`scene::screening`).
+    check: bool,
 }
 
 impl Default for RandomGeneratorPanel {
@@ -21,17 +23,19 @@ impl Default for RandomGeneratorPanel {
         Self {
             settings: RandomGeneratorSettings::default(),
             symmetry_order: 3,
+            check: true,
         }
     }
 }
 
-/// Response from the random generator panel
-#[derive(Default)]
-pub struct RandomGeneratorResponse {
-    /// Generate a single random flame
-    pub generate_single: bool,
-    /// Generate a batch of random flames (opens in File Browser)
-    pub generate_batch: bool,
+/// Generate, asked of the app (`app::start`): one flame, shown, or a batch
+/// into the Fractal Browser.
+#[derive(Debug, Clone)]
+pub struct GenerateRequest {
+    pub settings: RandomGeneratorSettings,
+    pub batch: bool,
+    /// Look at each flame before it is kept, as Random Flame does.
+    pub check: bool,
 }
 
 impl RandomGeneratorPanel {
@@ -39,74 +43,29 @@ impl RandomGeneratorPanel {
         Self::default()
     }
 
-    /// Render the panel content
-    pub fn render(&mut self, ui: &mut egui::Ui) -> RandomGeneratorResponse {
-        let mut response = RandomGeneratorResponse::default();
-
+    /// Render the panel content: what was asked for, if anything was.
+    pub fn render(&mut self, ui: &mut egui::Ui) -> Option<GenerateRequest> {
+        let mut batch = None;
         egui::ScrollArea::vertical().show(ui, |ui| {
-            // Transforms section
-            egui::CollapsingHeader::new(t!("random_generator.transforms"))
-                .default_open(true)
-                .show(ui, |ui| {
-                    self.render_transforms_section(ui);
-                });
-
-            // Variations section
-            egui::CollapsingHeader::new(t!("random_generator.variations"))
-                .default_open(false)
-                .show(ui, |ui| {
-                    self.render_variations_section(ui);
-                });
-
-            // Affine section
-            egui::CollapsingHeader::new(t!("random_generator.affine"))
-                .default_open(false)
-                .show(ui, |ui| {
-                    self.render_affine_section(ui);
-                });
-
-            // Color & Weight section
-            egui::CollapsingHeader::new(t!("random_generator.color_weight"))
-                .default_open(false)
-                .show(ui, |ui| {
-                    self.render_color_weight_section(ui);
-                });
-
-            // Symmetry section
-            egui::CollapsingHeader::new(t!("random_generator.symmetry"))
-                .default_open(true)
-                .show(ui, |ui| {
-                    self.render_symmetry_section(ui);
-                });
-
-            // 3D section
-            egui::CollapsingHeader::new(t!("random_generator.3d_options"))
-                .default_open(false)
-                .show(ui, |ui| {
-                    self.render_3d_section(ui);
-                });
-
-            ui.separator();
-
-            // Generate buttons
-            ui.horizontal(|ui| {
-                if ui.button(t!("random_generator.generate_single").as_ref()).clicked() {
-                    response.generate_single = true;
+            let busy = super::start::searching();
+            ui.horizontal_wrapped(|ui| {
+                for (key, is_batch) in [("random_generator.generate_single", false), ("random_generator.generate_batch", true)] {
+                    if ui.add_enabled(busy.is_none(), egui::Button::new(t!(key))).clicked() {
+                        batch = Some(is_batch);
+                    }
                 }
-                if ui.button(t!("random_generator.generate_batch").as_ref()).clicked() {
-                    response.generate_batch = true;
+                if let Some((done, wanted)) = busy {
+                    ui.spinner();
+                    if wanted > 1 {
+                        ui.label(t!("random_generator.progress", done = done, wanted = wanted));
+                    }
                 }
             });
-
-            // Batch options
             ui.horizontal(|ui| {
                 ui.label(t!("random_generator.batch_count"));
-                ui.add(super::VkbDragValue::new(&mut self.settings.batch_count)
-                    .range(1..=100)
-                    .speed(1));
+                ui.add(super::VkbDragValue::new(&mut self.settings.batch_count).range(1..=100).speed(1));
             });
-
-            // Seed control
+            ui.checkbox(&mut self.check, t!("random_generator.check")).on_hover_text(t!("random_generator.check_tip"));
             ui.horizontal(|ui| {
                 ui.label(t!("random_generator.seed"));
                 let mut use_seed = self.settings.seed.is_some();
@@ -120,9 +79,22 @@ impl RandomGeneratorPanel {
                     }
                 }
             });
-        });
+            ui.separator();
 
-        response
+            type Section = fn(&mut RandomGeneratorPanel, &mut egui::Ui);
+            let sections: [(&str, Section); 6] = [
+                ("random_generator.transforms", Self::render_transforms_section),
+                ("random_generator.variations", Self::render_variations_section),
+                ("random_generator.affine", Self::render_affine_section),
+                ("random_generator.color_weight", Self::render_color_weight_section),
+                ("random_generator.symmetry", Self::render_symmetry_section),
+                ("random_generator.3d_options", Self::render_3d_section),
+            ];
+            for (key, section) in sections {
+                egui::CollapsingHeader::new(t!(key)).default_open(false).show(ui, |ui| section(self, ui));
+            }
+        });
+        batch.map(|batch| GenerateRequest { settings: self.settings.clone(), batch, check: self.check })
     }
 
     fn render_transforms_section(&mut self, ui: &mut egui::Ui) {

@@ -14,7 +14,7 @@ mod inventory_manage;
 pub mod script_run;
 mod inventory_online;
 mod trust_window;
-mod inventory_preview;
+pub(crate) mod inventory_preview;
 mod server_previews;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod preview_export;
@@ -22,6 +22,7 @@ mod inventory_view;
 pub mod picker;
 pub mod fractal_gallery;
 mod help;
+pub mod start;
 pub mod login_dialog;
 pub mod save_online_dialog;
 pub mod histogram;
@@ -39,7 +40,7 @@ mod panel_viewer;
 /// panning internally). Re-exported for the keyboard handler.
 mod paths_panel;
 mod performance;
-mod random_generator;
+pub mod random_generator;
 pub mod response;
 mod settings;
 mod lighting_panel;
@@ -948,7 +949,8 @@ pub struct EguiLayer {
 
     // Random generator panel state
     random_generator_panel: Option<random_generator::RandomGeneratorPanel>,
-    generated_flame: Option<crate::scene::randomize::RandomFlame>,
+    generate_request: Option<random_generator::GenerateRequest>,
+    start_action: Option<start::StartAction>,
     generated_batch: Option<Vec<crate::config::FractalConfig>>,
     /// Config produced by the Scripts panel, applied as one undo step.
     script_generated: Option<crate::config::FractalConfig>,
@@ -1144,7 +1146,8 @@ impl EguiLayer {
             random_generator_panel: None,
             allocated_textures: std::collections::HashSet::new(),
             textures_to_free: Vec::new(),
-            generated_flame: None,
+            generate_request: None,
+            start_action: None,
             generated_batch: None,
             script_generated: None,
             script_animation: None,
@@ -1593,6 +1596,7 @@ impl EguiLayer {
         let mut open_triangle_editor = false;
         let mut open_preset_library = false;
         let mut open_random_generator = false;
+        let mut open_shortcuts = false;
         let mut open_rhai_editor = false;
         let mut open_lighting_panel = false;
 
@@ -1904,7 +1908,6 @@ impl EguiLayer {
                         open_palette_editor: &mut open_palette_editor,
                         open_palette_library: &mut open_palette_library,
                         open_triangle_editor: &mut open_triangle_editor,
-                        open_preset_library: &mut open_preset_library,
                         open_random_generator: &mut open_random_generator,
                         open_rhai_editor: &mut open_rhai_editor,
                         open_lighting_panel: &mut open_lighting_panel,
@@ -2015,7 +2018,9 @@ impl EguiLayer {
                         random_generator_panel: &mut self.random_generator_panel,
                         script_generated: &mut self.script_generated,
                         script_animation: &mut self.script_animation,
-                        generated_flame: &mut self.generated_flame,
+                        generate_request: &mut self.generate_request,
+                        start_action: &mut self.start_action,
+                        open_shortcuts: &mut open_shortcuts,
                         generated_batch: &mut self.generated_batch,
 
                         // Fractal browser panel state
@@ -2069,8 +2074,8 @@ impl EguiLayer {
             // fetches that install (and update) variations and effects.
             // A panel asked to show the Catalog somewhere (its online
             // section moved there).
-            if let Some((family, place, select)) = inventory::take_open() {
-                self.inventory_panel.open_at(family, place, select);
+            if let Some(open) = inventory::take_open() {
+                self.inventory_panel.open_at(open);
                 open_catalog = true;
             }
 
@@ -2740,7 +2745,8 @@ impl EguiLayer {
         let loaded_api_flame_animations = std::mem::take(&mut self.loaded_api_flame_animations);
 
         // Take generated flame from random generator panel
-        let generated_flame = self.generated_flame.take();
+        let generate_request = self.generate_request.take();
+        let start_action = self.start_action.take();
         let script_generated = self.script_generated.take();
         let script_animation = self.script_animation.take();
         let generated_batch = self.generated_batch.take();
@@ -2797,7 +2803,9 @@ impl EguiLayer {
             animation_seek_drag_stopped,
             word_solo,
             word_split,
-            generated_flame,
+            generate_request,
+            start_action,
+            open_shortcuts,
             script_generated,
             script_animation,
             generated_batch,

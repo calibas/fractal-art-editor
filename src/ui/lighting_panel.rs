@@ -139,6 +139,13 @@ impl Rig {
     }
 }
 
+/// Set `changes` on the rig, one undo step, taking an untouched rig over
+/// with them as the panel's own rows do (the Start panel's Relight).
+pub(super) fn set_rig(config_manager: &mut ConfigManager, changes: Vec<(ConfigPath, ConfigValue)>, description: &str) {
+    let config = config_manager.active_config().clone();
+    Rig::of(&config, crate::camera::gesture::view_kind(&config)).set_many(config_manager, changes, description);
+}
+
 /// The four lights.
 fn lights(ui: &mut egui::Ui, config_manager: &mut ConfigManager, config: &FractalConfig, view: ViewKind, rig: &Rig) {
     if rig.untouched() {

@@ -97,6 +97,7 @@ pub struct UiResponse {
     pub open_triangle_editor: bool,
     pub open_preset_library: bool,
     pub open_random_generator: bool,
+    pub open_shortcuts: bool,
     /// Open the Formula Editor, which a panel just gave a formula to.
     pub open_rhai_editor: bool,
     /// Open the Lighting panel (the View panel's button).
@@ -148,10 +149,10 @@ pub struct UiResponse {
     /// has not split yet (applies to the renderer, not the config).
     pub word_split: Option<Vec<u32>>,
 
-    // Generated flame from random generator panel (single). Carries the
-    // scene render settings (render_mode/perspective) alongside the flame
-    // since those are config-level (v3).
-    pub generated_flame: Option<crate::scene::randomize::RandomFlame>,
+    /// The Random Generator's Generate: its settings, one flame or a batch.
+    pub generate_request: Option<super::random_generator::GenerateRequest>,
+    /// What the Start panel asked for (`ui::start`; done by `app::start`).
+    pub start_action: Option<super::start::StartAction>,
 
     // Generated batch of configs from random generator (opens in File Browser)
     pub generated_batch: Option<Vec<crate::config::FractalConfig>>,
@@ -279,6 +280,7 @@ impl Default for UiResponse {
             open_triangle_editor: false,
             open_preset_library: false,
             open_random_generator: false,
+            open_shortcuts: false,
             open_rhai_editor: false,
             open_lighting_panel: false,
             fractal_viewport_size: None,
@@ -293,7 +295,8 @@ impl Default for UiResponse {
             animation_seek_drag_stopped: false,
             word_solo: None,
             word_split: None,
-            generated_flame: None,
+            generate_request: None,
+            start_action: None,
             generated_batch: None,
             script_generated: None,
             script_animation: None,

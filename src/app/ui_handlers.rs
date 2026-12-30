@@ -443,55 +443,22 @@ impl App {
         }
     }
 
-    /// Handle random flame generation
+    /// The Start panel's requests, File > Random Flame and the Random
+    /// Generator (`app::start`).
     fn handle_random_flame(&mut self, ui_response: &UiResponse) {
         if ui_response.random_flame_requested {
-            let random_flame = crate::scene::randomize::generate_random_flame();
-
-            // Create a new config with the random flame
-            let mut new_config = FractalConfig::default();
-            new_config.flame = random_flame;
-
-            // Use a random palette from the library
-            if self.palette_library.len() > 0 {
-                let palette_idx = rand::random_range(0..self.palette_library.len());
-                if let Some(palette) = self.palette_library.get(palette_idx) {
-                    new_config.palette = palette.clone();
-                }
-            }
-
-            // Load the random config with undo support
-            // (passing None clears api_state — this is a new local flame)
-            if let Err(e) = self.load_config_with_undo(new_config, "history.action.random_flame".to_string(), None) {
-                eprintln!("Failed to load random flame: {}", e);
-            }
+            self.random_flame();
+        }
+        if let Some(action) = ui_response.start_action {
+            self.handle_start_action(action);
+        }
+        if let Some(request) = &ui_response.generate_request {
+            self.handle_generate(request);
         }
     }
 
-    /// Handle generated flame from Random Generator panel (single)
+    /// Load what a script made
     fn handle_generated_flame(&mut self, ui_response: &UiResponse) {
-        if let Some(ref bundle) = ui_response.generated_flame {
-            // Create a new config with the generated flame + its scene render
-            // settings (render_mode/perspective are config-level since v3).
-            let mut new_config = FractalConfig::default();
-            new_config.flame = bundle.flame.clone();
-            new_config.render_mode = bundle.render_mode;
-            new_config.perspective_strength = bundle.perspective_strength;
-
-            // Use a random palette from the library
-            if self.palette_library.len() > 0 {
-                let palette_idx = rand::random_range(0..self.palette_library.len());
-                if let Some(palette) = self.palette_library.get(palette_idx) {
-                    new_config.palette = palette.clone();
-                }
-            }
-
-            // Load the generated config with undo support
-            if let Err(e) = self.load_config_with_undo(new_config, "history.action.random_flame".to_string(), None) {
-                eprintln!("Failed to load generated flame: {}", e);
-            }
-        }
-
         // A script produced a whole config (it may set any field), so it
         // loads wholesale rather than being folded into a default.
         if let Some(ref config) = ui_response.script_generated {
@@ -519,7 +486,7 @@ impl App {
             log::info!("Loaded scripted animation: {duration:.3}s, {tracks} track(s)");
         }
 
-        // Handle generated batch from Random Generator panel
+        // A batch a script made
         // Configs are already self-contained with palettes embedded
         if let Some(ref configs) = ui_response.generated_batch {
             if !configs.is_empty() {
@@ -1143,6 +1110,10 @@ impl App {
             use crate::ui::workspace::PanelType;
             let ctx = &self.egui_layer.ctx;
             self.workspace.open_panel(PanelType::RandomGenerator, ctx);
+        }
+        if ui_response.open_shortcuts {
+            let ctx = &self.egui_layer.ctx;
+            self.workspace.open_panel(crate::ui::workspace::PanelType::KeyboardShortcuts, ctx);
         }
         if ui_response.open_rhai_editor {
             use crate::ui::workspace::PanelType;
