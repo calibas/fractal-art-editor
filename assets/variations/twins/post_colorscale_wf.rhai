@@ -17,27 +17,27 @@ const PARAMS = #{
     scale_x: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale X",
-        hint: "X scale: `p.x · (1 + w · scale_x)`.",
+        hint: "Stretches the picture along X. 0 leaves it alone.",
     },
     scale_y: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale Y",
-        hint: "Y scale.",
+        hint: "Stretches the picture along Y. 0 leaves it alone.",
     },
     scale_z: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Scale Z",
-        hint: "Color-register → Z coupling: `dz = *vc · scale_z · w + offset_z`.",
+        hint: "How much the color lifts points along Z.",
     },
     offset_z: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Offset Z",
-        hint: "Constant Z bump.",
+        hint: "Moves the picture along Z.",
     },
     reset_z: #{
         value: 0.0, min: 0.0, max: 1.0, free: true,
         caption: "Reset Z",
-        hint: "When > 0, output Z = `dz`; otherwise output Z = `p.z + dz`.",
+        hint: "Above 0, the color alone sets the height instead of adding to it.",
     },
 };
 

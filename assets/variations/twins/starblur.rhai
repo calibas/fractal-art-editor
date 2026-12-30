@@ -11,12 +11,12 @@ const PARAMS = #{
     power: #{
         value: 5, min: 2, max: 50,
         caption: "Power",
-        hint: "Number of star points.",
+        hint: "How many points the star has.",
     },
     range: #{
         value: 0.40162283, min: 0.0, max: 1.0, free: true,
         caption: "Range",
-        hint: "Inner-vertex radius — 0 gives a circle (no points), 1 gives sharp points.",
+        hint: "How far in the star's inner corners sit. 0 is a circle, 1 gives sharp points.",
     },
 };
 

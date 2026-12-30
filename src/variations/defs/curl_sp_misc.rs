@@ -42,12 +42,12 @@ pub static CURL_SP: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsTransform, Feature::AlwaysZ],
     parameters: &[
-        param!("pow", "Power", unlimited_float, 1.0, -10.0, 10.0, "Sign-preserving power exponent applied to each input axis."),
-        param!("c1", "C1", unlimited_float, -0.01, -10.0, 10.0, "Linear-term coefficient in the curl warp."),
-        param!("c2", "C2", unlimited_float, 0.03, -10.0, 10.0, "Quadratic-term coefficient in the curl warp."),
-        param!("sx", "SX", unlimited_float, 0.0, -10.0, 10.0, "Spread function exponent for the X component."),
-        param!("sy", "SY", unlimited_float, 0.0, -10.0, 10.0, "Spread function exponent for the Y component."),
-        param!("dc", "DC", unlimited_float, 0.0, -10.0, 10.0, "Color drift amount. Preserved as a parameter for preset compatibility, but the actual color write was dropped during the port (see module header)."),
+        param!("pow", "Power", unlimited_float, 1.0, -10.0, 10.0, "How strongly points are bent before the curl."),
+        param!("c1", "C1", unlimited_float, -0.01, -10.0, 10.0, "How strongly the curl pulls."),
+        param!("c2", "C2", unlimited_float, 0.03, -10.0, 10.0, "How strongly the curl bends."),
+        param!("sx", "SX", unlimited_float, 0.0, -10.0, 10.0, "How far the result spreads along X."),
+        param!("sy", "SY", unlimited_float, 0.0, -10.0, 10.0, "How far the result spreads along Y."),
+        param!("dc", "DC", unlimited_float, 0.0, -10.0, 10.0, "Does nothing. Kept so old flames load."),
     ],
     // 4 derived values at slots 6..10:
     //   6: power      (clamped to ≥ ε)

@@ -12,12 +12,12 @@ const PARAMS = #{
     base: #{
         value: 1.0, min: 1.0e-6, max: 100.0, free: true, exponential: false,
         caption: "Base",
-        hint: "Logarithm base. Larger values compress the output, smaller values stretch it. Mirrors the basic Log variation's `base`.",
+        hint: "The logarithm's base. Larger shrinks the picture, smaller spreads it out.",
     },
     fix_period: #{
         value: 1.0, min: 0.0, max: 10.0, free: true,
         caption: "Fix Period",
-        hint: "Step of the random vertical shift added each iteration, in multiples of π; 0 or below acts as 1 (a step of π). Higher = more striping.",
+        hint: "How far points jump up or down each step, in multiples of π. Higher gives more stripes; 0 counts as 1.",
     },
 };
 

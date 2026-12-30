@@ -22,32 +22,32 @@ const PARAMS = #{
     a_re: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "A (real)",
-        hint: "Real part of the first complex parameter. Interpretation depends on `recipe`: trace of generator A (recipes 0 GRANDMA, 2 JORGENSEN), Maskit's μ parameter (1, 5, 6), or Riley's c parameter (3, 4).",
+        hint: "The main shape control: the real part of A. What it changes depends on the recipe.",
     },
     a_im: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "A (imag)",
-        hint: "Imaginary part of the first complex parameter. See `a_re` for recipe-dependent role.",
+        hint: "The main shape control, the other way: the imaginary part of A.",
     },
     b_re: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "B (real)",
-        hint: "Real part of the second complex parameter. Interpretation depends on `recipe`: trace of generator B (0, 2), `b1` translation coefficient (4, 5), the `n` in Leys' `2·cos(π/n)` formula (6). Unused in recipes 1 (MASKIT_MU) and 3 (RILEY) — those have a hardcoded `b = 2`.",
+        hint: "The second shape control: the real part of B. Maskit Mu and Riley do not use it.",
     },
     b_im: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "B (imag)",
-        hint: "Imaginary part of the second complex parameter. See `b_re` for recipe-dependent role.",
+        hint: "The second shape control, the other way: the imaginary part of B. Maskit Mu and Riley do not use it.",
     },
     recipe: #{
         value: 0, choices: ["Grandma", "Maskit Mu", "Jorgensen", "Riley", "Riley+", "Maskit+", "Maskit-Leys"],
         caption: "Recipe",
-        hint: "Generator-pair construction recipe. Grandma is the parabolic commutator from *Indra's Pearls* Ch. 6. Maskit Mu is the Maskit slice (single complex μ). Jorgensen uses Troels Jørgensen's trace-based parameterization. Riley uses Robert Riley's single complex c. The `+` variants add an extra `b1`. Maskit-Leys is Jos Leys' n-fold variant.",
+        hint: "How A and B make the pattern. Each recipe covers a different family of shapes; Grandma is the classic from Indra's Pearls.",
     },
     avoid_reversal: #{
         value: true,
         caption: "Avoid Reversal",
-        hint: "When on, the next-matrix pick excludes the inverse of the previous matrix (no `aA`, `Aa`, `bB`, or `Bb` cancellations), so the trajectory drifts through the limit set instead of bouncing back-and-forth on a small subset. When off, all four matrices are equally likely each iteration.",
+        hint: "Never undoes the step just taken, which spreads the points more evenly. Off, all four moves are equally likely.",
     },
 };
 

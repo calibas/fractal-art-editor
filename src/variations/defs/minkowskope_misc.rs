@@ -43,12 +43,12 @@ pub static MINKOWSKOPE: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("separation", "Separation", unlimited_float, 0.5, -10.0, 10.0, "Vertical offset of the band threshold."),
-        param!("frequencyx", "Frequency X", unlimited_float, 1.5, -10.0, 10.0, "X-axis Minkowski-cosine frequency (multiplied by 0.5 internally). Negative values enable the `alt_wave` variant."),
-        param!("frequencyy", "Frequency Y", unlimited_float, 1.0, -10.0, 10.0, "Y-axis Minkowski-sine frequency for the perturbation term (multiplied by 0.5 internally)."),
-        param!("amplitude", "Amplitude", unlimited_float, 0.5, -10.0, 10.0, "Wave amplitude."),
-        param!("perturbation", "Perturbation", unlimited_float, 0.3, -10.0, 10.0, "Magnitude of the Y-driven X-perturbation."),
-        param!("damping", "Damping", unlimited_float, 0.0, -10.0, 10.0, "Exponential damping rate. Near-zero disables the damping term."),
+        param!("separation", "Separation", unlimited_float, 0.5, -10.0, 10.0, "How far apart the two halves are."),
+        param!("frequencyx", "Frequency X", unlimited_float, 1.5, -10.0, 10.0, "How many waves there are along X. Negative values give another kind of wave."),
+        param!("frequencyy", "Frequency Y", unlimited_float, 1.0, -10.0, 10.0, "How many waves there are along Y."),
+        param!("amplitude", "Amplitude", unlimited_float, 0.5, -10.0, 10.0, "How high the waves are."),
+        param!("perturbation", "Perturbation", unlimited_float, 0.3, -10.0, 10.0, "How strongly the picture is distorted along X."),
+        param!("damping", "Damping", unlimited_float, 0.0, -10.0, 10.0, "How quickly the waves die out. 0 never does."),
     ],
     // 2 derived values at slots 6..8: tpf, tpf2
     init_param_count: 2,

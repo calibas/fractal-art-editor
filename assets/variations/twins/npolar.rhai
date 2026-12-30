@@ -9,12 +9,12 @@ const PARAMS = #{
     parity: #{
         value: 0, min: -100, max: 100,
         caption: "Parity",
-        hint: "Parity selector. `|parity| mod 2` chooses the branch (even = log-polar mid-step, odd = cartesian); the value itself also flips the sign of the even-branch's radial magnitude.",
+        hint: "Switches between two shapes: even numbers use angle and distance, odd ones X and Y. Its sign flips the even shape.",
     },
     n: #{
         value: 1, min: -100, max: 100,
         caption: "N",
-        hint: "Angular branch count. 0 is forced to 1 internally; negative values use `|n|` branches.",
+        hint: "How many arms there are. 0 counts as 1.",
     },
 };
 

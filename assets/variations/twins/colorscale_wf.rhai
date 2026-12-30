@@ -13,27 +13,27 @@ const PARAMS = #{
     scale_x: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale X",
-        hint: "X output scale: contribution to result.x is `w · scale_x · p.x`.",
+        hint: "How wide the picture is.",
     },
     scale_y: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale Y",
-        hint: "Y output scale.",
+        hint: "How tall the picture is.",
     },
     scale_z: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Scale Z",
-        hint: "Color-register → Z coupling multiplier in `dz = *vc · scale_z · w + offset_z`.",
+        hint: "How much the color lifts points along Z.",
     },
     offset_z: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Offset Z",
-        hint: "Constant Z bump added after the color-derived term.",
+        hint: "Moves the picture along Z.",
     },
     reset_z: #{
         value: 0.0, min: 0.0, max: 1.0, free: true,
         caption: "Reset Z",
-        hint: "Upstream uses this to override Z when > 0 instead of accumulating; this port always accumulates (see file header).",
+        hint: "Does nothing here. Kept so old flames load.",
     },
 };
 

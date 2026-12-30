@@ -11,12 +11,12 @@ const PARAMS = #{
     x: #{
         value: 1.0, min: 0.01, max: 5.0, free: true,
         caption: "X",
-        hint: "Wedge width. Controls how many sectors the fan is split into.",
+        hint: "How wide the slices of the fan are.",
     },
     y: #{
         value: 0.0, min: -5.0, max: 5.0, free: true, type: "radians",
         caption: "Y",
-        hint: "Shifts where the fan's wedges are cut, around the origin. The points are not rotated.",
+        hint: "Moves where the fan is cut.",
     },
 };
 

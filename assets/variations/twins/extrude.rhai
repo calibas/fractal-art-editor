@@ -12,7 +12,7 @@ const PARAMS = #{
     root_face: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Root Face",
-        hint: "Probability threshold for the `root face` branch — values below it set Z to the (clamped) weight; values above set Z to `weight · rand`.",
+        hint: "How many points go to the base instead of being spread through the height.",
     },
 };
 

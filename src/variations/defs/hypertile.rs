@@ -81,9 +81,9 @@ pub static HYPERTILE: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("p", "P", int, 3.0, 3.0, 50.0, "First Schläfli symbol — number of sides per tile (3 = triangle, 4 = square, 5 = pentagon, etc.)."),
-        param!("q", "Q", int, 7.0, 3.0, 50.0, "Second Schläfli symbol — number of tiles meeting at each vertex. For a valid hyperbolic tiling, `(p − 2)(q − 2) > 4`."),
-        param!("n", "N", int, 1.0, 0.0, 50.0, "Index of which tile to target — deterministic tile selector."),
+        param!("p", "P", int, 3.0, 3.0, 50.0, "How many sides each tile has."),
+        param!("q", "Q", int, 7.0, 3.0, 50.0, "How many tiles meet at each corner. (P − 2) × (Q − 2) must be more than 4."),
+        param!("n", "N", int, 1.0, 0.0, 50.0, "Which neighboring tile points move to."),
     ],
     // 2 derived values at slots 3..5:
     //   3: re   r * cos(n * pa)
@@ -172,8 +172,8 @@ pub static HYPERTILE1: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("p", "P", int, 3.0, 3.0, 50.0, "First Schläfli symbol — number of sides per tile (3 = triangle, 4 = square, 5 = pentagon, etc.)."),
-        param!("q", "Q", int, 7.0, 3.0, 50.0, "Second Schläfli symbol — number of tiles meeting at each vertex. For a valid hyperbolic tiling, `(p − 2)(q − 2) > 4`."),
+        param!("p", "P", int, 3.0, 3.0, 50.0, "How many sides each tile has."),
+        param!("q", "Q", int, 7.0, 3.0, 50.0, "How many tiles meet at each corner. (P − 2) × (Q − 2) must be more than 4."),
     ],
     // 2 derived values at slots 2..4:
     //   2: pa   2π / p
@@ -282,8 +282,8 @@ pub static HYPERTILE2: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("p", "P", int, 3.0, 3.0, 50.0, "First Schläfli symbol — number of sides per tile (3 = triangle, 4 = square, 5 = pentagon, etc.)."),
-        param!("q", "Q", int, 7.0, 3.0, 50.0, "Second Schläfli symbol — number of tiles meeting at each vertex. For a valid hyperbolic tiling, `(p − 2)(q − 2) > 4`."),
+        param!("p", "P", int, 3.0, 3.0, 50.0, "How many sides each tile has."),
+        param!("q", "Q", int, 7.0, 3.0, 50.0, "How many tiles meet at each corner. (P − 2) × (Q − 2) must be more than 4."),
     ],
     // 2 derived values at slots 2..4: same as hypertile1.
     init_param_count: 2,
@@ -386,9 +386,9 @@ pub static HYPERTILE3D: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::AlwaysZ],
     parameters: &[
-        param!("p", "P", int, 3.0, 3.0, 50.0, "First Schläfli symbol — number of sides per tile (3 = triangle, 4 = square, 5 = pentagon, etc.)."),
-        param!("q", "Q", int, 7.0, 3.0, 50.0, "Second Schläfli symbol — number of tiles meeting at each vertex. For a valid hyperbolic tiling, `(p − 2)(q − 2) > 4`."),
-        param!("n", "N", int, 0.0, 0.0, 50.0, "Index of which tile to target — deterministic tile selector."),
+        param!("p", "P", int, 3.0, 3.0, 50.0, "How many sides each tile has."),
+        param!("q", "Q", int, 7.0, 3.0, 50.0, "How many tiles meet at each corner. (P − 2) × (Q − 2) must be more than 4."),
+        param!("n", "N", int, 0.0, 0.0, 50.0, "Which neighboring tile points move to."),
     ],
     // 8 derived values at slots 3..11:
     //   3: cx     r * cos(n*pa)
@@ -502,8 +502,8 @@ pub static HYPERTILE3D1: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::AlwaysZ],
     parameters: &[
-        param!("p", "P", int, 3.0, 3.0, 50.0, "First Schläfli symbol — number of sides per tile (3 = triangle, 4 = square, 5 = pentagon, etc.)."),
-        param!("q", "Q", int, 7.0, 3.0, 50.0, "Second Schläfli symbol — number of tiles meeting at each vertex. For a valid hyperbolic tiling, `(p − 2)(q − 2) > 4`."),
+        param!("p", "P", int, 3.0, 3.0, 50.0, "How many sides each tile has."),
+        param!("q", "Q", int, 7.0, 3.0, 50.0, "How many tiles meet at each corner. (P − 2) × (Q − 2) must be more than 4."),
     ],
     // 4 derived values at slots 2..6:
     //   2: pa
@@ -622,8 +622,8 @@ pub static HYPERTILE3D2: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::AlwaysZ],
     parameters: &[
-        param!("p", "P", int, 3.0, 3.0, 50.0, "First Schläfli symbol — number of sides per tile (3 = triangle, 4 = square, 5 = pentagon, etc.)."),
-        param!("q", "Q", int, 7.0, 3.0, 50.0, "Second Schläfli symbol — number of tiles meeting at each vertex. For a valid hyperbolic tiling, `(p − 2)(q − 2) > 4`."),
+        param!("p", "P", int, 3.0, 3.0, 50.0, "How many sides each tile has."),
+        param!("q", "Q", int, 7.0, 3.0, 50.0, "How many tiles meet at each corner. (P − 2) × (Q − 2) must be more than 4."),
     ],
     // 7 derived values at slots 2..9:
     //   2: pa

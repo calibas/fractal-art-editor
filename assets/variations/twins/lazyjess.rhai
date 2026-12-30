@@ -14,22 +14,22 @@ const PARAMS = #{
     n: #{
         value: 4, min: 2, max: 50,
         caption: "N",
-        hint: "Polygon vertex count. The n = 2 special case uses a line-segment test instead of a true polygon.",
+        hint: "How many corners the polygon has. 2 is a line.",
     },
     spin: #{
         value: 3.1415927, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Spin",
-        hint: "Rotation applied to points inside the N-gon.",
+        hint: "Turns the inside.",
     },
     space: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Space",
-        hint: "Radial nudge applied to points outside the N-gon (added to the radius, scaled inversely by `modulus`).",
+        hint: "How far points outside the shape are pushed away.",
     },
     corner: #{
         value: 1, min: 1, max: 50,
         caption: "Corner",
-        hint: "Which of the N corners to flip to when the post-rotation inside-test fails (1-based).",
+        hint: "Which corner points flip to when they leave the shape.",
     },
 };
 

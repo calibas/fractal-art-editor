@@ -10,62 +10,62 @@ const PARAMS = #{
     n: #{
         value: 3, min: 1, max: 8,
         caption: "N (Shell)",
-        hint: "Principal quantum number — the shell. Higher n = larger orbital with more radial node spheres.",
+        hint: "The size of the orbital. Higher is larger, with more hollow shells inside.",
     },
     l: #{
         value: 2, min: 0, max: 7,
         caption: "L (Subshell)",
-        hint: "Azimuthal quantum number — the subshell shape family: 0 = s (spheres), 1 = p (dumbbells), 2 = d, 3 = f, … Clamped to n − 1.",
+        hint: "The basic shape: 0 is a ball, 1 two lobes, 2 four, and so on. Always less than N.",
     },
     m: #{
         value: 0, min: -7, max: 7,
         caption: "M (Orientation)",
-        hint: "Magnetic quantum number, real form — selects the lobe orientation/count within the subshell (e.g. l = 2: m = 0 is the d_z² donut-and-lobes, ±1/±2 the four-leaf clovers). Clamped to ±l.",
+        hint: "How the lobes are arranged and turned. Try it with L at 2 or more; it stops at L either way.",
     },
     size: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Size",
-        hint: "Spatial scale. The Bohr radius is auto-fitted so the orbital's mean radius is ~0.75·size for every n.",
+        hint: "The size of the picture, about the same for every orbital.",
     },
     iso: #{
         value: 2.0, min: 0.2, max: 8.0,
         caption: "Iso Depth",
-        hint: "Isosurface level in decades below the orbital's peak density. Small values hug the density maxima (tight lobes); larger values inflate the shell outward and merge lobes.",
+        hint: "How much of the cloud the surface encloses. Small gives tight lobes; larger swells them until they join.",
     },
     slice_z: #{
         value: 0.0, min: -2.0, max: 2.0,
         caption: "Slice Z",
-        hint: "Slice position. 2D render mode: z of the planar cross-section. 3D mode with Slice Thickness > 0: center of the z-slab. Orbitals with a nodal plane at z = 0 (odd in z, e.g. p_z) are empty exactly there — nudge the slice or pick another m.",
+        hint: "Where the slice cuts through. If the picture is empty, move it a little: some orbitals have nothing at 0.",
     },
     slice_thickness: #{
         value: 0.0, min: 0.0, max: 2.0,
         caption: "Slice Thickness",
-        hint: "Slab thickness around Slice Z. 2D: 0 cuts an exact plane; > 0 samples each point's slice z within the slab (X-ray-style superposition). 3D: 0 disables slicing (full volume); > 0 confines the attractor to the slab.",
+        hint: "How thick the slice is. In 2D, 0 is a thin cut and more looks through it like an X-ray. In 3D, 0 shows everything.",
     },
     steps: #{
         value: 3, min: 1, max: 6,
         caption: "Steps",
-        hint: "Newton iterations toward the isosurface per call. 1 is soft and cloud-like; 3+ lands points crisply on the shell.",
+        hint: "How crisp the surface is. 1 is soft and cloudy, 3 or more is sharp.",
     },
     strength: #{
         value: 0.9, min: 0.0, max: 1.0,
         caption: "Strength",
-        hint: "Blend between the untouched input point (0) and the fully projected point (1). Lower values give the fuzzy electron-cloud look.",
+        hint: "How firmly points snap to the surface. Lower gives a fuzzy cloud, 1 is exact.",
     },
     jitter: #{
         value: 0.0, min: 0.0, max: 0.2,
         caption: "Jitter",
-        hint: "Isotropic random offset added after projection — shell thickness / probability-cloud grain. 0 keeps the isosurface razor thin.",
+        hint: "Scatters the points for a thicker, grainier cloud. 0 keeps the surface razor thin.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Distance", "Phase", "Depth"],
         caption: "Color Mode",
-        hint: "Direct-color source, applied through the transform's Direct Color slider. Distance: palette 1 on the shell fading away from it. Phase: the classic quantum-chemistry look — lobes colored by the sign of ψ, opposite phases at opposite palette ends. Depth: colors by the output z.",
+        hint: "What colors the orbital. Needs the transform's Direct Color above 0.\nDistance: How near a point is to the surface.\nPhase: Opposite lobes in opposite colors, as in chemistry books.\nDepth: The position along Z.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Color Scale",
-        hint: "Contrast for the direct-color modes: Distance falloff sharpness, Phase saturation.",
+        hint: "How strong the contrast of the colors is.",
     },
 };
 

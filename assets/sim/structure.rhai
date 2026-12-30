@@ -8,15 +8,15 @@
 const PARAMS = #{
     mode: #{
         value: 0, choices: ["Orientation", "Coherence", "Energy"], caption: "Draw",
-        hint: "Orientation colors by the direction lines run (half a turn is the palette once), bright where the structure is strong. Coherence is how line-like each place is, 0 to 1. Energy is how much the field varies there at all.",
+        hint: "What the colors show.\nOrientation: The direction the lines run, bright where they are clear.\nCoherence: How line-like each place is.\nEnergy: How much the pattern varies there.",
     },
     scale: #{
         value: 4.0, min: 0.1, max: 100.0, caption: "Scale",
-        hint: "Multiplies the strength (the square root of the energy) before it becomes brightness in Orientation mode, or the palette position in Energy mode.",
+        hint: "How strongly the structure shows: its brightness, or its color for Energy.",
     },
     rotate: #{
         value: 0.0, min: 0.0, max: 1.0, caption: "Rotate",
-        hint: "Turns which orientation lands at the start of the palette, as a fraction of a half turn.",
+        hint: "Turns the colors around the circle of directions.",
     },
 };
 const INFO = #{

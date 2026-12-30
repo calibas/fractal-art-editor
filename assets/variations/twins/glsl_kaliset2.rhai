@@ -18,57 +18,57 @@ const PARAMS = #{
     density_pixels: #{
         value: 1000000, min: 100, max: 10000000, free: true,
         caption: "Density Pixels",
-        hint: "Discrete grid resolution. See module-level doc.",
+        hint: "How fine the picture is. Lower shows square pixels.",
     },
     seed: #{
         value: 5000, min: 0, max: 10000, free: true,
         caption: "Seed",
-        hint: "JWildfire CPU-only — set `time` directly.",
+        hint: "Does nothing here. Set Time instead. Kept so JWildfire flames load.",
     },
     time: #{
         value: 85.5, min: -10000.0, max: 10000.0, free: true,
         caption: "Time",
-        hint: "Animation parameter. Drives the per-step Y shift via `2 + 2 · sin(0.03 · time)`.",
+        hint: "Moves the pattern.",
     },
     n_iters: #{
         value: 100, min: 1, max: 100, free: true,
         caption: "N",
-        hint: "Inner iteration count. **GPU-clamped to ≤ 100.**",
+        hint: "How detailed the pattern is. Higher is slower. Above 100 acts as 100.",
     },
     radio: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Radio",
-        hint: "Inversion radius squared (`rad²` in the cpp). Points outside this radius get folded inward via `r² → rad²/r²`. JWildfire calls this 'radio'; we keep the name for round-trip.",
+        hint: "The size of the circle that points are folded into.",
     },
     shift_x: #{
         value: -0.356, min: -5.0, max: 5.0, free: true, type: "turns",
         caption: "Shift X",
-        hint: "Rotation angle. Small values produce slow rotation; 360° = a full revolution per step. Despite the name 'Shift', this is angular, not linear.",
+        hint: "How far each step turns. It is called Shift in JWildfire.",
     },
     shift_y: #{
         value: 0.686, min: -5.0, max: 5.0, free: true,
         caption: "Shift Y",
-        hint: "Zoom scale: actual per-step zoom is `2 + 5 · shift_y`. JWildfire reuses the 'Shift' label.",
+        hint: "How much each step zooms. It is called Shift in JWildfire.",
     },
     fr: #{
         value: 1.8, min: -10.0, max: 10.0, free: true,
         caption: "Red Fac.",
-        hint: "Red-channel frequency multiplier on the final `col` value: `red = cos(col · fr)`.",
+        hint: "How fast the red changes across the pattern.",
     },
     fg: #{
         value: 1.9, min: -10.0, max: 10.0, free: true,
         caption: "Green Fac.",
-        hint: "Green-channel frequency.",
+        hint: "How fast the green changes across the pattern.",
     },
     fb: #{
         value: 2.2, min: -10.0, max: 10.0, free: true,
         caption: "Blue Fac.",
-        hint: "Blue-channel frequency.",
+        hint: "How fast the blue changes across the pattern.",
     },
     gradient: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Gradient",
-        hint: "JWildfire color output mode. **Only mode 0 honored.**",
+        hint: "Does nothing here. Kept so JWildfire flames load.",
     },
 };
 

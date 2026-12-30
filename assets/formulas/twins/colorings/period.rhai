@@ -6,12 +6,12 @@ const PARAMS = #{
     scale: #{
         value: 0.1, min: 0.000001, max: 1.0, exponential: true,
         caption: "Period scale",
-        hint: "Palette distance per unit of detected cycle length.",
+        hint: "How fast the palette moves with the length of the cycle.",
     },
     escape_scale: #{
         value: 0.02, min: 0.0, max: 1.0,
         caption: "Escape scale",
-        hint: "Palette distance per iteration for pixels that escape instead of cycling.",
+        hint: "How fast the palette moves for points that escape instead of cycling.",
     },
 };
 

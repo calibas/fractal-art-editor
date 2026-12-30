@@ -12,12 +12,12 @@ const PARAMS = #{
     x: #{
         value: 0.2, min: -10.0, max: 10.0, free: true,
         caption: "X",
-        hint: "X-axis half-width — points outside ±x get mod-wrapped back inside.",
+        hint: "Half the width along X. Points outside wrap around to the other side.",
     },
     y: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Y",
-        hint: "Y-axis half-width.",
+        hint: "Half the height along Y. Points outside wrap around to the other side.",
     },
 };
 

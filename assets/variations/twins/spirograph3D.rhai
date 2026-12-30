@@ -9,42 +9,42 @@ const PARAMS = #{
     a: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Outer wheel radius.",
+        hint: "The size of the outer wheel.",
     },
     b: #{
         value: -0.3, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "Inner wheel radius (signed; negative produces an internal spirograph).",
+        hint: "The size of the inner wheel. Negative values roll it inside the outer one.",
     },
     c: #{
         value: 0.4, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "Pen-arm length.",
+        hint: "How far the pen is from the wheel's center.",
     },
     tmin: #{
         value: 0.0, min: -1000.0, max: 1000.0, free: true,
         caption: "T Min",
-        hint: "Minimum value of the random parameter `t`.",
+        hint: "Where the curve starts.",
     },
     tmax: #{
         value: 1000.0, min: -10000.0, max: 10000.0, free: true,
         caption: "T Max",
-        hint: "Maximum value of the random parameter `t`.",
+        hint: "Where the curve ends.",
     },
     width: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Width",
-        hint: "Per-axis jitter magnitude (interpretation depends on `mode`).",
+        hint: "How thick the line is.",
     },
     mode: #{
         value: 0, choices: ["Uniform", "Phased Sin", "Independent", "Gaussian", "X Only"],
         caption: "Mode",
-        hint: "Random jitter pattern applied to the width offset.",
+        hint: "How the line is thickened.\nUniform: Evenly.\nPhased Sin: In waves.\nIndependent: Separately along X and Y.\nGaussian: Softly, densest in the middle.\nX Only: Along X alone.",
     },
     direct_color: #{
         value: false,
         caption: "Direct Color",
-        hint: "When on, writes `fmod(t / 2π, 1)` to the color register so the palette follows the curve parameter `t`. Visible color requires the transform's Direct Color slider > 0.",
+        hint: "Colors along the curve. Needs the transform's Direct Color above 0.",
     },
 };
 

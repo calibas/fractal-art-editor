@@ -4,7 +4,7 @@
 // and Julia toggle still drive it.
 
 const PARAMS = #{
-    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "The squared radius past which a pixel has escaped" },
+    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "How far a point may go before it has escaped. Raise it for smoother colors." },
 };
 
 const INFO = #{ title: "Mandelbrot", description: "The classic: `z -> z^2 + c`, the points c whose orbit from 0 stays bounded. On the Julia plane the pixel starts the orbit and c is held.", center: complex(0.0, 0.0), maxiter: 512 };

@@ -11,32 +11,32 @@ const PARAMS = #{
     radius: #{
         value: 1.0, min: -5.0, max: 5.0, free: true,
         caption: "Radius",
-        hint: "Main Glynn-set inversion radius.",
+        hint: "The size of the main circle.",
     },
     radius1: #{
         value: 0.1, min: -5.0, max: 5.0, free: true,
         caption: "Radius 1",
-        hint: "Offset-circle radius for the generator.",
+        hint: "The size of the small circle.",
     },
     phi1: #{
         value: 110.0, min: -360.0, max: 360.0, free: true, type: "angle",
         caption: "Phi 1",
-        hint: "Angular position of the offset circle (degrees).",
+        hint: "Where the small circle sits around the large one.",
     },
     thickness: #{
         value: 0.1, min: 0.0, max: 1.0,
         caption: "Thickness",
-        hint: "Circle thickness — fraction of the radius (0 = points on the boundary, 1 = filled disc).",
+        hint: "How thick the ring is: 0 is a thin line, 1 a full disc.",
     },
     pow: #{
         value: 1.5, min: -10.0, max: 10.0, free: true,
         caption: "Pow",
-        hint: "Power for the contrast probability — higher concentrates points near the boundary.",
+        hint: "How strongly points gather at the edge.",
     },
     contrast: #{
         value: 0.5, min: 0.0, max: 1.0,
         caption: "Contrast",
-        hint: "Probability scaling for the inversion-vs-pass-through branch.",
+        hint: "How many points outside the circle are bent. Higher bends more.",
     },
 };
 

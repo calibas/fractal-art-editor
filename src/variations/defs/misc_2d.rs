@@ -46,8 +46,8 @@ pub static SPLIT: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("xsize", "X size", unlimited_float, 0.4, -10.0, 10.0, "X-axis frequency of the mirror-flip cosine."),
-        param!("ysize", "Y size", unlimited_float, 0.6, -10.0, 10.0, "Y-axis frequency of the mirror-flip cosine."),
+        param!("xsize", "X size", unlimited_float, 0.4, -10.0, 10.0, "How narrow the mirrored stripes along X are."),
+        param!("ysize", "Y size", unlimited_float, 0.6, -10.0, 10.0, "How narrow the mirrored stripes along Y are."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -103,8 +103,8 @@ pub static SQUIRREL: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::Replace],
     parameters: &[
-        param!("a", "A", unlimited_float, 1.0, -10.0, 10.0, "X² weight in the radius term."),
-        param!("b", "B", unlimited_float, 1.0, -10.0, 10.0, "Y² weight in the radius term."),
+        param!("a", "A", unlimited_float, 1.0, -10.0, 10.0, "How much X counts in the distance from the center."),
+        param!("b", "B", unlimited_float, 1.0, -10.0, 10.0, "How much Y counts in the distance from the center."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -153,8 +153,8 @@ pub static STRIPES: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("space", "Space", unlimited_float, 0.2, -5.0, 5.0, "Compression factor for X within each stripe — 1 collapses to integer values, 0 disables compression."),
-        param!("warp", "Warp", unlimited_float, 0.6, -5.0, 5.0, "Parabolic Y-bend amplitude as a function of local stripe offset."),
+        param!("space", "Space", unlimited_float, 0.2, -5.0, 5.0, "How much X is squeezed inside each stripe. 0 is not at all, 1 leaves only thin lines."),
+        param!("warp", "Warp", unlimited_float, 0.6, -5.0, 5.0, "How far each stripe is bent."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -209,9 +209,9 @@ pub static SHIFT: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("shift_x", "Shift X", unlimited_float, 0.0, -10.0, 10.0, "X-axis shift amount (in the rotated frame)."),
-        param!("shift_y", "Shift Y", unlimited_float, 0.0, -10.0, 10.0, "Y-axis shift amount (in the rotated frame)."),
-        param!("angle", "Angle (deg)", angle, 0.0, "Rotation angle of the shift vector, in degrees."),
+        param!("shift_x", "Shift X", unlimited_float, 0.0, -10.0, 10.0, "How far points are moved along X, after the turn."),
+        param!("shift_y", "Shift Y", unlimited_float, 0.0, -10.0, 10.0, "How far points are moved along Y, after the turn."),
+        param!("angle", "Angle (deg)", angle, 0.0, "Which way points are moved."),
     ],
     // 2 derived values at slots 3..5:
     //   3: cos_ang
@@ -282,8 +282,8 @@ pub static PRESSURE_WAVE: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("x_freq", "X freq", unlimited_float, 1.0, -50.0, 50.0, "X-axis sine frequency. Amplitude scales as `1 / (2π·freq)`; 0 degenerates to `sin(x)`."),
-        param!("y_freq", "Y freq", unlimited_float, 1.0, -50.0, 50.0, "Y-axis sine frequency. Same scaling rule as x_freq."),
+        param!("x_freq", "X freq", unlimited_float, 1.0, -50.0, 50.0, "How closely the waves are packed along X."),
+        param!("y_freq", "Y freq", unlimited_float, 1.0, -50.0, 50.0, "How closely the waves are packed along Y."),
     ],
     // 4 derived values at slots 2..6:
     //   2: pwx   (x_freq · 2π,  or 1.0 if x_freq == 0)
@@ -357,8 +357,8 @@ pub static SPHERICALN: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("power", "Power", unlimited_float, 1.0, -50.0, 50.0, "Number of angular branches — `⌊|power|⌋` determines the spoke count, and each iteration picks one at random."),
-        param!("dist", "Distance", unlimited_float, 1.0, -10.0, 10.0, "Radial-power exponent — output radius is `1 / r^dist`. `dist = 1` reduces to a standard spherical inversion."),
+        param!("power", "Power", unlimited_float, 1.0, -50.0, 50.0, "How many spokes there are."),
+        param!("dist", "Distance", unlimited_float, 1.0, -10.0, 10.0, "How the distance from the center is turned inside out. 1 is a plain inversion."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -415,8 +415,8 @@ pub static SPLIGON: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("sides", "Sides", unlimited_float, 3.0, 1.0, 50.0, "Number of polygon spokes."),
-        param!("i", "I", unlimited_float, 1.0, -10.0, 10.0, "Spike angular offset — rotates the spike direction within its spoke sector."),
+        param!("sides", "Sides", unlimited_float, 3.0, 1.0, 50.0, "How many spokes there are."),
+        param!("i", "I", unlimited_float, 1.0, -10.0, 10.0, "Turns the spikes within their spokes."),
     ],
     // 3 derived values at slots 2..5:
     //   2: th   (sides / 2π)
@@ -494,7 +494,7 @@ pub static TILE_HLP: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::NeedsTransform],
     parameters: &[
-        param!("width", "Width", unlimited_float, 1.0, -10.0, 10.0, "Stripe width along X. Smaller width = more, narrower stripes."),
+        param!("width", "Width", unlimited_float, 1.0, -10.0, 10.0, "How wide the stripes are."),
     ],
     init_param_count: 0,
     wgsl_init: None,

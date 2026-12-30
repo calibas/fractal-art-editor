@@ -15,72 +15,72 @@ const PARAMS = #{
     density_pixels: #{
         value: 1000000, min: 100, max: 10000000, free: true,
         caption: "Density Pixels",
-        hint: "Discrete grid resolution. See module-level doc.",
+        hint: "How fine the picture is. Lower shows square pixels.",
     },
     seed: #{
         value: 10000, min: 0, max: 10000, free: true,
         caption: "Seed",
-        hint: "JWildfire CPU-only — set `time` directly.",
+        hint: "Does nothing here. Set Time instead. Kept so JWildfire flames load.",
     },
     time: #{
         value: 0.0, min: -10000.0, max: 10000.0, free: true,
         caption: "Time",
-        hint: "Animation parameter. Embedded into every perturbation step's sin/cos arguments.",
+        hint: "Moves the pattern.",
     },
     steps: #{
         value: 30, min: 1, max: 100, free: true,
         caption: "Steps",
-        hint: "Inner perturbation iteration count. **GPU-clamped to ≤ 100.** Higher = more swirling distortion.",
+        hint: "How swirled the pattern is. Higher is slower. Above 100 acts as 100.",
     },
     p1: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "p1",
-        hint: "Perturbation knob 1. Frequency multiplier on `p.y` in the X-update's sin term.",
+        hint: "How closely the swirls are packed along Y.",
     },
     p2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "p2",
-        hint: "Perturbation knob 2. Inverse-time scale (`time / (p2·i)`). p2 = 0 blows up — set away from 0.",
+        hint: "Changes how fast the pattern moves with Time. Keep it away from 0.",
     },
     p3: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "p3",
-        hint: "Perturbation knob 3. Frequency multiplier on `p.x` in the Y-update's cos term.",
+        hint: "How closely the swirls are packed along X.",
     },
     p4: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "p4",
-        hint: "Perturbation knob 4. Inverse-time scale in Y-update.",
+        hint: "Changes how fast the pattern moves with Time. Keep it away from 0.",
     },
     p5: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "p5",
-        hint: "Color formula knob 5. Final per-channel value uses `sin(p5 · p.x²)`.",
+        hint: "How closely the colors are packed along X.",
     },
     p6: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "p6",
-        hint: "Color formula knob 6. `sin(p6 · p.y²)`.",
+        hint: "How closely the colors are packed along Y.",
     },
     fr: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Red Fac.",
-        hint: "Red-channel final cosine frequency.",
+        hint: "How fast the red changes across the pattern.",
     },
     fg: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Green Fac.",
-        hint: "Green-channel frequency.",
+        hint: "How fast the green changes across the pattern.",
     },
     fb: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Blue Fac.",
-        hint: "Blue-channel frequency.",
+        hint: "How fast the blue changes across the pattern.",
     },
     gradient: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Gradient",
-        hint: "JWildfire color output mode. **Only mode 0 honored.**",
+        hint: "Does nothing here. Kept so JWildfire flames load.",
     },
 };
 

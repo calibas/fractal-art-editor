@@ -10,12 +10,12 @@ const PARAMS = #{
     c1: #{
         value: 1.0, min: -2.0, max: 2.0, free: true,
         caption: "C1",
-        hint: "Linear twist strength. Stronger = tighter curl around the center.",
+        hint: "How strongly the picture curls around the center.",
     },
     c2: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "C2",
-        hint: "Quadratic twist strength. Adds a second-order curl that grows away from the origin.",
+        hint: "How strongly the picture curls far from the center.",
     },
 };
 

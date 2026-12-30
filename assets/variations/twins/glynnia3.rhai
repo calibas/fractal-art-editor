@@ -12,22 +12,22 @@ const PARAMS = #{
     rscale: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "R scale",
-        hint: "Radial scaling on the input distance.",
+        hint: "How strongly the distance from the center counts.",
     },
     dscale: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "D scale",
-        hint: "Scaling on the `d = r + x` term used by both branches.",
+        hint: "How strongly the arms bend.",
     },
     rthresh: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "R threshold",
-        hint: "Radius threshold for the inside-vs-outside branch split.",
+        hint: "Where the inside ends and the outside begins.",
     },
     ythresh: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Y threshold",
-        hint: "Y threshold added to the branch condition — only points with `y > ythresh` take the outer branch.",
+        hint: "Points above this height go to the outer part.",
     },
 };
 

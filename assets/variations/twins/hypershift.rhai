@@ -12,12 +12,12 @@ const PARAMS = #{
     shift: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "Shift",
-        hint: "Horizontal shift applied after the first inversion. Also scales the overall transformation strength via `1 − shift²`.",
+        hint: "How far the picture is moved sideways, and how strong the effect is. Keep it below 1.",
     },
     stretch: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Stretch",
-        hint: "Y-axis stretching factor applied to the output.",
+        hint: "How tall the picture is.",
     },
 };
 

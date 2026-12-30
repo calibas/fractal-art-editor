@@ -12,42 +12,42 @@ const PARAMS = #{
     scalex: #{
         value: 0.25, min: -10.0, max: 10.0, free: true,
         caption: "Scale X",
-        hint: "X-axis wave amplitude.",
+        hint: "How strong the waves are along X.",
     },
     scaley: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Scale Y",
-        hint: "Y-axis wave amplitude.",
+        hint: "How strong the waves are along Y.",
     },
     freqx: #{
         value: 1.5707964, min: -100.0, max: 100.0, free: true,
         caption: "Freq X",
-        hint: "X-axis wave frequency (applied to the Y input).",
+        hint: "How closely the waves along X are packed.",
     },
     freqy: #{
         value: 0.7853982, min: -100.0, max: 100.0, free: true,
         caption: "Freq Y",
-        hint: "Y-axis wave frequency (applied to the X input).",
+        hint: "How closely the waves along Y are packed.",
     },
     use_cos_x: #{
         value: true,
         caption: "Use Cos X",
-        hint: "When on, use cosine on the X axis. When off, sine.",
+        hint: "Shifts the waves along X by a quarter.",
     },
     use_cos_y: #{
         value: false,
         caption: "Use Cos Y",
-        hint: "When on, use cosine on the Y axis. When off, sine.",
+        hint: "Shifts the waves along Y by a quarter.",
     },
     dampx: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Damp X",
-        hint: "X-axis exponential damping factor — the output is multiplied by `exp(dampx)` (or 1 when `|dampx|` is tiny).",
+        hint: "Grows or shrinks the waves along X. 0 leaves them alone.",
     },
     dampy: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Damp Y",
-        hint: "Y-axis exponential damping factor — same as dampx but for Y.",
+        hint: "Grows or shrinks the waves along Y. 0 leaves them alone.",
     },
 };
 

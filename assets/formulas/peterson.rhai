@@ -20,11 +20,11 @@
 // the pixel stays inside, as the program's does unless |Z0| >= 2.
 
 const PARAMS = #{
-    form: #{ value: 0, caption: "Form", choices: ["Marks Mandel", "Marks Julia", "Marks Mandel Pwr", "Tim's Error"], hint: "Which of the four types" },
-    z0: #{ value: complex(0.0, 0.0), caption: "Z0", hint: "Added to the pixel for the Mandel forms' start" },
-    constant: #{ value: complex(0.1, 0.9), caption: "Constant", hint: "Marks Julia's c" },
-    exponent: #{ value: 1, min: 1, max: 20, caption: "Exponent", hint: "n in the Marks forms' coefficient, start^(n - 1)" },
-    fn1: #{ function: "sin", caption: "fn1", hint: "The function of z in Marks Mandel Pwr and Tim's Error (the program's default, sin)" },
+    form: #{ value: 0, caption: "Form", choices: ["Marks Mandel", "Marks Julia", "Marks Mandel Pwr", "Tim's Error"], hint: "Which of the four formulas to draw." },
+    z0: #{ value: complex(0.0, 0.0), caption: "Z0", hint: "Moves where each point starts. For the Mandel forms." },
+    constant: #{ value: complex(0.1, 0.9), caption: "Constant", hint: "Reshapes the Julia set. For Marks Julia." },
+    exponent: #{ value: 1, min: 1, max: 20, caption: "Exponent", hint: "Changes the strength of the Marks forms. For Marks Mandel and Mandel Pwr." },
+    fn1: #{ function: "sin", caption: "fn1", hint: "The function in the formula. sin is the original's. For Marks Mandel Pwr and Tim's Error." },
 };
 
 const INFO = #{ title: "Mark Peterson's Variations", center: complex(-0.5, 0.0), magn: 1.3333333333333333, maxiter: 150 };

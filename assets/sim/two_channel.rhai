@@ -10,23 +10,23 @@
 const PARAMS = #{
     hue_channel: #{
         value: 1, choices: ["A / x", "B / y", "Age / z", "Spare / w"], caption: "Color from",
-        hint: "Which channel drives the palette lookup.",
+        hint: "Which value sets the color.",
     },
     hue_scale: #{
         value: 3.0, min: -20.0, max: 20.0, caption: "Color scale",
-        hint: "Multiplies that channel before the palette lookup.",
+        hint: "How fast the palette moves with that value.",
     },
     value_channel: #{
         value: 0, choices: ["A / x", "B / y", "Age / z", "Spare / w"], caption: "Brightness from",
-        hint: "Which channel scales brightness.",
+        hint: "Which value sets the brightness.",
     },
     value_scale: #{
         value: 1.0, min: -8.0, max: 8.0, caption: "Brightness scale",
-        hint: "Multiplies the brightness channel. Negative inverts it, which is usually what reads best when the two species are complementary.",
+        hint: "How strongly that value changes the brightness. Negative inverts it.",
     },
     value_offset: #{
         value: 0.0, min: -1.0, max: 2.0, caption: "Brightness offset",
-        hint: "Added after scaling. Raise it to keep the dark species visible.",
+        hint: "Makes everything brighter. Raise it to keep the dark parts visible.",
     },
 };
 const INFO = #{

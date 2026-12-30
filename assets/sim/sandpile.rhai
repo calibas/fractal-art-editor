@@ -15,11 +15,11 @@
 const PARAMS = #{
     grains_log2: #{
         value: 16.0, min: 10.0, max: 24.0, caption: "Grains (2ⁿ)",
-        hint: "How many grains land on the seed, as a power of two. THE COST IS QUADRATIC IN THE PICTURE'S RADIUS: measured, 2¹⁶ stabilizes in 12,837 rounds and 2²⁰ in 190,006, so raising this by one costs roughly twice the steps and needs a grid √2 wider. Raise Steps with it — a pile that runs out of steps is simply unfinished. 24 is the ceiling because the field is f32, which counts exactly to 2²⁴ and no further.",
+        hint: "How many grains are dropped, each step up doubling them. Raise Steps and the grid size with it, or the pile stays unfinished.",
     },
     neighbourhood: #{
         value: 0, choices: ["Von Neumann (4)", "Moore (8)"], caption: "Neighborhood",
-        hint: "The graph the pile topples on. Von Neumann is the classic square lattice: topple at 4, one grain to each edge neighbor, and stable heights are 0–3. Moore is the same rule on the 8-neighbor graph — topple at 8, stable heights 0–7 — so the same mass settles denser and over a smaller, rounder shape (measured at 2¹⁶: 133 cells across in 4,652 rounds, against 189 in 12,837). Coloring by height wants a scale of 1/7 rather than 1/3.",
+        hint: "Which neighbors a cell topples onto.\nVon Neumann (4): The four beside it: the classic pattern.\nMoore (8): All eight, for a denser, rounder pile. Use a color scale of 1/7.",
     },
 };
 const INFO = #{

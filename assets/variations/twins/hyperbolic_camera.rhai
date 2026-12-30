@@ -13,72 +13,72 @@ const PARAMS = #{
     in_model: #{
         value: 0, choices: ["Poincaré Disk (2D)", "Klein Disk (2D)", "Half-Plane (2D)", "Hyperboloid (2D)", "Equidistant (2D)", "Band (2D)", "Poincaré Ball (3D)", "Klein Ball (3D)", "Half-Space (3D)", "Hyperboloid (3D)", "Equidistant (3D)", "Equal-Area (2D)", "Equal-Area (3D)"],
         caption: "In Model",
-        hint: "How the incoming point is interpreted. 2D charts read xy (input z passes in as the third hyperboloid coordinate — planar content becomes a positionable H3 object). 3D charts read the full point. In 2D render mode, 3D selections demote to their 2D counterparts. Half-Plane height = y; Half-Space height = z (the Kleinian H3 space-mode convention); Hyperboloid is the raw Minkowski spatial part (Gans model); Equidistant has Euclidean radius = true hyperbolic distance (the azimuthal equidistant projection, as on the UN-emblem world map); as an In Model it is also the natural way to import flat non-hyperbolic content — radial distances and angles at the center carry over exactly (the exponential map); Band is the conformal strip (log half-plane); Equal-Area is the hyperbolic Lambert azimuthal (radius = 2*sinh(d/2)) — image area is faithful to intrinsic hyperbolic area.",
+        hint: "How the incoming points are read. Match it to what the flame makes: Poincaré for most hyperbolic tilings, Equidistant for ordinary flames.",
     },
     out_model: #{
         value: 0, choices: ["Poincaré Disk (2D)", "Klein Disk (2D)", "Half-Plane (2D)", "Hyperboloid (2D)", "Equidistant (2D)", "Band (2D)", "Poincaré Ball (3D)", "Klein Ball (3D)", "Half-Space (3D)", "Hyperboloid (3D)", "Equidistant (3D)", "Equal-Area (2D)", "Equal-Area (3D)"],
         caption: "Out Model",
-        hint: "The model the point is re-projected into. Selecting a 2D chart in 3D render mode projects the H3 point geodesically onto the equatorial plane for the chart and emits the dropped spatial component as z — a 2D projection of 3D hyperbolic content that keeps depth. Poincaré → Klein straightens tiling edges into chords; → Half-Plane/Space unrolls against a boundary; → Hyperboloid gives the unbounded Gans funnel; → Equidistant keeps distances radially true (azimuthal equidistant — no boundary crush); → Band unrolls into an infinite conformal frieze ribbon; → Equal-Area keeps image area faithful to hyperbolic area (unbounded, grows as e^(d/2) — between Equidistant and Gans).",
+        hint: "How the result is shown.\nPoincaré Disk (2D): In a disc, shapes kept.\nKlein Disk (2D): In a disc, with straight lines.\nHalf-Plane (2D): Above a floor.\nHyperboloid (2D): Without an edge, spreading out fast.\nEquidistant (2D): True distances from the center.\nBand (2D): An endless ribbon.\nEqual-Area (2D): True areas.\nPoincaré Ball (3D): In a ball, shapes kept.\nKlein Ball (3D): In a ball, with straight lines.\nHalf-Space (3D): Above a floor.\nHyperboloid (3D): Without an edge, spreading out fast.\nEquidistant (3D): True distances from the center.\nEqual-Area (3D): True areas, as far as a map can.",
     },
     tx: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "Translate X",
-        hint: "Hyperbolic translation along x, in units of hyperbolic distance (rapidity of the Lorentz boost). Moving the observer: the scene slides toward the opposite boundary, crowding conformally.",
+        hint: "Moves the camera sideways through hyperbolic space. The scene slides toward the far edge and crowds there.",
     },
     ty: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "Translate Y",
-        hint: "Hyperbolic translation along y.",
+        hint: "Moves the camera up or down through hyperbolic space.",
     },
     tz: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "Translate Z",
-        hint: "Hyperbolic translation along z (3D render mode only). With a 2D in-chart this lifts the planar content off the equatorial plane.",
+        hint: "Moves the camera forward or back through hyperbolic space. 3D only.",
     },
     rot_x: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Rotate X",
-        hint: "Rotation about the x axis through the model center (3D only). With a 2D in-chart this tilts the planar content through H3.",
+        hint: "Turns the scene around the X axis. 3D only.",
     },
     rot_y: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Rotate Y",
-        hint: "Rotation about the y axis through the model center (3D only).",
+        hint: "Turns the scene around the Y axis. 3D only.",
     },
     rot_z: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Rotate Z",
-        hint: "Rotation about the z axis (the in-plane rotation in 2D).",
+        hint: "Turns the scene around the Z axis.",
     },
     size: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Size",
-        hint: "Model scale in world units: input is divided by it, output multiplied — ball models occupy radius `size`.",
+        hint: "The size of the model: how large its ball or disc is.",
     },
     curvature: #{
         value: -1.0, min: -100.0, max: -0.01, free: true,
         caption: "Curvature K",
-        hint: "Sectional curvature the camera experiences (K < 0; content is interpreted at K = -1). The content's intrinsic scale is locked to the curvature radius 1/sqrt(-K) while the camera's ruler stays fixed — the exact radial rescale d' = d/sqrt(-K) of hyperbolic distance about the OBSERVER (applied after the isometry, so the camera position is the fixed point). K = -100: the horizon crowds inward, objects shrink faster, area growth explodes. K = -0.01: the world flattens toward Euclidean — content huddles at the model center, parallels barely diverge, the horizon recedes. Only possible because hyperbolic geometry has an intrinsic scale — flat space has no such dial.",
+        hint: "How curved the space is. Strongly negative shrinks things quickly with distance; near 0 it looks like ordinary flat space.",
     },
     h_zoom: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Hyperbolic Zoom",
-        hint: "Moves the IDEAL BOUNDARY instead of the field of view — Euclidean zoom rescales everything, hyperbolic zoom changes how much of hyperbolic infinity is compressed into the image while the scale at the observer stays fixed. The azimuthal out-charts (Poincaré, Klein, Hyperboloid/Gans) are one projective family R = k*2*rho/(1 + a*rho^2); this slides `a` from the chart's native value (Klein 1, Poincaré 0, Gans -1). Positive: the boundary circle recedes off-frame — past Gans (e.g. Poincaré at +1.5) visual infinity sits at FINITE hyperbolic distance and only that ball of the plane is shown, at true scale. Negative: all of infinity compresses into an ever smaller circle. No effect on Equidistant/Equal-Area/Half-Plane/Band out-charts or on in-charts.",
+        hint: "How much of endless space fits in the picture, without changing the middle. Positive pushes the edge out of view, negative draws it in.",
     },
     zoom_wrap: #{
         value: false,
         caption: "Zoom Wrap",
-        hint: "When Hyperbolic Zoom puts visual infinity at finite distance (past Gans), content beyond it is physically invisible — off by default it flies off-frame along its own ray (clipped). On: the raw projective behavior — beyond-horizon content wraps antipodally back into frame as an inverted exterior corona around the horizon ring. Incorrect as a projection, striking as an effect.",
+        hint: "What happens past the edge once Hyperbolic Zoom has moved it in. Off hides it; On folds it back as a ring around the picture.",
     },
     shell_min: #{
         value: 0.0, min: 0.0, max: 20.0,
         caption: "Shell Min",
-        hint: "Hide points closer than this hyperbolic distance from the observer (measured after the isometry and curvature — the experienced distance). With Shell Max this isolates a constant-distance shell: a true hyperbolic annulus (2D) or ball shell (3D) around the camera. 0 = no near clip.",
+        hint: "Hides points nearer to the camera than this. With Shell Max, it leaves a ring or a hollow ball. 0 is off.",
     },
     shell_max: #{
         value: 0.0, min: 0.0, max: 20.0,
         caption: "Shell Max",
-        hint: "Hide points farther than this hyperbolic distance from the observer; 0 = no far clip. Hyperbolic area grows exponentially with radius, so successive shells hold dramatically more content — sweeping the shell outward is a tour through the tiling's generations.",
+        hint: "Hides points farther from the camera than this. Raise it with Shell Min to travel outward through the tiling. 0 is off.",
     },
 };
 

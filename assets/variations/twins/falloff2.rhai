@@ -8,57 +8,57 @@ const PARAMS = #{
     scatter: #{
         value: 1.0, min: 1.0e-6, max: 10.0, free: true, exponential: false,
         caption: "Scatter",
-        hint: "Maximum random scatter applied at full strength.",
+        hint: "How far points are scattered at most.",
     },
     mindist: #{
         value: 0.5, min: 0.0, max: 10.0, free: true,
         caption: "Min Distance",
-        hint: "Distance from the center where the falloff kicks in. Points inside this radius get full strength scatter.",
+        hint: "How far from the center the full scatter reaches.",
     },
     mul_x: #{
         value: 1.0, min: 0.0, max: 1.0,
         caption: "Multiply X",
-        hint: "How strongly the scatter affects the X axis (0 = ignore, 1 = full).",
+        hint: "How much points scatter along X. 0 is not at all.",
     },
     mul_y: #{
         value: 1.0, min: 0.0, max: 1.0,
         caption: "Multiply Y",
-        hint: "How strongly the scatter affects the Y axis (0 = ignore, 1 = full).",
+        hint: "How much points scatter along Y. 0 is not at all.",
     },
     mul_z: #{
         value: 0.0, min: 0.0, max: 1.0,
         caption: "Multiply Z",
-        hint: "How strongly the scatter affects the Z axis (0 = ignore, 1 = full). 3D mode only.",
+        hint: "How much points scatter along Z. 0 is not at all. 3D only.",
     },
     mul_c: #{
         value: 0.0, min: 0.0, max: 1.0,
         caption: "Multiply Color",
-        hint: "Color-channel scatter strength. Currently unused — direct color writing is not wired up for this variation.",
+        hint: "Does nothing yet. Kept so old flames load.",
     },
     x0: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "X Center",
-        hint: "X coordinate of the falloff center.",
+        hint: "Moves the center along X.",
     },
     y0: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Y Center",
-        hint: "Y coordinate of the falloff center.",
+        hint: "Moves the center along Y.",
     },
     z0: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Z Center",
-        hint: "Z coordinate of the falloff center.",
+        hint: "Moves the center along Z.",
     },
     invert: #{
         value: false,
         caption: "Invert",
-        hint: "When on, flips the falloff direction — full scatter applies far from the center, nothing near it.",
+        hint: "Scatters far from the center instead of near it.",
     },
     type: #{
         value: 0, choices: ["Uniform", "Triangular", "Gaussian"],
         caption: "Blur Type",
-        hint: "Random distribution shape. Triangular is smoother; Gaussian concentrates near zero.",
+        hint: "How the blur falls off.\nUniform: Not at all.\nTriangular: Evenly toward the edge.\nGaussian: Softly, densest in the middle.",
     },
 };
 

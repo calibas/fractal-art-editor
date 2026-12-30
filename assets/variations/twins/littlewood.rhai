@@ -11,52 +11,52 @@ const PARAMS = #{
     lambda_re: #{
         value: 1.0, min: -3.0, max: 3.0, free: true,
         caption: "Lambda re",
-        hint: "Real part of λ in the digit maps z ↦ (z + digit)/λ. Contracting (a true attractor) for |λ| > 1, ratio 1/|λ|. Default λ = 1+i is the twin dragon; real λ gives Bernoulli-convolution Cantor sets on the axis; |λ| → 1 fills densely, large |λ| shatters to dust. λ is a root of a ±1 power series exactly when the attractor contains the origin — animate λ to walk the Littlewood root portrait.",
+        hint: "Reshapes the fractal: the real part of λ. The farther λ is from 0, the smaller and more scattered the pieces.",
     },
     lambda_im: #{
         value: 1.0, min: -3.0, max: 3.0, free: true,
         caption: "Lambda im",
-        hint: "Imaginary part of λ.",
+        hint: "Reshapes the fractal: the imaginary part of λ.",
     },
     coeffs: #{
         value: 0, choices: ["±1 (Littlewood)", "0, ±1 (Borwein)", "±1, ±i (Gaussian)"],
         caption: "Coefficients",
-        hint: "The polynomial coefficient set = the IFS digit set. ±1 is the Littlewood pair (2 maps); 0,±1 the Borwein triple (3 maps); ±1,±i the Gaussian quadruple (4 maps, 4-fold symmetric attractors).",
+        hint: "How many copies the fractal is made of: two, three or four. Four gives it a square symmetry.",
     },
     w1: #{
         value: 1.0, min: 0.0, max: 1.0,
         caption: "Digit 1",
-        hint: "Selection weight of digit +1. Unequal weights render the multifractal (biased-coin) measure on the same attractor; zeroing a digit selects a sub-self-affine subset.",
+        hint: "How often the first copy is taken. Uneven weights light the fractal unevenly; 0 removes a copy.",
     },
     w2: #{
         value: 1.0, min: 0.0, max: 1.0,
         caption: "Digit 2",
-        hint: "Selection weight of digit −1.",
+        hint: "How often the second copy is taken.",
     },
     w3: #{
         value: 1.0, min: 0.0, max: 1.0,
         caption: "Digit 3",
-        hint: "Selection weight of digit 0 (Borwein) or +i (Gaussian). Ignored by the ±1 set.",
+        hint: "How often the third copy is taken. For the sets of three and four.",
     },
     w4: #{
         value: 1.0, min: 0.0, max: 1.0,
         caption: "Digit 4",
-        hint: "Selection weight of digit −i (Gaussian only).",
+        hint: "How often the fourth copy is taken. For the set of four.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Branch", "Branch Blend"],
         caption: "Color Mode",
-        hint: "Direct-color source (needs the transform's Direct Color > 0). Branch: which digit map was applied this call. Branch Blend: persistent register pulled toward each digit's palette slot — colors the attractor by its digit itinerary (the binary/ternary address), the classic two-tone dragon dissection.",
+        hint: "What colors the fractal. Needs the transform's Direct Color above 0.\nBranch: The copy just taken.\nBranch Blend: The last few copies, for the classic two-tone dragon.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 8.0,
         caption: "Color Scale",
-        hint: "Palette-index multiplier for the color modes.",
+        hint: "How far apart the colors are.",
     },
     color_speed: #{
         value: 0.3, min: 0.01, max: 1.0,
         caption: "Color Speed",
-        hint: "Blend rate of the Branch Blend register: low = deep address history (coarse self-affine pieces), high = recent digits only (fine dissection).",
+        hint: "How fast the colors change. Low colors large pieces; high colors fine detail. For Branch Blend.",
     },
 };
 

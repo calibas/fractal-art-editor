@@ -16,15 +16,15 @@
 const PARAMS = #{
     species: #{
         value: 3.0, min: 3.0, max: 5.0, caption: "Species",
-        hint: "Length of the dominance cycle. Five species (rock-paper-scissors-lizard-Spock) forms two nested levels of spiral.",
+        hint: "How many species there are. Five gives spirals within spirals.",
     },
     p_select: #{
         value: 1.0, min: 0.0, max: 1.0, caption: "Predation rate",
-        hint: "Chance a cell is taken over by a neighbor that beats it. Lower values slow the fronts and widen the domains.",
+        hint: "How likely a species takes over its prey. Lower is slower, with wider areas.",
     },
     p_reproduce: #{
         value: 1.0, min: 0.0, max: 1.0, caption: "Colonization rate",
-        hint: "Chance an empty cell is colonized by a neighbor.",
+        hint: "How likely an empty cell is taken by a neighbor.",
     },
 };
 const INFO = #{

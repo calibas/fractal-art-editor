@@ -11,42 +11,42 @@ const PARAMS = #{
     re_a: #{
         value: 0.1, min: -1.0, max: 1.0, free: true,
         caption: "Re A",
-        hint: "Real component of complex coefficient A in `(Az + B)/(Cz + D)`.",
+        hint: "Reshapes the picture: the real part of A in (A·z + B) / (C·z + D).",
     },
     im_a: #{
         value: 0.2, min: -1.0, max: 1.0, free: true,
         caption: "Im A",
-        hint: "Imaginary component of complex coefficient A.",
+        hint: "Reshapes the picture: the imaginary part of A in (A·z + B) / (C·z + D).",
     },
     re_b: #{
         value: 0.2, min: -1.0, max: 1.0, free: true,
         caption: "Re B",
-        hint: "Real component of complex coefficient B.",
+        hint: "Moves the picture along X: the real part of B in (A·z + B) / (C·z + D).",
     },
     im_b: #{
         value: -0.12, min: -1.0, max: 1.0, free: true,
         caption: "Im B",
-        hint: "Imaginary component of complex coefficient B.",
+        hint: "Moves the picture along Y: the imaginary part of B in (A·z + B) / (C·z + D).",
     },
     re_c: #{
         value: -0.15, min: -1.0, max: 1.0, free: true,
         caption: "Re C",
-        hint: "Real component of complex coefficient C.",
+        hint: "Bends the picture along X: the real part of C in (A·z + B) / (C·z + D).",
     },
     im_c: #{
         value: -0.15, min: -1.0, max: 1.0, free: true,
         caption: "Im C",
-        hint: "Imaginary component of complex coefficient C.",
+        hint: "Bends the picture along Y: the imaginary part of C in (A·z + B) / (C·z + D).",
     },
     re_d: #{
         value: 0.21, min: -1.0, max: 1.0, free: true,
         caption: "Re D",
-        hint: "Real component of complex coefficient D.",
+        hint: "Reshapes the picture: the real part of D in (A·z + B) / (C·z + D).",
     },
     im_d: #{
         value: 0.1, min: -1.0, max: 1.0, free: true,
         caption: "Im D",
-        hint: "Imaginary component of complex coefficient D.",
+        hint: "Reshapes the picture: the imaginary part of D in (A·z + B) / (C·z + D).",
     },
 };
 

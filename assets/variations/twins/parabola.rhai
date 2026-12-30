@@ -11,12 +11,12 @@ const PARAMS = #{
     width: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Width",
-        hint: "Horizontal scaling of the parabolic envelope.",
+        hint: "How wide the shape is.",
     },
     height: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Height",
-        hint: "Vertical scaling of the parabolic envelope.",
+        hint: "How tall the shape is.",
     },
 };
 

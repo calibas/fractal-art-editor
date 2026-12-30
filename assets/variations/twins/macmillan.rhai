@@ -14,27 +14,27 @@ const PARAMS = #{
     a: #{
         value: 1.6, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "McMillan-map parameter `a` — coefficient of the nonlinear term `2a · y/(1+y²)`. The classic chaotic regime is around `a ≈ 1.6`.",
+        hint: "How strongly the points are bent. Around 1.6 the pattern is most chaotic.",
     },
     b: #{
         value: 0.4, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "McMillan-map parameter `b` — linear coefficient on `y`. Together with `a` determines whether the trajectory is bounded, periodic, or chaotic.",
+        hint: "Together with A, decides whether points settle, circle around or scatter.",
     },
     N: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "N",
-        hint: "Declared but unused in the body — the map is hardcoded to two iterations per call. Possibly a port omission (upstream cpp may use `N` as an inner-loop bound). Tracked in TODO.",
+        hint: "Does nothing. Kept so old flames load.",
     },
     startx: #{
         value: 0.1, min: -10.0, max: 10.0, free: true,
         caption: "Start X",
-        hint: "Initial X coordinate for the per-thread state (read once via `wgsl_state_init` at thread start). Sets both `xa` and `x` slots.",
+        hint: "Where each point's path starts, along X.",
     },
     starty: #{
         value: 0.1, min: -10.0, max: 10.0, free: true,
         caption: "Start Y",
-        hint: "Initial Y coordinate for the per-thread state.",
+        hint: "Where each point's path starts, along Y.",
     },
 };
 

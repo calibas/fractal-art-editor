@@ -2,8 +2,8 @@
 // panel's Edit as Formula). Any power renders and deep-zooms.
 
 const PARAMS = #{
-    power: #{ value: 3.0, min: 2.0, max: 12.0, caption: "Power", hint: "Exponent p in z^p + c. 2 is the Mandelbrot set; higher powers grow more lobes." },
-    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "The squared radius past which a pixel has escaped" },
+    power: #{ value: 3.0, min: 2.0, max: 12.0, caption: "Power", hint: "The power in the formula. 2 is the Mandelbrot set; higher powers grow more lobes." },
+    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "How far a point may go before it has escaped. Raise it for smoother colors." },
 };
 
 const INFO = #{ title: "Multibrot", description: "`z -> z^p + c` at any power p: the Mandelbrot set's family, with (p - 1)-fold symmetry at whole powers.", center: complex(0.0, 0.0), maxiter: 256 };

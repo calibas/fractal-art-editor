@@ -13,12 +13,12 @@ const PARAMS = #{
     c: #{
         value: 0.1, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "Möbius coefficient — controls the strength of the Möbius distortion.",
+        hint: "The strength of the Möbius distortion.",
     },
     power: #{
         value: 3, min: -100, max: 100,
         caption: "Power",
-        hint: "Power exponent. 0 falls back to a degenerate case with a high invp.",
+        hint: "How strongly the distance from the center is bent.",
     },
 };
 

@@ -11,11 +11,11 @@ const PARAMS = #{
     radius: #{ value: 3.0, min: 0.0, max: 10.0, caption: "Radius" },
     threshold: #{
         value: 0.25, min: 0.0, max: 1.0, caption: "Density Threshold",
-        hint: "Density, in multiples of the frame's mean density, below which a pixel blurs at the full radius. 0.25 blurs the parts sparser than a quarter of the average.",
+        hint: "Pixels sparser than this blur fully. 1 is the picture's average density; 0.25 blurs only the thin parts.",
     },
     falloff: #{
         value: 0.5, min: 0.0, max: 1.0, caption: "Falloff",
-        hint: "How far above the threshold, in multiples of the mean density, the blur fades out to none.",
+        hint: "How gradually the blur fades as the picture gets denser. Larger is smoother.",
     },
 };
 const INFO = #{ title: "Density Blur", description: "Sparse regions blurred, dense ones kept sharp -- the density estimation flam3 does, on the accumulation, before the tone map.", id: "density_blur", category: "density" };

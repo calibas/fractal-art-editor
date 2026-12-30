@@ -322,7 +322,7 @@ pub static SQUISH: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("power", "Power", int, 2.0, 2.0, 100.0, "Number of discrete tiles the squarize pattern is divided into (≥ 2)."),
+        param!("power", "Power", int, 2.0, 2.0, 100.0, "How many tiles the pattern is divided into."),
     ],
     // 1 derived value at slot 1: inv_power = 1/power
     init_param_count: 1,

@@ -66,11 +66,11 @@ pub static TRUCHET_FILL: VariationDef = VariationDef {
     features: &[Feature::NeedsTransform],
     parameters: &[
         param!("exponent", "Exponent", unlimited_float, 2.0, 0.001, 2.0,
-            "Lp-norm exponent for the cell distance metric — controls how rounded or cornered the arcs are. Clamped to [0.001, 2.0]."),
+            "How round the arcs are. 2 gives circles, lower gives corners."),
         param!("arc_width", "Arc Width", unlimited_float, 0.5, 0.001, 1.0,
-            "Arc thickness within each cell. Clamped to [0.001, 1.0]."),
+            "How thick the arcs are."),
         param!("seed", "Seed", unlimited_float, 0.0, 0.0, 100.0,
-            "Hash seed for per-cell tile orientation. 0 = all same orientation; 1 = all flipped; other values produce a varied pattern."),
+            "Another number gives another pattern. At 0 and 1, all the tiles face the same way."),
     ],
     // 4 derived values at slots 3..7:
     //   3: _exponent  clamp(exponent, 0.001, 2.0)
@@ -291,13 +291,13 @@ pub static ARCTRUCHET: VariationDef = VariationDef {
         // produce visually equivalent random Truchet patterns; users
         // who want a different pattern just dial the seed.
         param!("seed", "Seed", unlimited_int, 10000.0, 0.0, 100000.0,
-            "PRNG seed feeding the per-cell tilt hash. JWildfire seeds a Java `Random` at init to build a static per-cell tilt array; on GPU we hash `(i, j, seed)` per call instead. Visually equivalent random Truchet pattern, not bit-identical per-cell to JWildfire's output. Same range as JWF."),
+            "Another number gives another pattern."),
         param!("thickness", "Thickness", unlimited_float, 0.025, 0.0, 1.0,
-            "Arc band thickness in cell units (`radius = 0.25` is hardcoded). Wider = chunkier arcs. JWildfire clamps to [0, 1]; we follow suit at runtime."),
+            "How thick the arcs are."),
         param!("tiles_per_row", "Tiles Per Row", unlimited_int, 10.0, 1.0, 100.0,
-            "Grid columns (matches JWF's `TilesPerRow` label). Higher = denser pattern. **GPU-clamped to [1, 100]** matching JWF."),
+            "How many tiles there are across, up to 100."),
         param!("tiles_per_column", "Tiles Per Column", unlimited_int, 10.0, 1.0, 100.0,
-            "Grid rows. **GPU-clamped to [1, 100]** matching JWF."),
+            "How many tiles there are up and down, up to 100."),
     ],
     init_param_count: 0,
     wgsl_init: None,

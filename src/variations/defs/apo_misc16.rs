@@ -53,10 +53,10 @@ pub static SEASHELL3D: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::AlwaysZ],
     parameters: &[
-        param!("final_radius", "Final Radius", unlimited_float, 0.25, -10.0, 10.0, "Final-spiral radius (outer-edge radius coefficient)."),
-        param!("height", "Height", unlimited_float, 3.5, -20.0, 20.0, "Height ramp coefficient on Z."),
-        param!("inner_radius", "Inner Radius", unlimited_float, 0.4, -10.0, 10.0, "Inner-spiral radial offset added to X and Y."),
-        param!("nSpirals", "N Spirals", int, 3.0, 1.0, 50.0, "Number of spiral turns."),
+        param!("final_radius", "Final Radius", unlimited_float, 0.25, -10.0, 10.0, "How wide the spiral is at its end."),
+        param!("height", "Height", unlimited_float, 3.5, -20.0, 20.0, "How high the spiral climbs."),
+        param!("inner_radius", "Inner Radius", unlimited_float, 0.4, -10.0, 10.0, "How wide the spiral is at its start."),
+        param!("nSpirals", "N Spirals", int, 3.0, 1.0, 50.0, "How many times the spiral turns."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -140,8 +140,8 @@ pub static HYPERSHIFT2: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::AlwaysZ, Feature::Replace],
     parameters: &[
-        param!("p", "P", int, 3.0, 2.0, 50.0, "Polygon side count — the {p, q} tiling has regular `p`-gon faces."),
-        param!("q", "Q", int, 7.0, 2.0, 50.0, "Vertices per polygon — `q` of them meet at each vertex of the tiling."),
+        param!("p", "P", int, 3.0, 2.0, 50.0, "How many sides each tile has."),
+        param!("q", "Q", int, 7.0, 2.0, 50.0, "How many tiles meet at each corner."),
     ],
     // 4 derived values at slots 2..6: shift, scale2, scale, inv_p
     init_param_count: 4,

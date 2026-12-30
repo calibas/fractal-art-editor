@@ -13,27 +13,27 @@
 const PARAMS = #{
     a: #{
         value: 0.7, min: 0.0, max: 1.5, caption: "a",
-        hint: "Offset in the recovery equation. With b, sets where the rest state sits.",
+        hint: "With b, sets how the medium rests. Raise it if it never calms down, lower it if waves die.",
     },
     b: #{
         value: 0.8, min: 0.0, max: 1.5, caption: "b",
-        hint: "Recovery decay. Larger values damp the slow variable faster.",
+        hint: "How fast the medium recovers. Larger settles it sooner.",
     },
     tau: #{
         value: 12.5, min: 1.0, max: 100.0, caption: "τ (recovery time)",
-        hint: "How much slower recovery is than excitation. The separation of timescales is what makes the medium excitable rather than oscillatory.",
+        hint: "How slow recovery is. Large values let waves travel; small ones make everything pulse.",
     },
     drive: #{
         value: 0.5, min: -1.0, max: 2.0, caption: "Drive (I)",
-        hint: "External current. Around 0.5 the medium is excitable with a stable rest state; higher values make it oscillate on its own.",
+        hint: "How strongly the medium is driven. Around 0.5 it rests until it is touched; higher, it pulses by itself.",
     },
     diffusion_v: #{
         value: 1.0, min: 0.0, max: 4.0, caption: "Diffusion v",
-        hint: "Spread of the excitation variable. Sets the wave speed and width.",
+        hint: "How fast the waves spread, and how wide they are.",
     },
     diffusion_w: #{
         value: 0.0, min: 0.0, max: 4.0, caption: "Diffusion w",
-        hint: "Spread of the recovery variable. 0 is the classic excitable choice; raising it is the Turing direction, which is unverified here.",
+        hint: "How fast the recovery spreads. 0 is the classic.",
     },
 };
 const INFO = #{

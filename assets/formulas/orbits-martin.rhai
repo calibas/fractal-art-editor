@@ -10,9 +10,9 @@
 // its settings carry from map to map.
 
 const PARAMS = #{
-    a: #{ value: 3.14, caption: "a", hint: "The constant y hops to, less x: near pi the orbits weave a lattice" },
-    size: #{ value: 4.0, min: 0.0, caption: "Size", hint: "The length the coloring reads as 1: the orbit, in the map's units, is divided by it before the coloring sees it" },
-    radius: #{ value: 1000.0, min: 0.0, caption: "Radius", hint: "An orbit that goes this far from the origin stops" },
+    a: #{ value: 3.14, caption: "a", hint: "Reshapes the attractor. Near π, it weaves a lattice." },
+    size: #{ value: 4.0, min: 0.0, caption: "Size", hint: "The size the coloring counts as 1. Raise it when the colors are all at one end." },
+    radius: #{ value: 1000.0, min: 0.0, caption: "Radius", hint: "How far a point may go before it is dropped." },
 };
 
 const INFO = #{

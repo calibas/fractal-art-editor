@@ -11,42 +11,42 @@ const PARAMS = #{
     Sc: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Cell size — each cell occupies a `2·Sc × 2·Sc` region.",
+        hint: "The cell's size, from its middle to its side.",
     },
     K: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "K",
-        hint: "Linear-scale factor for the non-identity branch.",
+        hint: "The size of the picture in the changed cells that stay flat.",
     },
     Dens1: #{
         value: 0.5, min: 0.0, max: 1.0, free: true,
         caption: "Density 1",
-        hint: "Per-cell density threshold (probability that the cell is 'active' and modifies the output).",
+        hint: "How many of the cells are changed.",
     },
     Dens2: #{
         value: 0.5, min: 0.0, max: 1.0, free: true,
         caption: "Density 2",
-        hint: "Sub-density ratio for the ring-vs-scale split inside an active cell.",
+        hint: "How many of the changed cells are bent into rings; the rest are only resized.",
     },
     Reverse: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Reverse",
-        hint: "When > 0, swaps which sub-branch gets the scale vs the ring map.",
+        hint: "Above 0, swaps the rings and the resized cells.",
     },
     X: #{
         value: 10.0, min: -100.0, max: 100.0, free: true,
         caption: "X",
-        hint: "Unused in the body — preserved for cpp parity and preset compatibility.",
+        hint: "Does nothing. Kept so old flames load.",
     },
     Y: #{
         value: 10.0, min: -100.0, max: 100.0, free: true,
         caption: "Y",
-        hint: "Unused in the body — preserved for cpp parity and preset compatibility.",
+        hint: "Does nothing. Kept so old flames load.",
     },
     Seed: #{
         value: 0, min: -1000, max: 1000,
         caption: "Seed",
-        hint: "Hash seed for the per-cell deterministic noise.",
+        hint: "Another number gives another pattern.",
     },
 };
 

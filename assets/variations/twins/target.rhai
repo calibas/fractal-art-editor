@@ -11,17 +11,17 @@ const PARAMS = #{
     even: #{
         value: 0.0, min: -6.2831855, max: 6.2831855, type: "radians",
         caption: "Even",
-        hint: "Rotation applied to even-numbered rings.",
+        hint: "Turns every other ring.",
     },
     odd: #{
         value: 0.0, min: -6.2831855, max: 6.2831855, type: "radians",
         caption: "Odd",
-        hint: "Rotation applied to odd-numbered rings.",
+        hint: "Turns the rings in between.",
     },
     size: #{
         value: 1.0, min: 0.01, max: 10.0, free: true,
         caption: "Size",
-        hint: "Ring spacing — controls how thick each ring is in log-radius space.",
+        hint: "How thick each ring is.",
     },
 };
 

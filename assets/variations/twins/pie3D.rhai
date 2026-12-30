@@ -7,17 +7,17 @@ const PARAMS = #{
     slices: #{
         value: 7.0, min: 1.0, max: 64.0,
         caption: "Slices",
-        hint: "Number of pie wedges (1-64).",
+        hint: "How many slices the pie has.",
     },
     rotation: #{
         value: 0.0, min: 0.0, max: 6.2831855, type: "radians",
         caption: "Rotation",
-        hint: "Rotation of the whole pie, in degrees (stored in radians, as Apophysis holds it).",
+        hint: "Turns the whole pie.",
     },
     thickness: #{
         value: 0.5, min: 0.0, max: 1.0,
         caption: "Thickness",
-        hint: "Wedge thickness within its slice. 0 = razor-thin spokes, 1 = wedges fill their entire slice.",
+        hint: "How much of each slice is filled. 0 leaves thin spokes, 1 fills it.",
     },
 };
 

@@ -17,7 +17,7 @@
 // and deep zoom carries it as a convergent formula's previous z.
 
 const PARAMS = #{
-    rows: #{ value: 480.0, min: 50.0, max: 4000.0, caption: "Rows", hint: "The picture height whose pixel is the unit circle's tolerance (Fractint's 480 at 640 x 480): fewer rows, a wider ring of settled orbits" },
+    rows: #{ value: 480.0, min: 50.0, max: 4000.0, caption: "Rows", hint: "How wide the ring of settled points is. Fewer rows make it wider." },
 };
 
 const INFO = #{ title: "Unity", center: complex(0.0, 0.0), magn: 1.3333333333333333, maxiter: 150 };

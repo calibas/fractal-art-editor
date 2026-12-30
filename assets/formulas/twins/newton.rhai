@@ -4,22 +4,22 @@
 // Formula). An orbit ends as it settles on a root or as it escapes.
 
 const PARAMS = #{
-    power: #{ value: 3.0, min: 2.0, max: 12.0, caption: "Power", hint: "Roots of z^p - 1: p basins of attraction." },
+    power: #{ value: 3.0, min: 2.0, max: 12.0, caption: "Power", hint: "How many regions there are." },
     scheme: #{
         value: 0,
         caption: "Scheme",
-        hint: "0: Newton, 1: Halley, 2: Chebyshev.",
+        hint: "How the roots are searched for. Each gives differently shaped edges.",
         choices: ["Newton", "Halley", "Chebyshev"],
     },
-    relax_re: #{ value: 1.0, min: -3.0, max: 3.0, caption: "Relaxation (re)", hint: "Complex relaxation R multiplying the step. 1+0i is the plain scheme; the interesting galleries live away from it." },
-    relax_im: #{ value: 0.0, min: -3.0, max: 3.0, caption: "Relaxation (im)", hint: "Imaginary part of the relaxation." },
+    relax_re: #{ value: 1.0, min: -3.0, max: 3.0, caption: "Relaxation (re)", hint: "How large each step is, real part. 1 is the plain method; move away from it for new shapes." },
+    relax_im: #{ value: 0.0, min: -3.0, max: 3.0, caption: "Relaxation (im)", hint: "How large each step is, imaginary part. Move it from 0 to twist the picture." },
     func: #{
         value: 0,
         caption: "Function",
-        hint: "Which f(z) to find the roots of. 0: z^p - 1 (roots of unity), 1: z^3 - 2z + 2 (Newton's classic failure case), 2: z^8 + 15z^4 - 16, 3: sin z - 1, 4: cosh z - 1, 5: z^p sin z - 1. Only 0 has roots evenly spaced on a circle - for the others set the coloring's Basin Key to General.",
+        hint: "The function whose roots are found. Only z^p - 1 has evenly spaced roots; for the others, set the coloring's Basin key to General.",
         choices: ["z^p - 1", "z^3 - 2z + 2", "z^8 + 15z^4 - 16", "sin z - 1", "cosh z - 1", "z^p sin z - 1"],
     },
-    bailout: #{ value: 10000.0, min: 1.0, caption: "Bailout", hint: "The squared radius past which a pixel has escaped" },
+    bailout: #{ value: 10000.0, min: 1.0, caption: "Bailout", hint: "How far a point may go before it has escaped. Raise it for smoother colors." },
 };
 
 const INFO = #{ title: "Newton", description: "A root finder on the dynamical plane: one of six functions, solved by Newton's, Halley's or Chebyshev's scheme with a complex relaxation. An orbit ends as it settles on a root or escapes.", center: complex(0.0, 0.0), maxiter: 64 };

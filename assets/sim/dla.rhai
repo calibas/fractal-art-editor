@@ -15,19 +15,19 @@
 const PARAMS = #{
     walkers: #{
         value: 4.0, min: 0.1, max: 20.0, caption: "Walkers (% of grid)",
-        hint: "How many walkers are in flight at once, as a percentage of the grid's cells. More is faster but crowds the cluster, which thickens the branches — the aggregate's dimension depends on walkers arriving one at a time.",
+        hint: "How many walkers move at once. More is faster, but makes the branches thicker.",
     },
     p_stick: #{
         value: 1.0, min: 0.02, max: 1.0, caption: "Sticking probability",
-        hint: "Chance a walker that touches the cluster actually sticks. Below 1 a walker explores further before attaching, which fills the fjords and makes a denser, less branched cluster.",
+        hint: "The chance that a walker sticks when it touches. Lower values fill the gaps for a denser, less branched shape.",
     },
     crowding: #{
         value: 5.0, min: 0.5, max: 16.0, caption: "Crowding",
-        hint: "How many walkers may work the cluster at once, per cell of its circumference. This is the speed-against-fidelity knob: DLA is what it is because particles arrive ONE AT A TIME, so low values grow a truer aggregate slowly and high values grow a denser, blunter one fast.",
+        hint: "How many walkers may work near the cluster at once. Low is slow with finer branches; high is fast and blunter.",
     },
     launch_gap: #{
         value: 2.0, min: 2.0, max: 40.0, caption: "Launch gap",
-        hint: "How far outside the cluster's current radius walkers are launched.",
+        hint: "How far from the cluster the walkers start.",
     },
 };
 const INFO = #{

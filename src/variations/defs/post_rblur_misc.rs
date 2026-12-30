@@ -34,10 +34,10 @@ pub static POST_RBLUR: VariationDef = VariationDef {
     phase: VariationPhase::Post,
     features: &[Feature::NeedsRng, Feature::NeedsTransform],
     parameters: &[
-        param!("strength", "Strength", unlimited_float, 1.0, -10.0, 10.0, "Jitter intensity (multiplied by 2 internally and by the radial distance)."),
-        param!("offset", "Offset", unlimited_float, 1.0, -10.0, 10.0, "Inner radius — jitter is suppressed to 0 inside this distance from the center."),
-        param!("center_x", "Center X", unlimited_float, 0.0, -10.0, 10.0, "X center of the radial blur."),
-        param!("center_y", "Center Y", unlimited_float, 1.0, -10.0, 10.0, "Y center of the radial blur."),
+        param!("strength", "Strength", unlimited_float, 1.0, -10.0, 10.0, "How strong the blur is. It grows away from the center."),
+        param!("offset", "Offset", unlimited_float, 1.0, -10.0, 10.0, "Keeps the middle sharp, out to this distance."),
+        param!("center_x", "Center X", unlimited_float, 0.0, -10.0, 10.0, "Moves the center of the blur along X."),
+        param!("center_y", "Center Y", unlimited_float, 1.0, -10.0, 10.0, "Moves the center of the blur along Y."),
     ],
     // 1 derived value at slot 4: s2 = 2 · strength
     init_param_count: 1,

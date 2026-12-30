@@ -13,32 +13,32 @@ const PARAMS = #{
     count: #{
         value: 8, min: 1, max: 16,
         caption: "Count",
-        hint: "Jittered copies plotted per iteration. The blur fills in Count× faster than a one-sample stochastic blur at the same total density (each copy carries weight Brightness/Count). Mixes distortion-free with other variations (post phase, identity pass-through); copies center on the final plotted position (post-affine and Final chains included) and the trajectory continues un-blurred. A transform with ONLY spray needs a companion linear 1 (the post phase acts on the normal-phase result).",
+        hint: "How many copies each point leaves. More fills the blur in faster. Use it beside another variation, such as Linear at 1.",
     },
     radius: #{
         value: 0.15, min: 0.0, max: 2.0,
         caption: "Radius",
-        hint: "Kernel size in world units: Gaussian scale, Disc/Ring radius, Streak half-length.",
+        hint: "The size of the blur.",
     },
     shape: #{
         value: 0, choices: ["Gaussian", "Disc", "Ring", "Streak"],
         caption: "Shape",
-        hint: "Jitter kernel. Gaussian: soft falloff (the classic gaussian_blur distribution). Disc: uniform fill — flat bokeh. Ring: exact circle — bokeh rings / neon doubling. Streak: uniform line segment along Angle — motion blur.",
+        hint: "The shape of the blur.\nGaussian: Soft.\nDisc: Flat, like an out-of-focus light.\nRing: A thin circle.\nStreak: A line along Angle, like motion.",
     },
     angle: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Angle",
-        hint: "Kernel orientation: the Streak direction, and the major-axis direction of an elliptical (Aspect ≠ 1) Gaussian/Disc/Ring.",
+        hint: "Turns the blur. For Streak, and for any shape squashed by Aspect.",
     },
     aspect: #{
         value: 1.0, min: 0.05, max: 4.0,
         caption: "Aspect",
-        hint: "Kernel y-scale before orientation: below 1 squashes the kernel into an ellipse along Angle — directional bokeh without a full streak.",
+        hint: "Squashes the blur along Angle. 1 is round; lower is flatter.",
     },
     brightness: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Brightness",
-        hint: "Total density multiplier. 1 = mono-equivalent (each copy at 1/Count weight). Per-copy weights below ~0.01 floor to zero in the histogram.",
+        hint: "How bright the blur is. 1 leaves the brightness as it was; very low values with a high Count can vanish.",
     },
 };
 

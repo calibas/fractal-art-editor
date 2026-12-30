@@ -10,32 +10,32 @@ const PARAMS = #{
     x: #{
         value: 0.4, min: -2.0, max: 2.0, free: true,
         caption: "X",
-        hint: "Horizontal gap. Pushes positive-X and negative-X points apart by this amount.",
+        hint: "Pushes the left and right halves apart.",
     },
     y: #{
         value: 0.4, min: -2.0, max: 2.0, free: true,
         caption: "Y",
-        hint: "Vertical gap. Pushes positive-Y and negative-Y points apart by this amount.",
+        hint: "Pushes the upper and lower halves apart.",
     },
     lshear: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Left Shear",
-        hint: "Y shift subtracted from points with x < 0.",
+        hint: "Slides the left half up or down.",
     },
     rshear: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Right Shear",
-        hint: "Y shift added to points with x >= 0.",
+        hint: "Slides the right half up or down, the other way.",
     },
     ushear: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Up Shear",
-        hint: "X shift added to points with y >= 0.",
+        hint: "Slides the upper half sideways.",
     },
     dshear: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Down Shear",
-        hint: "X shift subtracted from points with y < 0.",
+        hint: "Slides the lower half sideways, the other way.",
     },
 };
 

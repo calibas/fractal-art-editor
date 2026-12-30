@@ -12,12 +12,12 @@ const PARAMS = #{
     centre_x: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "Center X",
-        hint: "X coordinate of the sphere center.",
+        hint: "Moves the center along X.",
     },
     centre_y: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "Center Y",
-        hint: "Y coordinate of the sphere center.",
+        hint: "Moves the center along Y.",
     },
 };
 

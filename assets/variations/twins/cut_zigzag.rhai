@@ -9,27 +9,27 @@ const PARAMS = #{
     mode: #{
         value: 1, choices: ["Affine Input", "Random Point"],
         caption: "Mode",
-        hint: "Affine Input samples the incoming point; Random Point samples a fresh uniform point each call.",
+        hint: "What the pattern is cut from.\nAffine Input: The incoming points.\nRandom Point: Points spread evenly, to show the pattern itself.",
     },
     xpar: #{
         value: 1.0, min: -50.0, max: 50.0, free: true,
         caption: "X Par",
-        hint: "X scale factor applied after zoom.",
+        hint: "Stretches the pattern along X.",
     },
     ypar: #{
         value: 2.0, min: -50.0, max: 50.0, free: true,
         caption: "Y Par",
-        hint: "Y scale factor applied after zoom (controls zig frequency).",
+        hint: "Stretches the pattern along Y, for more zigzags.",
     },
     zoom: #{
         value: 2.0, min: -50.0, max: 50.0, free: true,
         caption: "Zoom",
-        hint: "Pattern scale: `st = point·zoom`.",
+        hint: "How small the pattern is. Larger repeats it more.",
     },
     invert: #{
         value: false,
         caption: "Invert",
-        hint: "Invert the cut — keep what would be hidden and vice versa.",
+        hint: "Keeps what would be hidden and hides the rest.",
     },
 };
 

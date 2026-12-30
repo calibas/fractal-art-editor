@@ -10,47 +10,47 @@ const PARAMS = #{
         value: 0,
         choices: ["Point", "Cross (axes)", "Unit circle", "Logarithmic spiral", "Ring", "Box", "Line", "Diamond"],
         caption: "Trap shape",
-        hint: "The shape the orbit is measured against, at the trap's center and rotation: a point, the axes' cross, the unit circle, a logarithmic spiral (golden by default), or a ring, box, line or diamond of the given radius.",
+        hint: "The shape the orbit is compared with, at the trap's center and rotation. How near the orbit comes sets the color.",
     },
     scale: #{
         value: 1.0, min: 0.01, max: 20.0,
         caption: "Scale",
-        hint: "Palette distance per unit of trap distance.",
+        hint: "How fast the palette moves with distance from the trap.",
     },
     growth: #{
         value: 1.618034, min: 1.05, max: 8.0,
         caption: "Spiral growth",
-        hint: "Spiral shape 3 only: the factor the spiral widens by per QUARTER turn. The default is the golden ratio, which makes it the golden spiral; 2 gives a doubling-per-quarter-turn spiral, and values near 1 wind tightly.",
+        hint: "How much the spiral widens every quarter turn. The default is the golden spiral; values near 1 wind tightly.",
     },
     center_re: #{
         value: 0.0, min: -4.0, max: 4.0,
         caption: "Center (re)",
-        hint: "Where the trap sits in the plane.",
+        hint: "Moves the trap.",
     },
     center_im: #{
         value: 0.0, min: -4.0, max: 4.0,
         caption: "Center (im)",
-        hint: "Where the trap sits in the plane.",
+        hint: "Moves the trap.",
     },
     rotation: #{
         value: 0.0, min: -180.0, max: 180.0,
         caption: "Rotation",
-        hint: "The trap's rotation in degrees, about its center.",
+        hint: "Turns the trap.",
     },
     mode: #{
         value: 0, choices: ["Closest", "Farthest", "Average", "First within threshold"],
         caption: "Reduction",
-        hint: "Which of the orbit's distances colors the pixel: the closest approach, the farthest, their mean, or the first that came within the threshold (the closest if none did).",
+        hint: "Which of the orbit's distances sets the color.\nClosest: The nearest the orbit comes.\nFarthest: The farthest it gets.\nAverage: The average distance.\nFirst within threshold: The first pass closer than the threshold, or the closest when there is none.",
     },
     threshold: #{
         value: 0.1, min: 0.0001, max: 4.0,
         caption: "Threshold",
-        hint: "How close an iterate must come to count as caught, for the First reduction.",
+        hint: "How near the orbit must come to count as caught. For First within threshold.",
     },
     radius: #{
         value: 1.0, min: 0.001, max: 4.0,
         caption: "Radius",
-        hint: "The size of the ring, box and diamond, and the line's offset from the center.",
+        hint: "The size of the ring, box and diamond, and how far the line is from the center.",
     },
 };
 

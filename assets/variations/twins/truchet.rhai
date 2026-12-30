@@ -14,37 +14,37 @@ const PARAMS = #{
     extended: #{
         value: false,
         caption: "Extended",
-        hint: "When on, use the slow iterated-LCG hash for tile-type selection (more cells produce distinct patterns). When off, the fast single-step LCG.",
+        hint: "Uses a slower way of picking the tiles, with fewer repeats.",
     },
     exponent: #{
         value: 2.0, min: 0.001, max: 2.0, free: true,
         caption: "Exponent",
-        hint: "Lp-norm exponent for the arc shape (clamped to [0.001, 2]). 2 = circular arcs; lower values produce more angular shapes.",
+        hint: "How round the arcs are. 2 gives circles, lower gives corners.",
     },
     arc_width: #{
         value: 0.5, min: 0.001, max: 1.0, free: true,
         caption: "Arc Width",
-        hint: "Width of the arc segments (clamped to [0.001, 1]).",
+        hint: "How thick the arcs are.",
     },
     rotation: #{
         value: 0.0, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Rotation",
-        hint: "An angle r that scales the input by `cos r − sin r` before the tiling (upstream calls it a rotation; the input is not rotated).",
+        hint: "Changes the size of the tiles. It is called Rotation in the original, but nothing turns.",
     },
     size: #{
         value: 1.0, min: 0.001, max: 10.0, free: true,
         caption: "Size",
-        hint: "Output scale factor for each cell (clamped to [0.001, 10]).",
+        hint: "How large the tiles are.",
     },
     seed: #{
         value: 50.0, min: -1000.0, max: 1000.0, free: true,
         caption: "Seed",
-        hint: "Hash seed for the per-cell tile-type selection.",
+        hint: "Another number gives another pattern.",
     },
     direct_color: #{
         value: false,
         caption: "Direct Color",
-        hint: "When on, writes `clamp(r0, 0, 1)` to the color register on the r0 arc and `clamp(1 − r1, 0, 1)` on the r1 arc. Visible color requires the transform's Direct Color slider > 0.",
+        hint: "Colors the arcs by their distance. Needs the transform's Direct Color above 0.",
     },
 };
 

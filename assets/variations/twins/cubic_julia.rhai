@@ -11,57 +11,57 @@ const PARAMS = #{
     mode: #{
         value: 0, choices: ["Inverse (Julia)", "Forward"],
         caption: "Mode",
-        hint: "Inverse: chaos game over the three closed-form inverse branches of f(z) = z³ + a·z + b (random Cardano root per call) — converges onto the Julia set of f. Forward: f itself — expanding, blend with contracting affines.",
+        hint: "Which way the points move.\nInverse (Julia): Onto the Julia set.\nForward: Away from it. Combine it with transforms that shrink.",
     },
     a_re: #{
         value: -1.0, min: -3.0, max: 3.0, free: true,
         caption: "A re",
-        hint: "Real part of the linear coefficient a in f(z) = z³ + a·z + b. Every cubic is affinely conjugate to this depressed form, so a and b cover the whole cubic family (the flame's affines supply the conjugation). a controls the two critical points ±√(−a/3).",
+        hint: "Reshapes the Julia set: the real part of a, in z³ + a·z + b.",
     },
     a_im: #{
         value: 0.0, min: -3.0, max: 3.0, free: true,
         caption: "A im",
-        hint: "Imaginary part of a.",
+        hint: "Reshapes the Julia set: the imaginary part of a.",
     },
     b_re: #{
         value: 0.25, min: -3.0, max: 3.0, free: true,
         caption: "B re",
-        hint: "Real part of the constant b — the Julia parameter (the c of z²+c, one degree up). Small |b| keeps the set connected-ish; large |b| shatters it into dust.",
+        hint: "Reshapes the Julia set: the real part of b. Small values keep it in one piece; large ones break it into dust.",
     },
     b_im: #{
         value: 0.0, min: -3.0, max: 3.0, free: true,
         caption: "B im",
-        hint: "Imaginary part of b.",
+        hint: "Reshapes the Julia set: the imaginary part of b.",
     },
     w1: #{
         value: 1.0, min: 0.0, max: 1.0,
         caption: "Branch 1",
-        hint: "Selection weight of inverse branch 1 (Cardano root ω⁰). Biasing or zeroing branch weights selects sub-IFS attractors — genuinely different sub-self-similar subsets of the Julia set.",
+        hint: "How often the first of the three branches is taken. 0 removes it, leaving a different fractal.",
     },
     w2: #{
         value: 1.0, min: 0.0, max: 1.0,
         caption: "Branch 2",
-        hint: "Selection weight of inverse branch 2 (Cardano root ω¹).",
+        hint: "How often the second branch is taken. 0 removes it, leaving a different fractal.",
     },
     w3: #{
         value: 1.0, min: 0.0, max: 1.0,
         caption: "Branch 3",
-        hint: "Selection weight of inverse branch 3 (Cardano root ω²).",
+        hint: "How often the third branch is taken. 0 removes it, leaving a different fractal.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Branch", "Branch Blend", "Log Deriv"],
         caption: "Color Mode",
-        hint: "Direct-color source (needs the transform's Direct Color > 0). Branch: which inverse sheet was taken this call. Branch Blend: persistent register pulled toward each branch's palette slot — colors the Julia set by IFS itinerary (symbolic address), segmenting its self-similar pieces. Log Deriv: log|f′(z)| = log|3z²+a| at the new point — the local contraction rate, a smooth Lyapunov-style gradient.",
+        hint: "What colors the Julia set. Needs the transform's Direct Color above 0.\nBranch: The branch just taken.\nBranch Blend: The last few branches, so matching pieces share colors.\nLog Deriv: How strongly each place stretches, as a smooth gradient.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 8.0,
         caption: "Color Scale",
-        hint: "Palette-index multiplier for the color modes.",
+        hint: "How far apart the colors are.",
     },
     color_speed: #{
         value: 0.3, min: 0.01, max: 1.0,
         caption: "Color Speed",
-        hint: "Blend rate of the persistent register in Branch Blend: low = deep itinerary history (coarse self-similar pieces), high = recent branches only (fine detail).",
+        hint: "How fast the colors change. Low colors large pieces; high colors fine detail. For Branch Blend.",
     },
 };
 

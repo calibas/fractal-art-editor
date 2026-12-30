@@ -10,22 +10,22 @@ const PARAMS = #{
     radius: #{
         value: 1.0, min: -5.0, max: 5.0, free: true,
         caption: "Radius",
-        hint: "Main Glynn-set inversion radius.",
+        hint: "The size of the main circle.",
     },
     thickness: #{
         value: 0.1, min: 0.0, max: 1.0,
         caption: "Thickness",
-        hint: "Outer-circle thickness — combined with radius to form `r1` and `r2 = radius² / r1`.",
+        hint: "How thick the outer ring is.",
     },
     contrast: #{
         value: 0.5, min: 0.0, max: 1.0,
         caption: "Contrast",
-        hint: "Probability scaling for the inversion-vs-pass-through branch.",
+        hint: "How many points outside the circle are bent. Higher bends more.",
     },
     pow: #{
         value: 1.5, min: -10.0, max: 10.0, free: true,
         caption: "Pow",
-        hint: "Power for the contrast probability.",
+        hint: "How strongly points gather at the edge.",
     },
 };
 

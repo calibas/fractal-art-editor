@@ -8,17 +8,17 @@ const PARAMS = #{
     seq_bits: #{
         value: 2.0, min: 0.0, max: 1023.0,
         caption: "Sequence Bits",
-        hint: "The A/B forcing sequence as a bit pattern (bit n of the integer: 0 = A, 1 = B), read LSB-first over the sequence length. 2 with length 2 = the classic \"AB\".",
+        hint: "The order in which A and B take turns, as the bits of a number, lowest first: 0 is A, 1 is B.",
     },
     seq_len: #{
         value: 2.0, min: 1.0, max: 10.0,
         caption: "Sequence Length",
-        hint: "How many bits of the pattern form the repeating sequence.",
+        hint: "How many turns the order of A and B has. Then it starts over.",
     },
     warmup: #{
         value: 50.0, min: 0.0, max: 500.0,
         caption: "Warmup",
-        hint: "Transient iterations discarded before the exponent accumulates (lets the orbit settle onto its attractor).",
+        hint: "How many steps are skipped before measuring, while the orbit settles. Raise it when the picture looks noisy.",
     },
 };
 

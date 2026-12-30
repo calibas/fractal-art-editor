@@ -57,12 +57,12 @@ pub static BUBBLE_T3D: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::AlwaysZ],
     parameters: &[
-        param!("number_of_stripes", "Number of Stripes", int, 0.0, -50.0, 50.0, "Number of angular stripe sectors around the XY plane. 0 disables stripes entirely. Negative value inverts the stripe pattern (swap drawn vs blanked sectors)."),
-        param!("ratio_of_stripes", "Ratio of Stripes", unlimited_float, 1.0, 0.01, 1.99, "Width fraction of the drawn stripe within each sector, clamped to [0.01, 1.99]. 1.0 = stripes and gaps are equal width."),
-        param!("angle_of_hole", "Angle of Hole", unlimited_angle, 0.0, -180.0, 180.0, "Full opening angle of the Z-axis hole (half of it either side of the axis). Negative value inverts which side of the hole is drawn vs blanked."),
-        param!("exponent_z", "Exponent Z", unlimited_float, 1.0, 0.1, 10.0, "Z-axis bubble shape exponent. 1.0 = standard inversion; smaller values flatten the bubble, larger values elongate it."),
-        param!("symmetry_z", "Symmetry Z", bool, false, "When on, mirror the Z hole symmetrically across the XY plane (clamps `|angle_of_hole|` to < 180°). When off, apply the hole to only one Z-pole."),
-        param!("modus_blur", "Modus Blur", bool, false, "When on, smooth-blend the stripe/hole interior via angular rotation. When off, hard-cutout (zero out). Only effective on the Z hole when `exponent_z == 1`; otherwise falls back to hard cutout regardless."),
+        param!("number_of_stripes", "Number of Stripes", int, 0.0, -50.0, 50.0, "How many stripes go around. 0 is none; a negative number swaps stripes and gaps."),
+        param!("ratio_of_stripes", "Ratio of Stripes", unlimited_float, 1.0, 0.01, 1.99, "How wide the stripes are. At 1, stripes and gaps are the same."),
+        param!("angle_of_hole", "Angle of Hole", unlimited_angle, 0.0, -180.0, 180.0, "How wide the hole along the Z axis is. A negative value keeps the hole and removes the rest."),
+        param!("exponent_z", "Exponent Z", unlimited_float, 1.0, 0.1, 10.0, "How tall the bubble is. 1 is round, less is flatter, more is longer."),
+        param!("symmetry_z", "Symmetry Z", bool, false, "Cuts the hole at both ends of the bubble. Off, at one end only."),
+        param!("modus_blur", "Modus Blur", bool, false, "Blurs the hole's inside instead of cutting it out. For the Z hole, it needs a Z exponent of 1."),
     ],
     init_param_count: 7,
     wgsl_init: Some(r#"

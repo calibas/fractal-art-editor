@@ -11,7 +11,7 @@ const PARAMS = #{
     power: #{
         value: 1.0, min: 0.0, max: 10.0, free: true,
         caption: "Power",
-        hint: "Density power. 1.0 gives uniform-on-disc; higher values concentrate density near the edge.",
+        hint: "Where points gather. 1 fills the disc evenly; higher gathers them at the edge.",
     },
 };
 

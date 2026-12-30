@@ -12,47 +12,47 @@ const PARAMS = #{
     a: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Denominator X coefficient.",
+        hint: "Tilts the picture away along X.",
     },
     b: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "Denominator Y coefficient.",
+        hint: "Tilts the picture away along Y.",
     },
     c: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "Denominator constant term.",
+        hint: "Reshapes the picture: a number added to the bottom half of the formula.",
     },
     a1: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A1",
-        hint: "Numerator X coefficient for X output.",
+        hint: "How much X goes into X.",
     },
     b1: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "B1",
-        hint: "Numerator Y coefficient for X output.",
+        hint: "How much Y goes into X.",
     },
     c1: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "C1",
-        hint: "Numerator constant term for X output.",
+        hint: "Moves the picture along X.",
     },
     a2: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "A2",
-        hint: "Numerator X coefficient for Y output.",
+        hint: "How much X goes into Y.",
     },
     b2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "B2",
-        hint: "Numerator Y coefficient for Y output.",
+        hint: "How much Y goes into Y.",
     },
     c2: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "C2",
-        hint: "Numerator constant term for Y output.",
+        hint: "Moves the picture along Y.",
     },
 };
 

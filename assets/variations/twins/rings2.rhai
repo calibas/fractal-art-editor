@@ -8,7 +8,7 @@ const PARAMS = #{
     val: #{
         value: 1.0, min: 0.01, max: 5.0, free: true,
         caption: "Value",
-        hint: "Ring spacing. Smaller packs more rings closer together; larger spreads them out.",
+        hint: "How far apart the rings are.",
     },
 };
 

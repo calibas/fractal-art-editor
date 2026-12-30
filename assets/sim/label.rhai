@@ -10,11 +10,11 @@
 const PARAMS = #{
     channel: #{
         value: 0, choices: ["A / x", "B / y", "Age / z", "Spare / w"], caption: "Label from",
-        hint: "Which channel holds the label.",
+        hint: "Which value holds the label.",
     },
     mask_channel: #{
         value: 1, choices: ["None", "B / y", "Age / z", "Spare / w"], caption: "Masked by",
-        hint: "Cells whose mask channel is below 0.5 are drawn as background — percolation's closed sites, or a growth model's empty space.",
+        hint: "Hides cells whose chosen channel is below 0.5: closed sites, or the empty space around a growing shape.",
     },
 };
 const INFO = #{

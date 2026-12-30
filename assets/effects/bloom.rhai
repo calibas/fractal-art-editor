@@ -13,9 +13,9 @@
 
 const PARAMS = #{
     threshold: #{ value: 0.45, min: 0.0, max: 1.0, caption: "Threshold", hint: "How bright a pixel is before it glows." },
-    softness: #{ value: 0.3, min: 0.0, max: 1.0, caption: "Softness", hint: "How gently the glow starts around the threshold: 0 a hard cut." },
+    softness: #{ value: 0.3, min: 0.0, max: 1.0, caption: "Softness", hint: "How gently the glow starts around the threshold. 0 is a hard edge." },
     intensity: #{ value: 1.5, min: 0.0, max: 4.0, caption: "Intensity" },
-    spread: #{ value: 0.7, min: 0.0, max: 1.0, caption: "Spread", hint: "How much each wider glow adds: 0 a tight halo, 1 a broad haze." },
+    spread: #{ value: 0.7, min: 0.0, max: 1.0, caption: "Spread", hint: "How far the glow spreads. 0 is a tight halo, 1 a broad haze." },
     tint: #{ value: rgba(1.0, 1.0, 1.0, 1.0), caption: "Tint" },
 };
 const INFO = #{

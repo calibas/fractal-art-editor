@@ -11,27 +11,27 @@ const PARAMS = #{
     rotate: #{
         value: 0.0, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Rotate",
-        hint: "Angular rotation added to θ.",
+        hint: "Turns the picture.",
     },
     power: #{
         value: 1, min: -50, max: 50,
         caption: "Power",
-        hint: "Radial divisor. When `use_log` is off, this is the reciprocal scaling factor on the input radius.",
+        hint: "Shrinks the picture; larger is smaller. For Use Log off.",
     },
     move: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Move",
-        hint: "Additive offset on ρ.",
+        hint: "Pushes the pattern outward or inward.",
     },
     split: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Split",
-        hint: "Asymmetric ρ offset, added when x ≥ 0 and subtracted when x < 0.",
+        hint: "Pushes the left and right halves apart.",
     },
     use_log: #{
         value: true,
         caption: "Use Log",
-        hint: "When on, apply a log/exp transform around the polar radius ρ (true log-polar). When off, use linear radius.",
+        hint: "Bends the distance from the center through a logarithm, for spirals. Off, it is stretched evenly.",
     },
 };
 

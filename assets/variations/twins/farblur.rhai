@@ -17,32 +17,32 @@ const PARAMS = #{
     x: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X Scale",
-        hint: "X-axis blur scale. Multiplies the X component of the random spherical offset.",
+        hint: "How far the blur reaches along X.",
     },
     y: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y Scale",
-        hint: "Y-axis blur scale.",
+        hint: "How far the blur reaches along Y.",
     },
     z: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Z Scale",
-        hint: "Z-axis blur scale (3D only).",
+        hint: "How far the blur reaches along Z. 3D only.",
     },
     x_origin: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "X Origin",
-        hint: "Origin X coordinate. The accumulator's distance from this point (squared) modulates the blur magnitude — larger distance → more blur.",
+        hint: "The blur's center along X. The blur grows with the distance from it.",
     },
     y_origin: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Y Origin",
-        hint: "Origin Y coordinate.",
+        hint: "The blur's center along Y. The blur grows with the distance from it.",
     },
     z_origin: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Z Origin",
-        hint: "Origin Z coordinate. In 2D mode this becomes a constant offset (the 2D accumulator has no Z, so `dz` reduces to `-z_origin`).",
+        hint: "The blur's center along Z. The blur grows with the distance from it.",
     },
 };
 

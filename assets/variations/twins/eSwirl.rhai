@@ -10,12 +10,12 @@ const PARAMS = #{
     in_p: #{
         value: 1.2, min: -10.0, max: 10.0, free: true,
         caption: "In",
-        hint: "Reciprocal-μ swirl coefficient — adds `in/μ` to ν.",
+        hint: "How strongly the inner parts swirl.",
     },
     out_p: #{
         value: 0.2, min: -10.0, max: 10.0, free: true,
         caption: "Out",
-        hint: "Linear-μ swirl coefficient — adds `μ·out` to ν.",
+        hint: "How strongly the outer parts swirl.",
     },
 };
 

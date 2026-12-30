@@ -12,17 +12,17 @@ const PARAMS = #{
     a: #{
         value: 1.156, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Wallpaper parameter `a` — Y-output offset (`y' = a − x`).",
+        hint: "Spreads the pattern out. Small changes can make a new picture.",
     },
     b: #{
         value: -0.28, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "Wallpaper parameter `b` — coefficient on x inside the sqrt term.",
+        hint: "Changes the size of the pattern's cells. Small changes can make a new picture.",
     },
     c: #{
         value: 21.288, min: -100.0, max: 100.0, free: true,
         caption: "C",
-        hint: "Wallpaper parameter `c` — constant subtracted inside the sqrt term.",
+        hint: "Shifts the pattern's folds. Small changes can make a new picture.",
     },
 };
 

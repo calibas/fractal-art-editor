@@ -15,22 +15,22 @@ const PARAMS = #{
     density_pixels: #{
         value: 1000000, min: 100, max: 10000000, free: true,
         caption: "Density Pixels",
-        hint: "Discrete grid resolution.",
+        hint: "How fine the picture is. Lower shows square pixels.",
     },
     seed: #{
         value: 10000, min: 0, max: 10000, free: true,
         caption: "Seed",
-        hint: "JWildfire CPU-only — set `time` directly.",
+        hint: "Does nothing here. Set Time instead. Kept so JWildfire flames load.",
     },
     time: #{
         value: 200.0, min: 1.0, max: 1000.0, free: true,
         caption: "Time",
-        hint: "Animation parameter. Drives the camera rotation (`a = time · 0.021`) and the camera Y position (`pos.y = time · 0.1`).",
+        hint: "Moves and turns the camera.",
     },
     gradient: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Gradient",
-        hint: "JWildfire color output mode. **Only mode 0 honored.** Output is grayscale.",
+        hint: "Does nothing here: the picture is always gray. Kept so JWildfire flames load.",
     },
 };
 

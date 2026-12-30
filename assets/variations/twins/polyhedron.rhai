@@ -11,57 +11,57 @@ const PARAMS = #{
     shape: #{
         value: 3, choices: ["Tetrahedron", "Cube", "Octahedron", "Dodecahedron", "Icosahedron", "Star Tetrahedron", "Cuboctahedron", "Rhombic Dodecahedron", "Truncated Octahedron"],
         caption: "Shape",
-        hint: "Which solid to project onto. All are normalized to circumradius 1 (times Size), centered like bubble's unit sphere.",
+        hint: "Which solid to use.",
     },
     size: #{
         value: 1.0, min: 0.0, max: 10.0, free: true,
         caption: "Size",
-        hint: "Circumradius of the solid. 1 matches bubble's unit sphere — a paired polyhedron_volume with the same size seals it exactly.",
+        hint: "The size of the solid. Give a paired Polyhedron Volume the same size to fill it exactly.",
     },
     spherify: #{
         value: 0.0, min: 0.0, max: 1.0,
         caption: "Spherify",
-        hint: "Blend between the polyhedron surface (0) and the sphere (1 = plain bubble). Animates a solid melting into a ball.",
+        hint: "How round the solid is. 0 leaves its flat faces, 1 makes a ball. Animate it to melt one into the other.",
     },
     cx: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "Center X",
-        hint: "World-space X of the solid's center.",
+        hint: "Moves the solid along X.",
     },
     cy: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "Center Y",
-        hint: "World-space Y of the solid's center.",
+        hint: "Moves the solid along Y.",
     },
     cz: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "Center Z",
-        hint: "World-space Z of the solid's center.",
+        hint: "Moves the solid along Z.",
     },
     rx: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Rotate X",
-        hint: "Rotation of the solid about the X axis, in degrees.",
+        hint: "Turns the solid around the X axis.",
     },
     ry: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Rotate Y",
-        hint: "Rotation of the solid about the Y axis, in degrees.",
+        hint: "Turns the solid around the Y axis.",
     },
     rz: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Rotate Z",
-        hint: "Rotation of the solid about the Z axis, in degrees. Applied as Rz·Ry·Rx.",
+        hint: "Turns the solid around the Z axis.",
     },
     bevel: #{
         value: 0.0, min: 0.0, max: 1.0,
         caption: "Bevel",
-        hint: "Rounds edges and corners (face-center-normalized smooth max): 0 = razor-sharp, 1 = marshmallow. Face centers stay put — only edges are cut.",
+        hint: "Rounds the edges. 0 is razor sharp, 1 very soft.",
     },
     stellation: #{
         value: 0.0, min: 0.0, max: 1.0,
         caption: "Stellation",
-        hint: "Grows true flat-faced spikes in the solid's extended face planes: dodecahedron → small stellated dodecahedron, octahedron → stella octangula. The cube's parallel faces make its spikes degenerate (radius-capped prisms along the axes).",
+        hint: "Grows spikes from the faces, turning a dodecahedron into a star. Not much use on the cube.",
     },
 };
 

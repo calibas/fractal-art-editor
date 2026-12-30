@@ -11,15 +11,15 @@
 const PARAMS = #{
     temperature: #{
         value: 2.269, min: 0.2, max: 5.0, caption: "Temperature",
-        hint: "Onsager's critical temperature is 2.269. Below it domains coarsen; at it the clusters are fractal at every scale; above it the lattice is uncorrelated noise.",
+        hint: "How much chance there is. Near 2.27 the patches are fractal; below, they grow; above, there is only noise.",
     },
     field: #{
         value: 0.0, min: -1.0, max: 1.0, caption: "External field (H)",
-        hint: "Biases one spin direction. Any nonzero value eventually magnetises the whole lattice.",
+        hint: "Favors one side. Any value but 0 slowly takes over the whole grid.",
     },
     coupling: #{
         value: 1.0, min: -2.0, max: 2.0, caption: "Coupling (J)",
-        hint: "Positive couples neighbors (ferromagnetic); negative anti-couples them and gives a checkerboard ground state.",
+        hint: "Whether neighbors want to match. Positive makes patches, negative a checkerboard.",
     },
 };
 const INFO = #{

@@ -13,27 +13,27 @@ const PARAMS = #{
     k: #{
         value: 0.99, min: -10.0, max: 10.0, free: true,
         caption: "K",
-        hint: "Lerp factor toward the nearest Voronoi site. 1 = snap fully to site; 0 = pass through unchanged.",
+        hint: "How far points are pulled toward the nearest center. 0 leaves them, 1 puts them on it.",
     },
     step: #{
         value: 0.25, min: 0.001, max: 10.0, free: true,
         caption: "Step",
-        hint: "Voronoi cell size.",
+        hint: "How large the cells are.",
     },
     num: #{
         value: 1, min: 1, max: 5,
         caption: "Num",
-        hint: "Maximum sites per cell (1–5). Actual count per cell is hashed from the cell index.",
+        hint: "The most centers a cell may have, from 1 to 5.",
     },
     xseed: #{
         value: 3, min: -1000, max: 1000,
         caption: "X seed",
-        hint: "Hash seed for X-coordinate site generation.",
+        hint: "Another number moves the centers along X.",
     },
     yseed: #{
         value: 7, min: -1000, max: 1000,
         caption: "Y seed",
-        hint: "Hash seed for Y-coordinate site generation.",
+        hint: "Another number moves the centers along Y.",
     },
 };
 

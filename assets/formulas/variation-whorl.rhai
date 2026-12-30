@@ -7,8 +7,8 @@
 // its source, so a saved flame renders anywhere.
 
 const PARAMS = #{
-    inside: #{ value: 1.2, min: -6.0, max: 6.0, caption: "Inside", hint: "How far points inside the unit circle turn, per unit of radius." },
-    outside: #{ value: -0.6, min: -6.0, max: 6.0, caption: "Outside", hint: "How far points outside it turn." },
+    inside: #{ value: 1.2, min: -6.0, max: 6.0, caption: "Inside", hint: "How far points inside the circle turn." },
+    outside: #{ value: -0.6, min: -6.0, max: 6.0, caption: "Outside", hint: "How far points outside the circle turn." },
 };
 
 const INFO = #{ title: "Whorl (Rhai)", name: "rhai_whorl" };

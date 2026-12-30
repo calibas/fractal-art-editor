@@ -16,51 +16,51 @@
 const PARAMS = #{
     inner_radius: #{
         value: 7.0, min: 2.0, max: 10.0, caption: "Inner radius (rᵢ)",
-        hint: "Radius of the disc a cell measures itself over. The outer radius is three times it, as in the paper, so this sets the whole scale — and the cost, which grows as rᵢ².",
+        hint: "The size of the disc a cell measures as itself, in cells. It sets the size of everything; larger is slower.",
     },
     b1: #{
         value: 0.278, min: 0.0, max: 1.0, caption: "Birth low (b₁)",
-        hint: "Lower edge of the window in which an empty cell is born.",
+        hint: "The least crowding at which a cell is born.",
     },
     b2: #{
         value: 0.365, min: 0.0, max: 1.0, caption: "Birth high (b₂)",
-        hint: "Upper edge of that window.",
+        hint: "The most crowding at which a cell is born.",
     },
     d1: #{
         value: 0.267, min: 0.0, max: 1.0, caption: "Survive low (d₁)",
-        hint: "Lower edge of the window in which a filled cell survives.",
+        hint: "The least crowding at which a cell survives.",
     },
     d2: #{
         value: 0.445, min: 0.0, max: 1.0, caption: "Survive high (d₂)",
-        hint: "Upper edge of that window. The gap between it and b₂ is what lets structures persist without filling the plane.",
+        hint: "The most crowding at which a cell survives. Raise it above the birth range and shapes last longer.",
     },
     alpha_n: #{
         value: 0.028, min: 0.001, max: 0.3, caption: "Neighborhood softness (αₙ)",
-        hint: "How sharply the neighborhood threshold switches. Small values are nearly a hard rule.",
+        hint: "How gradual the rule is with the neighborhood. Small is nearly all or nothing.",
     },
     alpha_m: #{
         value: 0.147, min: 0.001, max: 0.3, caption: "Filling softness (αₘ)",
-        hint: "How sharply a cell's own filling picks between the birth and survival windows.",
+        hint: "How gradually a cell changes between being born and surviving.",
     },
     ratio: #{
         value: 3.0, min: 1.5, max: 5.0, caption: "Outer / inner radius",
-        hint: "How much wider the neighborhood ring reaches than the inner disc. The paper's is 3; other rule sets use 2.3 to 4. The outer radius stops at 30 cells.",
+        hint: "How much wider a cell's neighborhood is than the cell. 3 is the classic; most other rules use 2.3 to 4.",
     },
     stepping: #{
         value: 0, choices: ["Relax", "Increment"], caption: "Time stepping",
-        hint: "How a step moves a cell toward the rule. Relax: f + dt·(s − f), which at dt 1 is Rafler's discrete SmoothLife, f = s. Increment: f + dt·(2s − 1), the paper's continuous scheme and SmoothLifeL's. A rule set's gliders exist in one scheme and not the other.",
+        hint: "How each step moves a cell. A rule's gliders usually live in only one of the two.\nRelax: Toward the rule's answer.\nIncrement: Up or down by it.",
     },
     blend: #{
         value: 0, choices: ["Thresholds (2011)", "Windows (SmoothLifeL)"], caption: "Window blend",
-        hint: "How a cell's own filling chooses between birth and survival. Thresholds: the window's edges slide from birth's to survival's (the 2011 paper). Windows: the birth and survival windows are each computed and mixed (SmoothLifeL).",
+        hint: "How a cell's own state picks between being born and surviving. SmoothLifeL's rules need Windows, the original paper's need Thresholds.",
     },
     fill: #{
         value: 0.5, min: 0.05, max: 0.95, caption: "Initial density",
-        hint: "How much of the field the seed fills.",
+        hint: "How much of the grid is filled at the start.",
     },
     seed_shape: #{
         value: 0, choices: ["Patches", "Blobs"], caption: "Seed",
-        hint: "What the run starts from. Patches: squares the size of the inner disc, each filled at the density. Blobs: smooth noise a little wider than the outer ring, thresholded at the density with a soft edge, as Reusser's notebook seeds -- the structures the rules' gliders grow out of.",
+        hint: "What the run starts from.\nPatches: Squares, each filled at the density.\nBlobs: Soft, rounded shapes, which gliders grow from more often.",
     },
 };
 const INFO = #{

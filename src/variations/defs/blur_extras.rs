@@ -53,7 +53,7 @@ pub static SINEBLUR: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("power", "Power", unlimited_float, 1.0, 0.0, 10.0, "Density power. 1.0 gives uniform-on-disc; higher values concentrate density near the edge."),
+        param!("power", "Power", unlimited_float, 1.0, 0.0, 10.0, "Where points gather. 1 fills the disc evenly; higher gathers them at the edge."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -121,8 +121,8 @@ pub static STARBLUR: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("power", "Power", int, 5.0, 2.0, 50.0, "Number of star points."),
-        param!("range", "Range", unlimited_float, 0.40162283, 0.0, 1.0, "Inner-vertex radius — 0 gives a circle (no points), 1 gives sharp points."),
+        param!("power", "Power", int, 5.0, 2.0, 50.0, "How many points the star has."),
+        param!("range", "Range", unlimited_float, 0.40162283, 0.0, 1.0, "How far in the star's inner corners sit. 0 is a circle, 1 gives sharp points."),
     ],
     // 2 derived values at slots 2..4:
     //   2: alpha   asin(sin(π/power) · range / length)
@@ -218,11 +218,11 @@ pub static R_CIRCLEBLUR: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("n", "N", unlimited_float, 1.0, 0.1, 50.0, "Band width — radius is truncated modulo this value."),
-        param!("seed", "Seed", unlimited_float, 0.0, -100.0, 100.0, "Random seed for the per-cell hash — change to vary the pattern."),
-        param!("dist", "Dist", unlimited_float, 0.5, 0.0, 5.0, "Per-cell jitter strength."),
-        param!("min", "Min", float, 0.1, 0.0, 1.0, "Minimum cell-disc radius (fraction of cell)."),
-        param!("max", "Max", float, 1.0, 0.0, 1.0, "Maximum cell-disc radius (fraction of cell)."),
+        param!("n", "N", unlimited_float, 1.0, 0.1, 50.0, "The width of each band."),
+        param!("seed", "Seed", unlimited_float, 0.0, -100.0, 100.0, "Another number gives another pattern."),
+        param!("dist", "Dist", unlimited_float, 0.5, 0.0, 5.0, "How far the circles stray from the grid."),
+        param!("min", "Min", float, 0.1, 0.0, 1.0, "The size of the smallest circles."),
+        param!("max", "Max", float, 1.0, 0.0, 1.0, "The size of the largest circles."),
     ],
     init_param_count: 0,
     wgsl_init: None,

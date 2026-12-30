@@ -130,8 +130,8 @@ pub fn control(ui: &mut Ui, def: &ParamDef, value: &mut Value, salt: &str) -> Ed
         return edit;
     }
     let id = (salt, &*def.name);
-    let tip = |r: Response| match def.hint() {
-        Some(h) => r.on_hover_text(h),
+    let tip = |r: Response| match def.control_hint() {
+        Some(h) => r.on_hover_text(h.as_ref()),
         None => r,
     };
     let label = &*def.label;
@@ -196,7 +196,10 @@ pub fn control(ui: &mut Ui, def: &ParamDef, value: &mut Value, salt: &str) -> Ed
                     .selected_text(options.get(picked).unwrap_or_default())
                     .show_ui(ui, |ui| {
                         for (k, o) in options.iter().enumerate() {
-                            ui.selectable_value(&mut picked, k, o);
+                            let r = ui.selectable_value(&mut picked, k, o);
+                            if let Some(t) = def.choice_hint(o) {
+                                r.on_hover_text(t);
+                            }
                         }
                     })
                     .response;

@@ -13,42 +13,42 @@ const PARAMS = #{
     meeting_pt: #{
         value: 0.5, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Meeting Pt",
-        hint: "Where the circle and exponential curves meet (in radians).",
+        hint: "Where the onion's round part turns into its stem.",
     },
     circle_a: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Circle A",
-        hint: "Radius scale for the circle branch (controls overall onion radius).",
+        hint: "The size of the onion.",
     },
     circle_b: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Circle B",
-        hint: "Radius scale for the exponential branch (controls Z output).",
+        hint: "How wide the stem is.",
     },
     shift_x: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Shift X",
-        hint: "X center offset (subtracted from input, added back to output).",
+        hint: "Moves the onion's center along X.",
     },
     shift_y: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Shift Y",
-        hint: "Y center offset.",
+        hint: "Moves the onion's center along Y.",
     },
     shift_z: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Shift Z",
-        hint: "Z center offset — unused in the body, preserved as a parameter for preset compatibility.",
+        hint: "Does nothing. Kept so old flames load.",
     },
     top_crop: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Top Crop",
-        hint: "Crops Z above this value in the exponential branch. 0 disables cropping.",
+        hint: "Cuts off the stem above this height. 0 leaves it whole.",
     },
     stretch: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Stretch",
-        hint: "Radial divisor — `t = sqtr / stretch − π/2`.",
+        hint: "How stretched the onion's layers are.",
     },
 };
 

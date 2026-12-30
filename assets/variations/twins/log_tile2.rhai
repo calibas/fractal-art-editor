@@ -11,17 +11,17 @@ const PARAMS = #{
     spreadx: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "Spread X",
-        hint: "X-axis tile spacing. The random integer from the log-of-uniform draw is multiplied by this value.",
+        hint: "How far apart the copies along X are.",
     },
     spready: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "Spread Y",
-        hint: "Y-axis tile spacing.",
+        hint: "How far apart the copies along Y are.",
     },
     spreadz: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Spread Z",
-        hint: "Z-axis tile spacing (3D mode only).",
+        hint: "How far apart the copies along Z are. 3D only.",
     },
 };
 

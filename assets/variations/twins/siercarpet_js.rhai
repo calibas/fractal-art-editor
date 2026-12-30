@@ -13,7 +13,7 @@ const PARAMS = #{
     m: #{
         value: 3, min: 3, max: 12,
         caption: "M",
-        hint: "Number of arms in the cross (3-12). Each iteration picks one of `2m` vertex-or-midpoint positions around the circle.",
+        hint: "How many arms the cross has, from 3 to 12.",
     },
 };
 

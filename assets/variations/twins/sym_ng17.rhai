@@ -9,17 +9,17 @@ const PARAMS = #{
     radius: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "radius",
-        hint: "Network-symmetry parameter (see JWildfire SymNetG17).",
+        hint: "How far the picture sits from the point the copies turn around.",
     },
     stepx: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "stepx",
-        hint: "Network-symmetry parameter (see JWildfire SymNetG17).",
+        hint: "How far apart the copies are, along X.",
     },
     stepy: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "stepy",
-        hint: "Network-symmetry parameter (see JWildfire SymNetG17).",
+        hint: "How far apart the copies are, along Y.",
     },
 };
 

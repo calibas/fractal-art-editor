@@ -8,9 +8,9 @@
 // view from fractalp.cpp).
 
 const PARAMS = #{
-    order: #{ value: 6, min: 2, max: 30, caption: "Order", hint: "a in z (z^a - 1): the roots, and so the basins, are 0 and the a-th roots of unity" },
-    relax: #{ value: complex(1.0, 0.0), caption: "Relaxation", hint: "How much of each Halley step is taken (1 is the method itself)" },
-    epsilon: #{ value: 0.0001, min: 0.0, caption: "Epsilon", hint: "A pixel stops when |z|^2 changes by less than this in a step" },
+    order: #{ value: 6, min: 2, max: 30, caption: "Order", hint: "How many regions there are, besides the one in the middle." },
+    relax: #{ value: complex(1.0, 0.0), caption: "Relaxation", hint: "How large each step is. 1 is the plain method." },
+    epsilon: #{ value: 0.0001, min: 0.0, caption: "Epsilon", hint: "How still a point must be before it stops. Smaller is more exact." },
 };
 
 const INFO = #{ title: "Halley", center: complex(0.0, 0.0), magn: 1.3333333333333333, maxiter: 150 };

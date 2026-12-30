@@ -13,13 +13,13 @@
 // reads the orbit divided by Size, so its settings carry from map to map.
 
 const PARAMS = #{
-    dt: #{ value: 0.04, caption: "Time step", hint: "How far each pass flows" },
-    a: #{ value: 0.2, caption: "a", hint: "How much y feeds its own growth" },
-    b: #{ value: 0.2, caption: "b", hint: "z's constant growth" },
-    c: #{ value: 5.7, caption: "c", hint: "How far x must climb before z grows" },
-    start_z: #{ value: 0.0, caption: "Start z", hint: "The third coordinate every pixel's orbit starts at" },
-    size: #{ value: 15.0, min: 0.0, caption: "Size", hint: "The length the coloring reads as 1: the orbit, in the map's units, is divided by it before the coloring sees it" },
-    radius: #{ value: 1000.0, min: 0.0, caption: "Radius", hint: "An orbit that goes this far from the origin stops" },
+    dt: #{ value: 0.04, caption: "Time step", hint: "How far each step goes. Smaller draws smoother lines." },
+    a: #{ value: 0.2, caption: "a", hint: "How fast the spiral opens." },
+    b: #{ value: 0.2, caption: "b", hint: "How soon the spiral folds over." },
+    c: #{ value: 5.7, caption: "c", hint: "How far the spiral opens before it folds over." },
+    start_z: #{ value: 0.0, caption: "Start z", hint: "Where every point's path starts, along Z." },
+    size: #{ value: 15.0, min: 0.0, caption: "Size", hint: "The size the coloring counts as 1. Raise it when the colors are all at one end." },
+    radius: #{ value: 1000.0, min: 0.0, caption: "Radius", hint: "How far a point may go before it is dropped." },
 };
 
 const INFO = #{

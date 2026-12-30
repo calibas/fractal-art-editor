@@ -14,7 +14,7 @@
 const PARAMS = #{
     p_open: #{
         value: 0.592746, min: 0.3, max: 0.9, caption: "Open probability",
-        hint: "Fraction of sites that are open. The square-lattice site threshold is 0.592746: below it every cluster is finite, above it one spans the grid, and at it the spanning cluster is fractal at every scale.",
+        hint: "How much of the grid is open. Near 0.593 one cluster just spans the grid and is most intricate.",
     },
 };
 const INFO = #{

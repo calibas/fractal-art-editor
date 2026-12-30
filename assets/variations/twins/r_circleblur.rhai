@@ -11,27 +11,27 @@ const PARAMS = #{
     n: #{
         value: 1.0, min: 0.1, max: 50.0, free: true,
         caption: "N",
-        hint: "Band width — radius is truncated modulo this value.",
+        hint: "The width of each band.",
     },
     seed: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "Seed",
-        hint: "Random seed for the per-cell hash — change to vary the pattern.",
+        hint: "Another number gives another pattern.",
     },
     dist: #{
         value: 0.5, min: 0.0, max: 5.0, free: true,
         caption: "Dist",
-        hint: "Per-cell jitter strength.",
+        hint: "How far the circles stray from the grid.",
     },
     min: #{
         value: 0.1, min: 0.0, max: 1.0,
         caption: "Min",
-        hint: "Minimum cell-disc radius (fraction of cell).",
+        hint: "The size of the smallest circles.",
     },
     max: #{
         value: 1.0, min: 0.0, max: 1.0,
         caption: "Max",
-        hint: "Maximum cell-disc radius (fraction of cell).",
+        hint: "The size of the largest circles.",
     },
 };
 

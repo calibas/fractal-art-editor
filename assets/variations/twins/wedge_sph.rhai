@@ -11,22 +11,22 @@ const PARAMS = #{
     angle: #{
         value: 0.2, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Angle",
-        hint: "Wedge sector rotation.",
+        hint: "How wide the gaps between the slices are.",
     },
     hole: #{
         value: 0.2, min: -10.0, max: 10.0, free: true,
         caption: "Hole",
-        hint: "Radial offset added after the inversion. Positive opens a hole at the center; negative compresses inward.",
+        hint: "Opens a hole in the middle. Negative values squeeze it shut.",
     },
     count: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "Count",
-        hint: "Number of wedge sectors around the center.",
+        hint: "How many slices there are.",
     },
     swirl: #{
         value: 0.3, min: -10.0, max: 10.0, free: true,
         caption: "Swirl",
-        hint: "Extra rotation that grows toward the center (as 1/r) — gives the wedges a spiral.",
+        hint: "Turns the wedges into a spiral, most strongly near the center.",
     },
 };
 

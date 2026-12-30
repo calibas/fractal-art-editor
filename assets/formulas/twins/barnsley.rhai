@@ -6,10 +6,10 @@ const PARAMS = #{
     variant: #{
         value: 0,
         caption: "Variant",
-        hint: "0: M1 (fold on Re z), 1: M2 (fold on a bilinear test), 2: M3 (quadratic with conditional c term).",
+        hint: "Which of Barnsley's three formulas to draw.",
         choices: ["M1 (fold on Re z)", "M2 (bilinear test)", "M3 (quadratic)"],
     },
-    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "The squared radius past which a pixel has escaped" },
+    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "How far a point may go before it has escaped. Raise it for smoother colors." },
 };
 
 const INFO = #{ title: "Barnsley", description: "Barnsley's three maps, each choosing its step -- `(z - 1) c` or `(z + 1) c`, or a squaring -- by a test on the iterate.", center: complex(0.3, 0.0), maxiter: 128 };

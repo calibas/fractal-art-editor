@@ -13,11 +13,11 @@
 const PARAMS = #{
     p_drop: #{
         value: 0.5, min: 0.01, max: 1.0, caption: "Drop probability",
-        hint: "Chance each column receives a particle per step. Lower values are closer to the sequential process, where one particle lands at a time.",
+        hint: "How often a grain falls on each column. Lower is slower and more natural.",
     },
     sideways: #{
         value: 1, choices: ["Vertical only", "Lateral (ballistic)"], caption: "Sticking",
-        hint: "Lateral sticking is what makes deposition BALLISTIC: a particle catches on a taller neighbor and leaves a void. Off, the columns never interact and the surface is uncorrelated.",
+        hint: "How a falling grain sticks.\nVertical only: On top of its own column, so every column grows alone.\nLateral (ballistic): Also to a taller neighbor, leaving hollows below.",
     },
 };
 const INFO = #{

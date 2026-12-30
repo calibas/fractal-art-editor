@@ -13,52 +13,52 @@ const PARAMS = #{
     xwidth: #{
         value: 5.0, min: -50.0, max: 50.0, free: true,
         caption: "X Width",
-        hint: "Row-branch X-shift magnitude (multiplied by `log(rand)`).",
+        hint: "How far the rows spread along X.",
     },
     xtilesize: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "X Tile",
-        hint: "Row-branch X tile size — final X is `xtilesize · (x + shift)`.",
+        hint: "The size of the tiles along X.",
     },
     xmod1: #{
         value: 0.3, min: -10.0, max: 10.0, free: true,
         caption: "X Mod 1",
-        hint: "Row-branch Y fold threshold.",
+        hint: "How often the rows fold, together with X Mod 2.",
     },
     xmod2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X Mod 2",
-        hint: "Row-branch Y fold period (multiplied with `xmod1` to form the modulus).",
+        hint: "How often the rows fold, together with X Mod 1.",
     },
     xheight: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "X Height",
-        hint: "Row-branch Y output scale.",
+        hint: "How tall the rows are.",
     },
     yheight: #{
         value: 5.0, min: -50.0, max: 50.0, free: true,
         caption: "Y Height",
-        hint: "Column-branch Y-shift magnitude.",
+        hint: "How far the columns are moved up and down.",
     },
     ytilesize: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Y Tile",
-        hint: "Column-branch Y tile size.",
+        hint: "How tall the columns' tiles are.",
     },
     ymod1: #{
         value: 0.3, min: -10.0, max: 10.0, free: true,
         caption: "Y Mod 1",
-        hint: "Column-branch X fold threshold.",
+        hint: "How often the columns fold, together with Y Mod 2.",
     },
     ymod2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y Mod 2",
-        hint: "Column-branch X fold period.",
+        hint: "How often the columns fold, together with Y Mod 1.",
     },
     ywidth: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Y Width",
-        hint: "Column-branch X output scale.",
+        hint: "How wide the columns are.",
     },
 };
 

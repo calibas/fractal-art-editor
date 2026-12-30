@@ -8,15 +8,15 @@
 const PARAMS = #{
     scales: #{
         value: 6.0, min: 1.0, max: 8.0, caption: "Scales across palette",
-        hint: "How many scale indices the palette spans. Match the model's scale count to use the whole palette once.",
+        hint: "How many scales the palette covers. Match the number in the model.",
     },
     value_scale: #{
         value: 0.5, min: 0.0, max: 1.0, caption: "Brightness range",
-        hint: "How much the field sets the brightness. 0 shows the memory alone. At 1, Multiply is Softology's color times (f + 1) / 2, and Luminance makes (f + 1) / 2 the color's whole luminance.",
+        hint: "How much the field changes the brightness. 0 shows the memory's color alone.",
     },
     brightness: #{
         value: 0, choices: ["Multiply", "Luminance (YUV)"], caption: "Brightness from",
-        hint: "How the field sets the brightness. Multiply darkens the memory's color by it, as Softology's does: low regions go black. Luminance (YUV) keeps the color's hue and saturation and sets its luminance from the field, as Chau's does: every scale's color stays visible, light and dark, and pale where the field is bright.",
+        hint: "How the field changes the brightness.\nMultiply: Darkens the color, so low parts go black.\nLuminance (YUV): Lightens and darkens it, keeping every color visible.",
     },
 };
 const INFO = #{

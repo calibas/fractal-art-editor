@@ -11,17 +11,17 @@ const PARAMS = #{
     n: #{
         value: 6.0, min: -20.0, max: 20.0, free: true,
         caption: "N",
-        hint: "Number of lobes in the spiral pattern.",
+        hint: "How many lobes there are.",
     },
     thickness: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Thickness",
-        hint: "Random thickness of each lobe. 0 = razor-thin curves, higher = wider bands.",
+        hint: "How thick the lines are.",
     },
     holes: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Holes",
-        hint: "Radial offset that punches gaps in the pattern.",
+        hint: "Opens gaps in the pattern.",
     },
 };
 

@@ -7,12 +7,12 @@ const PARAMS = #{
     mode: #{
         value: 2, choices: ["Diverging", "Converging", "Both"],
         caption: "Orbits",
-        hint: "Which sum to keep: diverging orbits (exp(-|z|)), converging ones (exp(-1/|z - z_prev|)), or both, for formulas that do either.",
+        hint: "Which orbits are colored.\nDiverging: Those that escape.\nConverging: Those that settle.\nBoth: All of them.",
     },
     scale: #{
         value: 0.5, min: 0.001, max: 20.0,
         caption: "Scale",
-        hint: "Palette distance per unit of the sum.",
+        hint: "How fast the palette moves with the total.",
     },
 };
 

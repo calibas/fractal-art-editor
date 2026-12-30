@@ -116,59 +116,25 @@ pub static IFS_FLAME: IfsDef = IfsDef {
         ParamDef::new(
             "levels",
             "Inverse Depth",
-            "How many inverse maps to apply before giving up and calling the \
-                      pixel part of the set. Deeper resolves finer structure and is \
-                      never less sound; the depth a zoom needs grows like \
-                      log(1/zoom)/log(1/sigma).",
+            "How finely the set is resolved. Raise it as you zoom in, when edges look blobby.",
             Spec::float(24.0, 1.0, 256.0).slow(),
         ),
         ParamDef::new(
             "beam",
             "Beam Width",
-            "How many branch addresses the walk follows at once. Every \
-                      address bounds the distance to ITS piece and the truth is the \
-                      smallest, so following one can only read too far -- which \
-                      erodes an attractor whose pieces share a boundary. 1 is the \
-                      greedy walk. Measured at 384 on five sets: 4 matches 8 on \
-                      three of them exactly and differs by 16 pixels on the \
-                      Heighway dragon, whose two pieces share a boundary, while 8 \
-                      costs half again as much -- nearly all of the beam's price \
-                      is the last doubling. 2 loses thousands of pixels on the \
-                      dragon and 1 loses hundreds even on a Sierpinski, where the \
-                      pieces touch at points. Raise it to 8 for a still of an \
-                      overlapping set; lower it to 1 when the picture does not \
-                      change.",
+            "How many paths into the set are followed at once. Raise it when overlapping pieces lose their edges; lower it for speed.",
             Spec::float(4.0, 1.0, 8.0).slow(),
         ),
         ParamDef::new(
             "delta",
             "Delta Walk",
-            "EXPERIMENTAL. Carry each pixel as an OFFSET from the center's \
-                      own walk, level by level, instead of starting it from an \
-                      absolute position at one handed-over level. The offset's step \
-                      is the kernel's exact difference form, so there is no \
-                      linearisation to go bad and no level to choose -- a lineage \
-                      leaves the reference when its own offset grows to a fraction \
-                      of the ball, which happens deeper the deeper the view. Off by \
-                      default while the shader half is measured; see \
-                      `ifs-perturbation-delta.md`.",
+            "Experimental. Follows each pixel from the center of the view, for deeper zooms.",
             Spec::choice(0, &["Off", "On"]),
         ),
         ParamDef::new(
             "extent",
             "Extent",
-            "The radius of the ball the set is cut at, about its measured \
-                      center; 0 measures it from the flame. For an affine set the \
-                      measurement is exact and this changes nothing worth having. \
-                      For a set with inversions (a julia of negative distance, \
-                      spherical) the set is unbounded, the ball is a cut through \
-                      it at the bulk of a sample, and every far-field reading -- \
-                      the smooth gradient beside a piece, the edge of every hole \
-                      -- is scaled by the radius. The sample drifts as the flame \
-                      animates, and the exterior slides with it: 16 pixels for a \
-                      six-degree turn of one transform, measured, while the set \
-                      there moved 94. The criterion above shows the measured \
-                      value; set it here to hold it through an animation.",
+            "The size of the circle the set is cut at; 0 finds it. Set it by hand when the outside shimmers in an animation.",
             Spec::float(0.0, 0.0, 100.0),
         ),
     ],
@@ -813,101 +779,61 @@ pub static IFS_FLAME_3D: IfsDef = IfsDef {
         ParamDef::new(
             "levels",
             "Inverse Depth",
-            "How many inverse maps to apply before calling the point part of \
-                      the set. Every march step pays this, so it costs more here than \
-                      in the plane.",
+            "How finely the solid is resolved. Raise it for more detail; every step costs time.",
             Spec::float(24.0, 1.0, 256.0).slow(),
         ),
         ParamDef::new(
             "beam",
             "Beam Width",
-            "How many branch addresses the walk follows at once. Every address \
-                      bounds the distance to ITS piece and the truth is the smallest, so \
-                      following one can only read too far -- which a marcher turns into \
-                      a surface that is not there. Raise it for a solid whose pieces \
-                      OVERLAP; one whose pieces TILE needs nothing, and a march \
-                      pays the beam on every step rather than once per pixel -- \
-                      measured at 2.8x the time for two bytes of difference.",
+            "How many paths into the set are followed at once. Raise it when overlapping pieces show false surfaces; lower it for speed.",
             Spec::float(1.0, 1.0, 8.0).slow(),
         ),
         ParamDef::new(
             "steps",
             "March Steps",
-            "How many times a ray may step before giving up. A ray that runs \
-                      out is left as a miss, so too few steps eat holes in a surface \
-                      seen at a glancing angle, where a ray travels furthest for the \
-                      distance it closes.",
+            "How many steps a ray may take. Raise it when holes appear in surfaces seen edge-on.",
             Spec::float(96.0, 4.0, 512.0).slow(),
         ),
         ParamDef::new(
             "shadow",
             "Shadows",
-            "How dark a shadowed surface goes. 0 skips the shadow march \
-                      entirely, and that march is what shadows cost -- one more walk \
-                      of the distance function per LIGHT per lit pixel, so the price \
-                      is set by how many lights you switch on.",
+            "How dark the shadows are. 0 turns them off, which is much faster with several lights.",
             Spec::float(0.98, 0.0, 1.0),
         ),
         ParamDef::new(
             "shadow_sharpness",
             "Shadow Sharpness",
-            "How sharply a shadow's edge falls off. The march already knows \
-                      how close it passed to the surface, so the penumbra costs \
-                      nothing. The number stands for the inverse of the light's own \
-                      SIZE -- a broad light makes soft edges -- so small values \
-                      spread the penumbra and large ones harden it.",
+            "How crisp the shadows' edges are. Lower values give soft, wide edges, as from a large light.",
             Spec::float(12.0, 1.0, 128.0),
         ),
         ParamDef::new(
             "occlusion",
             "Occlusion Reach",
-            "How far to look for the walls that enclose a point, as a \
-                      fraction of the whole attractor. It has to be comparable to the \
-                      feature you want shaded: small values darken only the tightest \
-                      crevices, and a hollow wider than this reads as open -- which, \
-                      at that reach, it is. 0 turns occlusion off. Occlusion answers \
-                      for the sky; a cavity goes properly dark because the LIGHT \
-                      cannot reach into it, and that is Shadows.",
+            "How far to look for nearby walls when darkening hollows. Small values darken only tight creases; 0 turns it off.",
             Spec::float(0.15, 0.0, 0.5),
         ),
         ParamDef::new(
             "w_slice",
             "Slice Value",
-            "For a solid of quaternion maps (plan 8.11 step 3): the scalar \
-                      coordinate the 3D picture is a slice of. Sweep it to walk \
-                      through the 4D set. Nothing else reads it.",
+            "Which slice of the four-dimensional solid is shown. Sweep it to move through the shape. Only quaternion solids use it.",
             Spec::float(0.0, -2.0, 2.0),
         ),
         ParamDef::new(
             "extent",
             "Extent",
-            "The radius of the ball the set is cut at, about its measured \
-                      center; 0 measures it from the flame. For an affine set the \
-                      measurement is exact and this changes nothing worth having. \
-                      For a set with inversions (a julia of negative distance, \
-                      spherical) the set is unbounded, the ball is a cut through \
-                      it at the bulk of a sample, and every far-field reading -- \
-                      the smooth falloff beside a piece -- is scaled by the \
-                      radius. The sample drifts as the flame animates, and the \
-                      exterior slides with it: 16 pixels for a \
-                      six-degree turn of one transform, measured, while the set \
-                      there moved 94. The criterion above shows the measured \
-                      value; set it here to hold it through an animation.",
+            "The size of the ball the solid is cut at; 0 finds it. Set it by hand when the outside shimmers in an animation.",
             Spec::float(0.0, 0.0, 100.0),
         ),
         ParamDef::new(
             "colour_depth",
             "Color Depth",
-            "How many of the first inverse maps the orbit trap and the escape level \
-                      read. The surface is drawn a pixel from the set, and past a few levels \
-                      that pixel decides where the walk escapes, so deeper colors change with \
-                      the camera. Raise it when zoomed in.",
+            "How many of the first steps set the color. Raise it when zoomed in; too high, and colors change with the camera.",
             Spec::float(3.0, 1.0, 12.0),
         ),
         ParamDef::new(
             "address_start",
             "Address Start",
-            "Which inverse map the branch address starts from. From the second, every                       copy of the set's first pieces is colored alike (the sponge's twenty                       cubes, the tetrahedron's four); from the third, their pieces too.",
+            "Which step the coloring starts from. A later start colors matching pieces alike: the sponge's twenty cubes, then the cubes inside them.",
             Spec::choice(0, &["First map", "Second map", "Third map"]),
         ),
     ],
@@ -1619,25 +1545,19 @@ pub static IFS_DISTANCE: IfsColoringDef = IfsColoringDef {
         ParamDef::new(
             "edge",
             "Edge Width",
-            "Antialiasing width in pixels. The set's boundary is where the \
-                      distance crosses zero, so this is a real sub-pixel coverage, \
-                      not a blur.",
+            "How soft the set's edge is, in pixels.",
             Spec::float(1.0, 0.0, 8.0),
         ),
         ParamDef::new(
             "bands",
             "Contour Spacing",
-            "Exterior contour bands per unit of log distance. 0 = a flat \
-                      exterior (the background shows through).",
+            "How closely the bands outside are packed. 0 leaves the outside plain.",
             Spec::float(0.0, 0.0, 40.0),
         ),
         ParamDef::new(
             "interior",
             "Interior Palette",
-            "Palette position for the set itself. Not 0 by default: most \
-                      palettes are black at their low end, so a set drawn there is \
-                      invisible against the background and the render reads as \
-                      empty.",
+            "The palette position of the set itself. Move it when the set is hard to see against the background.",
             Spec::float(0.5, 0.0, 1.0),
         ),
     ],
@@ -1674,20 +1594,19 @@ pub static IFS_LEVEL: IfsColoringDef = IfsColoringDef {
         ParamDef::new(
             "scale",
             "Palette Scale",
-            "Palette cycles per inverse-iteration level.",
+            "How many times the palette repeats from level to level.",
             Spec::float(0.12, 0.005, 2.0),
         ),
         ParamDef::new(
             "offset",
             "Palette Offset",
-            "Rotates the band colors.",
+            "Moves the colors along the palette.",
             Spec::float(0.0, 0.0, 1.0),
         ),
         ParamDef::new(
             "smooth",
             "Smooth Bands",
-            "Use the continuous residual across the annulus (smooth) or \
-                      the integer level (hard bands).",
+            "Hard draws flat bands, Smooth blends them.",
             Spec::choice(1, &["Hard", "Smooth"]),
         ),
     ],
@@ -1715,24 +1634,19 @@ pub static IFS_ADDRESS: IfsColoringDef = IfsColoringDef {
         ParamDef::new(
             "source",
             "Source",
-            "The full address as a base-N fraction, or just the coarsest \
-                      branch's transform color (which is what a flame would show).",
+            "What the color shows.\nAddress fraction: The whole path to a piece.\nFirst transform color: The transform it came from, as in a flame.",
             Spec::choice(0, &["Address fraction", "First transform color"]),
         ),
         ParamDef::new(
             "scale",
             "Palette Scale",
-            "Palette cycles across the address range.",
+            "How many times the palette repeats.",
             Spec::float(1.0, 0.01, 20.0),
         ),
         ParamDef::new(
             "reach",
             "Halo Reach",
-            "How far from the set, in pixels, the coloring stays lit. \
-                      The quantity is defined everywhere, but it only MEANS \
-                      anything near the attractor — without this the picture is \
-                      the exterior's branch partition rather than the set. \
-                      0 = no fade, light the whole plane.",
+            "How far from the set, in pixels, the color stays lit. 0 lights the whole picture.",
             Spec::float(6.0, 0.0, 200.0),
         ),
     ],
@@ -1766,23 +1680,19 @@ pub static IFS_TRAP: IfsColoringDef = IfsColoringDef {
         ParamDef::new(
             "shape",
             "Trap Shape",
-            "What the expanded point is measured against.",
+            "What the color shows: the distance to the center, to the axes, or the angle.",
             Spec::choice(0, &["Distance to center", "Cross (axes)", "Angle"]),
         ),
         ParamDef::new(
             "scale",
             "Palette Scale",
-            "Palette cycles per unit of trap value.",
+            "How many times the palette repeats.",
             Spec::float(1.0, 0.01, 20.0),
         ),
         ParamDef::new(
             "reach",
             "Halo Reach",
-            "How far from the set, in pixels, the coloring stays lit. \
-                      The quantity is defined everywhere, but it only MEANS \
-                      anything near the attractor — without this the picture is \
-                      the exterior's branch partition rather than the set. \
-                      0 = no fade, light the whole plane.",
+            "How far from the set, in pixels, the color stays lit. 0 lights the whole picture.",
             Spec::float(6.0, 0.0, 200.0),
         ),
     ],
@@ -1831,104 +1741,91 @@ pub static IFS_QUATERNION_JULIA: IfsDef = IfsDef {
         ParamDef::new(
             "levels",
             "Iterations",
-            "How many times to apply q -> q^n + c before calling the point \
-                      part of the set. The distance is taken where |q| has run past \
-                      10^4, so a few beyond the bailout are spent sharpening it.",
+            "How finely the solid is resolved. Raise it for more detail and a sharper surface.",
             Spec::float(32.0, 1.0, 256.0).slow(),
         ),
         ParamDef::new(
             "beam",
             "Beam Width",
-            "Unused here: a quaternion power has one inverse orbit. Kept so \
-                      the march, shadow and occlusion slots line up with the flame \
-                      solid's.",
+            "Not used by this solid.",
             Spec::float(1.0, 1.0, 8.0).slow(),
         ),
         ParamDef::new(
             "steps",
             "March Steps",
-            "How many times a ray may step before giving up.",
+            "How many steps a ray may take. Raise it when holes appear in surfaces seen edge-on.",
             Spec::float(96.0, 4.0, 512.0).slow(),
         ),
         ParamDef::new(
             "shadow",
             "Shadows",
-            "How dark a traced shadow is. 0 skips the shadow march.",
+            "How dark the shadows are. 0 turns them off, which is faster.",
             Spec::float(0.98, 0.0, 1.0),
         ),
         ParamDef::new(
             "shadow_sharpness",
             "Shadow Sharpness",
-            "Penumbra width: higher is harder-edged.",
+            "How crisp the shadows' edges are. Lower values give soft, wide edges.",
             Spec::float(12.0, 1.0, 64.0),
         ),
         ParamDef::new(
             "occlusion",
             "Occlusion Reach",
-            "How far the ambient occlusion probes, as a fraction of the set.",
+            "How far to look for nearby walls when darkening hollows. 0 turns it off.",
             Spec::float(0.15, 0.0, 1.0),
         ),
         ParamDef::new(
             "w_slice",
             "Slice Value",
-            "Where along the slice axis the 3D slice sits. Sweep it to walk \
-                      through the 4D solid.",
+            "Which slice of the four-dimensional solid is shown. Sweep it to move through the shape.",
             Spec::float(0.0, -2.0, 2.0),
         ),
         ParamDef::new(
             "cx",
             "Constant X",
-            "The scalar (real) part of the Julia constant c. Bourke writes \
-                      c scalar-first; his (-1, 0.2, 0, 0) is this at -1.",
+            "Reshapes the solid: the real part of c. −1, with Constant Y at 0.2, is a classic.",
             Spec::float(-1.0, -2.0, 2.0),
         ),
         ParamDef::new(
             "cy",
             "Constant Y",
-            "The i component of c.",
+            "Reshapes the solid: the i part of c.",
             Spec::float(0.2, -2.0, 2.0),
         ),
         ParamDef::new(
             "cz",
             "Constant Z",
-            "The j component of c.",
+            "Reshapes the solid: the j part of c.",
             Spec::float(0.0, -2.0, 2.0),
         ),
         ParamDef::new(
             "cw",
             "Constant W",
-            "The k component of c.",
+            "Reshapes the solid: the k part of c.",
             Spec::float(0.0, -2.0, 2.0),
         ),
         ParamDef::new(
             "power",
             "Power",
-            "The n in q^n + c. 2 is the classic quadratic set.",
+            "The power in the formula. 2 is the classic.",
             Spec::float(2.0, 2.0, 8.0),
         ),
         ParamDef::new(
             "bailout",
             "Bailout",
-            "A point whose orbit passes this radius is outside the set. Also \
-                      the radius of the ball the camera frames.",
+            "How far a point may go before it counts as outside. It also sets how much the camera takes in.",
             Spec::float(2.0, 1.0, 8.0),
         ),
         ParamDef::new(
             "slice_axis",
             "Slice Axis",
-            "Which quaternion component the 3D slice pins: 0 = scalar, \
-                      1 = i, 2 = j, 3 = k. For a complex c (j = k = 0) the k slice \
-                      contains the complex plane and shows the classic solid.",
+            "Which of the four axes the 3D picture is sliced along. k shows the classic solid when c's j and k are 0.",
             Spec::choice(3, &["Scalar", "i", "j", "k"]),
         ),
         ParamDef::new(
             "colour_depth",
             "Color Depth",
-            "How many of the first iterations the colorings read: the orbit trap's \
-                      closest approach, the level's bands and the address's angle. The \
-                      surface is drawn a pixel from the set, and past a few iterations that \
-                      pixel decides the orbit, so deeper colors change with the camera. \
-                      Raise it when zoomed in.",
+            "How many of the first iterations set the color. Raise it when zoomed in; too high, and colors change with the camera.",
             Spec::float(3.0, 1.0, 12.0),
         ),
     ],
@@ -2113,133 +2010,121 @@ pub static IFS_KIFS: IfsDef = IfsDef {
         ParamDef::new(
             "levels",
             "Iterations",
-            "How many folds and scalings before calling the point part of the set. Each one \
-                      resolves the set a scale finer: past about a dozen the detail is below a pixel.",
+            "How finely the solid is resolved. Past about a dozen, the detail is usually smaller than a pixel.",
             Spec::float(12.0, 1.0, 64.0).slow(),
         ),
         ParamDef::new(
             "beam",
             "Beam Width",
-            "Unused here: a fold has one orbit. Kept so the march, shadow and occlusion slots \
-                      line up with the flame solid's.",
+            "Not used by this solid.",
             Spec::float(1.0, 1.0, 8.0).slow(),
         ),
         ParamDef::new(
             "steps",
             "March Steps",
-            "How many times a ray may step before giving up.",
+            "How many steps a ray may take. Raise it when holes appear in surfaces seen edge-on.",
             Spec::float(128.0, 4.0, 512.0).slow(),
         ),
         ParamDef::new(
             "shadow",
             "Shadows",
-            "How dark a traced shadow is. 0 skips the shadow march.",
+            "How dark the shadows are. 0 turns them off, which is faster.",
             Spec::float(0.98, 0.0, 1.0),
         ),
         ParamDef::new(
             "shadow_sharpness",
             "Shadow Sharpness",
-            "Penumbra width: higher is harder-edged.",
+            "How crisp the shadows' edges are. Lower values give soft, wide edges.",
             Spec::float(12.0, 1.0, 64.0),
         ),
         ParamDef::new(
             "occlusion",
             "Occlusion Reach",
-            "How far the ambient occlusion probes, as a fraction of the set.",
+            "How far to look for nearby walls when darkening hollows. 0 turns it off.",
             Spec::float(0.15, 0.0, 1.0),
         ),
         ParamDef::new(
             "w_slice",
             "Slice Value",
-            "Unused here: a KIFS is three-dimensional. Kept for the slot.",
+            "Not used by this solid.",
             Spec::float(0.0, -2.0, 2.0),
         ),
         ParamDef::new(
             "fold",
             "Fold",
-            "How each iteration folds space into one piece of it: the tetrahedron's three plane \
-                      folds (the Sierpinski tetrahedron), each axis's mirror (cubic), the mirrors and \
-                      the diagonal ones (octahedral), those with the sponge's correction (Menger), or \
-                      the mirrors of the icosahedron or the dodecahedron (golden-ratio planes).",
+            "The symmetry each step folds space by, which sets the solid's basic shape. Tetrahedral gives the Sierpinski tetrahedron, Menger the sponge.",
             Spec::choice(3, &["Tetrahedral", "Cubic", "Octahedral", "Menger", "Icosahedral", "Dodecahedral"]),
         ),
         ParamDef::new(
             "scale",
             "Scale",
-            "How much each iteration enlarges space about the offset. 2 for the tetrahedron, 3 \
-                      for the sponge; between, the pieces overlap or part.",
+            "How much each step enlarges space. 2 suits the tetrahedron and 3 the sponge; in between, pieces overlap or come apart.",
             Spec::float(3.0, 1.1, 4.0),
         ),
         ParamDef::new(
             "offset_x",
             "Offset X",
-            "The point each iteration scales about: the set's corner.",
+            "Where the pieces are pulled to, along X.",
             Spec::float(1.0, -2.0, 2.0),
         ),
         ParamDef::new(
             "offset_y",
             "Offset Y",
-            "The offset's y.",
+            "Where the pieces are pulled to, along Y.",
             Spec::float(1.0, -2.0, 2.0),
         ),
         ParamDef::new(
             "offset_z",
             "Offset Z",
-            "The offset's z.",
+            "Where the pieces are pulled to, along Z.",
             Spec::float(1.0, -2.0, 2.0),
         ),
         ParamDef::new(
             "rot1_x",
             "Pre-Fold Rotation X",
-            "Degrees about x before each fold (Knighty's rotation): small angles twist the set \
-                      into new shapes.",
+            "Turns space before each fold, around X. Small angles twist the solid into new shapes.",
             Spec::float(0.0, -180.0, 180.0),
         ),
         ParamDef::new(
             "rot1_y",
             "Pre-Fold Rotation Y",
-            "Degrees about y before each fold.",
+            "Turns space before each fold, around Y.",
             Spec::float(0.0, -180.0, 180.0),
         ),
         ParamDef::new(
             "rot1_z",
             "Pre-Fold Rotation Z",
-            "Degrees about z before each fold.",
+            "Turns space before each fold, around Z.",
             Spec::float(0.0, -180.0, 180.0),
         ),
         ParamDef::new(
             "rot2_x",
             "Post-Fold Rotation X",
-            "Degrees about x after each fold, before the scaling.",
+            "Turns space after each fold, around X.",
             Spec::float(0.0, -180.0, 180.0),
         ),
         ParamDef::new(
             "rot2_y",
             "Post-Fold Rotation Y",
-            "Degrees about y after each fold.",
+            "Turns space after each fold, around Y.",
             Spec::float(0.0, -180.0, 180.0),
         ),
         ParamDef::new(
             "rot2_z",
             "Post-Fold Rotation Z",
-            "Degrees about z after each fold.",
+            "Turns space after each fold, around Z.",
             Spec::float(0.0, -180.0, 180.0),
         ),
         ParamDef::new(
             "colour_depth",
             "Color Depth",
-            "How many of the first iterations the colorings read: the orbit trap's \
-                      closest approach and the level's bands. The surface is drawn a pixel \
-                      from the set, and past a few iterations that pixel decides the orbit, so \
-                      deeper colors change with the camera. Raise it when zoomed in.",
+            "How many of the first iterations set the color. Raise it when zoomed in; too high, and colors change with the camera.",
             Spec::float(3.0, 1.0, 12.0),
         ),
         ParamDef::new(
             "address_symmetry",
             "Address Symmetry",
-            "Which folds the branch address starts from. Mirror images share their \
-                      orbit after the first fold, so starting after it colors every mirror \
-                      copy alike; after the second, each piece's copies too.",
+            "Which mirror copies share their colors.\nOff: None of them.\nWhole object: The solid's mirrored halves.\nEach piece: The halves of every piece too.",
             Spec::choice(1, &["Off", "Whole object", "Each piece"]),
         ),
     ],
@@ -2489,105 +2374,97 @@ pub static IFS_MANDELBOX: IfsDef = IfsDef {
         ParamDef::new(
             "levels",
             "Iterations",
-            "How many folds and scalings before calling the point part of the set.",
+            "How finely the solid is resolved. Raise it for more detail.",
             Spec::float(16.0, 1.0, 64.0).slow(),
         ),
         ParamDef::new(
             "beam",
             "Beam Width",
-            "Unused here: the set has one orbit per point. Kept so the march, shadow and \
-                      occlusion slots line up with the flame solid's.",
+            "Not used by this solid.",
             Spec::float(1.0, 1.0, 8.0).slow(),
         ),
         ParamDef::new(
             "steps",
             "March Steps",
-            "How many times a ray may step before giving up.",
+            "How many steps a ray may take. Raise it when holes appear in surfaces seen edge-on.",
             Spec::float(192.0, 4.0, 512.0).slow(),
         ),
         ParamDef::new(
             "shadow",
             "Shadows",
-            "How dark a traced shadow is. 0 skips the shadow march.",
+            "How dark the shadows are. 0 turns them off, which is faster.",
             Spec::float(0.98, 0.0, 1.0),
         ),
         ParamDef::new(
             "shadow_sharpness",
             "Shadow Sharpness",
-            "Penumbra width: higher is harder-edged.",
+            "How crisp the shadows' edges are. Lower values give soft, wide edges.",
             Spec::float(12.0, 1.0, 64.0),
         ),
         ParamDef::new(
             "occlusion",
             "Occlusion Reach",
-            "How far the ambient occlusion probes, as a fraction of the set.",
+            "How far to look for nearby walls when darkening hollows. 0 turns it off.",
             Spec::float(0.15, 0.0, 1.0),
         ),
         ParamDef::new(
             "w_slice",
             "Slice Value",
-            "Unused here: the set is three-dimensional. Kept for the slot.",
+            "Not used by this solid.",
             Spec::float(0.0, -2.0, 2.0),
         ),
         ParamDef::new(
             "scale",
             "Scale",
-            "How much each iteration enlarges space after the folds. 2 is Lowe's box; \
-                      negative scales (-1.5 is the classic) turn it inside out. Between -1 and 1 \
-                      nothing escapes, so the magnitude is held to 1.05 at least.",
+            "How much each step enlarges space. 2 is the classic box, and -1.5 the classic inside-out one.",
             Spec::float(2.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "min_radius",
             "Minimum Radius",
-            "Inside this radius the sphere fold scales linearly; between it and the fixed \
-                      radius, it inverts.",
+            "How round the smallest hollows are. Smaller gives deeper, finer ones.",
             Spec::float(0.5, 0.0, 2.0),
         ),
         ParamDef::new(
             "fixed_radius",
             "Fixed Radius",
-            "The radius the sphere fold inverts in.",
+            "How large the round hollows are.",
             Spec::float(1.0, 0.1, 3.0),
         ),
         ParamDef::new(
             "fold_limit",
             "Folding Limit",
-            "Where the box fold reflects each axis.",
+            "Where the sides are folded in. 1 is the classic box.",
             Spec::float(1.0, 0.1, 3.0),
         ),
         ParamDef::new(
             "mode",
             "Mode",
-            "The Mandelbox adds the point itself each iteration; its Julia adds the \
-                      constant below, the same for every point.",
+            "What is added in each step.\nMandelbox: The point itself.\nJulia: The numbers below, the same everywhere.",
             Spec::choice(0, &["Mandelbox", "Julia"]),
         ),
         ParamDef::new(
             "cx",
             "Julia X",
-            "The Julia constant's x.",
+            "Reshapes the Julia solid along X.",
             Spec::float(0.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "cy",
             "Julia Y",
-            "The Julia constant's y.",
+            "Reshapes the Julia solid along Y.",
             Spec::float(0.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "cz",
             "Julia Z",
-            "The Julia constant's z.",
+            "Reshapes the Julia solid along Z.",
             Spec::float(0.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "colour_depth",
             "Color Depth",
-            "How many of the first iterations the colorings read: the orbit trap's \
-                      closest approach, the level's stretch and the address. The surface is drawn \
-                      a pixel from the set, and past a few iterations that pixel decides the \
-                      orbit, so deeper colors change with the camera. Raise it when zoomed in.",
+            "How many of the first iterations set the color. Raise it when zoomed in; too high, and colors change with the camera.",
             Spec::float(3.0, 1.0, 12.0),
         ),
     ],
@@ -2738,94 +2615,85 @@ pub static IFS_MANDELBULB: IfsDef = IfsDef {
         ParamDef::new(
             "levels",
             "Iterations",
-            "How many powers before calling the point part of the set.",
+            "How finely the solid is resolved. Raise it for more detail.",
             Spec::float(12.0, 1.0, 64.0).slow(),
         ),
         ParamDef::new(
             "beam",
             "Beam Width",
-            "Unused here: the set has one orbit per point. Kept so the march, shadow and \
-                      occlusion slots line up with the flame solid's.",
+            "Not used by this solid.",
             Spec::float(1.0, 1.0, 8.0).slow(),
         ),
         ParamDef::new(
             "steps",
             "March Steps",
-            "How many times a ray may step before giving up.",
+            "How many steps a ray may take. Raise it when holes appear in surfaces seen edge-on.",
             Spec::float(160.0, 4.0, 512.0).slow(),
         ),
         ParamDef::new(
             "shadow",
             "Shadows",
-            "How dark a traced shadow is. 0 skips the shadow march.",
+            "How dark the shadows are. 0 turns them off, which is faster.",
             Spec::float(0.98, 0.0, 1.0),
         ),
         ParamDef::new(
             "shadow_sharpness",
             "Shadow Sharpness",
-            "Penumbra width: higher is harder-edged.",
+            "How crisp the shadows' edges are. Lower values give soft, wide edges.",
             Spec::float(12.0, 1.0, 64.0),
         ),
         ParamDef::new(
             "occlusion",
             "Occlusion Reach",
-            "How far the ambient occlusion probes, as a fraction of the set.",
+            "How far to look for nearby walls when darkening hollows. 0 turns it off.",
             Spec::float(0.15, 0.0, 1.0),
         ),
         ParamDef::new(
             "w_slice",
             "Slice Value",
-            "Unused here: the set is three-dimensional. Kept for the slot.",
+            "Not used by this solid.",
             Spec::float(0.0, -2.0, 2.0),
         ),
         ParamDef::new(
             "power",
             "Power",
-            "The n in White and Nylander's power: 8 is the bulb everyone knows, 2 the \
-                      quadratic one.",
+            "The power in the formula. 8 is the classic bulb; 2 is smooth with few bumps.",
             Spec::float(8.0, 2.0, 16.0),
         ),
         ParamDef::new(
             "mode",
             "Mode",
-            "The Mandelbulb adds the point itself each iteration; its Julia adds the \
-                      constant below, the same for every point.",
+            "What is added in each step.\nMandelbulb: The point itself.\nJulia: The numbers below, the same everywhere.",
             Spec::choice(0, &["Mandelbulb", "Julia"]),
         ),
         ParamDef::new(
             "cx",
             "Julia X",
-            "The Julia constant's x.",
+            "Reshapes the Julia solid along X.",
             Spec::float(0.0, -2.0, 2.0),
         ),
         ParamDef::new(
             "cy",
             "Julia Y",
-            "The Julia constant's y.",
+            "Reshapes the Julia solid along Y.",
             Spec::float(0.0, -2.0, 2.0),
         ),
         ParamDef::new(
             "cz",
             "Julia Z",
-            "The Julia constant's z.",
+            "Reshapes the Julia solid along Z.",
             Spec::float(0.0, -2.0, 2.0),
         ),
         ParamDef::new(
             "colour_depth",
             "Color Depth",
-            "How many of the first iterations the colorings read: the orbit trap's \
-                      closest approach, the level's stretch and the address. The surface is drawn \
-                      a pixel from the set, and past a few iterations that pixel decides the \
-                      orbit, so deeper colors change with the camera. Raise it when zoomed in.",
+            "How many of the first iterations set the color. Raise it when zoomed in; too high, and colors change with the camera.",
             Spec::float(3.0, 1.0, 12.0),
         ),
         ParamDef::new(
             "step_factor",
             "Step Factor",
-            "Scales the distance the march steps by. The bulb's estimate is not a \
-                      bound: beside thin parts it was measured at 1.7 times the true distance, \
-                      so a ray can step past a hair. Lower it if thin parts break up, at the \
-                      cost of more steps.",
+            "How boldly a ray steps toward the surface. Lower it when thin parts break up; it renders more slowly.",
             Spec::float(1.0, 0.25, 1.0),
         ),
     ],
@@ -3146,21 +3014,13 @@ pub static IFS_MEASURE_COLORING: IfsColoringDef = IfsColoringDef {
         ParamDef::new(
             "cells",
             "Lookup Region",
-            "How many cells of the coarse pass a lineage's region must reach \
-                      before its measure is read. One is wrong -- at one cell nothing \
-                      is integrated and the density reads a quarter of the truth. \
-                      Sixteen suits a set of affine maps, four a curved one, whose \
-                      first-order footprint outgrows the map sooner.",
+            "How large an area each brightness is read from, in cells. 16 suits straight-line maps, 4 curved ones; too small darkens the picture.",
             Spec::float(4.0, 1.0, 64.0),
         ),
         ParamDef::new(
             "scale",
             "Brightness",
-            "Multiplies the density. ZERO means automatic: the view's own \
-                      median density is divided out, so zooming does not change the \
-                      exposure. Density per unit area CLIMBS as the zoom deepens -- \
-                      six to seven stops over fifteen levels, at a rate set by the \
-                      attractor's dimension -- so a fixed value brightens as you go in.",
+            "How bright the picture is. 0 adjusts by itself, so zooming does not change it.",
             Spec::float(0.0, 0.0, 64.0),
         ),
     ],

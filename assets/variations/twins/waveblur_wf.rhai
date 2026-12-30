@@ -10,37 +10,37 @@ const PARAMS = #{
     count: #{
         value: 5, min: 1, max: 100,
         caption: "Count",
-        hint: "Maximum integer multiplier of π in the wave-radius formula (≥ 1).",
+        hint: "How many waves there are.",
     },
     amplitude_z: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Amplitude Z",
-        hint: "Z-axis wave amplitude (3D only). 0 zeroes the Z output.",
+        hint: "How high the waves are along Z. 3D only.",
     },
     phase: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Phase",
-        hint: "Phase offset added to the wave-radius numerator.",
+        hint: "Shifts the waves.",
     },
     damping_z: #{
         value: 0.0, min: 0.0, max: 10.0, free: true,
         caption: "Damping Z",
-        hint: "Exponential damping rate on Z (clamped ≥ 0 in upstream). 0 disables damping.",
+        hint: "How quickly the waves along Z die out. 0 never does.",
     },
     color_scale: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Color Scale",
-        hint: "Color register multiplier in `clamp(acos(rnd) · color_scale + color_offset, 0, 1)`. Active when `direct_color` is on.",
+        hint: "How far apart the colors are. For Direct Color.",
     },
     color_offset: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Color Offset",
-        hint: "Color register offset added after the `acos(rnd) · color_scale` term.",
+        hint: "Moves the colors along the palette. For Direct Color.",
     },
     direct_color: #{
         value: false,
         caption: "Direct Color",
-        hint: "When on, writes the color register from `acos(rnd)` scaled by `color_scale` and shifted by `color_offset`, clamped to `[0, 1]`. Visible color requires the transform's Direct Color slider > 0.",
+        hint: "Colors the points by the wave. Needs the transform's Direct Color above 0.",
     },
 };
 

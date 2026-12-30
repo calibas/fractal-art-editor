@@ -8,47 +8,47 @@ const PARAMS = #{
     shape: #{
         value: 0, choices: ["Circles", "Crosses", "Rings", "Squares", "Stalks"],
         caption: "Trap",
-        hint: "Which of Visions of Chaos's orbit traps: circles, crosses, rings, squares or stalks.",
+        hint: "The shape the orbit is caught by.",
     },
     trap_x: #{
         value: 0.0, min: -4.0, max: 4.0,
         caption: "Trap X",
-        hint: "The trap's center, as Visions of Chaos names it. Circles and rings read it with X and Y swapped, as the original does, so the default puts them at (0.5, 0) and squares at (0, 0.5). Crosses and stalks do not use it.",
+        hint: "Moves the trap. Circles and rings use X as up and down. Crosses and stalks do not use it.",
     },
     trap_y: #{
         value: 0.5, min: -4.0, max: 4.0,
         caption: "Trap Y",
-        hint: "The trap's center, as Visions of Chaos names it (see Trap X).",
+        hint: "Moves the trap. Circles and rings use Y as left and right. Crosses and stalks do not use it.",
     },
     circle_size: #{
         value: 0.5, min: 0.001, max: 4.0,
         caption: "Circle radius",
-        hint: "Circles: how far from the center an iterate is caught.",
+        hint: "The size of the circle.",
     },
     cross_size: #{
         value: 0.05, min: 0.001, max: 4.0,
         caption: "Cross width",
-        hint: "Crosses: how near an axis an iterate is caught.",
+        hint: "How wide the cross's arms are.",
     },
     ring_min: #{
         value: 0.4, min: 0.0, max: 4.0,
         caption: "Ring inner radius",
-        hint: "Rings: the inner edge of the band that catches.",
+        hint: "The ring's inner edge.",
     },
     ring_max: #{
         value: 0.5, min: 0.001, max: 4.0,
         caption: "Ring outer radius",
-        hint: "Rings: the outer edge of the band that catches.",
+        hint: "The ring's outer edge.",
     },
     square_size: #{
         value: 0.4, min: 0.001, max: 4.0,
         caption: "Square half-size",
-        hint: "Squares: half the side of the square that catches.",
+        hint: "The size of the square.",
     },
     stalk_radius: #{
         value: 0.05, min: 0.001, max: 4.0,
         caption: "Stalk width",
-        hint: "Stalks: how near |z| must come to |c| to be caught.",
+        hint: "How wide the stalks are.",
     },
 };
 

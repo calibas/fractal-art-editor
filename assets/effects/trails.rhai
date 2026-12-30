@@ -16,7 +16,7 @@ const PARAMS = #{
         min: 0.0,
         max: 0.95,
         caption: "Persistence",
-        hint: "How much of the trail a thirtieth of a second keeps: 0.85 fades it to a tenth in half a second, 0.95 in a second and a half.",
+        hint: "How long trails last. 0.85 fades in about half a second, 0.95 in about a second and a half.",
     },
     intensity: #{ value: 1.0, min: 0.0, max: 1.0, caption: "Intensity" },
 };

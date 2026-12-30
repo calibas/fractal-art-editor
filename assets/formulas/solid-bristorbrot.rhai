@@ -38,12 +38,12 @@
 // Hamilton's.
 
 const PARAMS = #{
-    formula: #{ value: 0, caption: "Formula", choices: ["z^2 + c", "(zz)z + c", "z(zz) + c"], hint: "The square, or one of the two cubes, which differ: the product is not associative" },
-    julia: #{ value: 0, caption: "Variant", choices: ["Mandelbrot", "Julia"], hint: "The Mandelbrot set (c the point) or a Julia set (c the constant below)" },
-    c: #{ value: quat(-0.7, -0.35, 0.05, 0.0), caption: "Julia C", hint: "The Julia set's constant: real, i, j, k. Bristor's for the square is (-0.7, -0.35, 0.05, 0), for the cubes (0.15, 0.4, 0.05, 0)" },
-    roll: #{ value: 0.0, min: -180.0, max: 180.0, caption: "Section Roll", hint: "Degrees: the 3D window into the 4D iteration turns from j toward k. 0 is the 3D Bristorbrot" },
-    w: #{ value: 0.0, min: -2.0, max: 2.0, caption: "Section Offset", hint: "How far the window sits along the axis it hides" },
-    estimate: #{ value: 0, caption: "Distance", choices: ["Bristor's", "Jacobian"], hint: "Bristor's: his viewer's running derivative, which reads long, so the Julia sets thin to ribbons as his pictures show them. Jacobian: the orbit's whole stretch, so the dust shows grown by a pixel, fuller -- and three derivatives a step to carry" },
+    formula: #{ value: 0, caption: "Formula", choices: ["z^2 + c", "(zz)z + c", "z(zz) + c"], hint: "Which power to use: the square, or one of two cubes that give different solids." },
+    julia: #{ value: 0, caption: "Variant", choices: ["Mandelbrot", "Julia"], hint: "Which solid to draw. Julia uses the numbers below." },
+    c: #{ value: quat(-0.7, -0.35, 0.05, 0.0), caption: "Julia C", hint: "Reshapes the Julia solid. Bristor's are (-0.7, -0.35, 0.05, 0) for the square and (0.15, 0.4, 0.05, 0) for the cubes." },
+    roll: #{ value: 0.0, min: -180.0, max: 180.0, caption: "Section Roll", hint: "Turns the view into the fourth dimension. 0 is the ordinary solid." },
+    w: #{ value: 0.0, min: -2.0, max: 2.0, caption: "Section Offset", hint: "Which slice of the four-dimensional solid is shown." },
+    estimate: #{ value: 0, caption: "Distance", choices: ["Bristor's", "Jacobian"], hint: "How the surface is found.\nBristor's: As in the original pictures, thin as ribbons.\nJacobian: Fuller, and a little slower." },
 };
 
 const INFO = #{ title: "Bristorbrot (Rhai)", radius: 2.5 };

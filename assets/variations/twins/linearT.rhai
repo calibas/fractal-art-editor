@@ -11,12 +11,12 @@ const PARAMS = #{
     powX: #{
         value: 1.2, min: -10.0, max: 10.0, free: true,
         caption: "Power X",
-        hint: "X-axis power exponent.",
+        hint: "How strongly points are bent along X. 1 leaves them alone.",
     },
     powY: #{
         value: 1.2, min: -10.0, max: 10.0, free: true,
         caption: "Power Y",
-        hint: "Y-axis power exponent.",
+        hint: "How strongly points are bent along Y. 1 leaves them alone.",
     },
 };
 

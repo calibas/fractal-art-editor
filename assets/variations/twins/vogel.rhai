@@ -11,12 +11,12 @@ const PARAMS = #{
     n: #{
         value: 20, min: 1, max: 1000,
         caption: "N",
-        hint: "Number of seed positions (1-1000). Larger = more points around the spiral.",
+        hint: "How many points the spiral has, up to 1000.",
     },
     scale: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Mixes the radial distance with the input coordinates. 0 = pure spiral; higher = blended with input.",
+        hint: "How much of the incoming picture is mixed in. 0 is the plain spiral.",
     },
 };
 

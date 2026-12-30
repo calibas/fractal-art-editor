@@ -11,7 +11,7 @@ const PARAMS = #{
     w: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "W",
-        hint: "Weight on the radius term `(x²+y²)·w` and the constant offset `+w`. Distinct from the variation's outer weight (VVAR).",
+        hint: "How strongly the picture bulges.",
     },
 };
 

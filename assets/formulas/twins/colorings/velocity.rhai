@@ -5,12 +5,12 @@ const PARAMS = #{
     scale: #{
         value: 0.25, min: 0.001, max: 20.0,
         caption: "Scale",
-        hint: "Palette distance per unit of averaged step length.",
+        hint: "How fast the palette moves with the average step.",
     },
     deband: #{
         value: 0, choices: ["Off", "On"],
         caption: "Deband",
-        hint: "Blends the mean with and without the orbit's last term by how far through its last step the orbit escaped, so the color moves smoothly across an iteration boundary instead of stepping.",
+        hint: "Smooths the steps between iteration bands.",
     },
 };
 

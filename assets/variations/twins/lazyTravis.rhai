@@ -14,17 +14,17 @@ const PARAMS = #{
     spin_in: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Spin In",
-        hint: "Inner-square offset along the perimeter (multiplied by 4 internally; one unit = half a lap of the square, not uniform in angle).",
+        hint: "Slides the inside around the square. One is half a lap.",
     },
     spin_out: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Spin Out",
-        hint: "Outer-square offset along the perimeter (same scaling as `spin_in`).",
+        hint: "Slides the outside around the square. One is half a lap.",
     },
     space: #{
         value: 1.5707964, min: -10.0, max: 10.0, free: true,
         caption: "Space",
-        hint: "Outer-square padding — extends the box edge by `space` and proportionally stretches the perpendicular coordinate.",
+        hint: "How far the outside is pushed away from the square.",
     },
 };
 

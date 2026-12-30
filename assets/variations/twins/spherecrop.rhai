@@ -13,32 +13,32 @@ const PARAMS = #{
     radius: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Radius",
-        hint: "Sphere radius.",
+        hint: "The size of the ball.",
     },
     x: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "X",
-        hint: "X center of the sphere.",
+        hint: "Moves the ball along X.",
     },
     y: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Y",
-        hint: "Y center of the sphere.",
+        hint: "Moves the ball along Y.",
     },
     z: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Z",
-        hint: "Z center of the sphere.",
+        hint: "Moves the ball along Z.",
     },
     scatter_area: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "Scatter Area",
-        hint: "Random scatter band along the sphere surface. 0 = snap to surface; ±1 = scatter across full half-radius.",
+        hint: "How far points outside the ball are scattered along its surface. 0 puts them exactly on it.",
     },
     zero: #{
         value: true,
         caption: "Zero",
-        hint: "When on, points outside the sphere collapse to the origin. When off, they scatter onto the surface.",
+        hint: "Gathers points outside the ball at the center. Off, they land on its surface.",
     },
 };
 

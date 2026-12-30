@@ -393,9 +393,28 @@ impl ParamDef {
         Self { name: name.into(), label: label.into(), hint: hint.into(), kind, slow: false }
     }
 
-    /// The tooltip, if it has one.
+    /// The tooltip, if it has one: all of it, a choice's lines included
+    /// ([`Self::choice_hint`]).
     pub fn hint(&self) -> Option<&str> {
         (!self.hint.is_empty()).then_some(&*self.hint)
+    }
+
+    /// What the control's own tooltip says: the hint without the lines
+    /// that are about one choice.
+    pub fn control_hint(&self) -> Option<Cow<'_, str>> {
+        let hint = self.hint()?;
+        let Some(options) = self.options().filter(|_| hint.contains('\n')) else {
+            return Some(hint.into());
+        };
+        let own: Vec<&str> = hint.lines().filter(|l| !options.iter().any(|o| about(l, o).is_some())).collect();
+        (!own.is_empty()).then(|| own.join("\n").into())
+    }
+
+    /// The tooltip of one choice. A hint may give each choice a line of
+    /// its own after the parameter's, `Label: what it does.`, with the
+    /// label as the dropdown shows it.
+    pub fn choice_hint(&self, label: &str) -> Option<&str> {
+        self.hint.lines().skip(1).find_map(|l| about(l, label))
     }
 
     /// Its default as a GPU kind's slot holds it.
@@ -412,6 +431,11 @@ impl ParamDef {
     pub fn options(&self) -> Option<&Options> {
         self.kind.options()
     }
+}
+
+/// What a hint's line says about the choice `label`, if it is about it.
+fn about<'a>(line: &'a str, label: &str) -> Option<&'a str> {
+    line.strip_prefix(label)?.strip_prefix(": ")
 }
 
 /// A parameter as the API spells it -- the variations' and the effects'
@@ -873,5 +897,19 @@ mod tests {
         assert_eq!(owned, Options::Static(&["A", "B", "C"]));
         assert_ne!(owned, Options::Static(&["A", "B"]));
         assert_eq!(owned.iter().collect::<Vec<_>>(), ["A", "B", "C"]);
+    }
+
+    /// A choice's line is that choice's tooltip, not the control's; any
+    /// other line stays the control's.
+    #[test]
+    fn a_hint_gives_each_choice_its_line() {
+        let choice = |hint: &'static str| ParamDef::new("m", "Mode", hint, Spec::choice(0, &["Off", "Mirror", "Mirror Two"]));
+        let d = choice("What colors it.\nMirror: By mirror.\nMirror Two: By both.");
+        assert_eq!(d.control_hint().as_deref(), Some("What colors it."));
+        assert_eq!([d.choice_hint("Off"), d.choice_hint("Mirror"), d.choice_hint("Mirror Two")], [None, Some("By mirror."), Some("By both.")]);
+        assert_eq!(choice("One.\nNote: two.").control_hint().as_deref(), Some("One.\nNote: two."));
+        assert_eq!(choice("").control_hint(), None);
+        let number = ParamDef::new("n", "N", "One.\nOff: two.", Spec::float(0.0, 0.0, 1.0));
+        assert_eq!(number.control_hint().as_deref(), Some("One.\nOff: two."));
     }
 }

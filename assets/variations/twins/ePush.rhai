@@ -10,17 +10,17 @@ const PARAMS = #{
     push: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Push",
-        hint: "Additive offset on μ.",
+        hint: "Pushes the pattern outward or inward.",
     },
     dist: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Dist",
-        hint: "Multiplicative scale on μ.",
+        hint: "How strongly the picture is stretched outward.",
     },
     rotate: #{
         value: 0.0, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Rotate",
-        hint: "Angular shift on ν.",
+        hint: "Turns the picture.",
     },
 };
 

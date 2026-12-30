@@ -3,9 +3,9 @@
 // state, carried from pass to pass, which deep zoom follows too.
 
 const PARAMS = #{
-    p_re: #{ value: -0.5, min: -2.0, max: 2.0, caption: "p (re)", hint: "Real part of the previous-iterate coefficient. The classic Phoenix Julia uses c = 0.5667, p = -0.5." },
-    p_im: #{ value: 0.0, min: -2.0, max: 2.0, caption: "p (im)", hint: "Imaginary part of the previous-iterate coefficient." },
-    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "The squared radius past which a pixel has escaped" },
+    p_re: #{ value: -0.5, min: -2.0, max: 2.0, caption: "p (re)", hint: "Reshapes the set: the real part of p, how much the previous step counts. The classic Phoenix has -0.5, with c at 0.5667." },
+    p_im: #{ value: 0.0, min: -2.0, max: 2.0, caption: "p (im)", hint: "Reshapes the set: the imaginary part of p, how much the previous step counts." },
+    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "How far a point may go before it has escaped. Raise it for smoother colors." },
 };
 
 const INFO = #{ title: "Phoenix", description: "`z -> z^2 + c + p z'`, z' the previous z: the step remembers where the orbit was, weighted by the complex parameter p.", center: complex(0.0, 0.0), maxiter: 256 };

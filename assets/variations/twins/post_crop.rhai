@@ -10,32 +10,32 @@ const PARAMS = #{
     left: #{
         value: -1.0, min: -5.0, max: 5.0, free: true,
         caption: "Left",
-        hint: "Left edge of the rectangle the points are constrained to.",
+        hint: "The left edge of the rectangle.",
     },
     top: #{
         value: -1.0, min: -5.0, max: 5.0, free: true,
         caption: "Top",
-        hint: "Top edge of the rectangle.",
+        hint: "The top edge of the rectangle.",
     },
     right: #{
         value: 1.0, min: -5.0, max: 5.0, free: true,
         caption: "Right",
-        hint: "Right edge of the rectangle.",
+        hint: "The right edge of the rectangle.",
     },
     bottom: #{
         value: 1.0, min: -5.0, max: 5.0, free: true,
         caption: "Bottom",
-        hint: "Bottom edge of the rectangle.",
+        hint: "The bottom edge of the rectangle.",
     },
     scatter_area: #{
         value: 0.0, min: -1.0, max: 1.0,
         caption: "Scatter Area",
-        hint: "Width of the random scatter band along the rectangle's edges. 0 = points snap exactly to the edge.",
+        hint: "How far points outside are scattered along the edges. 0 puts them exactly on them.",
     },
     zero: #{
         value: false,
         caption: "Zero",
-        hint: "When on, points outside the rectangle collapse to the origin. When off, they scatter back to the nearest edge.",
+        hint: "Gathers points outside the rectangle at the center. Off, they land on its edges.",
     },
 };
 

@@ -47,15 +47,15 @@ pub static DC_CUBE: VariationDef = VariationDef {
     parameters: &[
         // x/y/z kept at slots 0..2 so existing saved flames preserve their
         // values; the 6 color params are added at the end as new slots.
-        param!("x", "X Scale", unlimited_float, 1.0, -10.0, 10.0, "X-axis output scale."),
-        param!("y", "Y Scale", unlimited_float, 1.0, -10.0, 10.0, "Y-axis output scale."),
-        param!("z", "Z Scale", unlimited_float, 1.0, -10.0, 10.0, "Z-axis output scale (3D only)."),
-        param!("c1", "Color +X", unlimited_float, 0.0, -10.0, 10.0, "Color (clamped to [0, 1]) written when the +X face is picked."),
-        param!("c2", "Color -X", unlimited_float, 0.0, -10.0, 10.0, "Color (clamped to [0, 1]) written when the -X face is picked."),
-        param!("c3", "Color +Y", unlimited_float, 0.0, -10.0, 10.0, "Color (clamped to [0, 1]) written when the +Y face is picked."),
-        param!("c4", "Color -Y", unlimited_float, 0.0, -10.0, 10.0, "Color (clamped to [0, 1]) written when the -Y face is picked."),
-        param!("c5", "Color +Z", unlimited_float, 0.0, -10.0, 10.0, "Color (clamped to [0, 1]) written when the +Z face is picked."),
-        param!("c6", "Color -Z", unlimited_float, 0.0, -10.0, 10.0, "Color (clamped to [0, 1]) written when the -Z face is picked."),
+        param!("x", "X Scale", unlimited_float, 1.0, -10.0, 10.0, "How wide the picture is."),
+        param!("y", "Y Scale", unlimited_float, 1.0, -10.0, 10.0, "How tall the picture is."),
+        param!("z", "Z Scale", unlimited_float, 1.0, -10.0, 10.0, "How deep the picture is. 3D only."),
+        param!("c1", "Color +X", unlimited_float, 0.0, -10.0, 10.0, "The palette position of the side facing +X."),
+        param!("c2", "Color -X", unlimited_float, 0.0, -10.0, 10.0, "The palette position of the side facing −X."),
+        param!("c3", "Color +Y", unlimited_float, 0.0, -10.0, 10.0, "The palette position of the side facing +Y."),
+        param!("c4", "Color -Y", unlimited_float, 0.0, -10.0, 10.0, "The palette position of the side facing −Y."),
+        param!("c5", "Color +Z", unlimited_float, 0.0, -10.0, 10.0, "The palette position of the side facing +Z."),
+        param!("c6", "Color -Z", unlimited_float, 0.0, -10.0, 10.0, "The palette position of the side facing −Z."),
     ],
     // 6 init slots (9..14): clamp(c1..c6, 0, 1) — mirrors cpp's PluginVarPrepare.
     init_param_count: 6,
@@ -162,10 +162,10 @@ pub static PRE_RECT_WF: VariationDef = VariationDef {
     phase: VariationPhase::Pre,
     features: &[Feature::NeedsRng, Feature::NeedsTransform],
     parameters: &[
-        param!("x0", "X0", unlimited_float, -0.5, -10.0, 10.0, "Left edge of the sampling rectangle."),
-        param!("x1", "X1", unlimited_float, 0.5, -10.0, 10.0, "Right edge of the sampling rectangle."),
-        param!("y0", "Y0", unlimited_float, -0.5, -10.0, 10.0, "Bottom edge of the sampling rectangle."),
-        param!("y1", "Y1", unlimited_float, 0.5, -10.0, 10.0, "Top edge of the sampling rectangle."),
+        param!("x0", "X0", unlimited_float, -0.5, -10.0, 10.0, "The left edge of the area."),
+        param!("x1", "X1", unlimited_float, 0.5, -10.0, 10.0, "The right edge of the area."),
+        param!("y0", "Y0", unlimited_float, -0.5, -10.0, 10.0, "The bottom edge of the area."),
+        param!("y1", "Y1", unlimited_float, 0.5, -10.0, 10.0, "The top edge of the area."),
     ],
     init_param_count: 2,
     wgsl_init: Some(r#"

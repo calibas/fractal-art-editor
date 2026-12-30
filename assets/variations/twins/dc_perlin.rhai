@@ -27,72 +27,72 @@ const PARAMS = #{
     shape: #{
         value: 0, min: 0, max: 2, free: true,
         caption: "Shape",
-        hint: "0 = square (uniform [-0.5, 0.5]²), 1 = disc (uniform unit disc, triangle-distributed radius), 2 = blur (uniform radius in [0, 1+edge]). The shape is what gets plotted; the noise only drives color and acceptance filtering.",
+        hint: "The shape that is drawn: 0 is a square, 1 a disc, 2 a soft disc. The noise colors it and makes holes in it.",
     },
     map: #{
         value: 0, min: 0, max: 5, free: true,
         caption: "Map",
-        hint: "How the 2D shape point gets mapped into the 3D noise coordinate. 0=flat (just scaled XY, Z=scale·z param). 1=spherical (XY/(r²+ε)), 2/3=hsphere/qsphere (XY/(r²+0.5/0.25)). 4=bubble, 5=bubble2 (Z replaced by sqrt(0.25-r²), gives a hemispherical noise sampling that wraps at the shape boundary).",
+        hint: "How the noise is wrapped onto the shape: 0 is flat, 1 a sphere, 2 and 3 softer spheres, 4 and 5 bubbles.",
     },
     select_centre: #{
         value: 0.0, min: -1.0, max: 1.0,
         caption: "Select Center",
-        hint: "Center of the noise-value notch band used to accept/retry samples. Combined with `select_range` as the band `[centre - range, centre + range]`.",
+        hint: "Which level of the noise is drawn. The rest is left out.",
     },
     select_range: #{
         value: 1.0, min: 0.1, max: 2.0,
         caption: "Select Range",
-        hint: "Half-width of the notch band. Larger = more samples accepted (less variation per call); smaller = stricter filter (more retries up to `select_bailout`).",
+        hint: "How much of the noise is drawn. Larger fills the picture, smaller leaves thin lines.",
     },
     centre: #{
         value: 0.25, min: -10.0, max: 10.0, free: true,
         caption: "Center",
-        hint: "Palette-position offset added to `range · noise_value` before the mod-1 wrap. Shifts the color gradient.",
+        hint: "Moves the colors along the palette.",
     },
     range: #{
         value: 0.25, min: -10.0, max: 10.0, free: true,
         caption: "Range",
-        hint: "Multiplier on the Perlin noise value `p` before adding `centre`. Controls how much of the palette the noise traverses.",
+        hint: "How much of the palette the noise uses.",
     },
     edge: #{
         value: 0.0, min: 0.0, max: 1.0, free: true,
         caption: "Edge",
-        hint: "Softness of the shape boundary. 0 = hard edge; > 0 softens by blending a noise-derived edge weight into the acceptance value `e`. Combines with `scale` and the noise output to produce the final notch test.",
+        hint: "How soft the shape's edge is. 0 is hard.",
     },
     scale: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Multiplier on the 3D noise coordinate. Higher = finer noise detail; lower = broader patterns.",
+        hint: "How fine the noise is. Higher is finer.",
     },
     octaves: #{
         value: 2, min: 1, max: 8, free: true,
         caption: "Octaves",
-        hint: "Number of Perlin octaves summed. **GPU-clamped to [1, 8]**. Each additional octave doubles the noise calls per sample.",
+        hint: "How many layers of detail the noise has. More is slower. Above 8 acts as 8.",
     },
     amps: #{
         value: 2.0, min: 0.1, max: 10.0, free: true,
         caption: "Amps",
-        hint: "Per-octave amplitude divisor. Each octave's contribution is divided by `amps^octave_index`; values > 1 emphasize lower frequencies.",
+        hint: "How much weaker each finer layer is. Higher is smoother.",
     },
     freqs: #{
         value: 2.0, min: 0.1, max: 10.0, free: true,
         caption: "Freqs",
-        hint: "Per-octave frequency multiplier. Each octave's noise input is multiplied by `freqs^octave_index`; the classical fBm uses freqs=2 (doubling).",
+        hint: "How much finer each layer is than the last. 2 is the classic.",
     },
     z: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "Z",
-        hint: "Z-slice through the noise field. Animate for a flowing/morphing pattern.",
+        hint: "Reshapes the noise. Animate it for a flowing pattern.",
     },
     select_bailout: #{
         value: 10, min: 1, max: 100, free: true,
         caption: "Select Bailout",
-        hint: "Maximum retries when the acceptance notch rejects a sample. **GPU-clamped to ≤ 4** to keep the worst-case dispatch under the TDR budget — with octaves=8, bailout=4 is already 32 noise calls per sample.",
+        hint: "How many times to try again when a point lands in a hole. Raise it when the shape looks thin. Above 4 acts as 4.",
     },
     color_only: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Color Only",
-        hint: "When 1 with `shape=square`, the 2D point is the affine input instead of random — lets you overlay this variation's color on another variation's XY. Has no effect for disc/blur shapes. (JWildfire also has a `pAmount=0` shortcut that bypasses shape selection entirely — not implementable here since variation amount isn't visible at the variation level. Use `color_only=1` + `shape=square` for the same effect.)",
+        hint: "1 colors the incoming points instead of drawing the shape, so another variation can keep its form. Works with the square only.",
     },
 };
 

@@ -7,17 +7,17 @@ const PARAMS = #{
     scale: #{
         value: 0.05, min: 0.000001, max: 1.0, exponential: true,
         caption: "Scale",
-        hint: "Palette distance per doubling of boundary distance (Log), or per unit of it (Linear, Square root).",
+        hint: "How fast the palette moves with the distance.",
     },
     mapping: #{
         value: 0, choices: ["Log", "Linear", "Square root"],
         caption: "Mapping",
-        hint: "How the distance becomes a palette position (Kalles Fraktaler's distance colorings): Log, equal steps per doubling; Linear, the distance itself; Square root, between the two.",
+        hint: "How the distance becomes color.\nLog: Even steps each time it doubles.\nLinear: Evenly.\nSquare root: In between.",
     },
     units: #{
         value: 0, choices: ["Plane", "Pixels"],
         caption: "Units",
-        hint: "Measure the distance in the plane, or in pixels. In pixels the boundary is always about one pixel away, so the colors hold still as you zoom (as Fraktaler 3 and Kalles Fraktaler draw it).",
+        hint: "The unit of the distance.\nPlane: Units of the plane, so the colors change as you zoom.\nPixels: Pixels, so the colors hold still as you zoom.",
     },
 };
 

@@ -13,37 +13,37 @@ const PARAMS = #{
     csc_div: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Csc Div",
-        hint: "Numerator of the csc fraction.",
+        hint: "How strong the first bend is.",
     },
     cos_div: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Cos Div",
-        hint: "Divisor on x in the cos term `cos(x/cos_div)`.",
+        hint: "How wide the waves are along X.",
     },
     tan_div: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Tan Div",
-        hint: "Divisor on x in the tan term `tan(x/tan_div)`.",
+        hint: "How wide the breaks are along X.",
     },
     csc_pow: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Csc Pow",
-        hint: "Exponent on `csc² + π·pi_mult`.",
+        hint: "How sharply the pattern peaks.",
     },
     pi_mult: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Pi Mult",
-        hint: "Coefficient on the π offset added to `csc²` before the pow.",
+        hint: "How open the pattern is.",
     },
     csc_add: #{
         value: 0.25, min: -10.0, max: 10.0, free: true,
         caption: "Csc Add",
-        hint: "Additive offset on the per-axis scale.",
+        hint: "Makes the pattern larger, evenly.",
     },
     scaley: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale Y",
-        hint: "Y-axis scale multiplier (applied after the per-axis scale).",
+        hint: "How tall the picture is.",
     },
 };
 

@@ -9,17 +9,17 @@ const PARAMS = #{
     sepy: #{
         value: 0.1, min: -100.0, max: 100.0, free: true,
         caption: "sepy",
-        hint: "Network-symmetry parameter (see JWildfire SymNetG6).",
+        hint: "How wide the gap between the mirrored parts is, along Y.",
     },
     stepx: #{
         value: 1.0, min: -100.0, max: 100.0, free: true,
         caption: "stepx",
-        hint: "Network-symmetry parameter (see JWildfire SymNetG6).",
+        hint: "How far apart the copies are, along X.",
     },
     stepy: #{
         value: 1.0, min: -100.0, max: 100.0, free: true,
         caption: "stepy",
-        hint: "Network-symmetry parameter (see JWildfire SymNetG6).",
+        hint: "How far apart the copies are, along Y.",
     },
 };
 

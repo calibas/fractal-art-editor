@@ -11,27 +11,27 @@ const PARAMS = #{
     Sc: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Cell size — each cell occupies a `2·Sc × 2·Sc` region.",
+        hint: "The cell's size, from its middle to its side.",
     },
     Dens: #{
         value: 0.5, min: 0.0, max: 1.0, free: true,
         caption: "Density",
-        hint: "Per-cell density threshold (probability that a cell is 'active' and accepts a sample).",
+        hint: "How many of the cells have a circle.",
     },
     X: #{
         value: 10.0, min: -100.0, max: 100.0, free: true,
         caption: "X",
-        hint: "Bounding-rectangle X half-extent (samples drawn from `[-X, X]`).",
+        hint: "Half the width of the area the circles fill.",
     },
     Y: #{
         value: 10.0, min: -100.0, max: 100.0, free: true,
         caption: "Y",
-        hint: "Bounding-rectangle Y half-extent.",
+        hint: "Half the height of the area the circles fill.",
     },
     Seed: #{
         value: 0, min: -1000, max: 1000,
         caption: "Seed",
-        hint: "Hash seed for the per-cell deterministic noise.",
+        hint: "Another number gives another pattern.",
     },
 };
 

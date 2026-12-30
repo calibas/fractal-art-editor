@@ -7,32 +7,32 @@ const PARAMS = #{
     rnd: #{
         value: 3.0, min: -10.0, max: 10.0, free: true,
         caption: "RND",
-        hint: "Mix between random sampling and the input radius. 0 = pure input radius, 1 = uniform random.",
+        hint: "How randomly points fill the shape. 0 follows the incoming points, 1 fills it evenly.",
     },
     m: #{
         value: 1.0, min: -20.0, max: 20.0, free: true,
         caption: "M",
-        hint: "Number of symmetry petals — sets how many lobes the super-shape has.",
+        hint: "How many lobes the shape has.",
     },
     n1: #{
         value: 1.0, min: -20.0, max: 20.0, free: true,
         caption: "N1",
-        hint: "Outer exponent — controls overall puffiness or sharpness.",
+        hint: "How puffy or sharp the shape is.",
     },
     n2: #{
         value: 1.0, min: -20.0, max: 20.0, free: true,
         caption: "N2",
-        hint: "First inner exponent — controls one half of each lobe shape.",
+        hint: "Changes one half of each lobe.",
     },
     n3: #{
         value: 1.0, min: -20.0, max: 20.0, free: true,
         caption: "N3",
-        hint: "Second inner exponent — controls the other half of each lobe shape.",
+        hint: "Changes the other half of each lobe.",
     },
     holes: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Holes",
-        hint: "Radial offset that punches a hole in the center.",
+        hint: "Opens a hole in the middle.",
     },
 };
 

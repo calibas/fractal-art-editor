@@ -12,12 +12,12 @@ const PARAMS = #{
     x: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "X shift",
-        hint: "X-axis shift added before the trig terms.",
+        hint: "Moves the picture along X first.",
     },
     y: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Y shift",
-        hint: "Y-axis shift added before the trig terms.",
+        hint: "Moves the picture along Y first.",
     },
 };
 

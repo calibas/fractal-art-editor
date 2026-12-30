@@ -175,14 +175,14 @@ pub static JULIAN3DX: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::NeedsTransform, Feature::AlwaysZ],
     parameters: &[
-        param!("power", "Power", int, 0.0, -100.0, 100.0, "Number of angular branches. 0 produces zero output."),
-        param!("dist", "Distance", unlimited_float, 1.0, -100.0, 100.0, "Radial-power exponent — `cN = (dist/power − 1)/2`."),
-        param!("a", "A", unlimited_float, 1.0, -10.0, 10.0, "Pre-affine xx coefficient."),
-        param!("b", "B", unlimited_float, 0.0, -10.0, 10.0, "Pre-affine xy coefficient."),
-        param!("c", "C", unlimited_float, 0.0, -10.0, 10.0, "Pre-affine yx coefficient."),
-        param!("d", "D", unlimited_float, 1.0, -10.0, 10.0, "Pre-affine yy coefficient."),
-        param!("e", "E", unlimited_float, 0.0, -10.0, 10.0, "Pre-affine x offset."),
-        param!("f", "F", unlimited_float, 0.0, -10.0, 10.0, "Pre-affine y offset."),
+        param!("power", "Power", int, 0.0, -100.0, 100.0, "How many arms there are. 0 draws nothing."),
+        param!("dist", "Distance", unlimited_float, 1.0, -100.0, 100.0, "How the distance from the center is stretched."),
+        param!("a", "A", unlimited_float, 1.0, -10.0, 10.0, "Transforms the points first: how much X goes into X."),
+        param!("b", "B", unlimited_float, 0.0, -10.0, 10.0, "Transforms the points first: how much Y goes into X."),
+        param!("c", "C", unlimited_float, 0.0, -10.0, 10.0, "Transforms the points first: how much X goes into Y."),
+        param!("d", "D", unlimited_float, 1.0, -10.0, 10.0, "Transforms the points first: how much Y goes into Y."),
+        param!("e", "E", unlimited_float, 0.0, -10.0, 10.0, "Transforms the points first: moves them along X."),
+        param!("f", "F", unlimited_float, 0.0, -10.0, 10.0, "Transforms the points first: moves them along Y."),
     ],
     // 2 derived values at slots 8..10:
     //   8: absN = |power|

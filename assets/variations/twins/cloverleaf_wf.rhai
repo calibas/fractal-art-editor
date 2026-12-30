@@ -8,7 +8,7 @@ const PARAMS = #{
     filled: #{
         value: true,
         caption: "Filled",
-        hint: "1 = fill the curve interior by randomizing the radius per iteration; 0 = trace only the curve outline.",
+        hint: "1 fills the shape; 0 draws its outline.",
     },
 };
 

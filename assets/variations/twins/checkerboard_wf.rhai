@@ -24,47 +24,47 @@ const PARAMS = #{
     position: #{
         value: 3.0, min: -100.0, max: 100.0, free: true,
         caption: "Position",
-        hint: "Fixed coordinate along the axis the plane is perpendicular to. Sets the offset of the whole checkerboard along the axis it's mapped to.",
+        hint: "Moves the board forward or back.",
     },
     size: #{
         value: 10.0, min: -100.0, max: 100.0, free: true,
         caption: "Size",
-        hint: "Plane edge length. The two free axes get `(u − 0.5) × size` / `(v − 0.5) × size` and the displaced axis is `(z × size + position)`.",
+        hint: "The size of the square.",
     },
     axis: #{
         value: 2, choices: ["XY (fix Z)", "YZ (fix X)", "ZX (fix Y)"],
         caption: "Axis",
-        hint: "Which two axes form the plane; the third is the displaced / fixed axis. Default ZX matches JWildfire's default.",
+        hint: "Which way the plane faces.",
     },
     checker_size: #{
         value: 0.1, min: 0.001, max: 1.0, free: true,
         caption: "Checker Size",
-        hint: "Side length of one checker square in (u, v) coordinates. Smaller values give finer grids; the init step computes `_max_checks = floor(1 / checker_size)` so a smaller checker_size also means more potential side-wall lines.",
+        hint: "The size of the checkers. Smaller makes more of them.",
     },
     displ_amount: #{
         value: 0.05, min: -1.0, max: 1.0, free: true,
         caption: "Displacement Amount",
-        hint: "Z-thickness of the raised (even-cell) checkers. 0 disables the displacement entirely (and forces `with_sides` off — flat checkerboard).",
+        hint: "How far every other checker is raised. 0 is flat.",
     },
     checker_color1: #{
         value: 0.0, min: 0.0, max: 1.0,
         caption: "Checker Color 1",
-        hint: "Palette position written to `vc` for points landing on even checker cells.",
+        hint: "The palette position of the raised checkers.",
     },
     checker_color2: #{
         value: 0.5, min: 0.0, max: 1.0,
         caption: "Checker Color 2",
-        hint: "Palette position written to `vc` for points landing on odd checker cells.",
+        hint: "The palette position of the other checkers.",
     },
     side_color: #{
         value: 0.0, min: 0.0, max: 1.0,
         caption: "Side Color",
-        hint: "Palette position written to `vc` for side-wall points (when `with_sides = 1` and a grid line is sampled).",
+        hint: "The palette position of the sides.",
     },
     with_sides: #{
         value: true,
         caption: "With Sides",
-        hint: "When on (and `displ_amount` is non-zero), occasionally snap one coordinate to a grid line and treat it as a side wall — paints the vertical faces of raised cells. Frequency scales with `displ_amount`.",
+        hint: "Draws the sides of the raised checkers.",
     },
 };
 

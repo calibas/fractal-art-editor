@@ -193,8 +193,8 @@ pub static SIGMOID: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsTransform],
     parameters: &[
-        param!("shiftx", "Shift X", unlimited_float, 1.0, -10.0, 10.0, "X-axis saturation curve. Higher absolute value = steeper transition."),
-        param!("shifty", "Shift Y", unlimited_float, 1.0, -10.0, 10.0, "Y-axis saturation curve. Higher absolute value = steeper transition."),
+        param!("shiftx", "Shift X", unlimited_float, 1.0, -10.0, 10.0, "How sharply points gather at the edges along X."),
+        param!("shifty", "Shift Y", unlimited_float, 1.0, -10.0, 10.0, "How sharply points gather at the edges along Y."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -305,9 +305,9 @@ pub static BLOCKY: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsTransform],
     parameters: &[
-        param!("x", "X", unlimited_float, 1.0, -10.0, 10.0, "X-axis scaling on the arctan output."),
-        param!("y", "Y", unlimited_float, 1.0, -10.0, 10.0, "Y-axis scaling on the arctan output."),
-        param!("mp", "MP", unlimited_float, 4.0, 0.1, 20.0, "Block size — smaller values produce more, finer blocks."),
+        param!("x", "X", unlimited_float, 1.0, -10.0, 10.0, "How wide the picture is."),
+        param!("y", "Y", unlimited_float, 1.0, -10.0, 10.0, "How tall the picture is."),
+        param!("mp", "MP", unlimited_float, 4.0, 0.1, 20.0, "How large the blocks are. Smaller makes more of them."),
     ],
     init_param_count: 0,
     wgsl_init: None,

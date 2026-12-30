@@ -11,57 +11,57 @@ const PARAMS = #{
     radius: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Radius",
-        hint: "Outer cutoff radius. Points inside use the inner curve; outside use the Glynn power-warp.",
+        hint: "The size of the circle. The curve is drawn inside it, the Glynn pattern outside.",
     },
     radius1: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Radius 1",
-        hint: "Inner-curve sampling radius. Negative values trigger a small-circle fallback inside the cutoff.",
+        hint: "The size of the curve inside. Negative values draw a small circle instead.",
     },
     thickness: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Thickness",
-        hint: "Inner-circle thickness (used when `radius1 < 0`).",
+        hint: "How thick the small circle is. For a negative Radius 1.",
     },
     phi1: #{
         value: 0.0, min: -360.0, max: 360.0, free: true, type: "angle",
         caption: "Phi 1",
-        hint: "Inner-curve center angle, in degrees.",
+        hint: "Where the small shape sits around the circle.",
     },
     a: #{
         value: 3.0, min: -50.0, max: 50.0, free: true,
         caption: "A",
-        hint: "Lissajous X-axis frequency.",
+        hint: "How many waves the curve has along X.",
     },
     b: #{
         value: 2.0, min: -50.0, max: 50.0, free: true,
         caption: "B",
-        hint: "Lissajous Y-axis frequency.",
+        hint: "How many waves the curve has along Y.",
     },
     width: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Width",
-        hint: "Y-jitter amplitude (random per-iteration scatter on the inner-curve sample).",
+        hint: "How thick the curve is.",
     },
     phase: #{
         value: 0.0, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Phase",
-        hint: "Lissajous phase offset on the X frequency term.",
+        hint: "Shifts the curve's waves along X, which changes its shape.",
     },
     scale: #{
         value: 0.71, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Inner-curve scale factor.",
+        hint: "The size of the curve inside.",
     },
     pow: #{
         value: 1.5, min: -10.0, max: 10.0, free: true,
         caption: "Pow",
-        hint: "Glynn power exponent (absolute value used internally).",
+        hint: "How many copies of the pattern go around.",
     },
     contrast: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Contrast",
-        hint: "Glynn warp probability threshold — higher = more aggressive warping outside the cutoff.",
+        hint: "How many points outside the circle are bent. Higher bends more.",
     },
 };
 

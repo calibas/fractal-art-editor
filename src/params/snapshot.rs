@@ -12,7 +12,7 @@
 //! `unlimited_integer`, `boolean`, `angle`, `choice`, `text`, `color`),
 //! the default, the range the control uses (a variation's missing bound
 //! as its renderer fills it), the choices, and whether it is slow or
-//! logarithmic.
+//! logarithmic. The same list holds the hints to the tooltips' rule.
 
 use serde_json::{json, Value};
 
@@ -139,6 +139,73 @@ fn no_definition_declares_a_name_twice() {
         })
         .collect();
     assert!(twice.is_empty(), "declared twice: {twice:?}");
+}
+
+/// Every built-in parameter's hint keeps the tooltips' rule, line by
+/// line, and each line after the first is about one of its choices, so
+/// the control shows it on that choice (`ParamDef::choice_hint`).
+#[test]
+fn hints_are_short_and_plain() {
+    let rows = dump();
+    let mut problems = Vec::new();
+    for r in &rows {
+        let what = format!("{} {}.{}", r["kind"].as_str().unwrap(), r["owner"].as_str().unwrap(), r["name"].as_str().unwrap());
+        let choices: Vec<&str> = match r["control"].as_str() {
+            Some("choice") => r["choices"].as_array().unwrap().iter().filter_map(Value::as_str).collect(),
+            _ => Vec::new(),
+        };
+        check(&mut problems, &what, r["hint"].as_str().unwrap(), &choices);
+    }
+    assert!(rows.len() > 3500, "found only {} parameters", rows.len());
+    assert!(problems.is_empty(), "{} problem(s):\n  {}", problems.len(), problems.join("\n  "));
+}
+
+fn check(problems: &mut Vec<String>, what: &str, hint: &str, choices: &[&str]) {
+    for (i, line) in hint.lines().enumerate() {
+        problems.extend(crate::i18n::tip_problems(line).into_iter().map(|p| format!("{what}: {p}: {line}")));
+        if i > 0 && !choices.iter().any(|c| line.strip_prefix(c).is_some_and(|l| l.starts_with(": "))) {
+            problems.push(format!("{what}: no such choice: {line}"));
+        }
+    }
+}
+
+/// The same of every Rhai file in `assets/`, read as text: a line's
+/// choice is a string somewhere in its file.
+#[test]
+fn the_rhai_files_hints_are_short_and_plain() {
+    fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                files(&p, out);
+            } else if p.extension().is_some_and(|e| e == "rhai") {
+                out.push(p);
+            }
+        }
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let mut all = Vec::new();
+    files(&root, &mut all);
+    let (mut hints, mut problems) = (0, Vec::new());
+    for f in all {
+        let text = std::fs::read_to_string(&f).unwrap();
+        for part in text.split("hint: \"").skip(1) {
+            // Up to the closing quote; `\"` and `\n` as Rhai reads them.
+            let mut hint = String::new();
+            let mut chars = part.chars();
+            while let Some(c) = chars.next().filter(|c| *c != '"') {
+                match c {
+                    '\\' => hint.push(chars.next().map_or('\\', |c| if c == 'n' { '\n' } else { c })),
+                    c => hint.push(c),
+                }
+            }
+            hints += 1;
+            let choices: Vec<&str> = hint.lines().skip(1).filter_map(|l| l.match_indices(": ").map(|(i, _)| &l[..i]).find(|c| text.contains(&format!("\"{c}\"")))).collect();
+            check(&mut problems, &f.strip_prefix(&root).unwrap().display().to_string(), &hint, &choices);
+        }
+    }
+    assert!(hints > 3000, "found only {hints} hints");
+    assert!(problems.is_empty(), "{} problem(s):\n  {}", problems.len(), problems.join("\n  "));
 }
 
 #[test]

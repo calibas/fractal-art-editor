@@ -13,22 +13,22 @@ const PARAMS = #{
     x: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "X",
-        hint: "X-cell-shift magnitude.",
+        hint: "How far cells are moved along X.",
     },
     y: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Y",
-        hint: "Y-cell-shift magnitude.",
+        hint: "How far cells are moved along Y.",
     },
     size: #{
         value: 0.5, min: 0.001, max: 10.0, free: true,
         caption: "Size",
-        hint: "Cell grid size.",
+        hint: "How large the cells are.",
     },
     rnd: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Rnd",
-        hint: "Random jitter magnitude on the cell shift.",
+        hint: "How randomly cells are moved.",
     },
 };
 

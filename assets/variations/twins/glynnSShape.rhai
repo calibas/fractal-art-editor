@@ -11,57 +11,57 @@ const PARAMS = #{
     radius: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Radius",
-        hint: "Outer cutoff radius. Points inside use the super-shape curve; outside use the Glynn power-warp.",
+        hint: "The size of the circle. The shape is drawn inside it, the Glynn pattern outside.",
     },
     radius1: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Radius 1",
-        hint: "Inner-curve sampling radius. Negative values trigger a small-circle fallback inside the cutoff.",
+        hint: "The size of the curve inside. Negative values draw a small circle instead.",
     },
     thickness: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Thickness",
-        hint: "Inner-circle thickness (used when `radius1 < 0`).",
+        hint: "How thick the small circle is. For a negative Radius 1.",
     },
     phi1: #{
         value: 0.0, min: -360.0, max: 360.0, free: true, type: "angle",
         caption: "Phi 1",
-        hint: "Inner-curve center angle, in degrees.",
+        hint: "Where the small shape sits around the circle.",
     },
     m: #{
         value: 5.0, min: -50.0, max: 50.0, free: true,
         caption: "M",
-        hint: "Super-shape symmetry parameter (number of lobes).",
+        hint: "How many lobes the shape has.",
     },
     n1: #{
         value: 1.7, min: -10.0, max: 10.0, free: true,
         caption: "N1",
-        hint: "Super-shape exponent 1 — outer envelope shape (controls overall sharpness).",
+        hint: "Changes how sharp the whole shape is.",
     },
     n2: #{
         value: 1.7, min: -10.0, max: 10.0, free: true,
         caption: "N2",
-        hint: "Super-shape exponent 2 — controls the cos-side shape.",
+        hint: "Changes the shape's left and right sides.",
     },
     n3: #{
         value: 1.7, min: -10.0, max: 10.0, free: true,
         caption: "N3",
-        hint: "Super-shape exponent 3 — controls the sin-side shape.",
+        hint: "Changes the shape's top and bottom.",
     },
     scale: #{
         value: 0.71, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Inner-curve scale factor.",
+        hint: "The size of the curve inside.",
     },
     pow: #{
         value: 1.5, min: -10.0, max: 10.0, free: true,
         caption: "Pow",
-        hint: "Glynn power exponent (absolute value used internally).",
+        hint: "How many copies of the pattern go around.",
     },
     contrast: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Contrast",
-        hint: "Glynn warp probability threshold — higher = more aggressive warping outside the cutoff.",
+        hint: "How many points outside the circle are bent. Higher bends more.",
     },
 };
 

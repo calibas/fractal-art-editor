@@ -12,42 +12,42 @@ const PARAMS = #{
     order: #{
         value: 6, min: 2, max: 16,
         caption: "Order",
-        hint: "Number of sector copies plotted per iteration (all emitted at once; the un-copied center plot is suppressed). Total brightness stays mono-equivalent at any order — each copy carries weight Brightness/Order.",
+        hint: "How many copies there are. The brightness stays the same.",
     },
     angle: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Angle",
-        hint: "Phase of the whole fan — rotates every sector together about the center.",
+        hint: "Turns the whole pattern.",
     },
     twist: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Twist",
-        hint: "Extra rotation added PER COPY on top of the even 360/Order spacing. Nonzero shears the fan out of exact symmetry into a swirl — the thing a rigid symmetry group cannot do. Animates beautifully.",
+        hint: "Turns each copy a little more than the last, for a swirl.",
     },
     spiral: #{
         value: 1.0, min: 0.5, max: 1.5,
         caption: "Spiral",
-        hint: "Per-copy scale factor about the center: copy k is scaled by Spiral^k. 1 = flat kaleidoscope; below 1 the sectors telescope inward into a logarithmic spiral, above 1 outward.",
+        hint: "Shrinks or grows each copy, for a spiral. 1 keeps them all the same size.",
     },
     mirror: #{
         value: false,
         caption: "Mirror",
-        hint: "Dihedral mode: odd copies are reflected before rotation, giving the alternating mirror-image sectors of a physical two-mirror kaleidoscope (D_n symmetry instead of C_n).",
+        hint: "Mirrors every other copy, like a real kaleidoscope.",
     },
     cx: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Center X",
-        hint: "Kaleidoscope center x — copies rotate and scale about this point.",
+        hint: "Moves the center of the kaleidoscope sideways.",
     },
     cy: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Center Y",
-        hint: "Kaleidoscope center y.",
+        hint: "Moves the center of the kaleidoscope up or down.",
     },
     brightness: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Brightness",
-        hint: "Total density multiplier. 1 = mono-equivalent (each copy at 1/Order weight). Per-copy weights below ~0.01 floor to zero in the histogram, so very high Order plus very low Brightness can vanish.",
+        hint: "How bright the picture is. 1 leaves it as it was.",
     },
 };
 

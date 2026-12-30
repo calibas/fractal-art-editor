@@ -13,42 +13,42 @@ const PARAMS = #{
     a: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Numerator coefficient on the `x³ − 3xy²` term.",
+        hint: "Reshapes the picture: the cubic part, top half of the formula.",
     },
     b: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "Numerator coefficient on the `x² − y²` term.",
+        hint: "Reshapes the picture: the squared part, top half of the formula.",
     },
     c: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "Numerator linear coefficient on x.",
+        hint: "Reshapes the picture: the plain part, top half of the formula.",
     },
     d: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "D",
-        hint: "Numerator constant term.",
+        hint: "Reshapes the picture: a number added to the top half of the formula.",
     },
     e: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "E",
-        hint: "Denominator coefficient on the `x³ − 3xy²` term.",
+        hint: "Reshapes the picture: the cubic part, bottom half of the formula.",
     },
     f: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "F",
-        hint: "Denominator coefficient on the `x² − y²` term.",
+        hint: "Reshapes the picture: the squared part, bottom half of the formula.",
     },
     g: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "G",
-        hint: "Denominator linear coefficient on x.",
+        hint: "Reshapes the picture: the plain part, bottom half of the formula.",
     },
     h: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "H",
-        hint: "Denominator constant term.",
+        hint: "Reshapes the picture: a number added to the bottom half of the formula.",
     },
 };
 

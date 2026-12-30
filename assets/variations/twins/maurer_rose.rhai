@@ -14,57 +14,57 @@ const PARAMS = #{
     kn: #{
         value: 2.0, min: -50.0, max: 50.0, free: true,
         caption: "K Numerator",
-        hint: "K numerator — the rose's petal ratio is `kn/kd`.",
+        hint: "With K Denominator, how many petals the rose has.",
     },
     kd: #{
         value: 1.0, min: -50.0, max: 50.0, free: true,
         caption: "K Denominator",
-        hint: "K denominator.",
+        hint: "With K Numerator, how many petals the rose has.",
     },
     c: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "C Offset",
-        hint: "Constant offset added to the rose radius. Shifts the curve outward.",
+        hint: "Pushes the whole rose outward.",
     },
     line_count: #{
         value: 360.0, min: 1.0, max: 10000.0, free: true,
         caption: "Line Count",
-        hint: "Number of Maurer-rose line segments per cycle.",
+        hint: "How many lines the rose is drawn with.",
     },
     line_offset_degrees: #{
         value: 71.0, min: -3600.0, max: 3600.0, free: true, type: "angle",
         caption: "Line Offset (deg)",
-        hint: "Angular step between successive samples on the rhodonea, in degrees. Together with line_count, controls how many cycles wrap around the rose.",
+        hint: "How far each line jumps around the rose. Small changes make a very different figure.",
     },
     show_lines: #{
         value: 1.0, min: 0.0, max: 10.0,
         caption: "Show Lines",
-        hint: "Relative weight of sampling along the Maurer line segments.",
+        hint: "How much of the picture goes to the lines.",
     },
     show_points: #{
         value: 0.0, min: 0.0, max: 10.0,
         caption: "Show Points",
-        hint: "Relative weight of sampling at the segment endpoints.",
+        hint: "How much of the picture goes to the points where lines meet.",
     },
     show_curve: #{
         value: 0.05, min: 0.0, max: 10.0,
         caption: "Show Curve",
-        hint: "Relative weight of sampling directly on the underlying rhodonea curve.",
+        hint: "How much of the picture goes to the rose's own curve.",
     },
     line_thickness: #{
         value: 0.5, min: 0.0, max: 100.0, free: true,
         caption: "Line Thick (×100)",
-        hint: "Random jitter width around line samples (×100).",
+        hint: "How thick the lines are.",
     },
     point_thickness: #{
         value: 3.0, min: 0.0, max: 100.0, free: true,
         caption: "Point Thick (×100)",
-        hint: "Random scatter radius around endpoint samples (×100).",
+        hint: "How large the points are.",
     },
     curve_thickness: #{
         value: 1.0, min: 0.0, max: 100.0, free: true,
         caption: "Curve Thick (×100)",
-        hint: "Random jitter width around rose-curve samples (×100).",
+        hint: "How thick the curve is.",
     },
 };
 

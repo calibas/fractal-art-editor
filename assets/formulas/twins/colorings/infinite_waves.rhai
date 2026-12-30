@@ -8,82 +8,82 @@ const PARAMS = #{
     scale: #{
         value: 1.0, min: 0.0001, max: 100.0, exponential: true,
         caption: "Scale",
-        hint: "Multiplies the iteration value before the waves read it (Kalles Fraktaler's 1 / Iteration Division).",
+        hint: "How closely the waves are packed.",
     },
     offset: #{
         value: 0.0, min: -10000.0, max: 10000.0,
         caption: "Offset",
-        hint: "Added to the iteration value, which shifts every wave's phase (Kalles Fraktaler's Color Offset).",
+        hint: "Moves the colors along the palette.",
     },
     smooth: #{
         value: 1, choices: ["Stepped", "Smooth"],
         caption: "Waves",
-        hint: "Smooth follows the continuous iteration value; Stepped takes it at whole iterations, so every band is flat.",
+        hint: "How the waves are drawn.\nStepped: In flat bands.\nSmooth: Blended.",
     },
     blend: #{
         value: 0, choices: ["Off", "Half"],
         caption: "Palette",
-        hint: "Off draws the waves alone. Half mixes the palette in 50/50, a cycle per 1024 of the iteration value, as Kalles Fraktaler's Blend does.",
+        hint: "Half mixes the palette into the waves.",
     },
     wave1: #{
         value: 100.0, min: -100.0, max: 100000.0,
         caption: "Wave 1",
-        hint: "The wave's period in iterations (a full cycle is twice it). Negative is a constant, -period/100. 0 is no wave.",
+        hint: "How many iterations half a wave takes. 0 turns the wave off; negative values add a fixed amount instead.",
     },
     wave1_channel: #{
         value: 0, choices: ["Hue", "Saturation", "Brightness"],
         caption: "Wave 1 drives",
-        hint: "Which part of the color the wave drives. The waves on each are averaged; one with none is 0 (no saturation wave is gray).",
+        hint: "What the wave changes. Waves on the same part are averaged.",
     },
     wave2: #{
         value: 111.0, min: -100.0, max: 100000.0,
         caption: "Wave 2",
-        hint: "The wave's period in iterations (a full cycle is twice it). Negative is a constant, -period/100. 0 is no wave.",
+        hint: "How many iterations half a wave takes. 0 turns the wave off; negative values add a fixed amount instead.",
     },
     wave2_channel: #{
         value: 1, choices: ["Hue", "Saturation", "Brightness"],
         caption: "Wave 2 drives",
-        hint: "Which part of the color the wave drives. The waves on each are averaged; one with none is 0 (no saturation wave is gray).",
+        hint: "What the wave changes. Waves on the same part are averaged.",
     },
     wave3: #{
         value: 123.0, min: -100.0, max: 100000.0,
         caption: "Wave 3",
-        hint: "The wave's period in iterations (a full cycle is twice it). Negative is a constant, -period/100. 0 is no wave.",
+        hint: "How many iterations half a wave takes. 0 turns the wave off; negative values add a fixed amount instead.",
     },
     wave3_channel: #{
         value: 2, choices: ["Hue", "Saturation", "Brightness"],
         caption: "Wave 3 drives",
-        hint: "Which part of the color the wave drives. The waves on each are averaged; one with none is 0 (no saturation wave is gray).",
+        hint: "What the wave changes. Waves on the same part are averaged.",
     },
     wave4: #{
         value: 0.0, min: -100.0, max: 100000.0,
         caption: "Wave 4",
-        hint: "The wave's period in iterations (a full cycle is twice it). Negative is a constant, -period/100. 0 is no wave.",
+        hint: "How many iterations half a wave takes. 0 turns the wave off; negative values add a fixed amount instead.",
     },
     wave4_channel: #{
         value: 0, choices: ["Hue", "Saturation", "Brightness"],
         caption: "Wave 4 drives",
-        hint: "Which part of the color the wave drives. The waves on each are averaged; one with none is 0 (no saturation wave is gray).",
+        hint: "What the wave changes. Waves on the same part are averaged.",
     },
     wave5: #{
         value: 0.0, min: -100.0, max: 100000.0,
         caption: "Wave 5",
-        hint: "The wave's period in iterations (a full cycle is twice it). Negative is a constant, -period/100. 0 is no wave.",
+        hint: "How many iterations half a wave takes. 0 turns the wave off; negative values add a fixed amount instead.",
     },
     wave5_channel: #{
         value: 0, choices: ["Hue", "Saturation", "Brightness"],
         caption: "Wave 5 drives",
-        hint: "Which part of the color the wave drives. The waves on each are averaged; one with none is 0 (no saturation wave is gray).",
+        hint: "What the wave changes. Waves on the same part are averaged.",
     },
     wave6: #{
         value: 0.0, min: -100.0, max: 100000.0,
         caption: "Wave 6",
-        hint: "The wave's period in iterations (a full cycle is twice it). Negative is a constant, -period/100. 0 is no wave.",
+        hint: "How many iterations half a wave takes. 0 turns the wave off; negative values add a fixed amount instead.",
     },
     wave6_channel: #{
         value: 0, choices: ["Hue", "Saturation", "Brightness"],
         caption: "Wave 6 drives",
-        hint: "Which part of the color the wave drives. The waves on each are averaged; one with none is 0 (no saturation wave is gray).",
+        hint: "What the wave changes. Waves on the same part are averaged.",
     },
 };
 

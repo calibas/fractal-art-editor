@@ -9,27 +9,27 @@ const PARAMS = #{
     seed: #{
         value: 1000, min: 0, max: 1000000,
         caption: "Seed",
-        hint: "UI-only in JWildfire (reseeds and rederives `time` from the wall clock). Ignored by the renderer.",
+        hint: "Does nothing here. Set Time instead. Kept so JWildfire flames load.",
     },
     mode: #{
         value: 1, choices: ["Affine Input", "Random Point"],
         caption: "Mode",
-        hint: "Affine Input samples the incoming point; Random Point samples a fresh uniform point each call (the usual stencil mode).",
+        hint: "What the pattern is cut from.\nAffine Input: The incoming points.\nRandom Point: Points spread evenly, to show the pattern itself.",
     },
     time: #{
         value: 0.9, min: -100.0, max: 100.0, free: true,
         caption: "Time",
-        hint: "Advection phase: the band field scrolls along X by `time·0.5`.",
+        hint: "Moves the bands sideways.",
     },
     zoom: #{
         value: 0.5, min: -50.0, max: 50.0, free: true,
         caption: "Zoom",
-        hint: "Pattern scale: `uv = point·zoom`.",
+        hint: "How small the pattern is. Larger repeats it more.",
     },
     invert: #{
         value: false,
         caption: "Invert",
-        hint: "Invert the cut. Note: at `invert=0` the lit band is hidden and the dark gaps are kept.",
+        hint: "Swaps the bands and the gaps.",
     },
 };
 

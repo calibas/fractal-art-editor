@@ -7,10 +7,10 @@
 // and sqr; the switch compares |z|^2, as the program's cmplx_mod does.
 
 const PARAMS = #{
-    lambda: #{ value: complex(1.0, 0.1), caption: "Lambda", hint: "L, the multiplier" },
-    shift: #{ value: 1.0, caption: "Shift", hint: "The squared size of z at which fn1 gives way to fn2" },
-    fn1: #{ function: "sin", caption: "fn1", hint: "The function while |z|^2 is under the Shift (the program's default, sin)" },
-    fn2: #{ function: "sqr", caption: "fn2", hint: "The function from the Shift on (the program's default, sqr)" },
+    lambda: #{ value: complex(1.0, 0.1), caption: "Lambda", hint: "Reshapes the picture: the number every step multiplies by." },
+    shift: #{ value: 1.0, caption: "Shift", hint: "Where the first function gives way to the second." },
+    fn1: #{ function: "sin", caption: "fn1", hint: "The function used inside the circle set by Shift. sin is the original's." },
+    fn2: #{ function: "sqr", caption: "fn2", hint: "The function used outside the circle set by Shift. sqr is the original's." },
 };
 
 const INFO = #{ title: "lambda(fn||fn)", center: complex(0.0, 0.0), magn: 1.0, maxiter: 150 };

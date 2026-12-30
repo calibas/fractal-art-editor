@@ -58,9 +58,9 @@ pub static DC_LINEAR: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsTransform, Feature::WritesColor],
     parameters: &[
-        param!("offset", "Offset", unlimited_float, 0.0, -10.0, 10.0, "Offset added to the projected coordinate before computing color."),
-        param!("angle", "Angle", angle, 0.0, "Rotation angle (degrees) for the projection axis."),
-        param!("scale", "Scale", unlimited_float, 1.0, -10.0, 10.0, "Scaling factor on the projection — larger compresses the color gradient, smaller stretches it."),
+        param!("offset", "Offset", unlimited_float, 0.0, -10.0, 10.0, "Moves the colors."),
+        param!("angle", "Angle", angle, 0.0, "Turns the direction the colors run in."),
+        param!("scale", "Scale", unlimited_float, 1.0, -10.0, 10.0, "How tightly the colors are packed. Larger squeezes the gradient, smaller stretches it."),
     ],
     // 3 derived values at slots 3..6:
     //   3: ldcs       (1/scale, with 1/1e-5 fallback when scale is exactly 0)
@@ -139,9 +139,9 @@ pub static DC_BUBBLE: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsTransform, Feature::WritesColor, Feature::AlwaysZ],
     parameters: &[
-        param!("centerx", "Center X", unlimited_float, 0.0, -2.0, 2.0, "X coordinate of the radial color center."),
-        param!("centery", "Center Y", unlimited_float, 0.0, -2.0, 2.0, "Y coordinate of the radial color center."),
-        param!("scale", "Scale", unlimited_float, 1.0, -10.0, 10.0, "Scaling factor on the squared distance — larger compresses the color gradient, smaller stretches it."),
+        param!("centerx", "Center X", unlimited_float, 0.0, -2.0, 2.0, "Moves the center of the colors along X."),
+        param!("centery", "Center Y", unlimited_float, 0.0, -2.0, 2.0, "Moves the center of the colors along Y."),
+        param!("scale", "Scale", unlimited_float, 1.0, -10.0, 10.0, "How tightly the colors are packed. Larger squeezes the gradient, smaller stretches it."),
     ],
     // 1 derived value at slot 3:
     //   3: bdcs  (1/scale, with 1/1e-5 fallback when scale is exactly 0)

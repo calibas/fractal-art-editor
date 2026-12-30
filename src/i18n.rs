@@ -180,6 +180,28 @@ pub fn supported_locales() -> Vec<LocaleInfo> {
     ]
 }
 
+/// What is wrong with a tooltip by the rule every one of them keeps
+/// (UI.md, *Tooltips*): the interface's own and the parameters'
+/// (`params::snapshot`).
+#[cfg(test)]
+pub(crate) fn tip_problems(text: &str) -> Vec<String> {
+    const WORDS: usize = 25;
+    const NOT_IN_A_TIP: &[&str] = &["measured", "used to be", "no longer", "as before", " -- ", "\u{2014}", "shader", "dispatch"];
+    let mut problems = Vec::new();
+    let words = text.split_whitespace().count();
+    if words > WORDS {
+        problems.push(format!("{words} words"));
+    }
+    let lower = text.to_lowercase();
+    problems.extend(NOT_IN_A_TIP.iter().filter(|w| lower.contains(**w)).map(|w| format!("says {w:?}")));
+    // A date: 2026-10-19.
+    let date = |w: &[u8]| w.iter().enumerate().all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() });
+    if text.as_bytes().windows(10).any(date) {
+        problems.push("a date".into());
+    }
+    problems
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -341,8 +363,6 @@ mod tests {
     fn tooltips_are_short_and_plain() {
         // Only ever gets shorter.
         const EXCEPTIONS: &[&str] = &[];
-        const WORDS: usize = 25;
-        const NOT_IN_A_TIP: &[&str] = &["measured", "used to be", "no longer", "as before", " -- ", "\u{2014}", "shader", "dispatch"];
         let en = tables().iter().find(|(c, _)| *c == "en").map(|(_, t)| *t).unwrap();
         let mut problems = Vec::new();
         let mut tips = 0;
@@ -355,17 +375,7 @@ mod tests {
             if EXCEPTIONS.contains(&key) {
                 continue;
             }
-            let words = text.split_whitespace().count();
-            if words > WORDS {
-                problems.push(format!("{key}: {words} words"));
-            }
-            let lower = text.to_lowercase();
-            problems.extend(NOT_IN_A_TIP.iter().filter(|w| lower.contains(**w)).map(|w| format!("{key}: says {w:?}")));
-            // A date: 2026-10-19.
-            let date = |w: &[u8]| w.iter().enumerate().all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() });
-            if text.as_bytes().windows(10).any(date) {
-                problems.push(format!("{key}: a date"));
-            }
+            problems.extend(super::tip_problems(text).into_iter().map(|p| format!("{key}: {p}")));
         }
         assert!(tips > 700, "found only {tips} tips");
         assert!(problems.is_empty(), "{} problem(s):\n  {}", problems.len(), problems.join("\n  "));

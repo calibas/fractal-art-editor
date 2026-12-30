@@ -7,7 +7,7 @@ const PARAMS = #{
     power: #{
         value: 2, min: -20, max: 20, free: true,
         caption: "Power",
-        hint: "Number of Julia branches in the 3D output. Higher = more arms.",
+        hint: "How many arms there are.",
     },
 };
 

@@ -51,12 +51,12 @@ pub static XTRB: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("xtrb_power", "Power", int, 2.0, 1.0, 50.0, "Julia-N branch count (integer). Each iteration picks one of `|power|` equally-spaced angles from the projected coordinate, scaling the polar angle by `1/power`."),
-        param!("xtrb_radius", "Radius", unlimited_float, 1.0, -10.0, 10.0, "Triangle inscribed radius — sets the overall scale of the triangular cells in the tessellation."),
-        param!("xtrb_width", "Width", unlimited_float, 0.5, -10.0, 10.0, "Hex-fold band width within each cell. 0 = no hex fold (pure triangle dual); larger values push more of the cell area through the hex sub-branches before the Julia projection."),
-        param!("xtrb_dist", "Dist", unlimited_float, 1.0, -10.0, 10.0, "Radial exponent multiplier. Combines with `xtrb_power` as `dist / (2·power)` to set the radial blow-up power."),
-        param!("xtrb_a", "A", unlimited_float, 1.0, -10.0, 10.0, "Angle parameter A (radians). Internally `0.047 + a` becomes one of the triangle's interior angles; the third angle is derived from the angle-sum law `π - angle_b - angle_c`."),
-        param!("xtrb_b", "B", unlimited_float, 1.0, -10.0, 10.0, "Angle parameter B (radians). Internally `0.047 + b` becomes another interior angle."),
+        param!("xtrb_power", "Power", int, 2.0, 1.0, 50.0, "How many arms there are."),
+        param!("xtrb_radius", "Radius", unlimited_float, 1.0, -10.0, 10.0, "The size of the triangles."),
+        param!("xtrb_width", "Width", unlimited_float, 0.5, -10.0, 10.0, "How much of each triangle is folded into hexagons. 0 is none."),
+        param!("xtrb_dist", "Dist", unlimited_float, 1.0, -10.0, 10.0, "How the distance from the center is stretched."),
+        param!("xtrb_a", "A", unlimited_float, 1.0, -10.0, 10.0, "Changes the first corner of the triangles. The third corner follows from the other two."),
+        param!("xtrb_b", "B", unlimited_float, 1.0, -10.0, 10.0, "Changes the second corner of the triangles."),
     ],
     init_param_count: 22,
     wgsl_init: Some(r#"

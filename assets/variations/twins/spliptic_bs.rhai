@@ -13,12 +13,12 @@ const PARAMS = #{
     x: #{
         value: 0.05, min: -10.0, max: 10.0, free: true,
         caption: "X",
-        hint: "X-axis constant offset. Sign added when input x ≥ 0, subtracted when input x < 0.",
+        hint: "Pushes the left and right halves apart.",
     },
     y: #{
         value: 0.05, min: -10.0, max: 10.0, free: true,
         caption: "Y",
-        hint: "Y-axis constant offset. Sign chosen by the same random branch that picks the Y-output sign.",
+        hint: "Pushes the upper and lower halves apart.",
     },
 };
 

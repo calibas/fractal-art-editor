@@ -15,31 +15,31 @@
 const PARAMS = #{
     a: #{
         value: 0.2, min: 0.05, max: 0.5, caption: "a",
-        hint: "Rössler's a. The paper's 0.2.",
+        hint: "One of three numbers that set how the cells swing. 0.2 is the classic.",
     },
     b: #{
         value: 0.2, min: 0.05, max: 2.0, caption: "b",
-        hint: "Rössler's b. The paper's 0.2.",
+        hint: "One of three numbers that set how the cells swing. 0.2 is the classic.",
     },
     c: #{
         value: 4.5, min: 2.0, max: 8.0, caption: "c",
-        hint: "Rössler's c: the route to chaos. With a = b = 0.2, period one near 2.3, period doubling past 3, chaos by the paper's 4.5.",
+        hint: "How chaotic the cells are. Around 2.3 they swing evenly; past about 4.5 they are chaotic.",
     },
     duv: #{
         value: 0.017, min: 0.0, max: 0.1, caption: "D_u = D_v",
-        hint: "Diffusion of u and v, in the paper's units (domain length 10). Its Fig. 3 runs 0.003 to 0.048; above the Fig. 1(a) threshold the lattice synchronizes and there is no pattern.",
+        hint: "How much neighbors affect each other. 0.003 to 0.048 is the interesting range; higher evens everything out.",
     },
     dw: #{
         value: 1.25, min: 0.0, max: 3.0, caption: "D_w",
-        hint: "Diffusion of w, in the paper's units. Its Fig. 3 runs 0.25 to 2.5. The largest diffusion sets the time step through the spacing.",
+        hint: "How far the third value spreads. 0.25 to 2.5 is the interesting range; larger needs smaller time steps.",
     },
     spacing: #{
         value: 0.25, min: 0.05, max: 1.0, caption: "Cell spacing",
-        hint: "Physical size of a cell: the paper's 40 cells for a domain of 10 is 0.25. Diffusion in cells is D / spacing², so a coarser spacing allows a larger time step and a shorter run, at the cost of the paper's resolution.",
+        hint: "The size of a cell. Larger runs faster with less detail; 0.25 is the original.",
     },
     forget: #{
         value: 0.0, min: 0.0, max: 1.0, caption: "Envelope forgetting",
-        hint: "How fast the time-maximum in the fourth channel decays, per unit time. 0 is the paper's lifetime maximum; a small value makes it an envelope of the recent past that keeps following the pattern.",
+        hint: "How fast old peaks fade from the record. 0 keeps the highest value ever; a little lets it follow the pattern.",
     },
 };
 const INFO = #{

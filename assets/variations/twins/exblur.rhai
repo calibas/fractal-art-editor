@@ -14,27 +14,27 @@ const PARAMS = #{
     dist: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Dist",
-        hint: "Power exponent on the squared-distance scaling. Controls how the blur intensity grows with distance from the origin.",
+        hint: "How fast the blur grows away from the center.",
     },
     r: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "R",
-        hint: "Scaling factor on the perpendicular jitter.",
+        hint: "How wide the blur is.",
     },
     x_origin: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "X Origin",
-        hint: "X center of the blur (subtracted from input X).",
+        hint: "Moves the center of the blur along X.",
     },
     y_origin: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Y Origin",
-        hint: "Y center of the blur — note the upstream sign convention: added to input Y rather than subtracted.",
+        hint: "Moves the center of the blur along Y. The sign is reversed, as in the original.",
     },
     z_origin: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Z Origin",
-        hint: "Z center of the blur (subtracted from input Z; 3D only).",
+        hint: "Moves the center of the blur along Z. 3D only.",
     },
 };
 

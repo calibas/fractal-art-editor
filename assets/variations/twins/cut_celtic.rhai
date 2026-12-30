@@ -9,17 +9,17 @@ const PARAMS = #{
     mode: #{
         value: 1, choices: ["Affine Input", "Random Point"],
         caption: "Mode",
-        hint: "Affine Input samples the incoming point; Random Point samples a fresh uniform point each call.",
+        hint: "What the pattern is cut from.\nAffine Input: The incoming points.\nRandom Point: Points spread evenly, to show the pattern itself.",
     },
     zoom: #{
         value: 5.0, min: -50.0, max: 50.0, free: true,
         caption: "Zoom",
-        hint: "Pattern scale (knot count): `point·zoom`.",
+        hint: "How many knots there are.",
     },
     invert: #{
         value: false,
         caption: "Invert",
-        hint: "Invert the cut — keep what would be hidden and vice versa.",
+        hint: "Keeps what would be hidden and hides the rest.",
     },
 };
 

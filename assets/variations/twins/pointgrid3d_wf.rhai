@@ -11,57 +11,57 @@ const PARAMS = #{
     xmin: #{
         value: -3.0, min: -100.0, max: 100.0, free: true,
         caption: "X Min",
-        hint: "Left edge of the grid region on the X axis.",
+        hint: "The left edge of the grid.",
     },
     xmax: #{
         value: 3.0, min: -100.0, max: 100.0, free: true,
         caption: "X Max",
-        hint: "Right edge of the grid region on the X axis.",
+        hint: "The right edge of the grid.",
     },
     xcount: #{
         value: 10, min: 1, max: 1000,
         caption: "X Count",
-        hint: "Number of grid cells along X.",
+        hint: "How many cells there are along X.",
     },
     ymin: #{
         value: -3.0, min: -100.0, max: 100.0, free: true,
         caption: "Y Min",
-        hint: "Bottom edge of the grid region on the Y axis.",
+        hint: "The bottom edge of the grid.",
     },
     ymax: #{
         value: 3.0, min: -100.0, max: 100.0, free: true,
         caption: "Y Max",
-        hint: "Top edge of the grid region on the Y axis.",
+        hint: "The top edge of the grid.",
     },
     ycount: #{
         value: 10, min: 1, max: 1000,
         caption: "Y Count",
-        hint: "Number of grid cells along Y.",
+        hint: "How many cells there are along Y.",
     },
     zmin: #{
         value: -1.0, min: -100.0, max: 100.0, free: true,
         caption: "Z Min",
-        hint: "Floor edge of the grid region on the Z axis.",
+        hint: "Where the grid starts along Z.",
     },
     zmax: #{
         value: 1.0, min: -100.0, max: 100.0, free: true,
         caption: "Z Max",
-        hint: "Ceiling edge of the grid region on the Z axis.",
+        hint: "Where the grid ends along Z.",
     },
     zcount: #{
         value: 10, min: 1, max: 1000,
         caption: "Z Count",
-        hint: "Number of grid cells along Z.",
+        hint: "How many cells there are along Z.",
     },
     distortion: #{
         value: 2.3, min: -10.0, max: 10.0, free: true,
         caption: "Distortion",
-        hint: "Per-cell jitter amplitude. 0 = no jitter (pure grid); larger = more scatter around each cell center.",
+        hint: "How far points stray from the grid. 0 is a perfect grid.",
     },
     seed: #{
         value: 1234, min: -100000, max: 100000,
         caption: "Seed",
-        hint: "Hash seed for the per-cell jitter — changing it reshuffles the jitter pattern.",
+        hint: "Another number gives another pattern.",
     },
 };
 

@@ -51,10 +51,10 @@ pub static ICONATTRACTOR_JS: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::WritesColor, Feature::Replace],
     parameters: &[
-        param!("preset_id", "Preset ID", int, 0.0, 0.0, 16.0, "Which Field & Golubitsky preset to use (0-16). Each corresponds to a different symmetric icon attractor shape from the original book."),
-        param!("centerx", "Center X", unlimited_float, 0.0, -10.0, 10.0, "Color register X center — offsets the squared-distance color formula. Visible color requires the transform's Direct Color slider > 0."),
-        param!("centery", "Center Y", unlimited_float, 0.0, -10.0, 10.0, "Color register Y center — offsets the squared-distance color formula."),
-        param!("scale", "Scale", unlimited_float, 5.0, -100.0, 100.0, "Color register scale — the color formula multiplies the squared distance by `1/scale` (precomputed at init as `_bdcs`)."),
+        param!("preset_id", "Preset ID", int, 0.0, 0.0, 16.0, "Which of the attractors is drawn, from 0 to 16. Each has its own symmetry."),
+        param!("centerx", "Center X", unlimited_float, 0.0, -10.0, 10.0, "Moves the center of the colors along X. Needs the transform's Direct Color above 0."),
+        param!("centery", "Center Y", unlimited_float, 0.0, -10.0, 10.0, "Moves the center of the colors along Y. Needs the transform's Direct Color above 0."),
+        param!("scale", "Scale", unlimited_float, 5.0, -100.0, 100.0, "How far the colors spread out from their center. Larger is broader."),
     ],
     init_param_count: 1,
     wgsl_init: Some(r#"

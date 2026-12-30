@@ -12,12 +12,12 @@ const PARAMS = #{
     space: #{
         value: 0.2, min: -5.0, max: 5.0, free: true,
         caption: "Space",
-        hint: "Compression factor for X within each stripe — 1 collapses to integer values, 0 disables compression.",
+        hint: "How much X is squeezed inside each stripe. 0 is not at all, 1 leaves only thin lines.",
     },
     warp: #{
         value: 0.6, min: -5.0, max: 5.0, free: true,
         caption: "Warp",
-        hint: "Parabolic Y-bend amplitude as a function of local stripe offset.",
+        hint: "How far each stripe is bent.",
     },
 };
 

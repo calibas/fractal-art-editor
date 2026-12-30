@@ -13,12 +13,12 @@ const PARAMS = #{
     a: #{
         value: 5.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Base of the exponential growth (`a^k` in the iteration). Default 5.",
+        hint: "How much finer each layer of the pattern is.",
     },
     b: #{
         value: 0.63092977, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "Power decay rate (`|a|^(b·k)` in the denominator). Default log(2)/log(3) ≈ 0.631.",
+        hint: "How quickly the finer layers fade. Lower is rougher.",
     },
 };
 

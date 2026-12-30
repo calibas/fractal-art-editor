@@ -9,22 +9,22 @@ const PARAMS = #{
     width: #{
         value: 128, min: 32, max: 256, free: true,
         caption: "Width",
-        hint: "Grid width in cells. Each cell hosts one 20-gon; the bitwise pattern formula reads i ∈ [0, width) for the color computation.",
+        hint: "How many cells there are across.",
     },
     height: #{
         value: 128, min: 32, max: 256, free: true,
         caption: "Height",
-        hint: "Grid height in cells. Same role as `width` but for the j index.",
+        hint: "How many cells there are up and down.",
     },
     type: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Type",
-        hint: "Pattern formula. 0 = CircleSquares (`|i² − 2·(i|j) + j²| mod 255`) — concentric square-circle interference. 1 = Square Tile Fractal (`|i & (j − 2·(i^j) + j) & i| mod 256`) — bitwise-AND fractal tiling.",
+        hint: "Which pattern is drawn: 0 is circles in squares, 1 a fractal of square tiles.",
     },
     scale: #{
         value: 0.5, min: 0.0, max: 1.0,
         caption: "Scale",
-        hint: "Size of each 20-gon relative to the grid cell. 0 collapses every polygon to its center; 1 makes them touch.",
+        hint: "How large each shape is in its cell. 1 makes them touch.",
     },
 };
 

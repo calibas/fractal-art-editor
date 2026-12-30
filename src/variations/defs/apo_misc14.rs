@@ -66,12 +66,12 @@ pub static WAVES2_RADIAL: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("w2r_scalex", "Scale X", unlimited_float, 0.1, -10.0, 10.0, "X-axis sine amplitude."),
-        param!("w2r_scaley", "Scale Y", unlimited_float, 0.1, -10.0, 10.0, "Y-axis sine amplitude."),
-        param!("w2r_freqx", "Freq X", unlimited_float, 7.0, -50.0, 50.0, "X-axis sine frequency."),
-        param!("w2r_freqy", "Freq Y", unlimited_float, 13.0, -50.0, 50.0, "Y-axis sine frequency."),
-        param!("w2r_null", "Null", unlimited_float, 2.0, -10.0, 10.0, "Inner radius — full effect below this distance from the origin."),
-        param!("w2r_distance", "Distance", unlimited_float, 10.0, -100.0, 100.0, "Outer radius — zero effect above this distance."),
+        param!("w2r_scalex", "Scale X", unlimited_float, 0.1, -10.0, 10.0, "How high the waves are along X."),
+        param!("w2r_scaley", "Scale Y", unlimited_float, 0.1, -10.0, 10.0, "How high the waves are along Y."),
+        param!("w2r_freqx", "Freq X", unlimited_float, 7.0, -50.0, 50.0, "How closely the waves are packed along X."),
+        param!("w2r_freqy", "Freq Y", unlimited_float, 13.0, -50.0, 50.0, "How closely the waves are packed along Y."),
+        param!("w2r_null", "Null", unlimited_float, 2.0, -10.0, 10.0, "The full effect inside this distance from the center."),
+        param!("w2r_distance", "Distance", unlimited_float, 10.0, -100.0, 100.0, "No effect beyond this distance."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -149,8 +149,8 @@ pub static SPLIPTIC_BS: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::NeedsTransform],
     parameters: &[
-        param!("x", "X", unlimited_float, 0.05, -10.0, 10.0, "X-axis constant offset. Sign added when input x ≥ 0, subtracted when input x < 0."),
-        param!("y", "Y", unlimited_float, 0.05, -10.0, 10.0, "Y-axis constant offset. Sign chosen by the same random branch that picks the Y-output sign."),
+        param!("x", "X", unlimited_float, 0.05, -10.0, 10.0, "Pushes the left and right halves apart."),
+        param!("y", "Y", unlimited_float, 0.05, -10.0, 10.0, "Pushes the upper and lower halves apart."),
     ],
     // 1 derived value at slot 2: _v_div_w = 2/π
     init_param_count: 1,
@@ -267,9 +267,9 @@ pub static POINCARE3D: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::AlwaysZ],
     parameters: &[
-        param!("r", "R", unlimited_float, 0.0, -10.0, 10.0, "Center distance from origin (radius of the inversion center)."),
-        param!("a", "A", unlimited_float, 0.0, -10.0, 10.0, "Azimuthal angle of the inversion center (in units of π/2)."),
-        param!("b", "B", unlimited_float, 0.0, -10.0, 10.0, "Polar angle of the inversion center (in units of π/2)."),
+        param!("r", "R", unlimited_float, 0.0, -10.0, 10.0, "How far the center of the inversion is from the middle."),
+        param!("a", "A", unlimited_float, 0.0, -10.0, 10.0, "Moves the center of the inversion around the sphere, in quarter turns."),
+        param!("b", "B", unlimited_float, 0.0, -10.0, 10.0, "Moves the center of the inversion up or down the sphere, in quarter turns."),
     ],
     // 10 derived values at slots 3..13
     init_param_count: 10,

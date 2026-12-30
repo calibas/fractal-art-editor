@@ -12,7 +12,7 @@ const PARAMS = #{
     shift: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Shift",
-        hint: "Logarithmic spiral coefficient. Larger = tighter spiral.",
+        hint: "How tightly the spiral winds.",
     },
 };
 

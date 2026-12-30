@@ -10,7 +10,7 @@ const PARAMS = #{
     beta: #{
         value: 0.0, min: -180.0, max: 180.0, type: "angle",
         caption: "Beta",
-        hint: "Balance between scaling and rotation. At 0 degrees the map is pure scaling; near +/-90 degrees it's pure rotation. Sweep this to get spiraling effects.",
+        hint: "Mixes scaling with turning. 0° only scales, 90° only turns; between them you get spirals.",
     },
 };
 

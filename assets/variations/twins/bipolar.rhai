@@ -10,7 +10,7 @@ const PARAMS = #{
     shift: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Shift",
-        hint: "Vertical offset on the output. Slides the bipolar pattern up or down.",
+        hint: "Moves the pattern up or down.",
     },
 };
 

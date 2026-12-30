@@ -11,12 +11,12 @@ const PARAMS = #{
     angle: #{
         value: 90.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Angle",
-        hint: "Maximum rotation per iteration (degrees).",
+        hint: "The farthest a point may turn.",
     },
     seed: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "Seed",
-        hint: "Random seed for the noise term — change to vary the pattern.",
+        hint: "Another number gives another pattern.",
     },
 };
 

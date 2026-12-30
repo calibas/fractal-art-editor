@@ -129,9 +129,9 @@ pub static WALLPAPER_JS: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::NeedsTransform],
     parameters: &[
-        param!("a", "A", unlimited_float, 1.156, -10.0, 10.0, "Wallpaper parameter `a` — Y-output offset (`y' = a − x`)."),
-        param!("b", "B", unlimited_float, -0.28, -10.0, 10.0, "Wallpaper parameter `b` — coefficient on x inside the sqrt term."),
-        param!("c", "C", unlimited_float, 21.288, -100.0, 100.0, "Wallpaper parameter `c` — constant subtracted inside the sqrt term."),
+        param!("a", "A", unlimited_float, 1.156, -10.0, 10.0, "Spreads the pattern out. Small changes can make a new picture."),
+        param!("b", "B", unlimited_float, -0.28, -10.0, 10.0, "Changes the size of the pattern's cells. Small changes can make a new picture."),
+        param!("c", "C", unlimited_float, 21.288, -100.0, 100.0, "Shifts the pattern's folds. Small changes can make a new picture."),
     ],
     init_param_count: 0,
     wgsl_init: None,

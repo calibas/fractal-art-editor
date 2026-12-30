@@ -10,12 +10,12 @@ const PARAMS = #{
     freq: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "Freq",
-        hint: "Wave frequency on all three axes.",
+        hint: "How closely the waves are packed.",
     },
     scale: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Wave amplitude — how strongly points get displaced.",
+        hint: "How strongly points are moved by the waves.",
     },
 };
 

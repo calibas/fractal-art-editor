@@ -15,52 +15,52 @@ const PARAMS = #{
     freqx: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "Freq X",
-        hint: "Frequency of the wave applied to the X axis (driven by Y).",
+        hint: "How closely the waves along X are packed.",
     },
     freqy: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "Freq Y",
-        hint: "Frequency of the wave applied to the Y axis (driven by X).",
+        hint: "How closely the waves along Y are packed.",
     },
     pwx: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Power X",
-        hint: "X-axis power exponent — also selects the wave function. `> 1e-4` or `< -1e-4` = power-mode sine of `|c|^pw`; `[0, 1e-4)` = Jacobi `sn`; `(-1e-4, 0)` = Bessel `J1`.",
+        hint: "The shape of the waves along X: larger bends them more. Values just above or below 0 give two other kinds of wave.",
     },
     pwy: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Power Y",
-        hint: "Y-axis power exponent — same threshold-based mode selector as `pwx`.",
+        hint: "The shape of the waves along Y: larger bends them more. Values just above or below 0 give two other kinds of wave.",
     },
     scalex: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale X",
-        hint: "X-axis amplitude at the origin (full damping).",
+        hint: "How strong the waves along X are in the middle.",
     },
     scaleinfx: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale Inf X",
-        hint: "X-axis amplitude at infinity (the limiting amplitude as `x → ±∞`).",
+        hint: "How strong the waves along X are far out.",
     },
     scaley: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale Y",
-        hint: "Y-axis amplitude at the origin.",
+        hint: "How strong the waves along Y are in the middle.",
     },
     scaleinfy: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale Inf Y",
-        hint: "Y-axis amplitude at infinity.",
+        hint: "How strong the waves along Y are far out.",
     },
     unity: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Unity",
-        hint: "Crossover scale for the amplitude interpolation between `scale*` and `scaleinf*`. Larger values keep the origin-amplitude active over a wider region.",
+        hint: "How far the middle reaches before the waves change to their outer strength.",
     },
     jacok: #{
         value: 0.25, min: -10.0, max: 10.0, free: true,
         caption: "Jacobi K",
-        hint: "Modulus `k` for the Jacobi `sn` mode (only used when `pwx` or `pwy` falls in `[0, 1e-4)`).",
+        hint: "Changes the waves' shape, when Power X or Power Y is just above 0.",
     },
 };
 

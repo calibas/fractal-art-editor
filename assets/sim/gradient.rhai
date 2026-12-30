@@ -7,15 +7,15 @@
 const PARAMS = #{
     channel: #{
         value: 0, choices: ["A / x", "B / y", "Age / z", "Spare / w"], caption: "Channel",
-        hint: "Which channel's gradient to draw. For fingering, y (the pressure) points along the flow.",
+        hint: "Which value's slope is drawn. For fingering, y points along the flow.",
     },
     scale: #{
         value: 4.0, min: 0.1, max: 100.0, caption: "Scale",
-        hint: "Multiplies the gradient's magnitude before it becomes brightness. A field that changes by 0.25 per cell at its steepest fills the palette at 4.",
+        hint: "How bright the slopes are.",
     },
     rotate: #{
         value: 0.0, min: 0.0, max: 1.0, caption: "Rotate",
-        hint: "Turns which direction lands at the start of the palette, as a fraction of a full turn.",
+        hint: "Turns the colors around the circle of directions.",
     },
 };
 const INFO = #{

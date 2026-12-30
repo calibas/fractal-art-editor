@@ -12,12 +12,12 @@ const PARAMS = #{
     length: #{
         value: 1.0, min: 0.0, max: 10.0, free: true,
         caption: "Length",
-        hint: "Maximum scatter distance along the blur direction.",
+        hint: "How far the blur reaches.",
     },
     angle: #{
         value: 0.5, min: -6.28318, max: 6.28318, free: true, type: "radians",
         caption: "Angle",
-        hint: "Direction of the blur.",
+        hint: "Which way the blur runs.",
     },
 };
 

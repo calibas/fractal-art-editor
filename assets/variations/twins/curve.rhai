@@ -12,22 +12,22 @@ const PARAMS = #{
     xamp: #{
         value: 0.25, min: -10.0, max: 10.0, free: true,
         caption: "X Amp",
-        hint: "X-axis gaussian bump amplitude.",
+        hint: "How high the bump along X is.",
     },
     yamp: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Y Amp",
-        hint: "Y-axis gaussian bump amplitude.",
+        hint: "How high the bump along Y is.",
     },
     xlength: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X Length",
-        hint: "X-axis gaussian width — the Y-direction decay scale of the X bump.",
+        hint: "The width of the bump along X.",
     },
     ylength: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y Length",
-        hint: "Y-axis gaussian width — the X-direction decay scale of the Y bump.",
+        hint: "The width of the bump along Y.",
     },
 };
 

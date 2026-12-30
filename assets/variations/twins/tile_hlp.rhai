@@ -14,7 +14,7 @@ const PARAMS = #{
     width: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Width",
-        hint: "Stripe width along X. Smaller width = more, narrower stripes.",
+        hint: "How wide the stripes are.",
     },
 };
 

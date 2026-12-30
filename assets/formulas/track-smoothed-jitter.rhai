@@ -7,8 +7,8 @@
 
 const PARAMS = #{
     amount: #{ value: 0.3, min: 0.0, max: 2.0, caption: "Amount", hint: "How far the smoothed jitter moves the zoom." },
-    jitter: #{ value: 8.0, min: 0.5, max: 30.0, caption: "Jitter Rate", hint: "How many times a second the raw input jumps." },
-    smoothing: #{ value: 0.4, min: 0.01, max: 3.0, caption: "Smoothing", hint: "Seconds the smoothed value takes to close about two thirds of a gap." },
+    jitter: #{ value: 8.0, min: 0.5, max: 30.0, caption: "Jitter Rate", hint: "How often the jitter jumps, in times a second." },
+    smoothing: #{ value: 0.4, min: 0.01, max: 3.0, caption: "Smoothing", hint: "How long the smoothing takes, in seconds. Higher is calmer." },
 };
 
 const INFO = #{ title: "Smoothed Jitter" };

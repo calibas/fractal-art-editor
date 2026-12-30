@@ -14,42 +14,42 @@ const PARAMS = #{
     frequency: #{
         value: 2.0, min: -10.0, max: 10.0, free: true,
         caption: "Frequency",
-        hint: "Spatial frequency of the cosine wave (scaled by 5 internally).",
+        hint: "How closely the ripples are packed.",
     },
     velocity: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Velocity",
-        hint: "Phase velocity multiplier (× the internal `phase·2π − π` term).",
+        hint: "How fast the ripples move as Phase changes.",
     },
     amplitude: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Amplitude",
-        hint: "Wave amplitude (× 0.01 internally).",
+        hint: "How high the ripples are.",
     },
     centerx: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Center X",
-        hint: "X-axis center of the radial wave.",
+        hint: "Moves the center of the ripples along X.",
     },
     centery: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Center Y",
-        hint: "Y-axis center of the radial wave.",
+        hint: "Moves the center of the ripples along Y.",
     },
     phase: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Phase",
-        hint: "Phase of the ripple. Becomes `phase·2π − π`, which shifts the wave (times `velocity`) and weights the blend of the two phase-shifted positions.",
+        hint: "Moves the ripples outward. Animate it from 0 to 1 for running water.",
     },
     scale: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Input pre-scale factor.",
+        hint: "How closely the ripples are packed.",
     },
     fixed_dist_calc: #{
         value: false,
         caption: "Fixed Dist Calc",
-        hint: "When on, use Euclidean distance `sqrt(x² + y²)`. When off, the upstream-quirk product `sqrt(x²·y²)`.",
+        hint: "Makes the ripples round. Off keeps the original's cross shape.",
     },
 };
 

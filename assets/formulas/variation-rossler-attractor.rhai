@@ -27,15 +27,15 @@
 // Max Iterations is how many are drawn.
 
 const PARAMS = #{
-    dt: #{ value: 0.04, caption: "Time step", hint: "How far each pass flows" },
-    a: #{ value: 0.2, caption: "a", hint: "How much y feeds its own growth" },
-    b: #{ value: 0.2, caption: "b", hint: "z's constant growth" },
-    c: #{ value: 5.7, caption: "c", hint: "How far x must climb before z grows" },
-    orbit_length: #{ value: 1024, min: 16, max: 10000, caption: "Orbit Length", hint: "How many iterations each orbit runs from a fresh start: how far it goes. Saved with the flame, in place of Iterations per Thread" },
-    color: #{ value: 0, caption: "Color", choices: ["Direction", "Step length", "Distance", "Height", "Iteration"], hint: "What the palette index follows: the step's direction (its turn about the z axis), its length over the Time step (the flow's speed), the new point's distance from the origin, its height, or the orbit's iteration since it started" },
-    color_cycles: #{ value: 1.0, min: 0.0, max: 10.0, caption: "Color Cycles", hint: "How many times the palette repeats: per turn (Direction), per Color Size (Step length, Distance, Height), or per orbit (Iteration)" },
-    color_size: #{ value: 30.0, min: 0.0, caption: "Color Size", hint: "The length one cycle of the palette spans, for Distance and Height, and the speed it spans for Step length (the attractor spans about 30 at the defaults)" },
-    color_offset: #{ value: 0.0, min: 0.0, max: 1.0, caption: "Color Offset", hint: "Added to the palette index" },
+    dt: #{ value: 0.04, caption: "Time step", hint: "How far each step goes. Smaller draws smoother lines." },
+    a: #{ value: 0.2, caption: "a", hint: "How fast the spiral opens." },
+    b: #{ value: 0.2, caption: "b", hint: "How soon the spiral folds over." },
+    c: #{ value: 5.7, caption: "c", hint: "How far the spiral opens before it folds over." },
+    orbit_length: #{ value: 1024, min: 16, max: 10000, caption: "Orbit Length", hint: "How many steps each orbit runs before a new one starts. Longer travels farther. Used instead of Iterations per Thread." },
+    color: #{ value: 0, caption: "Color", choices: ["Direction", "Step length", "Distance", "Height", "Iteration"], hint: "What the color shows: where the point is going, how fast, where it is, or how long it has run." },
+    color_cycles: #{ value: 1.0, min: 0.0, max: 10.0, caption: "Color Cycles", hint: "How many times the palette repeats over what Color shows." },
+    color_size: #{ value: 30.0, min: 0.0, caption: "Color Size", hint: "How far one run of the palette reaches, for Distance, Height and Step length. The whole attractor is about 30 across." },
+    color_offset: #{ value: 0.0, min: 0.0, max: 1.0, caption: "Color Offset", hint: "Moves the colors along the palette." },
 };
 
 const INFO = #{ title: "Rossler Attractor", name: "rossler_attractor", resets_orbits: true };

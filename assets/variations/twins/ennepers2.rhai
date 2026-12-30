@@ -10,17 +10,17 @@ const PARAMS = #{
     a: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Coefficient on the X factor.",
+        hint: "How much X counts in the shape.",
     },
     b: #{
         value: 0.3333, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "Coefficient on the Y factor.",
+        hint: "How much Y counts in the shape.",
     },
     c: #{
         value: 0.075, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "Square-root correction strength applied to both X and Y outputs.",
+        hint: "How strongly points are pulled back toward the middle.",
     },
 };
 

@@ -24,72 +24,72 @@ const PARAMS = #{
     origin: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Origin",
-        hint: "Scales the per-iteration color-mix amplitude (precomputed as `H = 0.1 · origin`).",
+        hint: "How strongly each step changes the color.",
     },
     color_a: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Color A",
-        hint: "Multiplier on the previous color value in the color mix.",
+        hint: "How much of the last color is kept.",
     },
     color_b: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Color B",
-        hint: "Bias term in `hh = H · (color_b − x0⊕y0 − 1)`.",
+        hint: "Shifts the color mix.",
     },
     color_c: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Color C",
-        hint: "Bias added to `hh` before multiplying by the previous color.",
+        hint: "Shifts how much the last color counts.",
     },
     color_d: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Color D",
-        hint: "Bias subtracted from `hh` before multiplying by the `x0⊕y0` parity term.",
+        hint: "Shifts how much the checkered cells count.",
     },
     color_e: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Color E",
-        hint: "Multiplier on the parity-term contribution to the color mix.",
+        hint: "How strongly the checkered cells are colored.",
     },
     color_f: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Color F",
-        hint: "fmod modulus on the final color value — controls the color repeat period.",
+        hint: "How far the color runs before it repeats.",
     },
     stretch_x: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Stretch X",
-        hint: "Magnitude of the ±1 X corner offset added to the input. Larger pulls corners further apart along X.",
+        hint: "How far apart the corners are along X.",
     },
     stretch_y: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Stretch Y",
-        hint: "Magnitude of the ±1 Y corner offset added to the input.",
+        hint: "How far apart the corners are along Y.",
     },
     scale_x: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale X",
-        hint: "Post-affine X scale applied to the carpet position.",
+        hint: "Stretches the carpet along X.",
     },
     scale_y: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale Y",
-        hint: "Post-affine Y scale applied to the carpet position.",
+        hint: "Stretches the carpet along Y.",
     },
     scale_z: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale Z",
-        hint: "Color-to-Z coupling multiplier — Z output includes `color · scale_z`.",
+        hint: "How much the color lifts a point along Z.",
     },
     offset_z: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Offset Z",
-        hint: "Constant Z bump added to the color-driven Z term per iteration.",
+        hint: "Moves the carpet along Z with each step.",
     },
     reset_z: #{
         value: 0.0, min: 0.0, max: 1.0, free: true,
         caption: "Reset Z",
-        hint: "When > 0, the color-derived `dz` overrides Z rather than accumulating onto the pre-existing Z.",
+        hint: "Above 0, the color alone sets the height instead of adding to it.",
     },
 };
 

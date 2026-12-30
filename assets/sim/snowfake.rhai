@@ -14,35 +14,35 @@
 const PARAMS = #{
     rho: #{
         value: 0.65, min: 0.1, max: 1.0, caption: "Vapor density ρ",
-        hint: "How much vapor the cloud starts with, at every cell that is not the seed. The paper's crystals use 0.35 to 0.8, and it is the easiest parameter to read: more vapor grows faster and pushes the form from plate to sectored plate to dendrite. It is read by the SEED, so a                       change to it shows on the next Reset rather than in the running                       crystal.",
+        hint: "How much vapor there is to grow from. More grows faster, from plates toward feathery branches. Reset to see a change.",
     },
     beta: #{
         value: 1.75, min: 1.0, max: 4.0, caption: "Anisotropy β",
-        hint: "How much boundary mass a site with one or two attached neighbors needs before it joins — a tip or a flat face, where attachment is hard. A valley's threshold is 1, so it is the EXCESS OVER 1 that makes the crystal faceted. Raising it delays the first instability, grows the central plate larger, and moves the form from fern to dendrite to sectored plate. The paper uses 1.05 to 3.2.",
+        hint: "How hard it is to attach to a tip or a flat side. Higher grows a larger center plate, then broader arms.",
     },
     alpha: #{
         value: 0.2, min: 0.0, max: 1.0, caption: "Knife-edge mass α",
-        hint: "The reduced boundary-mass threshold a concave site may attach at once the vapor around it has run out — the knife-edge instability, by which a very thin plate spreads on almost no vapor. It is what fills the regions between the six main branches long after they have passed. Below the valley threshold of 1, and the paper's figures use 0 to 0.6.",
+        hint: "How much ice a hollow needs before it freezes, once the vapor is nearly gone. Lower fills the gaps between the arms sooner.",
     },
     theta: #{
         value: 0.026, min: 0.0, max: 0.5, caption: "Knife-edge vapor θ",
-        hint: "How depleted the vapor in a site's neighborhood must be before that reduced threshold applies. It is compared against the SUM over the site and its six neighbors, which far from the crystal is about 7ρ, so the paper's values of 0.003 to 0.11 mean 'almost nothing left'. Set it too high and the crystal fills into a featureless plate, because every concavity qualifies as soon as it forms.",
+        hint: "How little vapor must be left before thin plates spread into the gaps. Too high fills the crystal into a plain plate.",
     },
     kappa: #{
         value: 0.15, min: 0.0, max: 0.5, caption: "Freezing κ",
-        hint: "The proportion of vapor arriving at the boundary that freezes straight to ice; the rest becomes quasi-liquid and is what attachment weighs. Ice deposited this way waits rather than attaching, so raising κ starves the fastest tips of boundary mass and — up to a point — encourages side branching. The paper's figures span 0 to 0.15.",
+        hint: "How much vapor turns straight to ice at the edge. Raising it slows the tips and encourages side branches.",
     },
     mu: #{
         value: 0.015, min: 0.0, max: 0.3, caption: "Melting μ",
-        hint: "The proportion of boundary mass that returns to vapor each step. It opposes freezing, and raising it promotes faceting: the paper's sequence from 0.04 to 0.09 turns a stellar dendrite with parabolic tips into a stellar plate with hexagonal ones.",
+        hint: "How much of the edge melts back each step. Raising it turns feathery stars into flat, sided plates.",
     },
     gamma: #{
         value: 0.0001, min: 0.0, max: 0.01, caption: "Sublimation γ",
-        hint: "The proportion of unattached ICE at the boundary that returns to vapor each step. It acts like melting but is typically far smaller — the paper's figures use 0.000001 to 0.01 — and it is included for completeness rather than for its effect.",
+        hint: "How much of the edge's loose ice turns back to vapor each step. It works like melting, but much more weakly.",
     },
     sigma: #{
         value: 0.0, min: 0.0, max: 0.1, caption: "Vapor noise σ",
-        hint: "Multiplies the vapor at every site by 1 ± σ each step, each sign equally likely. The paper's own parameter studies are deterministic (σ = 0) and complex without it; a little noise is how it studies how much of a real snowflake's asymmetry chance accounts for.",
+        hint: "Random variation in the vapor. 0 is perfectly symmetric; a little makes natural, uneven snowflakes.",
     },
 };
 const INFO = #{

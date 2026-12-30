@@ -10,82 +10,82 @@ const PARAMS = #{
     l: #{
         value: 1.0, min: 0.0, max: 3.0, free: true,
         caption: "Length",
-        hint: "Rose length / overall scale (`length`). 0 is clamped to a tiny value.",
+        hint: "The size of the rose.",
     },
     k: #{
         value: 6.0, min: -15.0, max: 15.0, free: true,
         caption: "Petals",
-        hint: "Petal count `k` (the polar-rose frequency); may be fractional. Sign flips petal parity.",
+        hint: "How many petals the rose has. Fractions overlap them.",
     },
     c: #{
         value: 0.0, min: -3.1415927, max: 3.1415927, free: true, type: "radians",
         caption: "Constant",
-        hint: "Angular phase constant added inside `cos(k·θ + c)`.",
+        hint: "Turns the petals.",
     },
     z1: #{
         value: 1.0, min: -2.0, max: 2.0, free: true,
         caption: "Scale Z1",
-        hint: "Z scale of the main (non-reflected) petals.",
+        hint: "How tall the main petals are.",
     },
     z2: #{
         value: 1.0, min: -2.0, max: 2.0, free: true,
         caption: "Scale Z2",
-        hint: "Z scale of the reflected (ghost) petals.",
+        hint: "How tall the reflected petals are.",
     },
     refSc: #{
         value: 1.0, min: 0.0, max: 2.0, free: true,
         caption: "Reflection Scale",
-        hint: "XY scale applied to reflected points.",
+        hint: "How wide the reflected petals are.",
     },
     opt: #{
         value: 1.0, min: -2.0, max: 2.0, free: true,
         caption: "Opt",
-        hint: "Waggle blend selector (`smooth12 = |opt|`, capped at 2). Its sign sets the Z direction; `opt > 0` also disables reflections.",
+        hint: "How the petals are bent, from 0 to 2. Its sign bends them up or down; above 0 also turns reflections off.",
     },
     optSc: #{
         value: 1.0, min: 0.0, max: 2.0, free: true,
         caption: "Opt Scale",
-        hint: "Frequency scale on the curve `sin()` terms (`opScale = |optSc|`).",
+        hint: "How closely the bends are packed.",
     },
     opt3: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "Opt3",
-        hint: "Blends in the `wag3` waggle term (`smooth3 = |opt3|`, capped at 1). Negative forces the down direction.",
+        hint: "How much of a third bend is mixed in, up to 1. Negative values bend down.",
     },
     transp: #{
         value: 0.5, min: 0.0, max: 1.0, free: true,
         caption: "Transparency",
-        hint: "Reflection probability — a point reflects when a random < `transp²` (and `opt ≤ 0`).",
+        hint: "How many points are reflected instead of passing through. Higher reflects more.",
     },
     dist: #{
         value: 1.0, min: 0.0, max: 3.0, free: true,
         caption: "Distance",
-        hint: "Constant Z offset added to every point.",
+        hint: "Moves the rose along Z.",
     },
     wagsc: #{
         value: 0.0, min: -2.5, max: 2.5, free: true,
         caption: "Wag Scale",
-        hint: "Radial weight of the waggle terms.",
+        hint: "How strongly the petals wave.",
     },
     srvsc: #{
         value: 0.0, min: 0.0, max: 3.0, free: true,
         caption: "Curve Scale",
-        hint: "Weight of the curve3/curve2 cosine/sine terms in the waggle (JWF param name `srvsc`).",
+        hint: "How strong the bends are.",
     },
     f: #{
         value: 3.0, min: 0.0, max: 6.0, free: true,
         caption: "Frequency",
-        hint: "Perimeter ripple frequency (`frequency = f·2π`).",
+        hint: "How many ripples run along the petals' edges.",
     },
     wigsc: #{
         value: 0.0, min: -2.5, max: 2.5, free: true,
         caption: "Wig Scale",
-        hint: "Amplitude of the radial `sin(wig)` Z ripple.",
+        hint: "How high the ripples are.",
     },
     offset: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Offset",
-        hint: "Phase offset added to the ripple argument (`+ offset·cycle`).",
+        hint: "Shifts the ripples.",
     },
 };
 

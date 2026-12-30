@@ -28,15 +28,15 @@
 // along its orbit, or the orbit's escape time.
 
 const PARAMS = #{
-    filter: #{ value: 0, choices: ["Escaped (Buddhabrot)", "Bounded (anti-Buddhabrot)", "Every orbit"], caption: "Filter", hint: "Which orbits are drawn: those that escape (the Buddhabrot), those that stay to Max Iterations (the anti-Buddhabrot), or all of them" },
-    max_iter: #{ value: 1000, min: 10, max: 100000, caption: "Max Iterations", hint: "How long an orbit is followed before it counts as bounded; a bounded orbit draws this many points" },
-    min_iter: #{ value: 20, min: 0, max: 100000, caption: "Min Iterations", hint: "Escaped orbits shorter than this are not drawn. The many short orbits fill the launch square and the disc |z| < 2 evenly, a haze over the picture; leaving them out keeps the long orbits near the set's boundary that draw it. 0 draws every escaped orbit" },
-    bailout: #{ value: 4.0, min: 4.0, max: 1000.0, caption: "Bailout", hint: "An orbit has escaped once |z|^2 passes this" },
-    power: #{ value: 2.0, min: 2.0, max: 8.0, caption: "Power", hint: "The n of z^n + c: 2 is the Buddhabrot, more the Multibrots'" },
-    center: #{ value: complex(-0.5, 0.0), caption: "Launch Center", hint: "The middle of the square c is drawn from" },
-    size: #{ value: 3.0, min: 0.01, max: 8.0, caption: "Launch Size", hint: "The side of the square c is drawn from: it should hold the set (3 at the defaults)" },
-    budget: #{ value: 8, min: 1, max: 4096, caption: "Steps per Call", hint: "The most steps one call spends classifying a fresh c before it hides its point and goes on next call. Higher finds orbits in fewer calls but makes each call longer; too high and the GPU gives up on the frame" },
-    color: #{ value: 0, choices: ["Along the orbit", "Escape time"], caption: "Color", hint: "The palette index: the point's place along its orbit, or its orbit's length over Max Iterations" },
+    filter: #{ value: 0, choices: ["Escaped (Buddhabrot)", "Bounded (anti-Buddhabrot)", "Every orbit"], caption: "Filter", hint: "Which orbits are drawn.\nEscaped (Buddhabrot): Those that escape: the classic.\nBounded (anti-Buddhabrot): Those that stay.\nEvery orbit: All of them." },
+    max_iter: #{ value: 1000, min: 10, max: 100000, caption: "Max Iterations", hint: "How long each orbit is followed. Higher shows finer detail and takes longer." },
+    min_iter: #{ value: 20, min: 0, max: 100000, caption: "Min Iterations", hint: "Leaves out shorter orbits, which only add haze. Raise it for a cleaner picture; 0 draws them all." },
+    bailout: #{ value: 4.0, min: 4.0, max: 1000.0, caption: "Bailout", hint: "How far a point may go before it has escaped." },
+    power: #{ value: 2.0, min: 2.0, max: 8.0, caption: "Power", hint: "The power in the formula. 2 is the Buddhabrot; higher gives its relatives." },
+    center: #{ value: complex(-0.5, 0.0), caption: "Launch Center", hint: "The middle of the area the points come from." },
+    size: #{ value: 3.0, min: 0.01, max: 8.0, caption: "Launch Size", hint: "The size of the area the points come from. It should hold the whole set; 3 suits the defaults." },
+    budget: #{ value: 8, min: 1, max: 4096, caption: "Steps per Call", hint: "How many steps one call may take. Higher finds orbits in fewer calls; too high, and the graphics card gives up." },
+    color: #{ value: 0, choices: ["Along the orbit", "Escape time"], caption: "Color", hint: "What the color shows.\nAlong the orbit: How far along its path a point is.\nEscape time: How long the whole path is." },
 };
 
 const INFO = #{ title: "Buddhabrot", name: "buddhabrot" };

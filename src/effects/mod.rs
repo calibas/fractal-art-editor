@@ -933,13 +933,13 @@ pub fn wgsl_builtins() -> Vec<EffectInfo> {
             ParamDef::new(
                 "threshold",
                 "Density Threshold",
-                "Density, in multiples of the frame's mean density, below which a pixel blurs at the full radius. 0.25 blurs the parts sparser than a quarter of the average.",
+                "Pixels sparser than this blur fully. 1 is the picture's average density; 0.25 blurs only the thin parts.",
                 Spec::float(0.25, 0.0, 1.0),
             ),
             ParamDef::new(
                 "falloff",
                 "Falloff",
-                "How far above the threshold, in multiples of the mean density, the blur fades out to none.",
+                "How gradually the blur fades as the picture gets denser. Larger is smoother.",
                 Spec::float(0.5, 0.0, 1.0),
             ),
         ],
@@ -1504,19 +1504,19 @@ pub fn wgsl_builtins() -> Vec<EffectInfo> {
             ParamDef::new(
                 "threshold",
                 "Seed Threshold",
-                "Pixels brighter than this seed the distance field.",
+                "Pixels brighter than this get the glow.",
                 Spec::float(0.15, 0.0, 1.0),
             ),
             ParamDef::new(
                 "spread",
                 "Spread",
-                "Field range as a fraction of the image's larger dimension.",
+                "How far the effect reaches, for the size of the picture.",
                 Spec::float(0.25, 0.01, 1.0),
             ),
             ParamDef::new(
                 "mode",
                 "Mode",
-                "0 = glow, 1 = contour bands, 2 = nearest-color fill.",
+                "What is drawn around the bright parts: 0 a glow, 1 contour bands, 2 their nearest color.",
                 Spec::choice(0, &["Glow", "Contours", "Nearest fill"]),
             ),
             ParamDef::new(
@@ -1528,7 +1528,7 @@ pub fn wgsl_builtins() -> Vec<EffectInfo> {
             ParamDef::new(
                 "band_count",
                 "Band Count",
-                "Contour rings across the range (mode 1).",
+                "How many contour bands there are. For mode 1.",
                 Spec::float(12.0, 1.0, 64.0),
             ),
         ],

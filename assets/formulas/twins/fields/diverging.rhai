@@ -7,7 +7,7 @@ const PARAMS = #{
     scale: #{
         value: 3.0, min: 0.01, max: 100.0,
         caption: "Scale",
-        hint: "Sensitivity: how fast the field value saturates toward the palette's ends.",
+        hint: "How fast the color reaches the ends of the palette. Raise it for more contrast.",
     },
 };
 

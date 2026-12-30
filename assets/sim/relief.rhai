@@ -10,35 +10,35 @@
 const PARAMS = #{
     channel: #{
         value: 0, choices: ["x", "y", "z", "w"], caption: "Height from",
-        hint: "Which channel of the source layer is the height. McCabe: x is the pattern, z the step its winning scale last changed (age).",
+        hint: "Which value is used as the height.",
     },
     softness: #{
         value: 2.0, min: 0.0, max: 8.0, caption: "Softness",
-        hint: "Gaussian smoothing of the height, in cells, before its slope is taken. Raw, the finest detail's speckle dominates; 2 gives raised cells with their nested texture.",
+        hint: "How much the relief is smoothed before it is lit. 0 is grainy; 2 gives raised cells with fine texture inside.",
     },
     height: #{
         value: 12.0, min: 0.0, max: 100.0, caption: "Height",
-        hint: "Vertical exaggeration of the slope. Its useful range depends on the model's values: McCabe's field runs -1 to 1.",
+        hint: "How strong the relief is.",
     },
     light: #{
         value: 135.0, min: 0.0, max: 360.0, caption: "Light angle",
-        hint: "Where the light comes from, in degrees counter-clockwise from east: 135 is the upper left, the cartographic convention. Lit from the other side, raised detail reads as sunken.",
+        hint: "Where the light comes from, counter-clockwise from the right. From the upper left, detail looks raised; from below, sunken.",
     },
     model: #{
         value: 0, choices: ["Tilt", "Lambert"], caption: "Lighting",
-        hint: "Tilt: the slope toward the light, symmetric in light and shade. Lambert: the light raised by the elevation, so slopes facing away fall into shadow sooner the lower it is.",
+        hint: "How the relief is lit.\nTilt: By slope alone: as bright on one side as it is dark on the other.\nLambert: By a light at the chosen height. The lower it is, the more falls into shadow.",
     },
     elevation: #{
         value: 30.0, min: 1.0, max: 89.0, caption: "Light elevation",
-        hint: "The light's height above the horizon in degrees, for Lambert.",
+        hint: "How high the light is. For Lambert.",
     },
     shadow: #{
         value: 0.8, min: 0.0, max: 1.0, caption: "Shadow",
-        hint: "How dark the side facing away from the light goes.",
+        hint: "How dark the side away from the light is.",
     },
     highlight: #{
         value: 0.6, min: 0.0, max: 1.0, caption: "Highlight",
-        hint: "How light the side facing the light goes.",
+        hint: "How bright the side toward the light is.",
     },
 };
 const INFO = #{

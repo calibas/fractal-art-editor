@@ -11,11 +11,11 @@
 const PARAMS = #{
     dp: #{
         value: 0.0005, min: 2e-5, max: 0.05, caption: "Threshold rise per step",
-        hint: "How fast the invasion threshold climbs. This is a RATE, not a shape — the final cluster is the same set however slowly you reach the ceiling — but it decides what Age draws. Slow, and the front is never the constraint, so Age records the order sites were invaded in, which is the sequential model's own picture. Fast, and everything is eligible at once and Age just measures distance from the seed.",
+        hint: "How fast the water rises. Slow makes Age show the order cells were flooded in; fast makes it show the distance from the seed.",
     },
     p_max: #{
         value: 0.6, min: 0.45, max: 0.8, caption: "Threshold ceiling",
-        hint: "Where the threshold stops climbing, letting the remaining steps finish the front. THE INTERESTING WINDOW IS NARROW: the infinite lattice's site threshold is 0.5927, and measured on a 256² grid the cluster spans between 0.600 and 0.610. Below that it is ramified and full of fjords; a few hundredths above, it is half the grid and reads as a solid with holes. Far below, the invasion dies at once.",
+        hint: "How high the water rises. Around 0.6 it is full of inlets; a little higher it fills in, and far lower it dies at once.",
     },
 };
 const INFO = #{

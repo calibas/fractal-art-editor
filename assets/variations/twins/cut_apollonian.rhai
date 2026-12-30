@@ -9,22 +9,22 @@ const PARAMS = #{
     mode: #{
         value: 1, choices: ["Affine Input", "Random Point"],
         caption: "Mode",
-        hint: "Affine Input samples the incoming point; Random Point samples a fresh uniform point each call.",
+        hint: "What the pattern is cut from.\nAffine Input: The incoming points.\nRandom Point: Points spread evenly, to show the pattern itself.",
     },
     levels: #{
         value: 4, min: 1, max: 10,
         caption: "Levels",
-        hint: "Number of inversion-fold iterations.",
+        hint: "How many times the pattern is folded. More gives finer detail.",
     },
     zoom: #{
         value: 2.0, min: 0.1, max: 50.0,
         caption: "Zoom",
-        hint: "Pattern scale: `point·zoom`.",
+        hint: "How small the pattern is. Larger repeats it more.",
     },
     invert: #{
         value: false,
         caption: "Invert",
-        hint: "Invert the cut — keep what would be hidden and vice versa.",
+        hint: "Keeps what would be hidden and hides the rest.",
     },
 };
 

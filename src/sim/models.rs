@@ -50,29 +50,25 @@ pub static GRAY_SCOTT: ModelDef = ModelDef {
         ParamDef::new(
             "feed",
             "Feed (F)",
-            "Rate at which A is replenished. With kill, selects the pattern class: \
-                      the interesting band is roughly 0.01–0.07.",
+            "How fast A is added. With Kill, it picks the pattern: 0.01 to 0.07 is the interesting range.",
             Spec::float(0.0545, 0.0, 0.11),
         ),
         ParamDef::new(
             "kill",
             "Kill (k)",
-            "Rate at which B is removed. Small changes cross between spots, worms \
-                      and mazes; most of the plane outside 0.04–0.07 decays to empty.",
+            "How fast B is removed. Small changes turn spots into worms and mazes; outside 0.04 to 0.07 most pictures go empty.",
             Spec::float(0.062, 0.0, 0.073),
         ),
         ParamDef::new(
             "diffusion_a",
             "Diffusion A",
-            "How fast A spreads. 1.0 is the standard scheme; the explicit solver \
-                      is unstable above it at dt = 1.",
+            "How fast A spreads. 1 is the classic and the highest that works at a time step of 1.",
             Spec::float(1.0, 0.0, 1.0),
         ),
         ParamDef::new(
             "diffusion_b",
             "Diffusion B",
-            "How fast B spreads. The A:B ratio sets the feature size; equal rates \
-                      give no pattern at all.",
+            "How fast B spreads. Half of A's is the classic; if they are equal, no pattern forms.",
             Spec::float(0.5, 0.0, 1.0),
         ),
     ],
@@ -234,40 +230,37 @@ pub static FITZHUGH_NAGUMO: ModelDef = ModelDef {
         ParamDef::new(
             "a",
             "a",
-            "Offset in the recovery equation. With b, sets where the rest state sits.",
+            "With b, sets how the medium rests. Raise it if it never calms down, lower it if waves die.",
             Spec::float(0.7, 0.0, 1.5),
         ),
         ParamDef::new(
             "b",
             "b",
-            "Recovery decay. Larger values damp the slow variable faster.",
+            "How fast the medium recovers. Larger settles it sooner.",
             Spec::float(0.8, 0.0, 1.5),
         ),
         ParamDef::new(
             "tau",
             "τ (recovery time)",
-            "How much slower recovery is than excitation. The separation of \
-                      timescales is what makes the medium excitable rather than oscillatory.",
+            "How slow recovery is. Large values let waves travel; small ones make everything pulse.",
             Spec::float(12.5, 1.0, 100.0),
         ),
         ParamDef::new(
             "drive",
             "Drive (I)",
-            "External current. Around 0.5 the medium is excitable with a stable \
-                      rest state; higher values make it oscillate on its own.",
+            "How strongly the medium is driven. Around 0.5 it rests until it is touched; higher, it pulses by itself.",
             Spec::float(0.5, -1.0, 2.0),
         ),
         ParamDef::new(
             "diffusion_v",
             "Diffusion v",
-            "Spread of the excitation variable. Sets the wave speed and width.",
+            "How fast the waves spread, and how wide they are.",
             Spec::float(1.0, 0.0, 4.0),
         ),
         ParamDef::new(
             "diffusion_w",
             "Diffusion w",
-            "Spread of the recovery variable. 0 is the classic excitable choice; \
-                      raising it is the Turing direction, which is unverified here.",
+            "How fast the recovery spreads. 0 is the classic.",
             Spec::float(0.0, 0.0, 4.0),
         ),
     ],
@@ -387,35 +380,31 @@ pub static BRUSSELATOR: ModelDef = ModelDef {
         ParamDef::new(
             "feed_a",
             "A",
-            "Constant supply of X. The fixed point sits at X = A.",
+            "How much of the first material is supplied.",
             Spec::float(1.0, 0.1, 3.0),
         ),
         ParamDef::new(
             "feed_b",
             "B",
-            "Drives the instability. Above 1 + A² the uniform state oscillates; \
-                      with unequal diffusion it forms stationary spots instead.",
+            "How strongly the reaction is driven. Low gives still spots; above 1 + A² everything pulses.",
             Spec::float(3.0, 0.1, 20.0),
         ),
         ParamDef::new(
             "diffusion_x",
             "Diffusion X",
-            "Spread of the activator.",
+            "How far the activator spreads.",
             Spec::float(1.0, 0.0, 100.0),
         ),
         ParamDef::new(
             "diffusion_y",
             "Diffusion Y",
-            "Spread of the inhibitor. It must exceed X's for a Turing pattern; \
-                      equal rates give bulk oscillation and no structure.",
+            "How far the inhibitor spreads. Keep it above the activator's, or no pattern forms.",
             Spec::float(8.0, 0.0, 400.0),
         ),
         ParamDef::new(
             "stencil",
             "Laplacian",
-            "The 9-point Sims stencil (this model's own) or the plain 5-point one the \
-                      coupled-layer papers use. Two Brusselator layers on the 5-point stencil \
-                      under a cubic coupling are the two-layer Brusselator model.",
+            "How a cell reads its neighbors. 9-point gives rounder patterns; 5-point matches the two-layer Brusselator papers.",
             Spec::choice(0, &["9-point (Sims)", "5-point"]),
         ),
     ],
@@ -551,27 +540,25 @@ pub static SCHNAKENBERG: ModelDef = ModelDef {
         ParamDef::new(
             "a",
             "a",
-            "Supply of u. With b it fixes the uniform state at u = a + b.",
+            "How much of the first material is supplied.",
             Spec::float(0.1, 0.0, 1.0),
         ),
         ParamDef::new(
             "b",
             "b",
-            "Supply of v. The a:b ratio decides whether spots or gaps form.",
+            "How much of the second material is supplied. With a, it decides between spots and gaps.",
             Spec::float(0.9, 0.0, 2.0),
         ),
         ParamDef::new(
             "diffusion_u",
             "Diffusion u",
-            "Spread of the activator.",
+            "How far the activator spreads.",
             Spec::float(1.0, 0.0, 4.0),
         ),
         ParamDef::new(
             "diffusion_v",
             "Diffusion v",
-            "Spread of the inhibitor; about 40x the activator's for spots. \
-                      Scaling BOTH rates together grows the features — measured, 16x the \
-                      rates gives 4.6x the wavelength, and costs proportionally more steps.",
+            "How far the inhibitor spreads. About 40 times the activator's gives spots; raise both together for larger features, which need more steps.",
             Spec::float(40.0, 0.0, 80.0),
         ),
     ],
@@ -706,41 +693,31 @@ pub static HODGEPODGE: ModelDef = ModelDef {
         ParamDef::new(
             "states",
             "States (q)",
-            "How many levels of infection. Larger q gives smoother spiral arms \
-                      and a longer refractory period.",
+            "How many stages an infection has. More gives smoother spiral arms.",
             Spec::float(200.0, 4.0, 512.0),
         ),
         ParamDef::new(
             "k1",
             "k₁",
-            "Divides a neighbor count when a healthy cell catches the infection — \
-                      the ill count under Gerhardt–Schuster's rule, the infected count under \
-                      Dewdney's, which is one of the three places the two differ. Larger \
-                      values make infection harder to catch.",
+            "How hard it is for a healthy cell to be infected by one kind of neighbor. Larger is harder.",
             Spec::float(2.0, 1.0, 16.0),
         ),
         ParamDef::new(
             "k2",
             "k₂",
-            "Divides the other neighbor count — infected under Gerhardt–Schuster, \
-                      ill under Dewdney. With k₁ it sets how readily waves nucleate.",
+            "How hard it is for a healthy cell to be infected by the other kind of neighbor. With k₁, it sets how easily waves start.",
             Spec::float(3.0, 1.0, 16.0),
         ),
         ParamDef::new(
             "g",
             "g (rate)",
-            "How fast an infected cell progresses toward ill. Sets the wave speed \
-                      and therefore the spiral pitch.",
+            "How fast an infection grows. It sets how fast waves move and how tightly spirals wind.",
             Spec::float(25.0, 1.0, 200.0),
         ),
         ParamDef::new(
             "variant",
             "Rule",
-            "Which published rule to run. Gerhardt–Schuster is the 1989 paper's \
-                      own: k₁ divides the ill count, and an infected cell averages the \
-                      states of the infected cells around it. Dewdney's is the version that \
-                      circulated afterwards — the counts swapped, and the average taken over \
-                      every neighbor — and gives coarser, rounder scrolls.",
+            "Which version of the rule to run.\nGerhardt–Schuster: The original, with finer scrolls.\nDewdney: The later popular version, with coarser, rounder scrolls.",
             Spec::choice(0, &["Gerhardt–Schuster", "Dewdney"]),
         ),
     ],
@@ -915,29 +892,26 @@ pub static CYCLIC_CA: ModelDef = ModelDef {
         ParamDef::new(
             "states",
             "States (N)",
-            "Length of the cycle. More states means a longer path back around, \
-                      so spirals have more arms and take longer to form.",
+            "How many states the cycle has. More gives spirals more arms, and they take longer to form.",
             Spec::float(14.0, 3.0, 24.0),
         ),
         ParamDef::new(
             "range",
             "Range (R)",
-            "Neighborhood radius. Cost grows as R²: range 5 is 121 taps a cell.",
+            "How far a cell sees its neighbors. Larger is much slower.",
             // Slow: the neighbourhood is read cell by cell, a cost in R².
             Spec::float(1.0, 1.0, 5.0).slow(),
         ),
         ParamDef::new(
             "threshold",
             "Threshold (T)",
-            "How many neighbors must already hold the next state. Written R/T/N \
-                      in the literature.",
+            "How many neighbors must be ahead before a cell follows.",
             Spec::float(1.0, 1.0, 25.0),
         ),
         ParamDef::new(
             "neighbourhood",
             "Neighborhood",
-            "Von Neumann counts the diamond (|dx| + |dy| ≤ R) and gives 45° \
-                      fronts; Moore counts the square.",
+            "Which neighbors count.\nVon Neumann: A diamond around the cell.\nMoore: A square around it.",
             Spec::choice(0, &["Von Neumann", "Moore"]),
         ),
     ],
@@ -1074,21 +1048,19 @@ pub static SPATIAL_RPS: ModelDef = ModelDef {
         ParamDef::new(
             "species",
             "Species",
-            "Length of the dominance cycle. Five species (rock-paper-scissors-\
-                      lizard-Spock) forms two nested levels of spiral.",
+            "How many species there are. Five gives spirals within spirals.",
             Spec::float(3.0, 3.0, 5.0),
         ),
         ParamDef::new(
             "p_select",
             "Predation rate",
-            "Chance a cell is taken over by a neighbor that beats it. Lower \
-                      values slow the fronts and widen the domains.",
+            "How likely a species takes over its prey. Lower is slower, with wider areas.",
             Spec::float(1.0, 0.0, 1.0),
         ),
         ParamDef::new(
             "p_reproduce",
             "Colonization rate",
-            "Chance an empty cell is colonized by a neighbor.",
+            "How likely an empty cell is taken by a neighbor.",
             Spec::float(1.0, 0.0, 1.0),
         ),
     ],
@@ -1195,23 +1167,19 @@ pub static ISING: ModelDef = ModelDef {
         ParamDef::new(
             "temperature",
             "Temperature",
-            "Onsager's critical temperature is 2.269. Below it domains coarsen; \
-                      at it the clusters are fractal at every scale; above it the lattice \
-                      is uncorrelated noise.",
+            "How much chance there is. Near 2.27 the patches are fractal; below, they grow; above, there is only noise.",
             Spec::float(2.269, 0.2, 5.0),
         ),
         ParamDef::new(
             "field",
             "External field (H)",
-            "Biases one spin direction. Any nonzero value eventually magnetises \
-                      the whole lattice.",
+            "Favors one side. Any value but 0 slowly takes over the whole grid.",
             Spec::float(0.0, -1.0, 1.0),
         ),
         ParamDef::new(
             "coupling",
             "Coupling (J)",
-            "Positive couples neighbors (ferromagnetic); negative anti-couples \
-                      them and gives a checkerboard ground state.",
+            "Whether neighbors want to match. Positive makes patches, negative a checkerboard.",
             Spec::float(1.0, -2.0, 2.0),
         ),
     ],
@@ -1329,9 +1297,7 @@ pub static EDEN: ModelDef = ModelDef {
     parameters: &[ParamDef::new(
         "p_grow",
         "Growth probability",
-        "Chance an eligible empty site is occupied each step. Lower values are \
-                  closer to the sequential Eden process and take proportionally longer; \
-                  at 1.0 the cluster is a diamond, because every front site fires at once.",
+        "The chance that an open site is filled each step. Low values grow slowly and naturally; 1 grows a diamond.",
         Spec::float(0.3, 0.01, 1.0),
     )],
     presets: &[
@@ -1453,16 +1419,13 @@ pub static BALLISTIC_DEPOSITION: ModelDef = ModelDef {
         ParamDef::new(
             "p_drop",
             "Drop probability",
-            "Chance each column receives a particle per step. Lower values are \
-                      closer to the sequential process, where one particle lands at a time.",
+            "How often a grain falls on each column. Lower is slower and more natural.",
             Spec::float(0.5, 0.01, 1.0),
         ),
         ParamDef::new(
             "sideways",
             "Sticking",
-            "Lateral sticking is what makes deposition BALLISTIC: a particle \
-                      catches on a taller neighbor and leaves a void. Off, the columns \
-                      never interact and the surface is uncorrelated.",
+            "How a falling grain sticks.\nVertical only: On top of its own column, so every column grows alone.\nLateral (ballistic): Also to a taller neighbor, leaving hollows below.",
             Spec::choice(1, &["Vertical only", "Lateral (ballistic)"]),
         ),
     ],
@@ -1589,9 +1552,7 @@ pub static WOLFRAM_ECA: ModelDef = ModelDef {
     parameters: &[ParamDef::new(
         "rule",
         "Rule",
-        "The 8-bit rule number: bit (4·left + 2·self + right) gives the next \
-                  state. 90 draws Sierpinski's triangle, 30 is chaotic, 110 is \
-                  Turing-complete, 184 models traffic.",
+        "The rule's number. Try 90 for Sierpinski's triangle, 30 for chaos, 110 for complex structures, 184 for traffic.",
         Spec::float(90.0, 0.0, 255.0),
     )],
     presets: &[
@@ -1727,9 +1688,7 @@ pub static PACKARD_SNOWFLAKE: ModelDef = ModelDef {
     parameters: &[ParamDef::new(
         "rule_mask",
         "Freeze on",
-        "A 6-bit mask: bit n set means a cell freezes when exactly n of its six \
-                  neighbors are frozen. 2 is Packard's rule 1 (one neighbor), 10 is \
-                  rule 13, 26 is rule 134.",
+        "Which numbers of frozen neighbors freeze a cell, as a bit pattern. 2 means one neighbor; 10 and 26 are other classic snowflakes.",
         Spec::float(2.0, 1.0, 126.0),
     )],
     presets: &[
@@ -1891,9 +1850,7 @@ pub static PERCOLATION: ModelDef = ModelDef {
     parameters: &[ParamDef::new(
         "p_open",
         "Open probability",
-        "Fraction of sites that are open. The square-lattice site threshold is \
-                  0.592746: below it every cluster is finite, above it one spans the \
-                  grid, and at it the spanning cluster is fractal at every scale.",
+        "How much of the grid is open. Near 0.593 one cluster just spans the grid and is most intricate.",
         Spec::float(0.592746, 0.3, 0.9),
     )],
     presets: &[
@@ -2062,30 +2019,19 @@ pub static SWIFT_HOHENBERG: ModelDef = ModelDef {
         ParamDef::new(
             "wavelength",
             "Wavelength (cells)",
-            "The spacing the equation selects, in cells — it is 2π/q₀, and the \
-                      measurement agrees with it to 3%. Larger wavelengths need \
-                      proportionally more steps, because the pattern grows on a 1/r \
-                      timescale and r falls as the fourth power of 1/wavelength.",
+            "The distance between stripes or spots, in cells. Larger patterns need many more steps.",
             Spec::float(16.0, 6.0, 64.0),
         ),
         ParamDef::new(
             "drive",
             "Drive (r / q₀⁴)",
-            "How hard the pattern is driven, in units of the band's own \
-                      selectivity — the literal r is this times q₀⁴. Low values grow \
-                      slowly and give a faint, very regular pattern; above about 4 the \
-                      uniform mode grows nearly as fast as the pattern and the field \
-                      phase-separates into blobs instead.",
+            "How hard the pattern is pushed. Low is faint and very regular; above about 4 it breaks into blobs.",
             Spec::float(2.0, 0.05, 4.0),
         ),
         ParamDef::new(
             "asymmetry",
             "Asymmetry (g)",
-            "Breaks the symmetry between peaks and troughs. At 0 there is no \
-                      reason to prefer either and the field makes a labyrinth of equal \
-                      stripes; raising it pinches the stripes into spots. Past about \
-                      0.35 the quadratic term overwhelms the cubic and the field goes \
-                      uniform — measured, so the slider stops below it.",
+            "Favors peaks over troughs. 0 gives a labyrinth of stripes; raise it to pinch them into spots.",
             Spec::float(0.0, 0.0, 0.35),
         ),
     ],
@@ -2240,24 +2186,19 @@ pub static CAHN_HILLIARD: ModelDef = ModelDef {
         ParamDef::new(
             "mobility",
             "Mobility (D)",
-            "How fast material moves down the chemical-potential gradient. It \
-                      scales time — but it scales the stable dt down by exactly as much, \
-                      so raising it buys no speed.",
+            "How fast material moves. Raising it also needs smaller time steps, so it does not finish sooner.",
             Spec::float(1.0, 0.1, 4.0),
         ),
         ParamDef::new(
             "gamma",
             "γ (interface width)",
-            "Sets the width of the boundary between the phases, which goes as √γ. \
-                      Larger values give thicker, softer interfaces and a coarser pattern.",
+            "How thick the border between the two materials is. Larger is softer, with a coarser pattern.",
             Spec::float(0.5, 0.1, 4.0),
         ),
         ParamDef::new(
             "mean",
             "Mean composition",
-            "The mixture's overall balance, which the equation conserves exactly. \
-                      At 0 the phases are even and interleave as a labyrinth; past about \
-                      ±0.3 the minority phase pinches off into droplets.",
+            "The balance of the two materials. 0 gives an even labyrinth; past about 0.3 either way, the rarer one forms droplets.",
             Spec::float(0.0, -0.6, 0.6),
         ),
     ],
@@ -2417,37 +2358,31 @@ pub static OREGONATOR: ModelDef = ModelDef {
         ParamDef::new(
             "epsilon",
             "ε (timescale)",
-            "How much faster the activator moves than the catalyst. Small values \
-                      give sharp wave fronts and a stiffer solve — the stable time step is \
-                      proportional to this.",
+            "How fast the waves react. Small values give sharp wave fronts but need smaller time steps.",
             Spec::float(0.04, 0.005, 0.3),
         ),
         ParamDef::new(
             "q",
             "q",
-            "The reaction's small parameter. It sets the activator's threshold, \
-                      and the stable time step is proportional to it.",
+            "How easily waves start. Small values need smaller time steps.",
             Spec::float(0.002, 0.0002, 0.05),
         ),
         ParamDef::new(
             "f",
             "f (stoichiometry)",
-            "Selects the regime. Around 1 the medium oscillates on its own and \
-                      fills with traveling wave trains; above about 2.5 it is merely \
-                      excitable, so a seed fires one wave and the field goes quiet.",
+            "How lively the medium is. Around 1 it fills with traveling waves; above about 2.5 each seed fires only one.",
             Spec::float(1.4, 0.4, 3.5),
         ),
         ParamDef::new(
             "diffusion_u",
             "Diffusion u",
-            "Activator diffusion, which sets the wave speed.",
+            "How fast the waves spread.",
             Spec::float(1.0, 0.1, 2.0),
         ),
         ParamDef::new(
             "diffusion_v",
             "Diffusion v",
-            "Catalyst diffusion. The real catalyst is a large ion and barely \
-                      diffuses; zero is a defensible setting.",
+            "How fast the catalyst spreads. 0 is a good choice.",
             Spec::float(0.6, 0.0, 2.0),
         ),
     ],
@@ -2600,31 +2535,25 @@ pub static KOBAYASHI: ModelDef = ModelDef {
         ParamDef::new(
             "latent_heat",
             "Latent heat (K)",
-            "How much heat solidification releases, which is what stops the \
-                      crystal. Below 1 the whole vessel freezes; above it roughly 1/K of \
-                      the region solidifies and the arms stay slender.",
+            "How much heat freezing gives off, which holds the crystal back. Below 1 everything freezes; higher keeps the arms slender.",
             Spec::float(1.6, 0.5, 2.5),
         ),
         ParamDef::new(
             "delta",
             "Anisotropy (δ)",
-            "Strength of the directional preference. At 0 the growth is isotropic \
-                      and splits like viscous fingering; the paper's ice dendrites use \
-                      0.040 and its four-fold ones 0.020.",
+            "How strongly growth prefers certain directions. 0 splits like spreading fingers; around 0.02 to 0.04 gives snowflake arms.",
             Spec::float(0.04, 0.0, 0.08),
         ),
         ParamDef::new(
             "mode",
             "Symmetry (j)",
-            "How many directions the crystal prefers. Six-fold is the snowflake; \
-                      four-fold is the metallic dendrite of the paper's figure 7.",
+            "How many arms the crystal has. Six is a snowflake.",
             Spec::choice(2, &["2-fold", "4-fold", "6-fold", "8-fold"]),
         ),
         ParamDef::new(
             "theta0",
             "Orientation (θ₀)",
-            "Rotates the preferred directions. The paper's ice dendrites use π/2 \
-                      and its four-fold ones 0.",
+            "Turns the directions the crystal prefers.",
             Spec::float(1.5708, 0.0, 6.2832),
         ),
     ],
@@ -2858,24 +2787,20 @@ pub static LENIA: ModelDef = ModelDef {
         ParamDef::new(
             "radius",
             "Kernel radius (R)",
-            "Half-width of the ring, in cells — it sets the size of everything the \
-                      rule builds. Cost grows as R²: 729 taps a cell at 13, 4,225 at 32.",
+            "How far each cell looks, in cells: the size of everything that lives here. Doubling it takes four times as long.",
             // Slow: the kernel is read cell by cell, a cost in R².
             Spec::float(13.0, 4.0, 32.0).slow(),
         ),
         ParamDef::new(
             "mu",
             "μ (growth center)",
-            "The neighborhood average a cell is rewarded for having. Higher values \
-                      need a denser neighborhood to survive.",
+            "How crowded a cell likes it. Higher needs more neighbors to live.",
             Spec::float(0.15, 0.0, 0.5),
         ),
         ParamDef::new(
             "sigma",
             "σ (growth width)",
-            "How forgiving that reward is, and the parameter that decides whether \
-                      there is anything to look at — measured, 0.015 gives a living field \
-                      and 0.03 upward freezes into saturated blobs.",
+            "How forgiving the rule is. 0.015 stays alive; from about 0.03 the picture freezes into blobs.",
             Spec::float(0.015, 0.001, 0.1),
         ),
     ],
@@ -3018,49 +2943,44 @@ pub static SMOOTHLIFE: ModelDef = ModelDef {
         ParamDef::new(
             "inner_radius",
             "Inner radius (rᵢ)",
-            "Radius of the disc a cell measures itself over. The outer radius is \
-                      three times it, as in the paper, so this sets the whole scale — and \
-                      the cost, which grows as rᵢ².",
+            "The size of the disc a cell measures as itself, in cells. It sets the size of everything; larger is slower.",
             // Slow: the discs are read cell by cell, a cost in rᵢ².
             Spec::float(7.0, 2.0, 10.0).slow(),
         ),
         ParamDef::new(
             "b1",
             "Birth low (b₁)",
-            "Lower edge of the window in which an empty cell is born.",
+            "The least crowding at which a cell is born.",
             Spec::float(0.278, 0.0, 1.0),
         ),
         ParamDef::new(
             "b2",
             "Birth high (b₂)",
-            "Upper edge of that window.",
+            "The most crowding at which a cell is born.",
             Spec::float(0.365, 0.0, 1.0),
         ),
         ParamDef::new(
             "d1",
             "Survive low (d₁)",
-            "Lower edge of the window in which a filled cell survives.",
+            "The least crowding at which a cell survives.",
             Spec::float(0.267, 0.0, 1.0),
         ),
         ParamDef::new(
             "d2",
             "Survive high (d₂)",
-            "Upper edge of that window. The gap between it and b₂ is what lets \
-                      structures persist without filling the plane.",
+            "The most crowding at which a cell survives. Raise it above the birth range and shapes last longer.",
             Spec::float(0.445, 0.0, 1.0),
         ),
         ParamDef::new(
             "alpha_n",
             "Neighborhood softness (αₙ)",
-            "How sharply the neighborhood threshold switches. Small values are \
-                      nearly a hard rule.",
+            "How gradual the rule is with the neighborhood. Small is nearly all or nothing.",
             Spec::float(0.028, 0.001, 0.3),
         ),
         ParamDef::new(
             "alpha_m",
             "Filling softness (αₘ)",
-            "How sharply a cell's own filling picks between the birth and survival \
-                      windows.",
+            "How gradually a cell changes between being born and surviving.",
             Spec::float(0.147, 0.001, 0.3),
         ),
         // Appended after the paper's seven, so a saved run's parameters
@@ -3068,42 +2988,31 @@ pub static SMOOTHLIFE: ModelDef = ModelDef {
         ParamDef::new(
             "ratio",
             "Outer / inner radius",
-            "How much wider the neighborhood ring reaches than the inner disc. \
-                      The paper's is 3; other rule sets use 2.3 to 4. The outer radius \
-                      stops at 30 cells.",
+            "How much wider a cell's neighborhood is than the cell. 3 is the classic; most other rules use 2.3 to 4.",
             Spec::float(3.0, 1.5, 5.0),
         ),
         ParamDef::new(
             "stepping",
             "Time stepping",
-            "How a step moves a cell toward the rule. Relax: f + dt·(s − f), which \
-                      at dt 1 is Rafler's discrete SmoothLife, f = s. Increment: \
-                      f + dt·(2s − 1), the paper's continuous scheme and SmoothLifeL's. \
-                      A rule set's gliders exist in one scheme and not the other.",
+            "How each step moves a cell. A rule's gliders usually live in only one of the two.\nRelax: Toward the rule's answer.\nIncrement: Up or down by it.",
             Spec::choice(0, &["Relax", "Increment"]),
         ),
         ParamDef::new(
             "blend",
             "Window blend",
-            "How a cell's own filling chooses between birth and survival. \
-                      Thresholds: the window's edges slide from birth's to survival's \
-                      (the 2011 paper). Windows: the birth and survival windows are each \
-                      computed and mixed (SmoothLifeL).",
+            "How a cell's own state picks between being born and surviving. SmoothLifeL's rules need Windows, the original paper's need Thresholds.",
             Spec::choice(0, &["Thresholds (2011)", "Windows (SmoothLifeL)"]),
         ),
         ParamDef::new(
             "fill",
             "Initial density",
-            "How much of the field the seed fills.",
+            "How much of the grid is filled at the start.",
             Spec::float(0.5, 0.05, 0.95),
         ),
         ParamDef::new(
             "seed_shape",
             "Seed",
-            "What the run starts from. Patches: squares the size of the inner disc, \
-                      each filled at the density. Blobs: smooth noise a little wider than the \
-                      outer ring, thresholded at the density with a soft edge, as Reusser's \
-                      notebook seeds -- the structures the rules' gliders grow out of.",
+            "What the run starts from.\nPatches: Squares, each filled at the density.\nBlobs: Soft, rounded shapes, which gliders grow from more often.",
             Spec::choice(0, &["Patches", "Blobs"]),
         ),
     ],
@@ -3552,247 +3461,231 @@ pub static MCCABE: ModelDef = ModelDef {
         ParamDef::new(
             "scales",
             "Scales",
-            "How many scales compete. Each is twice the radius of the last, so five \
-                      scales span a factor of sixteen.",
+            "How many sizes of pattern compete. Each is twice the last.",
             Spec::float(5.0, 1.0, 6.0),
         ),
         ParamDef::new(
             "base_radius",
             "Finest radius",
-            "Activator radius of the finest scale, in cells. Everything else is \
-                      built from it.",
+            "The size of the finest pattern, in cells. The others are built from it.",
             Spec::float(1.0, 0.5, 8.0),
         ),
         ParamDef::new(
             "ratio",
             "Inhibitor ratio",
-            "Inhibitor radius over activator radius, at every scale. The paper's \
-                      figures use 2.",
+            "How far the inhibitor reaches compared with the activator. 2 is the classic.",
             Spec::float(2.0, 1.25, 4.0),
         ),
         ParamDef::new(
             "amount",
             "Step (finest)",
-            "How far the finest scale moves a cell per step. Larger is faster and \
-                      grainier.",
+            "How far the finest scale moves a cell in each step. Larger is faster and grainier.",
             Spec::float(0.05, 0.001, 0.2),
         ),
         ParamDef::new(
             "amount_min",
             "Step (coarsest)",
-            "The coarsest scale's step; scales in between interpolate. Coarse \
-                      scales moving slowly is what lets fine detail live inside them.",
+            "How far the coarsest scale moves a cell in each step. Keep it below the finest, so detail lives inside the large shapes.",
             Spec::float(0.01, 0.001, 0.2),
         ),
         ParamDef::new(
             "symmetry",
             "Symmetry",
-            "n-fold rotational symmetry about the center — the paper's own \
-                      contribution. 0 or 1 is none. Costs n times the reads, and a \
-                      periodic field that is rotated about its center no longer tiles, \
-                      so the corners stay asymmetric.",
+            "How many times the pattern repeats around the center. 0 or 1 is none; each repeat takes more time.",
             Spec::float(0.0, 0.0, 8.0),
         ),
         // Appended, so the parameters above keep their slots.
         ParamDef::new(
             "memory",
             "Color memory",
-            "How far each cell's color moves toward the winning scale's color per \
-                      step — Softology's color bump. Small values give smooth blends of the \
-                      scales that have been winning; 1 is the latest winner alone. Color \
-                      with Scale Memory. 0 is off. Switching it on or off restarts the run, \
-                      and on it keeps two more slices of the field (about 130 MB at a \
-                      1080p grid).",
+            "Lets the colors remember which scales have been winning. Small values blend smoothly. Use the Scale Memory coloring. 0 is off.",
             Spec::float(0.0, 0.0, 1.0),
         ),
         // The per-scale table (mccabe-multiscale plan, section 3).
         ParamDef::new(
             "layout",
             "Scales from",
-            "Ladder builds every scale from the finest radius, doubling. Table sets \
-                      each scale's radius, ratio, step, weight and symmetry on its own, as \
-                      Softology and Reusser do; switching to it fills it from the ladder, so \
-                      nothing changes until you edit it.",
+            "Where the scales come from.\nLadder: Each one twice the size of the last.\nTable: Every scale set by hand, starting from the ladder's values.",
             Spec::choice(0, &["Ladder", "Table"]),
         ),
         ParamDef::new(
             "s0_radius",
             "Scale 1 activator radius",
-            "Activator radius of this scale, in cells. The inhibitor's is this times the ratio. Past the pyramid's reach at the current grid (the panel warns) both averages clamp to its top level and the scale wins everywhere.",
+            "The size of this scale's pattern, in cells. A size too large for the grid takes over the whole picture.",
             Spec::float(1.0, 0.5, 256.0),
         ),
         ParamDef::new(
             "s0_ratio",
             "Scale 1 inhibitor ratio",
-            "Inhibitor radius over activator radius for this scale.",
+            "How far this scale's inhibitor reaches compared with its activator.",
             Spec::float(2.0, 1.25, 4.0),
         ),
         ParamDef::new(
             "s0_amount",
             "Scale 1 step",
-            "How far this scale moves a cell when it wins. Negative inverts it: the cell moves away from the activator, as one of Reusser's default scales does.",
+            "How far this scale moves a cell when it wins. Negative values turn its pattern inside out.",
             Spec::float(0.05, -0.2, 0.2),
         ),
         ParamDef::new(
             "s0_weight",
             "Scale 1 weight",
-            "Softology's weight: both averages are multiplied by it before they are compared. Larger makes the scale's variation larger, so it wins less often; negative also flips its direction; 0 makes it win everywhere.",
+            "Larger makes this scale win less often. 0 makes it win everywhere, and negative values reverse its direction.",
             Spec::float(1.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "s0_symmetry",
             "Scale 1 symmetry",
-            "n-fold rotational symmetry of this scale's averages about the center; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads.",
+            "How many times this scale repeats around the center. 0 or 1 is none; each repeat takes more time.",
             Spec::float(0.0, 0.0, 12.0),
         ),
         ParamDef::new(
             "s1_radius",
             "Scale 2 activator radius",
-            "Activator radius of this scale, in cells. The inhibitor's is this times the ratio. Past the pyramid's reach at the current grid (the panel warns) both averages clamp to its top level and the scale wins everywhere.",
+            "The size of this scale's pattern, in cells. A size too large for the grid takes over the whole picture.",
             Spec::float(2.0, 0.5, 256.0),
         ),
         ParamDef::new(
             "s1_ratio",
             "Scale 2 inhibitor ratio",
-            "Inhibitor radius over activator radius for this scale.",
+            "How far this scale's inhibitor reaches compared with its activator.",
             Spec::float(2.0, 1.25, 4.0),
         ),
         ParamDef::new(
             "s1_amount",
             "Scale 2 step",
-            "How far this scale moves a cell when it wins. Negative inverts it: the cell moves away from the activator, as one of Reusser's default scales does.",
+            "How far this scale moves a cell when it wins. Negative values turn its pattern inside out.",
             Spec::float(0.04, -0.2, 0.2),
         ),
         ParamDef::new(
             "s1_weight",
             "Scale 2 weight",
-            "Softology's weight: both averages are multiplied by it before they are compared. Larger makes the scale's variation larger, so it wins less often; negative also flips its direction; 0 makes it win everywhere.",
+            "Larger makes this scale win less often. 0 makes it win everywhere, and negative values reverse its direction.",
             Spec::float(1.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "s1_symmetry",
             "Scale 2 symmetry",
-            "n-fold rotational symmetry of this scale's averages about the center; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads.",
+            "How many times this scale repeats around the center. 0 or 1 is none; each repeat takes more time.",
             Spec::float(0.0, 0.0, 12.0),
         ),
         ParamDef::new(
             "s2_radius",
             "Scale 3 activator radius",
-            "Activator radius of this scale, in cells. The inhibitor's is this times the ratio. Past the pyramid's reach at the current grid (the panel warns) both averages clamp to its top level and the scale wins everywhere.",
+            "The size of this scale's pattern, in cells. A size too large for the grid takes over the whole picture.",
             Spec::float(4.0, 0.5, 256.0),
         ),
         ParamDef::new(
             "s2_ratio",
             "Scale 3 inhibitor ratio",
-            "Inhibitor radius over activator radius for this scale.",
+            "How far this scale's inhibitor reaches compared with its activator.",
             Spec::float(2.0, 1.25, 4.0),
         ),
         ParamDef::new(
             "s2_amount",
             "Scale 3 step",
-            "How far this scale moves a cell when it wins. Negative inverts it: the cell moves away from the activator, as one of Reusser's default scales does.",
+            "How far this scale moves a cell when it wins. Negative values turn its pattern inside out.",
             Spec::float(0.03, -0.2, 0.2),
         ),
         ParamDef::new(
             "s2_weight",
             "Scale 3 weight",
-            "Softology's weight: both averages are multiplied by it before they are compared. Larger makes the scale's variation larger, so it wins less often; negative also flips its direction; 0 makes it win everywhere.",
+            "Larger makes this scale win less often. 0 makes it win everywhere, and negative values reverse its direction.",
             Spec::float(1.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "s2_symmetry",
             "Scale 3 symmetry",
-            "n-fold rotational symmetry of this scale's averages about the center; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads.",
+            "How many times this scale repeats around the center. 0 or 1 is none; each repeat takes more time.",
             Spec::float(0.0, 0.0, 12.0),
         ),
         ParamDef::new(
             "s3_radius",
             "Scale 4 activator radius",
-            "Activator radius of this scale, in cells. The inhibitor's is this times the ratio. Past the pyramid's reach at the current grid (the panel warns) both averages clamp to its top level and the scale wins everywhere.",
+            "The size of this scale's pattern, in cells. A size too large for the grid takes over the whole picture.",
             Spec::float(8.0, 0.5, 256.0),
         ),
         ParamDef::new(
             "s3_ratio",
             "Scale 4 inhibitor ratio",
-            "Inhibitor radius over activator radius for this scale.",
+            "How far this scale's inhibitor reaches compared with its activator.",
             Spec::float(2.0, 1.25, 4.0),
         ),
         ParamDef::new(
             "s3_amount",
             "Scale 4 step",
-            "How far this scale moves a cell when it wins. Negative inverts it: the cell moves away from the activator, as one of Reusser's default scales does.",
+            "How far this scale moves a cell when it wins. Negative values turn its pattern inside out.",
             Spec::float(0.02, -0.2, 0.2),
         ),
         ParamDef::new(
             "s3_weight",
             "Scale 4 weight",
-            "Softology's weight: both averages are multiplied by it before they are compared. Larger makes the scale's variation larger, so it wins less often; negative also flips its direction; 0 makes it win everywhere.",
+            "Larger makes this scale win less often. 0 makes it win everywhere, and negative values reverse its direction.",
             Spec::float(1.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "s3_symmetry",
             "Scale 4 symmetry",
-            "n-fold rotational symmetry of this scale's averages about the center; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads.",
+            "How many times this scale repeats around the center. 0 or 1 is none; each repeat takes more time.",
             Spec::float(0.0, 0.0, 12.0),
         ),
         ParamDef::new(
             "s4_radius",
             "Scale 5 activator radius",
-            "Activator radius of this scale, in cells. The inhibitor's is this times the ratio. Past the pyramid's reach at the current grid (the panel warns) both averages clamp to its top level and the scale wins everywhere.",
+            "The size of this scale's pattern, in cells. A size too large for the grid takes over the whole picture.",
             Spec::float(16.0, 0.5, 256.0),
         ),
         ParamDef::new(
             "s4_ratio",
             "Scale 5 inhibitor ratio",
-            "Inhibitor radius over activator radius for this scale.",
+            "How far this scale's inhibitor reaches compared with its activator.",
             Spec::float(2.0, 1.25, 4.0),
         ),
         ParamDef::new(
             "s4_amount",
             "Scale 5 step",
-            "How far this scale moves a cell when it wins. Negative inverts it: the cell moves away from the activator, as one of Reusser's default scales does.",
+            "How far this scale moves a cell when it wins. Negative values turn its pattern inside out.",
             Spec::float(0.01, -0.2, 0.2),
         ),
         ParamDef::new(
             "s4_weight",
             "Scale 5 weight",
-            "Softology's weight: both averages are multiplied by it before they are compared. Larger makes the scale's variation larger, so it wins less often; negative also flips its direction; 0 makes it win everywhere.",
+            "Larger makes this scale win less often. 0 makes it win everywhere, and negative values reverse its direction.",
             Spec::float(1.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "s4_symmetry",
             "Scale 5 symmetry",
-            "n-fold rotational symmetry of this scale's averages about the center; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads.",
+            "How many times this scale repeats around the center. 0 or 1 is none; each repeat takes more time.",
             Spec::float(0.0, 0.0, 12.0),
         ),
         ParamDef::new(
             "s5_radius",
             "Scale 6 activator radius",
-            "Activator radius of this scale, in cells. The inhibitor's is this times the ratio. Past the pyramid's reach at the current grid (the panel warns) both averages clamp to its top level and the scale wins everywhere.",
+            "The size of this scale's pattern, in cells. A size too large for the grid takes over the whole picture.",
             Spec::float(32.0, 0.5, 256.0),
         ),
         ParamDef::new(
             "s5_ratio",
             "Scale 6 inhibitor ratio",
-            "Inhibitor radius over activator radius for this scale.",
+            "How far this scale's inhibitor reaches compared with its activator.",
             Spec::float(2.0, 1.25, 4.0),
         ),
         ParamDef::new(
             "s5_amount",
             "Scale 6 step",
-            "How far this scale moves a cell when it wins. Negative inverts it: the cell moves away from the activator, as one of Reusser's default scales does.",
+            "How far this scale moves a cell when it wins. Negative values turn its pattern inside out.",
             Spec::float(0.01, -0.2, 0.2),
         ),
         ParamDef::new(
             "s5_weight",
             "Scale 6 weight",
-            "Softology's weight: both averages are multiplied by it before they are compared. Larger makes the scale's variation larger, so it wins less often; negative also flips its direction; 0 makes it win everywhere.",
+            "Larger makes this scale win less often. 0 makes it win everywhere, and negative values reverse its direction.",
             Spec::float(1.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "s5_symmetry",
             "Scale 6 symmetry",
-            "n-fold rotational symmetry of this scale's averages about the center; 0 or 1 is none. McCabe's fig. 14 puts 3-fold on the small scales and 9-fold on the large. Costs n times this scale's reads.",
+            "How many times this scale repeats around the center. 0 or 1 is none; each repeat takes more time.",
             Spec::float(0.0, 0.0, 12.0),
         ),
         // Slot 38 (mccabe-multiscale plan, section 6). The renderer reads
@@ -3800,16 +3693,7 @@ pub static MCCABE: ModelDef = ModelDef {
         ParamDef::new(
             "averaging",
             "Averaging",
-            "How the averages are taken. Pyramid is the original: fast, but its \
-                      fixed grid of texels leaves faint creases that patterns can lock onto, \
-                      so a table whose coarse scales move fastest leans toward the grid \
-                      axes. Shifted grid moves the pyramid's grid every few steps, so \
-                      nothing locks onto it -- measured, that trades the axis lean for a \
-                      slight diagonal one. Exact discs averages over true discs by FFT, as \
-                      Reusser and Chau do: isotropic, and the references' own texture, \
-                      cells with nested detail, at 1.7x the step and ~150 MB at 1080p. \
-                      Shifted grid and Exact discs need the wrap-around boundary; a grid \
-                      whose size has a prime factor above 64 keeps the pyramid.",
+            "How neighborhoods are averaged.\nPyramid: Fast, but patterns can line up with the grid.\nPyramid, shifted grid: Hides the grid better, with a slight diagonal lean.\nExact discs: Truly round, with the richest texture. Slower.",
             Spec::choice(0, &["Pyramid", "Pyramid, shifted grid", "Exact discs"]),
         ),
         // Slots 39-50 (mccabe-multiscale plan, section 9): each scale's
@@ -3818,80 +3702,80 @@ pub static MCCABE: ModelDef = ModelDef {
         ParamDef::new(
             "s0_stretch",
             "Scale 1 stretch",
-            "Stretches this scale's discs into ellipses of the same area, this many times longer than wide, so its pattern grains along the angle: the lean, on purpose. 1 is round. Exact discs averaging only; the pyramid's averages are round.",
+            "Stretches this scale's pattern along its angle. 1 is round. Works with Exact discs only.",
             Spec::float(1.0, 1.0, 4.0),
         ),
         ParamDef::new(
             "s1_stretch",
             "Scale 2 stretch",
-            "Stretches this scale's discs into ellipses of the same area, this many times longer than wide, so its pattern grains along the angle: the lean, on purpose. 1 is round. Exact discs averaging only; the pyramid's averages are round.",
+            "Stretches this scale's pattern along its angle. 1 is round. Works with Exact discs only.",
             Spec::float(1.0, 1.0, 4.0),
         ),
         ParamDef::new(
             "s2_stretch",
             "Scale 3 stretch",
-            "Stretches this scale's discs into ellipses of the same area, this many times longer than wide, so its pattern grains along the angle: the lean, on purpose. 1 is round. Exact discs averaging only; the pyramid's averages are round.",
+            "Stretches this scale's pattern along its angle. 1 is round. Works with Exact discs only.",
             Spec::float(1.0, 1.0, 4.0),
         ),
         ParamDef::new(
             "s3_stretch",
             "Scale 4 stretch",
-            "Stretches this scale's discs into ellipses of the same area, this many times longer than wide, so its pattern grains along the angle: the lean, on purpose. 1 is round. Exact discs averaging only; the pyramid's averages are round.",
+            "Stretches this scale's pattern along its angle. 1 is round. Works with Exact discs only.",
             Spec::float(1.0, 1.0, 4.0),
         ),
         ParamDef::new(
             "s4_stretch",
             "Scale 5 stretch",
-            "Stretches this scale's discs into ellipses of the same area, this many times longer than wide, so its pattern grains along the angle: the lean, on purpose. 1 is round. Exact discs averaging only; the pyramid's averages are round.",
+            "Stretches this scale's pattern along its angle. 1 is round. Works with Exact discs only.",
             Spec::float(1.0, 1.0, 4.0),
         ),
         ParamDef::new(
             "s5_stretch",
             "Scale 6 stretch",
-            "Stretches this scale's discs into ellipses of the same area, this many times longer than wide, so its pattern grains along the angle: the lean, on purpose. 1 is round. Exact discs averaging only; the pyramid's averages are round.",
+            "Stretches this scale's pattern along its angle. 1 is round. Works with Exact discs only.",
             Spec::float(1.0, 1.0, 4.0),
         ),
         ParamDef::new(
             "s0_angle",
             "Scale 1 angle",
-            "The direction of this scale's stretch, in degrees counter-clockwise from horizontal, so 90 is vertical. Nothing at stretch 1. Exact discs averaging only.",
+            "Turns this scale's stretch, counter-clockwise from the right. Needs Stretch above 1, and Exact discs.",
             Spec::float(0.0, 0.0, 180.0),
         ),
         ParamDef::new(
             "s1_angle",
             "Scale 2 angle",
-            "The direction of this scale's stretch, in degrees counter-clockwise from horizontal, so 90 is vertical. Nothing at stretch 1. Exact discs averaging only.",
+            "Turns this scale's stretch, counter-clockwise from the right. Needs Stretch above 1, and Exact discs.",
             Spec::float(0.0, 0.0, 180.0),
         ),
         ParamDef::new(
             "s2_angle",
             "Scale 3 angle",
-            "The direction of this scale's stretch, in degrees counter-clockwise from horizontal, so 90 is vertical. Nothing at stretch 1. Exact discs averaging only.",
+            "Turns this scale's stretch, counter-clockwise from the right. Needs Stretch above 1, and Exact discs.",
             Spec::float(0.0, 0.0, 180.0),
         ),
         ParamDef::new(
             "s3_angle",
             "Scale 4 angle",
-            "The direction of this scale's stretch, in degrees counter-clockwise from horizontal, so 90 is vertical. Nothing at stretch 1. Exact discs averaging only.",
+            "Turns this scale's stretch, counter-clockwise from the right. Needs Stretch above 1, and Exact discs.",
             Spec::float(0.0, 0.0, 180.0),
         ),
         ParamDef::new(
             "s4_angle",
             "Scale 5 angle",
-            "The direction of this scale's stretch, in degrees counter-clockwise from horizontal, so 90 is vertical. Nothing at stretch 1. Exact discs averaging only.",
+            "Turns this scale's stretch, counter-clockwise from the right. Needs Stretch above 1, and Exact discs.",
             Spec::float(0.0, 0.0, 180.0),
         ),
         ParamDef::new(
             "s5_angle",
             "Scale 6 angle",
-            "The direction of this scale's stretch, in degrees counter-clockwise from horizontal, so 90 is vertical. Nothing at stretch 1. Exact discs averaging only.",
+            "Turns this scale's stretch, counter-clockwise from the right. Needs Stretch above 1, and Exact discs.",
             Spec::float(0.0, 0.0, 180.0),
         ),
         // Slot 51 (mccabe-multiscale plan, section 9): P3.
         ParamDef::new(
             "variation",
             "Variation radius",
-            "Averages each scale's variation over a disc of this radius, in cells, before the scales are compared: the paper's variation around the pixel, Softology's variation radius. The winner is then decided by its neighborhood rather than the cell alone, so each scale holds larger, smoother regions with less speckle. 0 is off. While on it costs a pass a step and two more field slices (about 130 MB on a 1080p grid).",
+            "Lets scales win by area rather than cell by cell, for larger, smoother regions with less speckle. 0 is off.",
             Spec::float(0.0, 0.0, 4.0),
         ),
         // Slots 52-81 (mccabe-multiscale plan, section 10): each scale's
@@ -3900,181 +3784,181 @@ pub static MCCABE: ModelDef = ModelDef {
         ParamDef::new(
             "s0_warp_zoom",
             "Scale 1 warp zoom",
-            "This scale reads its averages through a zoom about the center each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none.",
+            "Makes this scale's structure drift outward (above 1) or inward (below 1). 1 is still.",
             Spec::float(1.0, 0.9, 1.1),
         ),
         ParamDef::new(
             "s0_warp_rotation",
             "Scale 1 warp rotation",
-            "Radians a step this scale's reading turns about the center, so its structure turns while the other scales stay. 0 is none.",
+            "Turns this scale's structure around the center while the other scales stay. 0 is none.",
             Spec::float(0.0, -0.25, 0.25),
         ),
         ParamDef::new(
             "s0_warp_pan_x",
             "Scale 1 warp pan x",
-            "Cells a step this scale's reading moves sideways, so its structure drifts across the others. 0 is none.",
+            "Moves this scale's structure sideways while the others stay. 0 is none.",
             Spec::float(0.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "s0_warp_pan_y",
             "Scale 1 warp pan y",
-            "Cells a step this scale's reading moves up or down. 0 is none.",
+            "Moves this scale's structure up or down while the others stay. 0 is none.",
             Spec::float(0.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "s0_warp_flow",
             "Scale 1 warp swirl",
-            "A swirl of this scale's reading: extra radians a step at the rim, none at the center. Strong values make a vortex of this scale alone. 0 is none.",
+            "Swirls this scale around the center, strongest at the edge, for a vortex. 0 is none.",
             Spec::float(0.0, -0.5, 0.5),
         ),
         ParamDef::new(
             "s1_warp_zoom",
             "Scale 2 warp zoom",
-            "This scale reads its averages through a zoom about the center each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none.",
+            "Makes this scale's structure drift outward (above 1) or inward (below 1). 1 is still.",
             Spec::float(1.0, 0.9, 1.1),
         ),
         ParamDef::new(
             "s1_warp_rotation",
             "Scale 2 warp rotation",
-            "Radians a step this scale's reading turns about the center, so its structure turns while the other scales stay. 0 is none.",
+            "Turns this scale's structure around the center while the other scales stay. 0 is none.",
             Spec::float(0.0, -0.25, 0.25),
         ),
         ParamDef::new(
             "s1_warp_pan_x",
             "Scale 2 warp pan x",
-            "Cells a step this scale's reading moves sideways, so its structure drifts across the others. 0 is none.",
+            "Moves this scale's structure sideways while the others stay. 0 is none.",
             Spec::float(0.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "s1_warp_pan_y",
             "Scale 2 warp pan y",
-            "Cells a step this scale's reading moves up or down. 0 is none.",
+            "Moves this scale's structure up or down while the others stay. 0 is none.",
             Spec::float(0.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "s1_warp_flow",
             "Scale 2 warp swirl",
-            "A swirl of this scale's reading: extra radians a step at the rim, none at the center. Strong values make a vortex of this scale alone. 0 is none.",
+            "Swirls this scale around the center, strongest at the edge, for a vortex. 0 is none.",
             Spec::float(0.0, -0.5, 0.5),
         ),
         ParamDef::new(
             "s2_warp_zoom",
             "Scale 3 warp zoom",
-            "This scale reads its averages through a zoom about the center each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none.",
+            "Makes this scale's structure drift outward (above 1) or inward (below 1). 1 is still.",
             Spec::float(1.0, 0.9, 1.1),
         ),
         ParamDef::new(
             "s2_warp_rotation",
             "Scale 3 warp rotation",
-            "Radians a step this scale's reading turns about the center, so its structure turns while the other scales stay. 0 is none.",
+            "Turns this scale's structure around the center while the other scales stay. 0 is none.",
             Spec::float(0.0, -0.25, 0.25),
         ),
         ParamDef::new(
             "s2_warp_pan_x",
             "Scale 3 warp pan x",
-            "Cells a step this scale's reading moves sideways, so its structure drifts across the others. 0 is none.",
+            "Moves this scale's structure sideways while the others stay. 0 is none.",
             Spec::float(0.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "s2_warp_pan_y",
             "Scale 3 warp pan y",
-            "Cells a step this scale's reading moves up or down. 0 is none.",
+            "Moves this scale's structure up or down while the others stay. 0 is none.",
             Spec::float(0.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "s2_warp_flow",
             "Scale 3 warp swirl",
-            "A swirl of this scale's reading: extra radians a step at the rim, none at the center. Strong values make a vortex of this scale alone. 0 is none.",
+            "Swirls this scale around the center, strongest at the edge, for a vortex. 0 is none.",
             Spec::float(0.0, -0.5, 0.5),
         ),
         ParamDef::new(
             "s3_warp_zoom",
             "Scale 4 warp zoom",
-            "This scale reads its averages through a zoom about the center each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none.",
+            "Makes this scale's structure drift outward (above 1) or inward (below 1). 1 is still.",
             Spec::float(1.0, 0.9, 1.1),
         ),
         ParamDef::new(
             "s3_warp_rotation",
             "Scale 4 warp rotation",
-            "Radians a step this scale's reading turns about the center, so its structure turns while the other scales stay. 0 is none.",
+            "Turns this scale's structure around the center while the other scales stay. 0 is none.",
             Spec::float(0.0, -0.25, 0.25),
         ),
         ParamDef::new(
             "s3_warp_pan_x",
             "Scale 4 warp pan x",
-            "Cells a step this scale's reading moves sideways, so its structure drifts across the others. 0 is none.",
+            "Moves this scale's structure sideways while the others stay. 0 is none.",
             Spec::float(0.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "s3_warp_pan_y",
             "Scale 4 warp pan y",
-            "Cells a step this scale's reading moves up or down. 0 is none.",
+            "Moves this scale's structure up or down while the others stay. 0 is none.",
             Spec::float(0.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "s3_warp_flow",
             "Scale 4 warp swirl",
-            "A swirl of this scale's reading: extra radians a step at the rim, none at the center. Strong values make a vortex of this scale alone. 0 is none.",
+            "Swirls this scale around the center, strongest at the edge, for a vortex. 0 is none.",
             Spec::float(0.0, -0.5, 0.5),
         ),
         ParamDef::new(
             "s4_warp_zoom",
             "Scale 5 warp zoom",
-            "This scale reads its averages through a zoom about the center each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none.",
+            "Makes this scale's structure drift outward (above 1) or inward (below 1). 1 is still.",
             Spec::float(1.0, 0.9, 1.1),
         ),
         ParamDef::new(
             "s4_warp_rotation",
             "Scale 5 warp rotation",
-            "Radians a step this scale's reading turns about the center, so its structure turns while the other scales stay. 0 is none.",
+            "Turns this scale's structure around the center while the other scales stay. 0 is none.",
             Spec::float(0.0, -0.25, 0.25),
         ),
         ParamDef::new(
             "s4_warp_pan_x",
             "Scale 5 warp pan x",
-            "Cells a step this scale's reading moves sideways, so its structure drifts across the others. 0 is none.",
+            "Moves this scale's structure sideways while the others stay. 0 is none.",
             Spec::float(0.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "s4_warp_pan_y",
             "Scale 5 warp pan y",
-            "Cells a step this scale's reading moves up or down. 0 is none.",
+            "Moves this scale's structure up or down while the others stay. 0 is none.",
             Spec::float(0.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "s4_warp_flow",
             "Scale 5 warp swirl",
-            "A swirl of this scale's reading: extra radians a step at the rim, none at the center. Strong values make a vortex of this scale alone. 0 is none.",
+            "Swirls this scale around the center, strongest at the edge, for a vortex. 0 is none.",
             Spec::float(0.0, -0.5, 0.5),
         ),
         ParamDef::new(
             "s5_warp_zoom",
             "Scale 6 warp zoom",
-            "This scale reads its averages through a zoom about the center each step, so its structure drifts outward (above 1) or inward, as the field warp's zoom would move the whole field. 1 is none.",
+            "Makes this scale's structure drift outward (above 1) or inward (below 1). 1 is still.",
             Spec::float(1.0, 0.9, 1.1),
         ),
         ParamDef::new(
             "s5_warp_rotation",
             "Scale 6 warp rotation",
-            "Radians a step this scale's reading turns about the center, so its structure turns while the other scales stay. 0 is none.",
+            "Turns this scale's structure around the center while the other scales stay. 0 is none.",
             Spec::float(0.0, -0.25, 0.25),
         ),
         ParamDef::new(
             "s5_warp_pan_x",
             "Scale 6 warp pan x",
-            "Cells a step this scale's reading moves sideways, so its structure drifts across the others. 0 is none.",
+            "Moves this scale's structure sideways while the others stay. 0 is none.",
             Spec::float(0.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "s5_warp_pan_y",
             "Scale 6 warp pan y",
-            "Cells a step this scale's reading moves up or down. 0 is none.",
+            "Moves this scale's structure up or down while the others stay. 0 is none.",
             Spec::float(0.0, -4.0, 4.0),
         ),
         ParamDef::new(
             "s5_warp_flow",
             "Scale 6 warp swirl",
-            "A swirl of this scale's reading: extra radians a step at the rim, none at the center. Strong values make a vortex of this scale alone. 0 is none.",
+            "Swirls this scale around the center, strongest at the edge, for a vortex. 0 is none.",
             Spec::float(0.0, -0.5, 0.5),
         ),
     ],
@@ -4621,53 +4505,44 @@ pub static PHYSARUM: ModelDef = ModelDef {
         ParamDef::new(
             "population",
             "Population (% of grid)",
-            "Agents as a percentage of the grid's cells — the paper's %p, whose \
-                      useful range is 3 to 15. Too few and the trails never meet; too many \
-                      and the network fills in.",
+            "How many agents there are, for the size of the grid. 3 to 15 works well: too few never meet, too many fill everything.",
             // Slow: it is the agent count.
             Spec::float(5.0, 0.5, 25.0).slow(),
         ),
         ParamDef::new(
             "sensor_angle",
             "Sensor angle (SA)",
-            "How far to each side an agent looks, in degrees. One of the three \
-                      parameters the paper says actually change the pattern; it uses 22.5 \
-                      or 45.",
+            "How far to each side an agent looks. It changes the pattern a lot; 22.5 and 45 are the classics.",
             Spec::float(22.5, 5.0, 90.0),
         ),
         ParamDef::new(
             "rotation_angle",
             "Rotation angle (RA)",
-            "How far an agent turns when it turns, in degrees. The paper uses 45.",
+            "How far an agent turns at once. 45° is the classic.",
             Spec::float(45.0, 5.0, 90.0),
         ),
         ParamDef::new(
             "sensor_offset",
             "Sensor distance (SO)",
-            "How far ahead the sensors sit, in cells. The paper uses 9, and notes \
-                      that a distance of at least 3 is what makes the population couple \
-                      strongly enough for networks to form at all.",
+            "How far ahead an agent looks, in cells. 9 is the classic; below 3, networks do not form.",
             Spec::float(9.0, 1.0, 32.0),
         ),
         ParamDef::new(
             "step_size",
             "Step size (SS)",
-            "How far an agent moves per step, in cells.",
+            "How far an agent moves in each step, in cells.",
             Spec::float(1.0, 0.25, 4.0),
         ),
         ParamDef::new(
             "deposit",
             "Deposit (depT)",
-            "How much trail an agent lays each step. Scales against the decay: \
-                      what matters is the ratio.",
+            "How much trail an agent leaves. What counts is how it compares with the decay.",
             Spec::float(5.0, 0.5, 40.0),
         ),
         ParamDef::new(
             "decay",
             "Decay (decayT)",
-            "How fast the trail fades. The other parameter the paper says matters: \
-                      low values let old trails persist into thick networks, high values \
-                      keep only what is currently traveled.",
+            "How fast trails fade. Low values build thick networks; high values keep only the paths in use.",
             Spec::float(0.1, 0.005, 0.5),
         ),
     ],
@@ -4926,34 +4801,25 @@ pub static DLA: ModelDef = ModelDef {
         ParamDef::new(
             "walkers",
             "Walkers (% of grid)",
-            "How many walkers are in flight at once, as a percentage of the grid's \
-                      cells. More is faster but crowds the cluster, which thickens the \
-                      branches — the aggregate's dimension depends on walkers arriving one \
-                      at a time.",
+            "How many walkers move at once. More is faster, but makes the branches thicker.",
             Spec::float(4.0, 0.1, 20.0),
         ),
         ParamDef::new(
             "p_stick",
             "Sticking probability",
-            "Chance a walker that touches the cluster actually sticks. Below 1 a \
-                      walker explores further before attaching, which fills the fjords and \
-                      makes a denser, less branched cluster.",
+            "The chance that a walker sticks when it touches. Lower values fill the gaps for a denser, less branched shape.",
             Spec::float(1.0, 0.02, 1.0),
         ),
         ParamDef::new(
             "crowding",
             "Crowding",
-            "How many walkers may work the cluster at once, per cell of its \
-                      circumference. This is the speed-against-fidelity knob: DLA is what \
-                      it is because particles arrive ONE AT A TIME, so low values grow a \
-                      truer aggregate slowly and high values grow a denser, blunter one \
-                      fast.",
+            "How many walkers may work near the cluster at once. Low is slow with finer branches; high is fast and blunter.",
             Spec::float(5.0, 0.5, 16.0),
         ),
         ParamDef::new(
             "launch_gap",
             "Launch gap",
-            "How far outside the cluster's current radius walkers are launched.",
+            "How far from the cluster the walkers start.",
             Spec::float(2.0, 2.0, 40.0),
         ),
     ],
@@ -5156,24 +5022,13 @@ pub static SANDPILE: ModelDef = ModelDef {
         ParamDef::new(
             "grains_log2",
             "Grains (2ⁿ)",
-            "How many grains land on the seed, as a power of two. THE COST IS \
-                      QUADRATIC IN THE PICTURE'S RADIUS: measured, 2¹⁶ stabilizes in 12,837 \
-                      rounds and 2²⁰ in 190,006, so raising this by one costs roughly twice \
-                      the steps and needs a grid √2 wider. Raise Steps with it — a pile that \
-                      runs out of steps is simply unfinished. 24 is the ceiling because the \
-                      field is f32, which counts exactly to 2²⁴ and no further.",
+            "How many grains are dropped, each step up doubling them. Raise Steps and the grid size with it, or the pile stays unfinished.",
             Spec::float(16.0, 10.0, 24.0),
         ),
         ParamDef::new(
             "neighbourhood",
             "Neighborhood",
-            "The graph the pile topples on. Von Neumann is the classic square \
-                      lattice: topple at 4, one grain to each edge neighbor, and stable \
-                      heights are 0–3. Moore is the same rule on the 8-neighbor graph — \
-                      topple at 8, stable heights 0–7 — so the same mass settles denser \
-                      and over a smaller, rounder shape (measured at 2¹⁶: 133 cells across \
-                      in 4,652 rounds, against 189 in 12,837). Coloring by height wants a \
-                      scale of 1/7 rather than 1/3.",
+            "Which neighbors a cell topples onto.\nVon Neumann (4): The four beside it: the classic pattern.\nMoore (8): All eight, for a denser, rounder pile. Use a color scale of 1/7.",
             Spec::choice(0, &["Von Neumann (4)", "Moore (8)"]),
         ),
     ],
@@ -5343,23 +5198,13 @@ pub static INVASION_PERCOLATION: ModelDef = ModelDef {
         ParamDef::new(
             "dp",
             "Threshold rise per step",
-            "How fast the invasion threshold climbs. This is a RATE, not a shape — \
-                      the final cluster is the same set however slowly you reach the ceiling \
-                      — but it decides what Age draws. Slow, and the front is never the \
-                      constraint, so Age records the order sites were invaded in, which is \
-                      the sequential model's own picture. Fast, and everything is eligible \
-                      at once and Age just measures distance from the seed.",
+            "How fast the water rises. Slow makes Age show the order cells were flooded in; fast makes it show the distance from the seed.",
             Spec::float(0.0005, 0.00002, 0.05),
         ),
         ParamDef::new(
             "p_max",
             "Threshold ceiling",
-            "Where the threshold stops climbing, letting the remaining steps finish \
-                      the front. THE INTERESTING WINDOW IS NARROW: the infinite lattice's \
-                      site threshold is 0.5927, and measured on a 256² grid the cluster \
-                      spans between 0.600 and 0.610. Below that it is ramified and full of \
-                      fjords; a few hundredths above, it is half the grid and reads as a \
-                      solid with holes. Far below, the invasion dies at once.",
+            "How high the water rises. Around 0.6 it is full of inlets; a little higher it fills in, and far lower it dies at once.",
             Spec::float(0.60, 0.45, 0.80),
         ),
     ],
@@ -5559,79 +5404,49 @@ pub static SNOWFAKE: ModelDef = ModelDef {
         ParamDef::new(
             "rho",
             "Vapor density ρ",
-            "How much vapor the cloud starts with, at every cell that is not the \
-                      seed. The paper's crystals use 0.35 to 0.8, and it is the easiest \
-                      parameter to read: more vapor grows faster and pushes the form from \
-                      plate to sectored plate to dendrite. It is read by the SEED, so a                       change to it shows on the next Reset rather than in the running                       crystal.",
+            "How much vapor there is to grow from. More grows faster, from plates toward feathery branches. Reset to see a change.",
             Spec::float(0.65, 0.10, 1.00),
         ),
         ParamDef::new(
             "beta",
             "Anisotropy β",
-            "How much boundary mass a site with one or two attached neighbors needs \
-                      before it joins — a tip or a flat face, where attachment is hard. A \
-                      valley's threshold is 1, so it is the EXCESS OVER 1 that makes the \
-                      crystal faceted. Raising it delays the first instability, grows the \
-                      central plate larger, and moves the form from fern to dendrite to \
-                      sectored plate. The paper uses 1.05 to 3.2.",
+            "How hard it is to attach to a tip or a flat side. Higher grows a larger center plate, then broader arms.",
             Spec::float(1.75, 1.0, 4.0),
         ),
         ParamDef::new(
             "alpha",
             "Knife-edge mass α",
-            "The reduced boundary-mass threshold a concave site may attach at once \
-                      the vapor around it has run out — the knife-edge instability, by which \
-                      a very thin plate spreads on almost no vapor. It is what fills the \
-                      regions between the six main branches long after they have passed. \
-                      Below the valley threshold of 1, and the paper's figures use 0 to 0.6.",
+            "How much ice a hollow needs before it freezes, once the vapor is nearly gone. Lower fills the gaps between the arms sooner.",
             Spec::float(0.2, 0.0, 1.0),
         ),
         ParamDef::new(
             "theta",
             "Knife-edge vapor θ",
-            "How depleted the vapor in a site's neighborhood must be before that \
-                      reduced threshold applies. It is compared against the SUM over the site \
-                      and its six neighbors, which far from the crystal is about 7ρ, so the \
-                      paper's values of 0.003 to 0.11 mean 'almost nothing left'. Set it too \
-                      high and the crystal fills into a featureless plate, because every \
-                      concavity qualifies as soon as it forms.",
+            "How little vapor must be left before thin plates spread into the gaps. Too high fills the crystal into a plain plate.",
             Spec::float(0.026, 0.0, 0.5),
         ),
         ParamDef::new(
             "kappa",
             "Freezing κ",
-            "The proportion of vapor arriving at the boundary that freezes straight \
-                      to ice; the rest becomes quasi-liquid and is what attachment weighs. \
-                      Ice deposited this way waits rather than attaching, so raising κ starves \
-                      the fastest tips of boundary mass and — up to a point — encourages side \
-                      branching. The paper's figures span 0 to 0.15.",
+            "How much vapor turns straight to ice at the edge. Raising it slows the tips and encourages side branches.",
             Spec::float(0.15, 0.0, 0.5),
         ),
         ParamDef::new(
             "mu",
             "Melting μ",
-            "The proportion of boundary mass that returns to vapor each step. It \
-                      opposes freezing, and raising it promotes faceting: the paper's sequence \
-                      from 0.04 to 0.09 turns a stellar dendrite with parabolic tips into a \
-                      stellar plate with hexagonal ones.",
+            "How much of the edge melts back each step. Raising it turns feathery stars into flat, sided plates.",
             Spec::float(0.015, 0.0, 0.3),
         ),
         ParamDef::new(
             "gamma",
             "Sublimation γ",
-            "The proportion of unattached ICE at the boundary that returns to vapor \
-                      each step. It acts like melting but is typically far smaller — the \
-                      paper's figures use 0.000001 to 0.01 — and it is included for \
-                      completeness rather than for its effect.",
+            "How much of the edge's loose ice turns back to vapor each step. It works like melting, but much more weakly.",
             Spec::float(0.0001, 0.0, 0.01),
         ),
         ParamDef::new(
             "sigma",
             "Vapor noise σ",
-            "Multiplies the vapor at every site by 1 ± σ each step, each sign \
-                      equally likely. The paper's own parameter studies are deterministic \
-                      (σ = 0) and complex without it; a little noise is how it studies how \
-                      much of a real snowflake's asymmetry chance accounts for.",
+            "Random variation in the vapor. 0 is perfectly symmetric; a little makes natural, uneven snowflakes.",
             Spec::float(0.0, 0.0, 0.1),
         ),
     ],
@@ -5980,64 +5795,37 @@ pub static DBM: ModelDef = ModelDef {
         ParamDef::new(
             "eta",
             "Field exponent η",
-            "How sharply growth prefers a strong field. THE DIMENSION DEPENDS ON IT \
-                      and the paper tabulates it: 2 at η = 0, 1.89 at 0.5, 1.75 at 1, about \
-                      1.6 at 2. η = 1 is growth proportional to the field — the realistic case \
-                      for a discharge, and the one whose pattern and dimension match both a \
-                      photographed Lichtenberg figure and DLA. Higher makes the structure more \
-                      nearly linear.",
+            "How strongly growth favors the tips. 0 is a solid blob, 1 a natural lightning pattern; higher is nearly a line.",
             Spec::float(1.0, 0.0, 4.0),
         ),
         ParamDef::new(
             "relax",
             "Relaxation sweeps",
-            "How many times Laplace's equation is iterated between one growth and the \
-                      next. The paper's own note: 'typically good convergence is obtained with \
-                      a number of iterations between 5 and 50'. It is warm-started from the \
-                      last solution, and the cost is proportional: measured at 1080p, 1.8 ms a \
-                      step at 5 sweeps, 5.5 at 20, 12.8 at 50 — while the pattern's dimension \
-                      at η = 1 is the same from 3 sweeps to 150 (1.69 to 1.71, within sample \
-                      noise). Ten is inside the paper's range and twice as fast as twenty.",
+            "How accurately the field is worked out between growth steps. 5 to 50 works well; more takes longer and looks about the same.",
             Spec::float(10.0, 1.0, 200.0),
         ),
         ParamDef::new(
             "surface_tension",
             "Tip penalty d₀",
-            "Holds the pattern at −d₀ × curvature instead of at 0, so a protruding tip \
-                      sits at a lower potential and grows more slowly. It thins and straightens \
-                      the pattern. IT IS NOT SAFFMAN–TAYLOR: it was added as the lattice \
-                      analogue of their surface-tension boundary condition and measurably does \
-                      not reproduce their finger — see the model's notes. Above about 0.05 it \
-                      stops growth altogether. Zero is the dielectric breakdown model as \
-                      published.",
+            "Holds back sharp tips, for thinner, straighter branches. Above about 0.05 growth stops; 0 is the original model.",
             Spec::float(0.0, 0.0, 0.1),
         ),
         ParamDef::new(
             "selection",
             "Growth",
-            "How many sites join per step. One site is the paper's rule exactly — a \
-                      single bond added per step, chosen among all candidates in proportion to \
-                      the field — and it is what a branching DISCHARGE is. All sites advances \
-                      the whole interface at once, each candidate independently at a rate \
-                      proportional to the field, which is what a moving FLUID interface is. \
-                      They are different processes, not an approximation of one another.",
+            "How many sites grow in each step.\nOne site (race): One, for branching lightning.\nAll sites (rate): The whole edge at once, for fingers of fluid.",
             Spec::choice(0, &["One site (race)", "All sites (rate)"]),
         ),
         ParamDef::new(
             "rate",
             "Growth rate",
-            "In All-sites mode, the chance per step that a candidate with unit field \
-                      joins. Small keeps the interface smooth and costs steps; large advances \
-                      it in coarse jumps. Ignored in One-site mode.",
+            "How fast the edge advances with All sites. Small is smooth and slow; large is coarse. One site does not use it.",
             Spec::float(0.05, 0.001, 1.0),
         ),
         ParamDef::new(
             "electrode",
             "Far electrode",
-            "Where the potential is held at 1. Radial is the paper's figure 2 — a \
-                      circle at large enough distance, with the discharge starting from a \
-                      point at the center. Channel is one plate along an edge, for a \
-                      discharge from a line — seed it with one.",
+            "Where the current runs to.\nRadial: A circle around the center, for a discharge from a point.\nChannel: One edge, for a discharge from a line. Use a line seed.",
             Spec::choice(0, &["Radial", "Channel"]),
         ),
     ],
@@ -6356,47 +6144,31 @@ pub static FINGERING: ModelDef = ModelDef {
         ParamDef::new(
             "log_mobility",
             "Log mobility ratio R",
-            "ln of the viscosity ratio between the displaced fluid and the displacing \
-                      one: mobility is exp(R × concentration), so R > 0 means the entering \
-                      fluid is thinner. THIS IS THE INSTABILITY: positive and the front \
-                      fingers, negative and it flattens, zero and it just advects. Larger \
-                      makes fingers narrower and faster.",
+            "How much thinner the incoming fluid is. Above 0 it breaks into fingers, narrower and faster as it rises; below 0 it stays flat.",
             Spec::float(2.0, -3.0, 5.0),
         ),
         ParamDef::new(
             "speed",
             "Peak speed (cells/step)",
-            "How far the fastest cell moves in one step. The flow is rescaled to \
-                      this every step, which is a choice of time unit and also the Courant \
-                      number of the advection — so it is capped at one half, where an upwind \
-                      step stays stable.",
+            "How far the fastest cell moves in a step. Lower is slower and more accurate.",
             Spec::float(0.3, 0.02, 0.5),
         ),
         ParamDef::new(
             "diffusion",
             "Diffusion",
-            "Isotropic mixing of the two fluids, per step. It sets the smallest \
-                      finger that can survive: less and the front breaks into many fine \
-                      fingers, more and only a few broad ones grow. Capped at 0.2, where the \
-                      explicit five-point step is still stable.",
+            "How much the two fluids mix. Low gives many fine fingers, high a few broad ones.",
             Spec::float(0.02, 0.0, 0.2),
         ),
         ParamDef::new(
             "disturbance",
             "Inlet disturbance ζ",
-            "Random noise on the initial concentration next to the inlet, which the \
-                      instability amplifies. Zero is a perfectly flat front, which stays flat: \
-                      the fingers need something to grow from. Holzbecher uses 0.01 with a \
-                      much finer mesh than a grid this size has.",
+            "Unevenness where the fluid enters, which grows into fingers. At 0 the front stays perfectly flat.",
             Spec::float(0.05, 0.0, 0.5),
         ),
         ParamDef::new(
             "relax",
             "Pressure sweeps",
-            "Jacobi iterations of the pressure equation per step, warm-started from \
-                      the last step. Darcy flow is quasi-static, so the pressure has to be \
-                      re-solved every time the concentration moves; too few sweeps and the \
-                      flow lags the front.",
+            "How accurately the flow follows the front. Raise it if the flow seems to lag behind.",
             Spec::float(20.0, 1.0, 200.0),
         ),
     ],
@@ -6622,217 +6394,151 @@ pub static LATTICE4: ModelDef = ModelDef {
         ParamDef::new(
             "kaa",
             "A ← A",
-            "How much field A follows its own Turing signal (activator minus \
-                      inhibitor). Positive follows it, negative pushes against it. The \
-                      diagonal at 1 is a plain Turing pattern; following the previous field \
-                      and opposing the next, all the way round, is the ring that cycles.",
+            "How strongly field A follows its own pattern. Around 1 it makes spots and stripes by itself.",
             Spec::float(1.0, -3.0, 3.0),
         ),
         ParamDef::new(
             "kab",
             "A ← B",
-            "How much field A follows the next field's Turing signal (activator minus \
-                      inhibitor). Positive follows it, negative pushes against it. The \
-                      diagonal at 1 is a plain Turing pattern; following the previous field \
-                      and opposing the next, all the way round, is the ring that cycles.",
+            "How field A reacts to field B: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
             Spec::float(-1.5, -3.0, 3.0),
         ),
         ParamDef::new(
             "kac",
             "A ← C",
-            "How much field A follows the opposite field's Turing signal (activator minus \
-                      inhibitor). Positive follows it, negative pushes against it. The \
-                      diagonal at 1 is a plain Turing pattern; following the previous field \
-                      and opposing the next, all the way round, is the ring that cycles.",
+            "How field A reacts to field C: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
             Spec::float(0.0, -3.0, 3.0),
         ),
         ParamDef::new(
             "kad",
             "A ← D",
-            "How much field A follows the previous field's Turing signal (activator minus \
-                      inhibitor). Positive follows it, negative pushes against it. The \
-                      diagonal at 1 is a plain Turing pattern; following the previous field \
-                      and opposing the next, all the way round, is the ring that cycles.",
+            "How field A reacts to field D: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
             Spec::float(1.5, -3.0, 3.0),
         ),
         ParamDef::new(
             "kba",
             "B ← A",
-            "How much field B follows the previous field's Turing signal (activator minus \
-                      inhibitor). Positive follows it, negative pushes against it. The \
-                      diagonal at 1 is a plain Turing pattern; following the previous field \
-                      and opposing the next, all the way round, is the ring that cycles.",
+            "How field B reacts to field A: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
             Spec::float(1.5, -3.0, 3.0),
         ),
         ParamDef::new(
             "kbb",
             "B ← B",
-            "How much field B follows its own Turing signal (activator minus \
-                      inhibitor). Positive follows it, negative pushes against it. The \
-                      diagonal at 1 is a plain Turing pattern; following the previous field \
-                      and opposing the next, all the way round, is the ring that cycles.",
+            "How strongly field B follows its own pattern. Around 1 it makes spots and stripes by itself.",
             Spec::float(1.0, -3.0, 3.0),
         ),
         ParamDef::new(
             "kbc",
             "B ← C",
-            "How much field B follows the next field's Turing signal (activator minus \
-                      inhibitor). Positive follows it, negative pushes against it. The \
-                      diagonal at 1 is a plain Turing pattern; following the previous field \
-                      and opposing the next, all the way round, is the ring that cycles.",
+            "How field B reacts to field C: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
             Spec::float(-1.5, -3.0, 3.0),
         ),
         ParamDef::new(
             "kbd",
             "B ← D",
-            "How much field B follows the opposite field's Turing signal (activator minus \
-                      inhibitor). Positive follows it, negative pushes against it. The \
-                      diagonal at 1 is a plain Turing pattern; following the previous field \
-                      and opposing the next, all the way round, is the ring that cycles.",
+            "How field B reacts to field D: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
             Spec::float(0.0, -3.0, 3.0),
         ),
         ParamDef::new(
             "kca",
             "C ← A",
-            "How much field C follows the opposite field's Turing signal (activator minus \
-                      inhibitor). Positive follows it, negative pushes against it. The \
-                      diagonal at 1 is a plain Turing pattern; following the previous field \
-                      and opposing the next, all the way round, is the ring that cycles.",
+            "How field C reacts to field A: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
             Spec::float(0.0, -3.0, 3.0),
         ),
         ParamDef::new(
             "kcb",
             "C ← B",
-            "How much field C follows the previous field's Turing signal (activator minus \
-                      inhibitor). Positive follows it, negative pushes against it. The \
-                      diagonal at 1 is a plain Turing pattern; following the previous field \
-                      and opposing the next, all the way round, is the ring that cycles.",
+            "How field C reacts to field B: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
             Spec::float(1.5, -3.0, 3.0),
         ),
         ParamDef::new(
             "kcc",
             "C ← C",
-            "How much field C follows its own Turing signal (activator minus \
-                      inhibitor). Positive follows it, negative pushes against it. The \
-                      diagonal at 1 is a plain Turing pattern; following the previous field \
-                      and opposing the next, all the way round, is the ring that cycles.",
+            "How strongly field C follows its own pattern. Around 1 it makes spots and stripes by itself.",
             Spec::float(1.0, -3.0, 3.0),
         ),
         ParamDef::new(
             "kcd",
             "C ← D",
-            "How much field C follows the next field's Turing signal (activator minus \
-                      inhibitor). Positive follows it, negative pushes against it. The \
-                      diagonal at 1 is a plain Turing pattern; following the previous field \
-                      and opposing the next, all the way round, is the ring that cycles.",
+            "How field C reacts to field D: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
             Spec::float(-1.5, -3.0, 3.0),
         ),
         ParamDef::new(
             "kda",
             "D ← A",
-            "How much field D follows the next field's Turing signal (activator minus \
-                      inhibitor). Positive follows it, negative pushes against it. The \
-                      diagonal at 1 is a plain Turing pattern; following the previous field \
-                      and opposing the next, all the way round, is the ring that cycles.",
+            "How field D reacts to field A: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
             Spec::float(-1.5, -3.0, 3.0),
         ),
         ParamDef::new(
             "kdb",
             "D ← B",
-            "How much field D follows the opposite field's Turing signal (activator minus \
-                      inhibitor). Positive follows it, negative pushes against it. The \
-                      diagonal at 1 is a plain Turing pattern; following the previous field \
-                      and opposing the next, all the way round, is the ring that cycles.",
+            "How field D reacts to field B: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
             Spec::float(0.0, -3.0, 3.0),
         ),
         ParamDef::new(
             "kdc",
             "D ← C",
-            "How much field D follows the previous field's Turing signal (activator minus \
-                      inhibitor). Positive follows it, negative pushes against it. The \
-                      diagonal at 1 is a plain Turing pattern; following the previous field \
-                      and opposing the next, all the way round, is the ring that cycles.",
+            "How field D reacts to field C: positive follows its pattern, negative pushes away. Follow the previous field and oppose the next for endless cycles.",
             Spec::float(1.5, -3.0, 3.0),
         ),
         ParamDef::new(
             "kdd",
             "D ← D",
-            "How much field D follows its own Turing signal (activator minus \
-                      inhibitor). Positive follows it, negative pushes against it. The \
-                      diagonal at 1 is a plain Turing pattern; following the previous field \
-                      and opposing the next, all the way round, is the ring that cycles.",
+            "How strongly field D follows its own pattern. Around 1 it makes spots and stripes by itself.",
             Spec::float(1.0, -3.0, 3.0),
         ),
         ParamDef::new(
             "radius",
             "Activator radius",
-            "The averaging radius of every field's activator, in cells: the size of \
-                      the pattern. Under inflation it must stay well above the edge's per-step \
-                      displacement, or the resample blurs the pattern away.",
+            "The size of the pattern, in cells. With inflation on, keep it large or the pattern blurs away.",
             Spec::float(4.0, 1.0, 15.0),
         ),
         ParamDef::new(
             "ratio",
             "Inhibitor ratio",
-            "Inhibitor radius over activator radius. McCabe's 2.",
+            "How far the inhibitor reaches compared with the activator. 2 is the classic.",
             Spec::float(2.0, 1.2, 4.0),
         ),
         ParamDef::new(
             "amount",
             "Step",
-            "How far a field moves per step, in a range of 2. Larger is faster and \
-                      coarser-grained in time.",
+            "How far a field moves in each step. Larger is faster and coarser.",
             Spec::float(0.05, 0.001, 0.5),
         ),
         ParamDef::new(
             "noise",
             "Fluctuations",
-            "Random perturbation of every field every step — the microscopic \
-                      fluctuations. Under inflation these are what grow into structure.",
+            "Small random changes every step. With inflation on, they grow into new structure.",
             Spec::float(0.01, 0.0, 0.5),
         ),
         ParamDef::new(
             "gain",
             "Gain",
-            "Multiplies the coupled Turing signal before it saturates. High gain is \
-                      McCabe's all-or-nothing step and a hard-edged picture; low gain is \
-                      graded, with amplitude falling to nothing where activator and inhibitor \
-                      cancel — the membranes.",
+            "How sharp the pattern is. High gives hard edges; low gives soft shades with thin membranes between.",
             Spec::float(4.0, 0.5, 50.0),
         ),
         ParamDef::new(
             "decay",
             "Decay",
-            "Pulls every field back toward zero each step, as a fraction of the step \
-                      amount. With decay the amplitude settles where the drive balances it; \
-                      without it every field saturates at its bounds.",
+            "Pulls every field back toward zero, so it settles at a level of its own. At 0 fields fill up to their limits.",
             Spec::float(1.0, 0.0, 2.0),
         ),
         ParamDef::new(
             "quadratic",
             "Quadratic",
-            "An even term in the saturation, x + q·x². Turing theory: an odd \
-                      nonlinearity selects stripes, an even one selects spots. Which sign \
-                      gives spots rather than holes depends on the palette's reading of a \
-                      lead.",
+            "Turns stripes into spots. Positive and negative give spots and holes.",
             Spec::float(0.0, -2.0, 2.0),
         ),
         ParamDef::new(
             "memory",
             "Field D is",
-            "A fourth Turing pattern, or a MEMORY: a moving average of what the \
-                      patterns did — row D weights their values, and D ← D weights their \
-                      amplitude, which is the geometry and does not average away as a \
-                      cycling field does — so under inflation it holds old, magnified \
-                      structure. Column D is how it biases each pattern, place by place: \
-                      different dynamics in different areas.",
+            "What the fourth field does.\nTuring pattern: Makes a pattern of its own.\nMemory: Remembers what the others did, keeping old structure as it grows and changing how different areas behave.",
             Spec::choice(0, &["Turing pattern", "Memory"]),
         ),
         ParamDef::new(
             "leak",
             "Memory leak",
-            "How fast the memory fades, as a fraction of the step amount: at 0.05 \
-                      and step 0.05 it remembers about 400 steps.",
+            "How fast the memory fades. Lower remembers longer.",
             Spec::float(0.05, 0.0, 1.0),
         ),
     ],
@@ -7085,57 +6791,49 @@ pub static BRUSSELATOR2: ModelDef = ModelDef {
         ParamDef::new(
             "a",
             "a",
-            "The Brusselator's feed. The fixed point of both layers is (a, b/a).",
+            "How much material is fed in. With b, it decides between spots, stripes and pulsing.",
             Spec::float(3.0, 0.5, 8.0),
         ),
         ParamDef::new(
             "b",
             "b",
-            "The Brusselator's control parameter. Turing patterns need b above \
-                      1 + a²·D_u/D_v for the layer; Hopf oscillations above 1 + a².",
+            "How strongly the reaction is driven. Raise it until spots or stripes appear; higher still, everything pulses.",
             Spec::float(9.0, 1.0, 20.0),
         ),
         ParamDef::new(
             "du1",
             "Layer 1 D_u",
-            "Activator diffusion of layer 1, in cells² per unit time.",
+            "How far the first material spreads in layer 1.",
             Spec::float(1.85, 0.1, 100.0),
         ),
         ParamDef::new(
             "dv1",
             "Layer 1 D_v",
-            "Inhibitor diffusion of layer 1. The ratio to D_u sets the layer's \
-                      wavelength.",
+            "How far the second material spreads in layer 1. Compared with the first, it sets the size of the layer's pattern.",
             Spec::float(5.66, 0.1, 400.0),
         ),
         ParamDef::new(
             "du2",
             "Layer 2 D_u",
-            "Activator diffusion of layer 2.",
+            "How far the first material spreads in layer 2.",
             Spec::float(50.6, 0.1, 100.0),
         ),
         ParamDef::new(
             "dv2",
             "Layer 2 D_v",
-            "Inhibitor diffusion of layer 2. The largest diffusion sets the time \
-                      step: 0.25 / D_max on this stencil, 0.0013 at 186.",
+            "How far the second material spreads in layer 2. Larger values need smaller time steps.",
             Spec::float(186.0, 0.1, 400.0),
         ),
         ParamDef::new(
             "coupling",
             "Coupling",
-            "Linear is diffusion between the layers, q·(u₂ − u₁): the strength hardly \
-                      matters and the patterns superimpose. Cubic is an active middle layer, \
-                      q·u₁·u₂·(u₂ − u₁): the strength selects the pattern.",
+            "How the two layers affect each other.\nLinear: They mix, and the patterns lie on top of each other.\nCubic: They react, and Strength picks the pattern.",
             Spec::choice(1, &["Linear", "Cubic"]),
         ),
         ParamDef::new(
             "q",
             "Strength (q)",
-            "The coupling strength, the same for both morphogens. Under cubic \
-                      coupling at the default parameters: 0.01–0.05 superimposed stripes, \
-                      0.09 spots with inner structure, 0.15 boats, 0.19 elongated boats, \
-                      0.27–0.29 long stripes.",
+            "How strongly the layers affect each other. With Cubic: low lays stripes over stripes, 0.09 gives spots, 0.15 to 0.19 boats, 0.28 long stripes.",
             Spec::float(0.15, 0.0, 1.0),
         ),
     ],
@@ -7374,52 +7072,43 @@ pub static ROSSLER: ModelDef = ModelDef {
         ParamDef::new(
             "a",
             "a",
-            "Rössler's a. The paper's 0.2.",
+            "One of three numbers that set how the cells swing. 0.2 is the classic.",
             Spec::float(0.2, 0.05, 0.5),
         ),
         ParamDef::new(
             "b",
             "b",
-            "Rössler's b. The paper's 0.2.",
+            "One of three numbers that set how the cells swing. 0.2 is the classic.",
             Spec::float(0.2, 0.05, 2.0),
         ),
         ParamDef::new(
             "c",
             "c",
-            "Rössler's c: the route to chaos. With a = b = 0.2, period one near 2.3, \
-                      period doubling past 3, chaos by the paper's 4.5.",
+            "How chaotic the cells are. Around 2.3 they swing evenly; past about 4.5 they are chaotic.",
             Spec::float(4.5, 2.0, 8.0),
         ),
         ParamDef::new(
             "duv",
             "D_u = D_v",
-            "Diffusion of u and v, in the paper's units (domain length 10). Its \
-                      Fig. 3 runs 0.003 to 0.048; above the Fig. 1(a) threshold the lattice \
-                      synchronizes and there is no pattern.",
+            "How much neighbors affect each other. 0.003 to 0.048 is the interesting range; higher evens everything out.",
             Spec::float(0.017, 0.0, 0.1),
         ),
         ParamDef::new(
             "dw",
             "D_w",
-            "Diffusion of w, in the paper's units. Its Fig. 3 runs 0.25 to 2.5. \
-                      The largest diffusion sets the time step through the spacing.",
+            "How far the third value spreads. 0.25 to 2.5 is the interesting range; larger needs smaller time steps.",
             Spec::float(1.25, 0.0, 3.0),
         ),
         ParamDef::new(
             "spacing",
             "Cell spacing",
-            "Physical size of a cell: the paper's 40 cells for a domain of 10 is \
-                      0.25. Diffusion in cells is D / spacing², so a coarser spacing allows a \
-                      larger time step and a shorter run, at the cost of the paper's \
-                      resolution.",
+            "The size of a cell. Larger runs faster with less detail; 0.25 is the original.",
             Spec::float(0.25, 0.05, 1.0),
         ),
         ParamDef::new(
             "forget",
             "Envelope forgetting",
-            "How fast the time-maximum in the fourth channel decays, per unit time. \
-                      0 is the paper's lifetime maximum; a small value makes it an envelope \
-                      of the recent past that keeps following the pattern.",
+            "How fast old peaks fade from the record. 0 keeps the highest value ever; a little lets it follow the pattern.",
             Spec::float(0.0, 0.0, 1.0),
         ),
     ],
@@ -7675,59 +7364,49 @@ pub static TURING: ModelDef = ModelDef {
         ParamDef::new(
             "self",
             "Self",
-            "How much the field follows its own Turing signal (activator minus \
-                      inhibitor). 1 is a plain Turing pattern; the other fields' signals \
-                      arrive through Signal couplings at their strengths.",
+            "How strongly the field follows its own pattern. 1 makes spots and stripes by itself.",
             Spec::float(1.0, -3.0, 3.0),
         ),
         ParamDef::new(
             "radius",
             "Activator radius",
-            "The averaging radius of the activator, in cells: the size of the \
-                      pattern. Differs per layer, so coupled fields can be multi-scale.",
+            "The size of the pattern, in cells. Give each layer its own, and they form patterns within patterns.",
             Spec::float(4.0, 1.0, 15.0),
         ),
         ParamDef::new(
             "ratio",
             "Inhibitor ratio",
-            "Inhibitor radius over activator radius. McCabe's 2.",
+            "How far the inhibitor reaches compared with the activator. 2 is the classic.",
             Spec::float(2.0, 1.2, 4.0),
         ),
         ParamDef::new(
             "amount",
             "Step",
-            "How far the field moves per step, in a range of 2. Larger is faster and \
-                      coarser-grained in time.",
+            "How far the field moves in each step. Larger is faster and coarser.",
             Spec::float(0.05, 0.001, 0.5),
         ),
         ParamDef::new(
             "noise",
             "Fluctuations",
-            "Random perturbation every step — the microscopic fluctuations. Under \
-                      inflation these are what grow into structure.",
+            "Small random changes every step. With inflation on, they grow into new structure.",
             Spec::float(0.01, 0.0, 0.5),
         ),
         ParamDef::new(
             "gain",
             "Gain",
-            "Multiplies the drive before it saturates. High gain is an all-or-nothing \
-                      step and a hard-edged picture; low gain is graded, with amplitude \
-                      falling to nothing where activator and inhibitor cancel.",
+            "How sharp the pattern is. High gives hard edges; low gives soft shades.",
             Spec::float(4.0, 0.5, 50.0),
         ),
         ParamDef::new(
             "decay",
             "Decay",
-            "Pulls the field back toward zero each step, as a fraction of the step \
-                      amount. With decay the amplitude settles where the drive balances it; \
-                      without it the field saturates at its bounds.",
+            "Pulls the field back toward zero, so it settles at a level of its own. At 0 it fills up to its limits.",
             Spec::float(1.0, 0.0, 2.0),
         ),
         ParamDef::new(
             "quadratic",
             "Quadratic",
-            "An even term in the saturation, x + q·x². An odd nonlinearity selects \
-                      stripes, an even one selects spots.",
+            "Turns stripes into spots. 0 gives stripes.",
             Spec::float(0.0, -2.0, 2.0),
         ),
     ],

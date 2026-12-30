@@ -12,37 +12,37 @@ const PARAMS = #{
     a: #{
         value: 10.0, min: -100.0, max: 100.0, free: true,
         caption: "A",
-        hint: "Lorenz parameter `a` (Prandtl number; classic value 10).",
+        hint: "How quickly points are pulled together. 10 is the classic.",
     },
     b: #{
         value: 28.0, min: -100.0, max: 100.0, free: true,
         caption: "B",
-        hint: "Lorenz parameter `b` (Rayleigh number; classic value 28).",
+        hint: "How strongly the attractor is driven. 28 gives the classic butterfly; much lower and it comes to rest.",
     },
     c: #{
         value: 1.66, min: -100.0, max: 100.0, free: true,
         caption: "C",
-        hint: "Lorenz parameter `c` (geometric ratio; classic value 8/3 ≈ 2.67).",
+        hint: "How the wings are shaped. 2.67 is the classic.",
     },
     h: #{
         value: 1.0e-5, min: -1.0, max: 1.0, free: true,
         caption: "H (step)",
-        hint: "Euler integration step size.",
+        hint: "How far each step goes. Smaller draws smoother lines.",
     },
     centerx: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Center X",
-        hint: "Color register X center — offsets the squared-distance color formula. Visible color requires the transform's Direct Color slider > 0.",
+        hint: "Moves the center of the colors along X. Needs the transform's Direct Color above 0.",
     },
     centery: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Center Y",
-        hint: "Color register Y center — offsets the squared-distance color formula.",
+        hint: "Moves the center of the colors along Y. Needs the transform's Direct Color above 0.",
     },
     scale: #{
         value: 1000.0, min: -10000.0, max: 10000.0, free: true,
         caption: "Scale",
-        hint: "Color register scale — the color formula multiplies the squared distance by `1/scale` (precomputed at init as `_bdcs`).",
+        hint: "How far the colors spread out from their center. Larger is broader.",
     },
 };
 

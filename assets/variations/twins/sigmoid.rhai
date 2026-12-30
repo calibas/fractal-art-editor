@@ -12,12 +12,12 @@ const PARAMS = #{
     shiftx: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Shift X",
-        hint: "X-axis saturation curve. Higher absolute value = steeper transition.",
+        hint: "How sharply points gather at the edges along X.",
     },
     shifty: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Shift Y",
-        hint: "Y-axis saturation curve. Higher absolute value = steeper transition.",
+        hint: "How sharply points gather at the edges along Y.",
     },
 };
 

@@ -13,12 +13,12 @@ const PARAMS = #{
     in_p: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "In",
-        hint: "Branch-selector multiplier for the inside-disc Möbius transform.",
+        hint: "How points inside the disc are bent.",
     },
     out_p: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Out",
-        hint: "Branch-selector multiplier for the outside-disc Möbius transform.",
+        hint: "How points outside the disc are bent.",
     },
 };
 

@@ -20,8 +20,8 @@
 // margin instead: the march then takes smaller, safer steps.
 
 const PARAMS = #{
-    scale: #{ value: 3.0, min: 1.1, max: 4.0, caption: "Scale", hint: "How much each iteration enlarges space after the mirrors" },
-    offset: #{ value: vec3(1.0, 1.0, 1.0), caption: "Offset", hint: "The corner each iteration scales away from" },
+    scale: #{ value: 3.0, min: 1.1, max: 4.0, caption: "Scale", hint: "How much each step enlarges space." },
+    offset: #{ value: vec3(1.0, 1.0, 1.0), caption: "Offset", hint: "The corner the pieces are pulled to." },
 };
 
 // The sponge fills |q| <= |offset| about the origin and its middle is

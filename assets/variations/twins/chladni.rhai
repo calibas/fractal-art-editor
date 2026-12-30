@@ -11,52 +11,52 @@ const PARAMS = #{
     m: #{
         value: 3.0, min: 1.0, max: 20.0,
         caption: "Mode M",
-        hint: "First mode number of the standing wave. Integer values give classic Chladni figures; fractional values morph smoothly between them (good for animation).",
+        hint: "How many waves go one way. Whole numbers give the classic figures; in between, they flow from one into the next.",
     },
     n: #{
         value: 5.0, min: 1.0, max: 20.0,
         caption: "Mode N",
-        hint: "Second mode number. Patterns are most interesting when M ≠ N; swapping M and N mirrors the figure across the diagonal.",
+        hint: "How many waves go the other way. Use a number other than Mode M's.",
     },
     a: #{
         value: 1.0, min: -2.0, max: 2.0,
         caption: "Mix A",
-        hint: "Amplitude of the sin(πMx)·sin(πNy) term. With b = ±a you get the classic symmetric plate figures; unequal values skew the pattern.",
+        hint: "How strong the first wave is. With Mix B the same or opposite, you get the classic figures.",
     },
     b: #{
         value: 1.0, min: -2.0, max: 2.0,
         caption: "Mix B",
-        hint: "Amplitude of the mirrored sin(πNx)·sin(πMy) term. Negative values flip the interference and produce the diagonal-symmetric family.",
+        hint: "How strong the second wave is. A negative value gives figures along the diagonals.",
     },
     size: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Size",
-        hint: "Spatial scale of the plate: one period of the pattern spans 2·size units. Purely a coordinate scale — same figure, bigger or smaller.",
+        hint: "The size of the pattern. The figure stays the same.",
     },
     steps: #{
         value: 3, min: 1, max: 6,
         caption: "Steps",
-        hint: "Newton iterations toward the nodal line per call. 1 is soft and halo-like; 3+ lands points crisply on the line.",
+        hint: "How crisp the lines are. 1 is soft, 3 or more is sharp.",
     },
     strength: #{
         value: 0.9, min: 0.0, max: 1.0,
         caption: "Strength",
-        hint: "Blend between the untouched input point (0) and the fully projected point (1). Below 1 the pattern reads as attraction rather than hard snapping, which composes better with other variations.",
+        hint: "How firmly points snap to the lines. 0 leaves them alone, 1 is exact; in between mixes well with other variations.",
     },
     jitter: #{
         value: 0.01, min: 0.0, max: 0.2,
         caption: "Jitter",
-        hint: "Isotropic random offset added after projection — a sand-grain look. 0 keeps the nodal lines razor thin.",
+        hint: "Scatters the points like grains of sand. 0 keeps the lines razor thin.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Distance", "Amplitude", "Mode Mix"],
         caption: "Color Mode",
-        hint: "Direct-color source, applied through the transform's Direct Color slider. Distance: palette position 1 on the nodal lines fading to 0 away from them (great at low Strength). Amplitude: colors the cells between lines by signed vibration phase — the physical checkerboard of a real plate. Mode Mix: colors along the figure by the two modes' signed push-pull balance (varies along the nodal curves, unlike a ratio which is constant on them).",
+        hint: "What colors the figure. Needs the transform's Direct Color above 0.\nDistance: How near a point is to a line. Good at low Strength.\nAmplitude: The cells between the lines, like a checkerboard.\nMode Mix: The balance of the two waves, changing along each line.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Color Scale",
-        hint: "Contrast for the direct-color modes: Distance falloff sharpness, Amplitude saturation. No effect when Color Mode is Off.",
+        hint: "How strong the contrast of the colors is.",
     },
 };
 

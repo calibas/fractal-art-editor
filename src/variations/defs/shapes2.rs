@@ -426,7 +426,7 @@ pub static CELL: VariationDef = VariationDef {
         ParamDef::new(
             "size",
             "Size",
-            "Width of each cell in the grid.",
+            "How large the cells are.",
             Spec::float(0.6, 0.01, 10.0).free(),
         ),
     ],
@@ -500,19 +500,19 @@ pub static ENNEPERS2: VariationDef = VariationDef {
         ParamDef::new(
             "a",
             "A",
-            "Coefficient on the X factor.",
+            "How much X counts in the shape.",
             Spec::float(1.0, -10.0, 10.0).free(),
         ),
         ParamDef::new(
             "b",
             "B",
-            "Coefficient on the Y factor.",
+            "How much Y counts in the shape.",
             Spec::float(0.3333, -10.0, 10.0).free(),
         ),
         ParamDef::new(
             "c",
             "C",
-            "Square-root correction strength applied to both X and Y outputs.",
+            "How strongly points are pulled back toward the middle.",
             Spec::float(0.075, -10.0, 10.0).free(),
         ),
     ],
@@ -575,13 +575,13 @@ pub static FLOWER: VariationDef = VariationDef {
         ParamDef::new(
             "holes",
             "Holes",
-            "How hollow the center of the flower is. Higher = bigger center hole.",
+            "Opens a hole in the middle of the flower.",
             Spec::float(0.4, -10.0, 10.0).free(),
         ),
         ParamDef::new(
             "petals",
             "Petals",
-            "Number of petals around the flower.",
+            "How many petals there are.",
             Spec::float(7.0, 1.0, 64.0).free(),
         ),
     ],

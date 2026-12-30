@@ -13,32 +13,32 @@ const PARAMS = #{
     nPoints: #{
         value: 500, min: 10, max: 1000,
         caption: "Points",
-        hint: "Number of polygons (florets) on the spiral. More points fill the disc more densely.",
+        hint: "How many florets there are.",
     },
     shape: #{
         value: 10, min: 3, max: 20,
         caption: "Shape",
-        hint: "Number of sides on each floret polygon (3 = triangle, 4 = square, …).",
+        hint: "How many sides each floret has.",
     },
     scale: #{
         value: 0.02, min: 0.0, max: 100.0, free: true,
         caption: "Scale",
-        hint: "Base size of each floret. Multiplied by the per-floret distance factor `sc`, so florets shrink toward the rim (or center, when inverted).",
+        hint: "How large the florets are.",
     },
     angle: #{
         value: 180.0, min: 0.0, max: 360.0, free: true,
         caption: "Angle",
-        hint: "Phyllotaxis angle seed. Multiplied by the golden-angle factor `(3 − √5)`; near 180 gives the classic sunflower packing.",
+        hint: "How the florets wind outward. Near 180° gives the classic sunflower.",
     },
     color: #{
         value: 0.0, min: 0.0, max: 1.0, free: true,
         caption: "Color",
-        hint: "Unused — JWildfire overwrites the color with the per-floret distance factor. Kept for `.flame` round-trip parity.",
+        hint: "Does nothing. Kept so JWildfire flames load.",
     },
     invert: #{
         value: false,
         caption: "Invert",
-        hint: "When on, florets grow toward the rim instead of the center (`sc = r/rmax` instead of `1 − r/rmax`); also flips the color gradient.",
+        hint: "Makes the florets larger toward the rim instead of the middle, and turns the colors around.",
     },
 };
 

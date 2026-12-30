@@ -13,22 +13,22 @@ const PARAMS = #{
     separation: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Separation",
-        hint: "Vertical offset of the band threshold, added to the cosine envelope.",
+        hint: "How far apart the two halves are.",
     },
     frequency: #{
         value: 3.1415927, min: -100.0, max: 100.0, free: true,
         caption: "Frequency",
-        hint: "Cosine frequency (multiplied by 2π internally).",
+        hint: "How many waves there are.",
     },
     amplitude: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Amplitude",
-        hint: "Cosine amplitude.",
+        hint: "How high the waves are.",
     },
     damping: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Damping",
-        hint: "Exponential damping rate. Values near zero disable the damping term.",
+        hint: "How quickly the waves die out. 0 never does.",
     },
 };
 

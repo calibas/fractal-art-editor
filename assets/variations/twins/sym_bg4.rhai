@@ -9,12 +9,12 @@ const PARAMS = #{
     stepx: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "stepx",
-        hint: "Band-symmetry parameter (see JWildfire SymBandG4).",
+        hint: "How far apart the copies are, along X.",
     },
     stepy: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "stepy",
-        hint: "Band-symmetry parameter (see JWildfire SymBandG4).",
+        hint: "How far apart the copies are, along Y.",
     },
 };
 

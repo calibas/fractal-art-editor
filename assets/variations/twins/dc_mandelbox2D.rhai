@@ -13,42 +13,42 @@ const PARAMS = #{
     zoom: #{
         value: 7.0, min: 0.1, max: 50.0, free: true,
         caption: "Zoom",
-        hint: "Scale applied to the sample before the Mandelbox iteration. Higher zoom shows finer escape structure.",
+        hint: "Zooms the pattern. Higher shows more of it, with finer detail.",
     },
     seed: #{
         value: 10000, min: 0, max: 10000, free: true,
         caption: "Seed",
-        hint: "JWildfire CPU-only: seeds a Java Random and assigns `time` as a side effect. Not honored here — set `time` directly. Accepted for round-trip.",
+        hint: "Does nothing here. Set Time instead. Kept so JWildfire flames load.",
     },
     time: #{
         value: 0.0, min: -10000.0, max: 10000.0, free: true,
         caption: "Time",
-        hint: "Animation parameter, embedded as `O.z = -5·cos(time·0.1)` in the iteration. Animate for a morphing pattern.",
+        hint: "Changes the pattern. Animate it to make it flow.",
     },
     ColorOnly: #{
         value: false,
         caption: "Color Only",
-        hint: "When on, samples the input point (colors it by the Mandelbox at that position) instead of scattering a random sample.",
+        hint: "Colors the incoming points instead of drawing the pattern, so another variation can keep its form.",
     },
     Gradient: #{
         value: 0, choices: ["Direct RGB", "Nearest Palette", "Grayscale Index"],
         caption: "Gradient",
-        hint: "Color output mode. Only mode 0 (direct RGB) is honored; modes 1/2 fall back to RGB (framework limitation — see module doc). Round-trips regardless.",
+        hint: "Does nothing here: the colors are always Direct RGB. Kept so JWildfire flames load.",
     },
     scale_z: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale Z",
-        hint: "Z = grayscale(rgb)·scale_z + offset_z. 0 (default) gives a flat z = offset_z.",
+        hint: "How much the brightness lifts points along Z. 0 is flat.",
     },
     offset_z: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Offset Z",
-        hint: "Constant added to the Z output.",
+        hint: "Moves the pattern along Z.",
     },
     reset_z: #{
         value: true,
         caption: "Reset Z",
-        hint: "When on (default), the variation's Z replaces the running z with `dz`; when off, it adds `dz`.",
+        hint: "The pattern sets the height. Off, it adds to it.",
     },
 };
 

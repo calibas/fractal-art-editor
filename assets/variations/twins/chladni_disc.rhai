@@ -10,72 +10,72 @@ const PARAMS = #{
     n: #{
         value: 3, min: 0, max: 8,
         caption: "Diametric Lines",
-        hint: "Angular mode number of the first mode — its count of straight nodal lines through the center. 0 contributes pure concentric rings.",
+        hint: "How many straight lines cross the center in the first pattern. 0 gives rings only.",
     },
     m: #{
         value: 2, min: 1, max: 8,
         caption: "Radial Circles",
-        hint: "Radial mode number of the first mode — its count of nodal circles inside the plate (the rim is the m-th).",
+        hint: "How many rings the first pattern has, counting the rim.",
     },
     n2: #{
         value: 5, min: 0, max: 8,
         caption: "Diametric Lines 2",
-        hint: "Angular mode number of the second mode. The figure comes from the interference of the two modes — a single pure mode is always just spokes crossing rings; two modes with different symmetry bend the nodal set into the wavy flower and star figures of real plates.",
+        hint: "How many straight lines cross the center in the second pattern. Make it different from the first for flowers and stars.",
     },
     m2: #{
         value: 1, min: 1, max: 8,
         caption: "Radial Circles 2",
-        hint: "Radial mode number of the second mode.",
+        hint: "How many rings the second pattern has.",
     },
     a: #{
         value: 1.0, min: -2.0, max: 2.0,
         caption: "Mix A",
-        hint: "Amplitude of the first mode.",
+        hint: "How strong the first pattern is.",
     },
     b: #{
         value: 0.6, min: -2.0, max: 2.0,
         caption: "Mix B",
-        hint: "Amplitude of the second mode. 0 disables the interference (pure first mode); the a : b ratio morphs continuously between the two pure figures through every hybrid in between.",
+        hint: "How strong the second pattern is. 0 is off; in between, the two blend into new figures.",
     },
     radius: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Radius",
-        hint: "Plate radius: both modes place a nodal circle exactly at this distance, so the rim stays a node while the interior interferes. The ripple field continues beyond it.",
+        hint: "The plate's size. The pattern goes on beyond the rim.",
     },
     phase: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Phase",
-        hint: "Rotates the first mode's diametric-line pattern, in degrees.",
+        hint: "Turns the first pattern.",
     },
     phase2: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Phase 2",
-        hint: "Rotates the second mode independently — misaligning the two symmetry axes breaks mirror symmetry and gives spiral-flavored figures.",
+        hint: "Turns the second pattern on its own, which breaks the mirror symmetry and gives spirals.",
     },
     steps: #{
         value: 3, min: 1, max: 6,
         caption: "Steps",
-        hint: "Newton iterations toward the nodal set per call. 1 is soft and halo-like; 3+ lands points crisply on the figure.",
+        hint: "How crisp the lines are. 1 is soft, 3 or more is sharp.",
     },
     strength: #{
         value: 0.9, min: 0.0, max: 1.0,
         caption: "Strength",
-        hint: "Blend between the untouched input point (0) and the fully projected point (1).",
+        hint: "How firmly points snap to the lines. 0 leaves them alone, 1 is exact.",
     },
     jitter: #{
         value: 0.0, min: 0.0, max: 0.2,
         caption: "Jitter",
-        hint: "Isotropic random offset added after projection — a sand-grain look. 0 keeps the nodal curves razor thin.",
+        hint: "Scatters the points like grains of sand. 0 keeps the lines razor thin.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Distance", "Amplitude", "Mode Mix"],
         caption: "Color Mode",
-        hint: "Direct-color source, applied through the transform's Direct Color slider. Distance: palette position 1 on the nodal curves fading to 0 away from them (great at low Strength). Amplitude: colors the regions between curves by signed vibration phase — adjacent regions of a real plate vibrate in opposite phase. Mode Mix: colors along the figure by the two modes' signed push-pull balance (varies along the nodal curves, unlike a ratio which is constant on them).",
+        hint: "What colors the figure. Needs the transform's Direct Color above 0.\nDistance: How near a point is to a line. Good at low Strength.\nAmplitude: The areas between the lines, neighbors in opposite colors.\nMode Mix: The balance of the two patterns, changing along each line.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Color Scale",
-        hint: "Contrast for the direct-color modes: Distance falloff sharpness, Amplitude saturation. No effect when Color Mode is Off.",
+        hint: "How strong the contrast of the colors is.",
     },
 };
 

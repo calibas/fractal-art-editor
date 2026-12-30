@@ -16,52 +16,52 @@ const PARAMS = #{
     radius: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Radius",
-        hint: "Strip's central-circle radius.",
+        hint: "The size of the ring.",
     },
     width: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Width",
-        hint: "Strip width.",
+        hint: "How wide the strip is.",
     },
     twists: #{
         value: 1, min: -10, max: 10,
         caption: "Twists",
-        hint: "Number of half-twists in the strip (odd = Möbius topology, even = orientable ring).",
+        hint: "How many half twists the strip has. 1 is the Möbius strip.",
     },
     range_x: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Range X",
-        hint: "Range of the X input mapped onto the strip's circumference.",
+        hint: "How much of the picture's width goes around the strip.",
     },
     range_y: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Range Y",
-        hint: "Range of the Y input mapped onto the strip's width.",
+        hint: "How much of the picture's height goes across the strip.",
     },
     rotate_x: #{
         value: 0.0, min: -1.0, max: 1.0, free: true, type: "turns",
         caption: "Rotate X",
-        hint: "Rotation around the X axis.",
+        hint: "Turns the strip around the X axis.",
     },
     rotate_y: #{
         value: 0.0, min: -1.0, max: 1.0, free: true, type: "turns",
         caption: "Rotate Y",
-        hint: "Rotation around the Y axis.",
+        hint: "Turns the strip around the Y axis.",
     },
     modify_z: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Modify Z",
-        hint: "Z output scale factor. 0 disables Z output (only relevant in 3D mode).",
+        hint: "How far the pattern rises along Z. 0 keeps it flat. 3D only.",
     },
     width_mode: #{
         value: 0, choices: ["Wrap", "Clamp", "Hide", "Leave"],
         caption: "Width Mode",
-        hint: "Y out-of-range behavior. Leave passes the original point through unchanged.",
+        hint: "What happens to points beyond the strip's edges.\nWrap: They come in on the other side.\nClamp: They stay at the edge.\nHide: They are removed.\nLeave: They stay where they were.",
     },
     radial_mode: #{
         value: 0, choices: ["Wrap", "Clamp", "Hide", "Leave"],
         caption: "Radial Mode",
-        hint: "X out-of-range behavior.",
+        hint: "What happens to points beyond the strip's ends.\nWrap: They start over.\nClamp: They stay at the end.\nHide: They are removed.\nLeave: They stay where they were.",
     },
 };
 

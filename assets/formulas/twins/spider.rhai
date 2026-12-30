@@ -3,7 +3,7 @@
 // went. c is carried from pass to pass, which deep zoom follows too.
 
 const PARAMS = #{
-    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "The squared radius past which a pixel has escaped" },
+    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "How far a point may go before it has escaped. Raise it for smoother colors." },
 };
 
 const INFO = #{ title: "Spider", description: "Fractint's Spider: `z -> z^2 + c`, then c becomes half itself plus the new z, so the constant travels with the orbit.", center: complex(-0.4, 0.0), maxiter: 256 };

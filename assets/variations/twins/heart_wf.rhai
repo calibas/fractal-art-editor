@@ -10,27 +10,27 @@ const PARAMS = #{
     scale_x: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale X",
-        hint: "X output scale factor (multiplies the final X output).",
+        hint: "How wide the heart is.",
     },
     scale_t: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale T",
-        hint: "Unused in body — preserved as a parameter for cpp parity and preset compatibility.",
+        hint: "Does nothing. Kept so old flames load.",
     },
     shift_t: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Shift T",
-        hint: "T parameter offset subtracted from the `|a|/π · 60 · scale_r` expression.",
+        hint: "Where the heart's curve starts.",
     },
     scale_r_left: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale R Left",
-        hint: "Radial scale for the left half of the heart (input angle `a < 0`).",
+        hint: "The size of the heart's left half.",
     },
     scale_r_right: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale R Right",
-        hint: "Radial scale for the right half (input angle `a ≥ 0`).",
+        hint: "The size of the heart's right half.",
     },
 };
 

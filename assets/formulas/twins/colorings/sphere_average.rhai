@@ -11,27 +11,27 @@ const PARAMS = #{
     target_re: #{
         value: 0.0, min: -8.0, max: 8.0,
         caption: "Target (re)",
-        hint: "The sphere point distances are measured to, as a complex number. The origin and 1 are the usual choices; a point ON the attractor picks out where the orbit spends its time.",
+        hint: "The point the distance is taken to: its real part. 0 and 1 are good starts; one on the fractal shows where orbits linger.",
     },
     target_im: #{
         value: 0.0, min: -8.0, max: 8.0,
         caption: "Target (im)",
-        hint: "Imaginary part of the target point.",
+        hint: "The point the distance is taken to: its imaginary part.",
     },
     at_infinity: #{
         value: 0, choices: ["Origin", "Infinity (north pole)"],
         caption: "Target infinity",
-        hint: "Measure to the sphere's north pole instead: d = 2/sqrt(1+|z|^2). Infinity is an ordinary point in the chordal metric, so this is a legitimate target rather than a special case.",
+        hint: "Where the distance is taken to.\nOrigin: The target point.\nInfinity (north pole): Infinity, which is an ordinary point on the sphere.",
     },
     stride: #{
         value: 1.0, min: 1.0, max: 64.0,
         caption: "Iterate stride",
-        hint: "Average over every nth orbit point only, which shows the dynamics of f^n rather than f. 1 is the plain orbit.",
+        hint: "Averages only every nth step of the orbit. 1 uses them all.",
     },
     scale: #{
         value: 1.0, min: 0.01, max: 64.0,
         caption: "Scale",
-        hint: "Palette distance per unit of mean chordal distance. The metric is bounded by 2, so the whole useful range lands inside one palette turn at 1.0.",
+        hint: "How fast the palette moves with the average distance. At 1 the whole range fits in the palette once.",
     },
 };
 

@@ -13,22 +13,22 @@ const PARAMS = #{
     power: #{
         value: 3.0, min: -50.0, max: 50.0, free: true,
         caption: "Power",
-        hint: "Number of angular branches — `floor(rand · power)` picks the branch each iteration.",
+        hint: "How many branches there are.",
     },
     dist: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Distance",
-        hint: "Radial-power exponent — output magnitude is `r^(dist/power)`.",
+        hint: "How the distance from the center is stretched.",
     },
     x_distort: #{
         value: -0.5, min: -10.0, max: 10.0, free: true,
         caption: "X distort",
-        hint: "X-axis pre-rotation distortion (multiplier on X before angle computation, offset by +1).",
+        hint: "Stretches the picture along X before it turns.",
     },
     y_distort: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Y distort",
-        hint: "Y-axis pre-rotation distortion (offset by +1).",
+        hint: "Stretches the picture along Y before it turns.",
     },
 };
 

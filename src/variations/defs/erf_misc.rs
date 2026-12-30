@@ -203,7 +203,7 @@ pub static D_SPHERICAL: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("d_spher_weight", "D Spher Weight", unlimited_float, 0.5, 0.0, 1.0, "Probability of applying the spherical inversion (vs linear pass-through)."),
+        param!("d_spher_weight", "D Spher Weight", unlimited_float, 0.5, 0.0, 1.0, "How many points are turned inside out first."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -448,10 +448,10 @@ pub static CURVE: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("xamp", "X Amp", unlimited_float, 0.25, -10.0, 10.0, "X-axis gaussian bump amplitude."),
-        param!("yamp", "Y Amp", unlimited_float, 0.5, -10.0, 10.0, "Y-axis gaussian bump amplitude."),
-        param!("xlength", "X Length", unlimited_float, 1.0, -10.0, 10.0, "X-axis gaussian width — the Y-direction decay scale of the X bump."),
-        param!("ylength", "Y Length", unlimited_float, 1.0, -10.0, 10.0, "Y-axis gaussian width — the X-direction decay scale of the Y bump."),
+        param!("xamp", "X Amp", unlimited_float, 0.25, -10.0, 10.0, "How high the bump along X is."),
+        param!("yamp", "Y Amp", unlimited_float, 0.5, -10.0, 10.0, "How high the bump along Y is."),
+        param!("xlength", "X Length", unlimited_float, 1.0, -10.0, 10.0, "The width of the bump along X."),
+        param!("ylength", "Y Length", unlimited_float, 1.0, -10.0, 10.0, "The width of the bump along Y."),
     ],
     // 2 derived values at slots 4..6:
     //   4: pc_xlen = max(xlength², 1e-20)
@@ -523,17 +523,17 @@ pub static ELLIPTIC2: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::NeedsTransform],
     parameters: &[
-        param!("a1", "A1", unlimited_float, 1.0, -10.0, 10.0, "Constant offset added to `x² + y²` in the elliptic-radius formula."),
-        param!("a2", "A2", unlimited_float, 1.0, -10.0, 10.0, "Scale on the `atan2` argument `a = (x/xmax) · a2`."),
-        param!("a3", "A3", unlimited_float, 0.0, -10.0, 10.0, "Phase shift on the X output (scaled by −π/2)."),
-        param!("b1", "B1", unlimited_float, 2.0, -10.0, 10.0, "Multiplier on x in the xmax sqrt-difference."),
-        param!("b2", "B2", unlimited_float, 1.0, -10.0, 10.0, "Scale on `sqrt(d − a²)` in the b term."),
-        param!("c", "C", unlimited_float, 0.5, -10.0, 10.0, "Overall scale on xmax."),
-        param!("d", "D", unlimited_float, 1.0, -10.0, 10.0, "Constant in the `sqrt(d − a²)` term."),
-        param!("e", "E", unlimited_float, 0.5, 0.0, 1.0, "Probability threshold for the Y output sign."),
-        param!("f", "F", unlimited_float, 1.0, -10.0, 10.0, "Sqrt offset for the positive-Y branch (`sqrt(xmax − f)`)."),
-        param!("g", "G", unlimited_float, 1.0, -10.0, 10.0, "Sqrt offset for the negative-Y branch (`sqrt(xmax − g)`)."),
-        param!("h", "H", unlimited_float, 2.0, -10.0, 10.0, "V-multiplier — output is scaled by `v = w · h / π`."),
+        param!("a1", "A1", unlimited_float, 1.0, -10.0, 10.0, "Changes the middle of the pattern."),
+        param!("a2", "A2", unlimited_float, 1.0, -10.0, 10.0, "How far points turn."),
+        param!("a3", "A3", unlimited_float, 0.0, -10.0, 10.0, "Shifts the turning along X, in quarter turns."),
+        param!("b1", "B1", unlimited_float, 2.0, -10.0, 10.0, "How strongly X pulls the pattern apart."),
+        param!("b2", "B2", unlimited_float, 1.0, -10.0, 10.0, "How strongly points are pushed up and down."),
+        param!("c", "C", unlimited_float, 0.5, -10.0, 10.0, "How wide the picture is."),
+        param!("d", "D", unlimited_float, 1.0, -10.0, 10.0, "How far points are pushed at the least."),
+        param!("e", "E", unlimited_float, 0.5, 0.0, 1.0, "How many points go to the upper half."),
+        param!("f", "F", unlimited_float, 1.0, -10.0, 10.0, "Moves the edge of the upper half."),
+        param!("g", "G", unlimited_float, 1.0, -10.0, 10.0, "Moves the edge of the lower half."),
+        param!("h", "H", unlimited_float, 2.0, -10.0, 10.0, "Scales the result."),
     ],
     // 1 derived value at slot 11: _v_div_w = h / π  (so body computes
     // `_v = w · _v_div_w`)

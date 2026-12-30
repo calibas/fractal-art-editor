@@ -16,27 +16,27 @@ const PARAMS = #{
     cellsize: #{
         value: 1.0, min: 0.01, max: 10.0, free: true,
         caption: "Cell Size",
-        hint: "Side length of the underlying square Voronoi grid. Smaller cells = finer detail but more visible aliasing. Values near 0 cause an early-return (no contribution) since 'an infinite number of invisible cells? No thanks!' (per the cpp).",
+        hint: "How large the cells are. Smaller gives finer detail; 0 turns the effect off.",
     },
     power: #{
         value: 0.2, min: -10.0, max: 10.0, free: true,
         caption: "Power",
-        hint: "Exponent on the cell inside-ness `L` before re-applying. Values < 1 push the warp toward the cell boundary (bubble-like); > 1 push toward the centers (mosaic). Negative values invert.",
+        hint: "How points move inside a cell. Below 1 pushes them to the edges like bubbles, above 1 to the middles like a mosaic.",
     },
     distort: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Distort",
-        hint: "Strength of the simplex-noise perturbation applied to cell centers. 0 = perfect square grid; non-zero displaces each cell center by `distort * simplex_noise_3d(...)` in both axes.",
+        hint: "How irregular the cells are. 0 is a perfect square grid.",
     },
     scale: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Multiplier applied after the `pow(L, power)` warp. Combines with `power` to control the overall cell-radius distribution.",
+        hint: "How large the pattern in each cell is.",
     },
     z: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "Z",
-        hint: "Z-slice through the noise field used to perturb cell centers. Animating this gives a flowing 'living' effect to the cell layout.",
+        hint: "Reshapes the cells. Animate it for a living, flowing pattern.",
     },
 };
 

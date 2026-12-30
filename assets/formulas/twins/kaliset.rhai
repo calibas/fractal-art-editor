@@ -6,7 +6,7 @@ const PARAMS = #{
     plus_c: #{
         value: 0,
         caption: "Add c (instead of subtract)",
-        hint: "0: z <- |z|/<z,z> - c (classic). 1: the + c branch.",
+        hint: "Subtracts or adds c. Subtract is the classic.",
         choices: ["Subtract c (classic)", "Add c"],
     },
 };

@@ -11,12 +11,12 @@
 // the orbit divided by Size, so its settings carry from map to map.
 
 const PARAMS = #{
-    a: #{ value: -0.966918, caption: "a", hint: "The frequency of y's sines" },
-    b: #{ value: 2.879879, caption: "b", hint: "The frequency of x's sines" },
-    c: #{ value: 0.765145, caption: "c", hint: "How much sin(b x) adds to x" },
-    d: #{ value: 0.744728, caption: "d", hint: "How much sin(a y) adds to y" },
-    size: #{ value: 0.75, min: 0.0, caption: "Size", hint: "The length the coloring reads as 1: the orbit, in the map's units, is divided by it before the coloring sees it" },
-    radius: #{ value: 1000.0, min: 0.0, caption: "Radius", hint: "An orbit that goes this far from the origin stops" },
+    a: #{ value: -0.966918, caption: "a", hint: "How closely the folds are packed along Y." },
+    b: #{ value: 2.879879, caption: "b", hint: "How closely the folds are packed along X." },
+    c: #{ value: 0.765145, caption: "c", hint: "How strongly points are pushed along X." },
+    d: #{ value: 0.744728, caption: "d", hint: "How strongly points are pushed along Y." },
+    size: #{ value: 0.75, min: 0.0, caption: "Size", hint: "The size the coloring counts as 1. Raise it when the colors are all at one end." },
+    radius: #{ value: 1000.0, min: 0.0, caption: "Radius", hint: "How far a point may go before it is dropped." },
 };
 
 const INFO = #{

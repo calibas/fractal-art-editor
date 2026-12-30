@@ -12,17 +12,17 @@ const PARAMS = #{
     xpow: #{
         value: 3.0, min: -10.0, max: 10.0, free: true,
         caption: "X Power",
-        hint: "Exponent applied to `cos(x)·cos(y)` in the X output.",
+        hint: "How square or pinched the shape is along X. 1 is round.",
     },
     ypow: #{
         value: 3.0, min: -10.0, max: 10.0, free: true,
         caption: "Y Power",
-        hint: "Exponent applied to `sin(x)·cos(y)` in the Y output.",
+        hint: "How square or pinched the shape is along Y. 1 is round.",
     },
     zpow: #{
         value: 3.0, min: -10.0, max: 10.0, free: true,
         caption: "Z Power",
-        hint: "Exponent applied to `sin(y)` in the Z output.",
+        hint: "How square or pinched the shape is along Z. 1 is round.",
     },
 };
 

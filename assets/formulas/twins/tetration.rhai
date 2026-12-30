@@ -4,7 +4,7 @@
 // deep zoom derives (a power whose exponent varies has no form).
 
 const PARAMS = #{
-    bailout: #{ value: 50.0, min: 1.0, caption: "Bailout", hint: "The real part past which a pixel has escaped" },
+    bailout: #{ value: 50.0, min: 1.0, caption: "Bailout", hint: "How far right a point may go before it has escaped." },
 };
 
 const INFO = #{ title: "Tetration", description: "Tetration, `z -> c^z` (as `e^(z ln c)`). On the parameter plane the orbit starts at c; it escapes when Re z passes the bailout.", center: complex(0.0, 0.0), maxiter: 128 };

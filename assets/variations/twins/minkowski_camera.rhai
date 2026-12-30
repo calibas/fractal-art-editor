@@ -13,67 +13,67 @@ const PARAMS = #{
     w_mode: #{
         value: 0, choices: ["Drop W", "W to Z", "Time Perspective", "Retarded", "Interval Radial"],
         caption: "W Fold",
-        hint: "How the 4D spacetime point folds into the 3D plot. Drop W: orthographic spatial slice. W to Z: stack time along z (z += Strength*w) — causal structure becomes height. Time Perspective: divide space by (1 - Strength*w), the time-axis analogue of the perspective divide — future magnifies, past recedes. Retarded: light-arrival view, radius r + Strength*w (Strength 1 = the physical backward light cone; negative radii fold through the origin). Interval Radial: radius = sqrt(|interval|) — the light cone collapses to the origin, causal shells become spheres.",
+        hint: "What time does to the picture.\nDrop W: Nothing: a single moment.\nW to Z: Later is higher.\nTime Perspective: Later is larger.\nRetarded: What light would show, near things later than far ones.\nInterval Radial: Curves of equal interval become spheres.",
     },
     tx: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "Translate X",
-        hint: "Observer position x (subtracted before rotation/boost).",
+        hint: "Moves the camera along X.",
     },
     ty: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "Translate Y",
-        hint: "Observer position y.",
+        hint: "Moves the camera along Y.",
     },
     tz: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "Translate Z",
-        hint: "Observer position z (3D).",
+        hint: "Moves the camera along Z. 3D only.",
     },
     tw: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "Translate W",
-        hint: "Observer position in TIME — slides which 'now' the camera sits at; with Retarded or Time Perspective folding this scrubs through the content's causal history.",
+        hint: "Moves the camera through time. Good to animate with Retarded or Time Perspective.",
     },
     rot_x: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Rotate X",
-        hint: "Spatial rotation about x (3D).",
+        hint: "Turns the scene around the X axis. 3D only.",
     },
     rot_y: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Rotate Y",
-        hint: "Spatial rotation about y (3D).",
+        hint: "Turns the scene around the Y axis. 3D only.",
     },
     rot_z: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Rotate Z",
-        hint: "Spatial rotation about z.",
+        hint: "Turns the scene around the Z axis.",
     },
     bx: #{
         value: 0.0, min: -3.0, max: 3.0,
         caption: "Boost X",
-        hint: "Observer velocity: rapidity vector x component. Speed = tanh of the vector's length; direction = the vector. A moving camera sees relativistic aberration — content crowds toward the direction of motion. In 2D this is the boost along x.",
+        hint: "How fast the camera moves along X. Close to the speed of light, everything crowds toward where it is going.",
     },
     by: #{
         value: 0.0, min: -3.0, max: 3.0,
         caption: "Boost Y",
-        hint: "Rapidity vector y component.",
+        hint: "How fast the camera moves along Y.",
     },
     bz: #{
         value: 0.0, min: -3.0, max: 3.0,
         caption: "Boost Z",
-        hint: "Rapidity vector z component (3D).",
+        hint: "How fast the camera moves along Z. 3D only.",
     },
     strength: #{
         value: 1.0, min: -4.0, max: 4.0,
         caption: "Strength",
-        hint: "Intensity of the selected W Fold (W to Z stack height, Time Perspective strength, Retarded light-delay factor).",
+        hint: "How strongly time changes the picture, in the way W Fold says.",
     },
     size: #{
         value: 1.0, min: 0.05, max: 4.0,
         caption: "Size",
-        hint: "Output scale.",
+        hint: "The size of the picture.",
     },
 };
 

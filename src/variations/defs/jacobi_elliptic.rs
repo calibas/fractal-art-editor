@@ -48,7 +48,7 @@ pub static JAC_SN: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("jac_sn_k", "K", unlimited_float, 0.5, -1.0, 1.0, "Elliptic modulus k. Ranges over [−1, 1]; 0 reduces to circular trig, ±1 reduces to hyperbolic."),
+        param!("jac_sn_k", "K", unlimited_float, 0.5, -1.0, 1.0, "Changes the shape of the waves. 0 gives plain ones; toward 1 or −1 they spread out into single bumps."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -253,7 +253,7 @@ pub static JAC_CN: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("jac_cn_k", "K", unlimited_float, 0.5, -1.0, 1.0, "Elliptic modulus k. Ranges over [−1, 1]; 0 reduces to circular trig, ±1 reduces to hyperbolic."),
+        param!("jac_cn_k", "K", unlimited_float, 0.5, -1.0, 1.0, "Changes the shape of the waves. 0 gives plain ones; toward 1 or −1 they spread out into single bumps."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -458,7 +458,7 @@ pub static JAC_DN: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("jac_dn_k", "K", unlimited_float, 0.5, -1.0, 1.0, "Elliptic modulus k. Ranges over [−1, 1]; 0 reduces to circular trig, ±1 reduces to hyperbolic."),
+        param!("jac_dn_k", "K", unlimited_float, 0.5, -1.0, 1.0, "Changes the shape of the waves. 0 gives plain ones; toward 1 or −1 they spread out into single bumps."),
     ],
     init_param_count: 0,
     wgsl_init: None,

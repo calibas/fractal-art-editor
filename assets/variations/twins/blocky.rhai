@@ -11,17 +11,17 @@ const PARAMS = #{
     x: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X",
-        hint: "X-axis scaling on the arctan output.",
+        hint: "How wide the picture is.",
     },
     y: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y",
-        hint: "Y-axis scaling on the arctan output.",
+        hint: "How tall the picture is.",
     },
     mp: #{
         value: 4.0, min: 0.1, max: 20.0, free: true,
         caption: "MP",
-        hint: "Block size — smaller values produce more, finer blocks.",
+        hint: "How large the blocks are. Smaller makes more of them.",
     },
 };
 

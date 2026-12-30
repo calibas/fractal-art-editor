@@ -13,12 +13,12 @@ const PARAMS = #{
     scatter_area: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "Scatter Area",
-        hint: "Random scatter amount applied to points outside the triangle. Clamped to `[-1, 1]` internally.",
+        hint: "How far points outside the triangle are scattered.",
     },
     zero_edges: #{
         value: false,
         caption: "Zero Edges",
-        hint: "When on, out-of-triangle points collapse to the origin. When off, they scatter by `scatter_area`.",
+        hint: "Gathers points outside the triangle at the center. Off, they are scattered.",
     },
 };
 

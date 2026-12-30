@@ -17,77 +17,77 @@ const PARAMS = #{
     knumer: #{
         value: 3.0, min: -50.0, max: 50.0, free: true,
         caption: "K Numer",
-        hint: "Rose-curve `k = knumer/kdenom` numerator. Integer `k` produces `k` petals (even) or `2k` petals (odd); rational `k` produces nested petal patterns with `cycles_to_close = kdenom` cycles.",
+        hint: "With K Denominator, how many petals the rose has. Fractions give petals within petals.",
     },
     kdenom: #{
         value: 4.0, min: -50.0, max: 50.0, free: true,
         caption: "K Denom",
-        hint: "Rose-curve `k = knumer/kdenom` denominator.",
+        hint: "With K Numerator, how many petals the rose has.",
     },
     radial_offset: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Radial Offset",
-        hint: "Additive offset to the radial formula: `r = cos(k·θ) + radial_offset`. Non-zero values create an inner loop or distort the petals away from the origin.",
+        hint: "Pushes the whole rose outward, which can add inner loops.",
     },
     inner_mode: #{
         value: 1, choices: ["On Curve", "Radial Stretch", "Mirror Blend", "Mirror Add", "Half + Offset", "Hide", "Pass Through"],
         caption: "Inner Mode",
-        hint: "Behavior for points inside the rose curve (`|rin| ≤ |r|`).",
+        hint: "What happens to points inside the rose. The first five move them by Inner Spread; Pass Through leaves them, Hide removes them.",
     },
     outer_mode: #{
         value: 1, choices: ["On Curve", "Radial Stretch", "Mirror Blend", "Mirror Add", "Half + Offset", "Pass Through", "Hide"],
         caption: "Outer Mode",
-        hint: "Behavior for points outside the rose curve (`|rin| > |r|`). Modes 0-4 mirror the spread formulas of `inner_mode` (using `outer_spread` instead). The mask modes (Pass Through / Hide) have the opposite ordering from `inner_mode` — each label describes what happens at *this* side, so the underlying inversion is invisible to the user.",
+        hint: "What happens to points outside the rose. The first five move them by Outer Spread; Pass Through leaves them, Hide removes them.",
     },
     inner_spread: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Inner Spread",
-        hint: "Spread amplitude for inner modes 1-4. Scales how strongly the input position influences the displacement from the rose curve.",
+        hint: "How far points inside the rose go.",
     },
     outer_spread: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Outer Spread",
-        hint: "Spread amplitude for outer modes 1-4.",
+        hint: "How far points outside the rose go.",
     },
     inner_spread_ratio: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Inner Spread Ratio",
-        hint: "X/Y asymmetry for the inner spread. 1.0 = symmetric; other values stretch the spread along X relative to Y.",
+        hint: "How much farther points inside go along X than along Y.",
     },
     outer_spread_ratio: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Outer Spread Ratio",
-        hint: "X/Y asymmetry for the outer spread.",
+        hint: "How much farther points outside go along X than along Y.",
     },
     spread_split: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Spread Split",
-        hint: "Scale factor for the input-radius comparison: `rin = spread_split · |p|`. Larger values make the curve appear smaller (more inputs classify as outside).",
+        hint: "Where inside ends and outside begins. Larger counts more points as outside.",
     },
     cycles: #{
         value: 0.0, min: 0.0, max: 100.0, free: true,
         caption: "Cycles",
-        hint: "Number of θ cycles to traverse per iteration. 0 = auto-compute as `cycles_to_close × metacycles`; non-zero overrides the auto-compute.",
+        hint: "How many times the curve goes around. 0 finds the number that closes it.",
     },
     cycle_offset: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Cycle Offset",
-        hint: "Phase offset for θ in fractions of 2π. Rotates the rose orientation.",
+        hint: "Turns the rose, in full turns.",
     },
     metacycle_expansion: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Metacycle Expansion",
-        hint: "Per-metacycle radial expansion factor. Non-zero values cause the rose amplitude to grow linearly across subsequent metacycles, creating spiral patterns.",
+        hint: "How much larger the rose gets with each round. It gives spirals when Metacycles is above 1.",
     },
     metacycles: #{
         value: 1.0, min: 0.0, max: 100.0, free: true,
         caption: "Metacycles",
-        hint: "Number of metacycles when `cycles == 0`. Each metacycle is one `cycles_to_close` worth of θ.",
+        hint: "How many times the whole rose is drawn. For Cycles at 0.",
     },
     fill: #{
         value: 0.0, min: 0.0, max: 1.0, free: true,
         caption: "Fill",
-        hint: "Random radial jitter amplitude. Adds `fill · (rng - 0.5)` to `r` per iteration, filling in the rose shape with noise.",
+        hint: "Fills the rose with scattered points. 0 draws the line only.",
     },
 };
 

@@ -13,23 +13,23 @@
 const PARAMS = #{
     feed_a: #{
         value: 1.0, min: 0.1, max: 3.0, caption: "A",
-        hint: "Constant supply of X. The fixed point sits at X = A.",
+        hint: "How much of the first material is supplied.",
     },
     feed_b: #{
         value: 3.0, min: 0.1, max: 20.0, caption: "B",
-        hint: "Drives the instability. Above 1 + A² the uniform state oscillates; with unequal diffusion it forms stationary spots instead.",
+        hint: "How strongly the reaction is driven. Low gives still spots; above 1 + A² everything pulses.",
     },
     diffusion_x: #{
         value: 1.0, min: 0.0, max: 100.0, caption: "Diffusion X",
-        hint: "Spread of the activator.",
+        hint: "How far the activator spreads.",
     },
     diffusion_y: #{
         value: 8.0, min: 0.0, max: 400.0, caption: "Diffusion Y",
-        hint: "Spread of the inhibitor. It must exceed X's for a Turing pattern; equal rates give bulk oscillation and no structure.",
+        hint: "How far the inhibitor spreads. Keep it above the activator's, or no pattern forms.",
     },
     stencil: #{
         value: 0, choices: ["9-point (Sims)", "5-point"], caption: "Laplacian",
-        hint: "The 9-point Sims stencil (this model's own) or the plain 5-point one the coupled-layer papers use. Two Brusselator layers on the 5-point stencil under a cubic coupling are the two-layer Brusselator model.",
+        hint: "How a cell reads its neighbors. 9-point gives rounder patterns; 5-point matches the two-layer Brusselator papers.",
     },
 };
 const INFO = #{

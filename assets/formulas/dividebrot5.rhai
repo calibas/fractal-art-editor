@@ -9,8 +9,8 @@
 // first pass); a tiny 1e-20 joins b, as there.
 
 const PARAMS = #{
-    a: #{ value: 2.0, caption: "a", hint: "The power, as 2 - a cut to a whole number, that z^2 is divided by" },
-    b: #{ value: 0.0, caption: "b", hint: "Added to the power before dividing" },
+    a: #{ value: 2.0, caption: "a", hint: "Changes the power that the formula divides by." },
+    b: #{ value: 0.0, caption: "b", hint: "Changes the power a little more." },
 };
 
 const INFO = #{ title: "DivideBrot5", center: complex(-0.5, 0.0), magn: 1.3333333333333333, maxiter: 150 };

@@ -11,27 +11,27 @@ const PARAMS = #{
     axis: #{
         value: 0, choices: ["X", "Y", "Z"],
         caption: "Axis",
-        hint: "Axis of symmetry to mirror across. Z is 3D-only.",
+        hint: "Which axis to mirror along. Z is for 3D only.",
     },
     centre_x: #{
         value: 0.25, min: -10.0, max: 10.0, free: true,
         caption: "Center X",
-        hint: "X coordinate of the symmetry plane center.",
+        hint: "Moves the mirror along X.",
     },
     centre_y: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Center Y",
-        hint: "Y coordinate of the symmetry plane center.",
+        hint: "Moves the mirror along Y.",
     },
     centre_z: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Center Z",
-        hint: "Z coordinate of the symmetry plane center (3D only).",
+        hint: "Moves the mirror along Z. 3D only.",
     },
     rotation: #{
         value: 30.0, min: -360.0, max: 360.0, free: true, type: "angle",
         caption: "Rotation",
-        hint: "Post-mirror rotation angle, in degrees. Full circle = 360. Init precomputes `sin/cos(rotation · 2π/180 / 2)`.",
+        hint: "Turns the mirrored copy.",
     },
 };
 

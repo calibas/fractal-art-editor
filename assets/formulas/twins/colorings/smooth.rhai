@@ -7,7 +7,7 @@ const PARAMS = #{
     scale: #{
         value: 0.05, min: 0.000001, max: 1.0, exponential: true,
         caption: "Scale",
-        hint: "Palette distance per iteration. Smaller = broader gradient. Deep views need very small values -- the slider reaches 1e-6.",
+        hint: "How fast the palette moves with each iteration. Smaller gives a broader gradient; deep zooms need very small values.",
     },
 };
 

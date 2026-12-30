@@ -10,12 +10,12 @@ const PARAMS = #{
     x: #{
         value: 1.0, min: 0.01, max: 5.0, free: true,
         caption: "X",
-        hint: "Width of each rectangular tile.",
+        hint: "How wide the tiles are.",
     },
     y: #{
         value: 1.0, min: 0.01, max: 5.0, free: true,
         caption: "Y",
-        hint: "Height of each rectangular tile.",
+        hint: "How tall the tiles are.",
     },
 };
 

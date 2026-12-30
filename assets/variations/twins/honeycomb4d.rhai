@@ -10,67 +10,67 @@ const PARAMS = #{
     p: #{
         value: 5, min: 2, max: 12,
         caption: "P",
-        hint: "First Schläfli number. Compact hyperbolic H⁴ honeycombs: {5,3,3,4}, {5,3,3,5}, {4,3,3,5}, {3,3,3,5}, {5,3,3,3}; {4,3,3,4} is the Euclidean tesseractic honeycomb. Other combinations degrade to spherical/Euclidean/non-discrete kaleidoscopes.",
+        hint: "How many sides each face has. P, Q, R, S as 5-3-3-3, 5-3-3-4, 5-3-3-5, 4-3-3-5 and 3-3-3-5 give true honeycombs.",
     },
     q: #{
         value: 3, min: 2, max: 12,
         caption: "Q",
-        hint: "Second Schläfli number ({p,q,r} is the 4-polytope cell).",
+        hint: "How many faces meet at each corner of a cell. See P for the combinations that give true honeycombs.",
     },
     r: #{
         value: 3, min: 2, max: 12,
         caption: "R",
-        hint: "Third Schläfli number (4D). In 2D render mode this is the third triangle angle — (p,q,r) becomes the general Fuchsian triangle group; r = 2 gives the {p,q} tiling.",
+        hint: "How many cells meet around each edge. In 2D, 2 gives plain tiles and more gives triangle patterns.",
     },
     s: #{
         value: 4, min: 2, max: 12,
         caption: "S",
-        hint: "Fourth Schläfli number: cells around each 2-face.",
+        hint: "How many cells meet around each face. See P for the combinations that give true honeycombs.",
     },
     size: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Size",
-        hint: "Radius of the 4-ball model in world units.",
+        hint: "The size of the ball.",
     },
     steps: #{
         value: 2, min: 1, max: 8,
         caption: "Steps",
-        hint: "Random mirror reflections per call (5 mirrors).",
+        hint: "How many reflections each point goes through. More shows finer detail near the edge.",
     },
     projection: #{
         value: 0, choices: ["Poincaré", "Beltrami–Klein", "Half-Space"],
         caption: "Projection",
-        hint: "Model of H⁴ for the plotted (and fed-forward) 4-ball point; the xyz shadow is plotted and the 4th ball coordinate rides the per-thread w register. Half-Space uses the 4th coordinate as the height above the floor hyperplane.",
+        hint: "How the endless space is shown, as a shadow of four dimensions.\nPoincaré: In a ball, cells shrinking toward its edge.\nBeltrami–Klein: In a ball, with straight, flat walls.\nHalf-Space: Above a floor in the fourth dimension.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Mirror", "Depth", "Steps"],
         caption: "Color Mode",
-        hint: "Direct-color source. Mirror: each of the 5 orthoscheme mirrors has its own palette position, blended through the persistent color register at Color Speed. Depth: output z. Steps: palette cycles with the walk depth since the last reseed (wraps, so deep levels stay distinct).",
+        hint: "What colors the honeycomb. Needs the transform's Direct Color above 0.\nMirror: Every mirror has its own color, mixed at Color Speed.\nDepth: The position along Z.\nSteps: How far from the start a cell is, repeating the palette.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 8.0,
         caption: "Color Scale",
-        hint: "Palette-index multiplier for the color modes.",
+        hint: "How far apart the colors are.",
     },
     color_speed: #{
         value: 0.5, min: 0.0, max: 1.0,
         caption: "Color Speed",
-        hint: "Mirror mode: pull strength toward each mirror's palette position. Steps mode: palette advance per reflection (cyclic — wraps instead of saturating).",
+        hint: "How fast the colors change: for Mirror, how quickly they mix; for Steps, how far the palette moves with each reflection.",
     },
     seed: #{
         value: 2, choices: ["Input", "Vertices", "Edges", "Faces"],
         caption: "Seed",
-        hint: "What the walk stamps through the honeycomb: the incoming flame measure, the vertex orbit, the edge skeleton, or flag-fragment faces (see honeycomb — same semantics, one dimension up).",
+        hint: "What is repeated through the honeycomb.\nInput: The flame itself.\nVertices: A dot at each corner.\nEdges: The frame.\nFaces: The cells' walls.",
     },
     thickness: #{
         value: 0.01, min: 0.0, max: 2.0,
         caption: "Thickness",
-        hint: "Seed modes: geodesic tangent-space offset by exact hyperbolic distance — balls / tubes / slabs with uniform hyperbolic radius (see honeycomb).",
+        hint: "Turns dots into balls, edges into tubes and faces into slabs. Not for Input.",
     },
     variant: #{
         value: 0, choices: ["Normal", "Rectified", "Truncated", "Bitruncated", "Cantellated", "Cantitruncated", "Runcitruncated", "Runcicantellated", "Omnitruncated"],
         caption: "Variant",
-        hint: "Wythoff variant: ring mask over the first four Coxeter nodes (the fifth stays unringed). Same construction as honeycomb, one dimension up.",
+        hint: "How the honeycomb's corners and edges are cut. Normal leaves it plain; Omnitruncated cuts the most. Not for Input.",
     },
 };
 

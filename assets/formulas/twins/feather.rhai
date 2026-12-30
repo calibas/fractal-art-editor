@@ -3,8 +3,8 @@
 // is at least 1, so it never vanishes.
 
 const PARAMS = #{
-    power: #{ value: 3.0, min: 2.0, max: 8.0, caption: "Power", hint: "Exponent p in the numerator z^p. The classic feather uses 3." },
-    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "The squared radius past which a pixel has escaped" },
+    power: #{ value: 3.0, min: 2.0, max: 8.0, caption: "Power", hint: "The power in the formula. The classic feather uses 3." },
+    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "How far a point may go before it has escaped. Raise it for smoother colors." },
 };
 
 const INFO = #{ title: "Feather", description: "`z -> z^p / (1 + x^2 - i y^2) + c`, x and y the parts of z; the denominator's real part is never below 1.", center: complex(-0.35, 0.0), maxiter: 256 };

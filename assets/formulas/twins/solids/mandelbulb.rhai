@@ -12,31 +12,31 @@
 
 const PARAMS = #{
     // The template's, declared to keep the built-in's defaults.
-    levels: #{ value: 12.0, min: 1.0, max: 64.0, caption: "Iterations", hint: "How many powers before calling the point part of the set." },
-    steps: #{ value: 160.0, min: 4.0, max: 512.0, caption: "March Steps", hint: "How many times a ray may step before giving up." },
+    levels: #{ value: 12.0, min: 1.0, max: 64.0, caption: "Iterations", hint: "How finely the solid is resolved. Raise it for more detail." },
+    steps: #{ value: 160.0, min: 4.0, max: 512.0, caption: "March Steps", hint: "How many steps a ray may take. Raise it when holes appear in surfaces seen edge-on." },
     power: #{
         value: 8.0, min: 2.0, max: 16.0,
         caption: "Power",
-        hint: "The n in White and Nylander's power: 8 is the bulb everyone knows, 2 the quadratic one.",
+        hint: "The power in the formula. 8 is the classic bulb; 2 is smooth with few bumps.",
     },
     mode: #{
         value: 0,
         caption: "Mode",
-        hint: "The Mandelbulb adds the point itself each iteration; its Julia adds the constant below, the same for every point.",
+        hint: "What is added in each step.\nMandelbulb: The point itself.\nJulia: The numbers below, the same everywhere.",
         choices: ["Mandelbulb", "Julia"],
     },
-    cx: #{ value: 0.0, min: -2.0, max: 2.0, caption: "Julia X", hint: "The Julia constant's x." },
-    cy: #{ value: 0.0, min: -2.0, max: 2.0, caption: "Julia Y", hint: "The Julia constant's y." },
-    cz: #{ value: 0.0, min: -2.0, max: 2.0, caption: "Julia Z", hint: "The Julia constant's z." },
+    cx: #{ value: 0.0, min: -2.0, max: 2.0, caption: "Julia X", hint: "Reshapes the Julia solid along X." },
+    cy: #{ value: 0.0, min: -2.0, max: 2.0, caption: "Julia Y", hint: "Reshapes the Julia solid along Y." },
+    cz: #{ value: 0.0, min: -2.0, max: 2.0, caption: "Julia Z", hint: "Reshapes the Julia solid along Z." },
     colour_depth: #{
         value: 3.0, min: 1.0, max: 12.0,
         caption: "Color Depth",
-        hint: "How many of the first iterations the colorings read: the orbit trap's closest approach, the level's stretch and the address. The surface is drawn a pixel from the set, and past a few iterations that pixel decides the orbit, so deeper colors change with the camera. Raise it when zoomed in.",
+        hint: "How many of the first iterations set the color. Raise it when zoomed in; too high, and colors change with the camera.",
     },
     step_factor: #{
         value: 1.0, min: 0.25, max: 1.0,
         caption: "Step Factor",
-        hint: "Scales the distance the march steps by. The bulb's estimate is not a bound: beside thin parts it was measured at 1.7 times the true distance, so a ray can step past a hair. Lower it if thin parts break up, at the cost of more steps.",
+        hint: "How boldly a ray steps toward the surface. Lower it when thin parts break up; it renders more slowly.",
     },
 };
 

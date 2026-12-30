@@ -12,17 +12,17 @@ const PARAMS = #{
     offset: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Offset",
-        hint: "Offset added to the projected coordinate before computing color.",
+        hint: "Moves the colors.",
     },
     angle: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Angle",
-        hint: "Rotation angle (degrees) for the projection axis.",
+        hint: "Turns the direction the colors run in.",
     },
     scale: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Scaling factor on the projection — larger compresses the color gradient, smaller stretches it.",
+        hint: "How tightly the colors are packed. Larger squeezes the gradient, smaller stretches it.",
     },
 };
 

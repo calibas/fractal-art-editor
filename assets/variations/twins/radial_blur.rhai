@@ -22,7 +22,7 @@ const PARAMS = #{
     angle: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Angle",
-        hint: "Spin/zoom balance. 0 degrees = pure zoom blur, 180 degrees = pure rotational blur, 90 degrees = balanced mix.",
+        hint: "Mixes zooming with spinning. 0° only zooms, 180° only spins, 90° does both.",
     },
 };
 

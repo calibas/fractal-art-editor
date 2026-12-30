@@ -14,47 +14,47 @@ const PARAMS = #{
     xwidth: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "X Width",
-        hint: "Constant X offset added per quadrant (signed by the input's X sign).",
+        hint: "Pushes the left and right halves apart.",
     },
     ywidth: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Y Width",
-        hint: "Constant Y offset added per quadrant.",
+        hint: "Pushes the upper and lower halves apart.",
     },
     multx: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Mult X",
-        hint: "X-axis multiplier on the squared input before the pow.",
+        hint: "How strongly points are stretched along X.",
     },
     multy: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Mult Y",
-        hint: "Y-axis multiplier on the squared input before the pow.",
+        hint: "How strongly points are stretched along Y.",
     },
     xpower: #{
         value: 0.75, min: -10.0, max: 10.0, free: true,
         caption: "X Power",
-        hint: "X-axis power exponent (combined additively with `xypower`).",
+        hint: "How strongly points are bent along X.",
     },
     ypower: #{
         value: 0.75, min: -10.0, max: 10.0, free: true,
         caption: "Y Power",
-        hint: "Y-axis power exponent (combined additively with `xypower`).",
+        hint: "How strongly points are bent along Y.",
     },
     xypower: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "XY Power Add",
-        hint: "Additional power offset added to both `xpower` and `ypower`.",
+        hint: "Bends points a little more along both X and Y.",
     },
     logmode: #{
         value: false,
         caption: "Log Mode",
-        hint: "When on, use the log-base formula `pow(log_base(x²·mult + 3), …) − 1.33`. When off, plain `pow(x², …)`.",
+        hint: "Bends points more gently, through a logarithm.",
     },
     log_base: #{
         value: 2.71828, min: 0.01, max: 100.0, free: true,
         caption: "Log Base",
-        hint: "Log base used by the `logmode = 1` formula. Default ≈ e.",
+        hint: "The logarithm's base. Larger bends less. For Log Mode.",
     },
 };
 

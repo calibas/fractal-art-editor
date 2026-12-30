@@ -15,37 +15,37 @@ const PARAMS = #{
     maxiter: #{
         value: 25, min: 1, max: 100,
         caption: "Max Iter",
-        hint: "Number of rotation iterations (each rotates by `2π/maxiter`).",
+        hint: "How many positions there are around the center.",
     },
     sweetiter: #{
         value: 3, min: 0, max: 100,
         caption: "Sweet Iter",
-        hint: "Which iteration's position is used as the output when the toggle ends true.",
+        hint: "Which of those positions is used.",
     },
     altshapes: #{
         value: false,
         caption: "Alt Shapes",
-        hint: "When on, use the lemniscate/angle inner-shape family. When off, circle/square.",
+        hint: "Changes the inner shape from circles and squares to loops and slices.",
     },
     cutoff: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Cutoff",
-        hint: "Outer-region radius. Positive = circular cutoff; negative = square (Chebyshev) cutoff.",
+        hint: "How far the pattern reaches. Negative values make its edge square.",
     },
     radius: #{
         value: 0.4, min: -10.0, max: 10.0, free: true,
         caption: "Radius",
-        hint: "Inner-shape size. Positive = filled-shape test; negative = wireframe via Chebyshev distance or atan2 angle.",
+        hint: "The size of the inner shapes. Positive fills them, negative draws their outlines.",
     },
     dx: #{
         value: 0.6, min: -10.0, max: 10.0, free: true,
         caption: "DX",
-        hint: "Inner-shape X offset (also acts as the rotation pivot).",
+        hint: "Moves the inner shape along X, and the point it turns around.",
     },
     dy: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "DY",
-        hint: "Inner-shape Y offset.",
+        hint: "Moves the inner shape along Y.",
     },
 };
 

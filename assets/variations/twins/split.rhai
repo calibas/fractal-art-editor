@@ -12,12 +12,12 @@ const PARAMS = #{
     xsize: #{
         value: 0.4, min: -10.0, max: 10.0, free: true,
         caption: "X size",
-        hint: "X-axis frequency of the mirror-flip cosine.",
+        hint: "How narrow the mirrored stripes along X are.",
     },
     ysize: #{
         value: 0.6, min: -10.0, max: 10.0, free: true,
         caption: "Y size",
-        hint: "Y-axis frequency of the mirror-flip cosine.",
+        hint: "How narrow the mirrored stripes along Y are.",
     },
 };
 

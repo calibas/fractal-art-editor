@@ -12,22 +12,22 @@ const PARAMS = #{
     slices: #{
         value: 6, min: 1, max: 100,
         caption: "Slices",
-        hint: "Number of grid divisions per axis.",
+        hint: "How many squares there are along each side.",
     },
     xthickness: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "X thickness",
-        hint: "X-axis line thickness (0 = grid lines only, 1 = solid fill).",
+        hint: "How thick the lines along X are. 1 fills everything.",
     },
     ythickness: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Y thickness",
-        hint: "Y-axis line thickness.",
+        hint: "How thick the lines along Y are. 1 fills everything.",
     },
     rotation: #{
         value: 0.0, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Rotation",
-        hint: "Output rotation.",
+        hint: "Turns the picture.",
     },
 };
 

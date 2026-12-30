@@ -23,15 +23,15 @@
 // Max Iterations is how many are drawn.
 
 const PARAMS = #{
-    a: #{ value: 2.24, caption: "a", hint: "The frequency of y in x's sine" },
-    b: #{ value: 0.43, caption: "b", hint: "The frequency of x in x's cosine" },
-    c: #{ value: -0.65, caption: "c", hint: "The frequency of x in y's sine" },
-    d: #{ value: -2.43, caption: "d", hint: "The frequency of y in y's cosine" },
-    orbit_length: #{ value: 1024, min: 16, max: 10000, caption: "Orbit Length", hint: "How many iterations each orbit runs from a fresh start: how far it goes. Saved with the flame, in place of Iterations per Thread" },
-    color: #{ value: 0, caption: "Color", choices: ["Direction", "Step length", "Distance", "Height", "Iteration"], hint: "What the palette index follows: the step's direction (its turn about the z axis), its length, the new point's distance from the origin, its height, or the orbit's iteration since it started" },
-    color_cycles: #{ value: 1.0, min: 0.0, max: 10.0, caption: "Color Cycles", hint: "How many times the palette repeats: per turn (Direction), per Color Size (Step length, Distance, Height), or per orbit (Iteration)" },
-    color_size: #{ value: 5.0, min: 0.0, caption: "Color Size", hint: "The length one cycle of the palette spans, for Step length, Distance and Height (the attractor spans about 5 at the defaults)" },
-    color_offset: #{ value: 0.0, min: 0.0, max: 1.0, caption: "Color Offset", hint: "Added to the palette index" },
+    a: #{ value: 2.24, caption: "a", hint: "Reshapes the attractor. Small changes can make a new picture." },
+    b: #{ value: 0.43, caption: "b", hint: "Reshapes the attractor. Small changes can make a new picture." },
+    c: #{ value: -0.65, caption: "c", hint: "Reshapes the attractor. Small changes can make a new picture." },
+    d: #{ value: -2.43, caption: "d", hint: "Reshapes the attractor. Small changes can make a new picture." },
+    orbit_length: #{ value: 1024, min: 16, max: 10000, caption: "Orbit Length", hint: "How many steps each orbit runs before a new one starts. Longer travels farther. Used instead of Iterations per Thread." },
+    color: #{ value: 0, caption: "Color", choices: ["Direction", "Step length", "Distance", "Height", "Iteration"], hint: "What the color shows: where the point is going, how far, where it is, or how long it has run." },
+    color_cycles: #{ value: 1.0, min: 0.0, max: 10.0, caption: "Color Cycles", hint: "How many times the palette repeats over what Color shows." },
+    color_size: #{ value: 5.0, min: 0.0, caption: "Color Size", hint: "How far one run of the palette reaches, for Step length, Distance and Height. The whole attractor is about 5 across." },
+    color_offset: #{ value: 0.0, min: 0.0, max: 1.0, caption: "Color Offset", hint: "Moves the colors along the palette." },
 };
 
 const INFO = #{ title: "Pickover Attractor", name: "pickover_attractor", resets_orbits: true };

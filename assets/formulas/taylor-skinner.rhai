@@ -16,12 +16,12 @@
 // start as its first iteration, so its counts there run one above these.
 
 const PARAMS = #{
-    form: #{ value: 0, caption: "Form", choices: ["fn(z*z)", "sqr(fn)", "sqr(1/fn)", "fn*fn", "fn+fn", "fn*z+z", "fn(z)+fn(pix)"], hint: "Which combination of the functions" },
-    fn1: #{ function: "sin", caption: "fn1", hint: "The first function (the program's default, sin)" },
-    fn2: #{ function: "sqr", caption: "fn2", hint: "The second function (the program's default, sqr)" },
-    p1: #{ value: complex(1.0, 0.0), caption: "p1", hint: "fn+fn's and fn*z+z's first coefficient" },
-    p2: #{ value: complex(1.0, 0.0), caption: "p2", hint: "The second coefficient: -1 makes Skinner's forms of fn+fn and fn*z+z" },
-    z0: #{ value: complex(0.0, 0.0), caption: "Z0", hint: "Added to the pixel for fn(z)+fn(pix)'s start" },
+    form: #{ value: 0, caption: "Form", choices: ["fn(z*z)", "sqr(fn)", "sqr(1/fn)", "fn*fn", "fn+fn", "fn*z+z", "fn(z)+fn(pix)"], hint: "Which formula of the family to draw." },
+    fn1: #{ function: "sin", caption: "fn1", hint: "The first function. sin is the original's." },
+    fn2: #{ function: "sqr", caption: "fn2", hint: "The second function. sqr is the original's." },
+    p1: #{ value: complex(1.0, 0.0), caption: "p1", hint: "How strongly the first part counts. For fn+fn and fn*z+z." },
+    p2: #{ value: complex(1.0, 0.0), caption: "p2", hint: "How strongly the second part counts. For fn+fn and fn*z+z; −1 gives Skinner's versions." },
+    z0: #{ value: complex(0.0, 0.0), caption: "Z0", hint: "Moves where each point starts. For fn(z)+fn(pix)." },
 };
 
 const INFO = #{ title: "Taylor / Skinner Variations", center: complex(0.0, 0.0), magn: 1.0, maxiter: 150 };

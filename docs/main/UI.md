@@ -1038,7 +1038,20 @@ checks every tip in `locales/en.yml`; its list of exceptions is empty.
 - A greyed control says why: `on_disabled_hover_text`.
 - Write a tip from the code it describes, not from the old tip.
 
-A parameter's tip is its `ParamDef`'s description, which this does not check.
+**A parameter's tip is its `ParamDef`'s hint**, under the same rule, for every
+kind: variations, formulas, colorings, simulations, effects, tracks, and the
+Rhai files in `assets/`. A choice parameter's hint may give each choice a line
+of its own after the parameter's, starting with the label as the dropdown
+shows it; that line is shown on that choice (`ParamDef::choice_hint`), and the
+limit is a line's:
+
+```
+"What sets the color.\nAngle: The direction the orbit ends in.\nSize: How far it ends."
+```
+
+`hints_are_short_and_plain` and `the_rhai_files_hints_are_short_and_plain`
+(`params::snapshot`) check them. A built-in's Rhai twin has the same text, word
+for word, so change both.
 
 ## Common UI Modification Tasks
 

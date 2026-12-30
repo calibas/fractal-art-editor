@@ -8,7 +8,7 @@ const PARAMS = #{
     base: #{
         value: 2.7182817, min: 1.01, max: 100.0, free: true,
         caption: "Base",
-        hint: "Logarithm base. Default `e` (natural log); larger compresses the output, smaller stretches it out.",
+        hint: "The logarithm's base. Larger shrinks the picture, smaller spreads it out.",
     },
 };
 

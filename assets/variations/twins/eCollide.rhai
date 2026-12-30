@@ -12,12 +12,12 @@ const PARAMS = #{
     num: #{
         value: 1, min: 1, max: 50,
         caption: "N",
-        hint: "Number of ν wedges.",
+        hint: "How many slices there are.",
     },
     a: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Per-wedge angular offset.",
+        hint: "Turns each slice.",
     },
 };
 

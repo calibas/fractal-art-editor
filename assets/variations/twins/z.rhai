@@ -16,67 +16,67 @@ const PARAMS = #{
     hypergon: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Hypergon",
-        hint: "Weight of the hypergon (regular-polygon) shape's contribution to the per-angle radius blender. 0 disables this shape.",
+        hint: "How strongly the hypergon shows. 0 is off.",
     },
     hypergon_n: #{
         value: 4, min: 1, max: 50,
         caption: "Hypergon N",
-        hint: "Hypergon symmetry count (number of sides). Used as the modular reduction divisor for the per-sector angle lookup.",
+        hint: "How many sides the hypergon has.",
     },
     hypergon_r: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Hypergon R",
-        hint: "Hypergon inner-radius parameter. Combined with the per-sector angle to decide whether the shape edge is convex or hollow at that angle.",
+        hint: "How far the hypergon's sides curve.",
     },
     star: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Star",
-        hint: "Weight of the star-polygon shape's contribution. 0 disables this shape.",
+        hint: "How strongly the star shows. 0 is off.",
     },
     star_n: #{
         value: 5, min: 1, max: 50,
         caption: "Star N",
-        hint: "Star symmetry count (number of points).",
+        hint: "How many points the star has.",
     },
     star_slope: #{
         value: 2.0, min: -10.0, max: 10.0, free: true, type: "radians",
         caption: "Star Slope",
-        hint: "Star arm slope angle. Internally pre-computed as `tan(star_slope)` and used as the slope of each star arm.",
+        hint: "How pointed the star's arms are.",
     },
     lituus: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Lituus",
-        hint: "Weight of the lituus (polar spiral) shape's contribution. 0 disables this shape.",
+        hint: "How strongly the spiral shows. 0 is off.",
     },
     lituus_a: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Lituus A",
-        hint: "Lituus exponent. Internally negated; the contribution is `(a/π + 1)^(-lituus_a)` — a classical polar spiral.",
+        hint: "How fast the spiral closes in on the center.",
     },
     super_shape: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Super",
-        hint: "Weight of the Gielis super-shape's contribution. 0 disables this shape.",
+        hint: "How strongly the lobed shape shows. 0 is off.",
     },
     super_m: #{
         value: 1.0, min: -50.0, max: 50.0, free: true,
         caption: "Super M",
-        hint: "Super-shape symmetry count (petal count). Internally divided by 4 to feed the Gielis sin/cos formula.",
+        hint: "How many lobes the shape has.",
     },
     super_n1: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Super N1",
-        hint: "Super-shape outer exponent. Internally `-1/(super_n1 + ε)` is used as the radial blow-up power — small values produce sharper points.",
+        hint: "How puffy or sharp the shape is. Small values are sharper.",
     },
     super_n2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Super N2",
-        hint: "Super-shape cosine-term exponent (controls one half of the petal asymmetry).",
+        hint: "Changes one half of each petal.",
     },
     super_n3: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Super N3",
-        hint: "Super-shape sine-term exponent.",
+        hint: "Changes the other half of each petal.",
     },
 };
 

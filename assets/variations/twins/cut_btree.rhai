@@ -9,32 +9,32 @@ const PARAMS = #{
     seed: #{
         value: 0, min: 0, max: 1000000,
         caption: "Seed",
-        hint: "UI-only in JWildfire; ignored by the renderer.",
+        hint: "Does nothing here. Kept so JWildfire flames load.",
     },
     time: #{
         value: 1.0, min: -100.0, max: 100.0, free: true,
         caption: "Time",
-        hint: "Branch-level phase (via `fract(time)`).",
+        hint: "Moves the branches. Repeats after every whole number.",
     },
     thickness: #{
         value: 5.0, min: 1.0, max: 10.0,
         caption: "Thickness",
-        hint: "Branch thickness divisor: larger = thinner branches.",
+        hint: "How thin the branches are.",
     },
     zoom: #{
         value: 1.0, min: -50.0, max: 50.0, free: true,
         caption: "Zoom",
-        hint: "Pattern scale: `w = point·zoom`.",
+        hint: "How small the pattern is. Larger repeats it more.",
     },
     mode: #{
         value: 1, choices: ["Affine Input", "Random Point"],
         caption: "Mode",
-        hint: "Affine Input samples the incoming point; Random Point samples a fresh uniform point each call.",
+        hint: "What the pattern is cut from.\nAffine Input: The incoming points.\nRandom Point: Points spread evenly, to show the pattern itself.",
     },
     invert: #{
         value: true,
         caption: "Invert",
-        hint: "Invert the cut — keep what would be hidden and vice versa.",
+        hint: "Keeps what would be hidden and hides the rest.",
     },
 };
 

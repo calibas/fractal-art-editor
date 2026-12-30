@@ -12,7 +12,7 @@ const PARAMS = #{
     m: #{
         value: 10, min: 1, max: 12,
         caption: "M",
-        hint: "Number of vertex angles (1-12). Each iteration samples one of `m` evenly-spaced angles around the unit circle.",
+        hint: "How many corners the pattern has, from 1 to 12.",
     },
 };
 

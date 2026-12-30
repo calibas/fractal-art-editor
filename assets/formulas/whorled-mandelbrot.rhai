@@ -7,8 +7,8 @@
 // zoom works through it as through the rest of the step.
 
 const PARAMS = #{
-    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "The squared radius past which a pixel has escaped" },
-    turn: #{ value: 0.6, min: -3.0, max: 3.0, caption: "Turn", hint: "How far the whorl turns points inside the unit circle" },
+    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "How far a point may go before it has escaped. Raise it for smoother colors." },
+    turn: #{ value: 0.6, min: -3.0, max: 3.0, caption: "Turn", hint: "How far the whorl turns the middle." },
 };
 
 const INFO = #{ title: "Whorled Mandelbrot", center: complex(-0.1, 0.0), maxiter: 500 };

@@ -60,8 +60,8 @@ pub static PRE_CURL: VariationDef = VariationDef {
     phase: VariationPhase::Pre,
     features: &[Feature::NeedsTransform],
     parameters: &[
-        param!("c1", "C1", unlimited_float, 0.0, -5.0, 5.0, "Linear twist strength. Stronger = tighter curl around the center."),
-        param!("c2", "C2", unlimited_float, 0.0, -5.0, 5.0, "Quadratic twist strength. Adds a second-order curl that grows away from the origin."),
+        param!("c1", "C1", unlimited_float, 0.0, -5.0, 5.0, "How strongly the picture curls around the center."),
+        param!("c2", "C2", unlimited_float, 0.0, -5.0, 5.0, "How strongly the picture curls far from the center."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -124,8 +124,8 @@ pub static POST_JULIAQ: VariationDef = VariationDef {
     phase: VariationPhase::Post,
     features: &[Feature::NeedsRng, Feature::NeedsTransform],
     parameters: &[
-        param!("power", "Power", int, 3.0, -50.0, 50.0, "Number of Julia branches in the rational power."),
-        param!("divisor", "Divisor", int, 2.0, -50.0, 50.0, "Rational-power divisor. Combined with `power` lets you pick non-integer branch counts (e.g. power=3, divisor=2 → 1.5 branches)."),
+        param!("power", "Power", int, 3.0, -50.0, 50.0, "How many arms there are."),
+        param!("divisor", "Divisor", int, 2.0, -50.0, 50.0, "Divides the number of arms, for a fraction of a turn. Power 3 with divisor 2 gives one and a half."),
     ],
     // 3 derived values at slots 2..5:
     //   2: half_inv_power  (0.5 · divisor / power)
@@ -203,8 +203,8 @@ pub static POST_JULIA3DQ: VariationDef = VariationDef {
     phase: VariationPhase::Post,
     features: &[Feature::NeedsRng, Feature::NeedsTransform, Feature::AlwaysZ],
     parameters: &[
-        param!("power", "Power", int, 3.0, -50.0, 50.0, "Number of Julia branches."),
-        param!("divisor", "Divisor", int, 2.0, -50.0, 50.0, "Rational-power divisor."),
+        param!("power", "Power", int, 3.0, -50.0, 50.0, "How many arms there are."),
+        param!("divisor", "Divisor", int, 2.0, -50.0, 50.0, "Divides the number of arms, for a fraction of a turn."),
     ],
     // 4 derived values at slots 2..6:
     //   2: inv_power        (divisor / power)

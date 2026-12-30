@@ -12,7 +12,7 @@ const PARAMS = #{
     n: #{
         value: 2.0, min: -50.0, max: 50.0, free: true,
         caption: "N",
-        hint: "Frequency multiplier on Y in the inner `cos(n·y)` term.",
+        hint: "How closely the waves are packed along Y.",
     },
 };
 

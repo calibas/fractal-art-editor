@@ -10,12 +10,12 @@ const PARAMS = #{
     power: #{
         value: 3, min: -50, max: 50,
         caption: "Power",
-        hint: "Number of Julia branches in the rational power.",
+        hint: "How many arms there are.",
     },
     divisor: #{
         value: 2, min: -50, max: 50,
         caption: "Divisor",
-        hint: "Rational-power divisor. Combined with `power` lets you pick non-integer branch counts (e.g. power=3, divisor=2 → 1.5 branches).",
+        hint: "Divides the number of arms, for a fraction of a turn. Power 3 with divisor 2 gives one and a half.",
     },
 };
 

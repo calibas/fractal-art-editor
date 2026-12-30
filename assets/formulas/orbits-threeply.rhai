@@ -11,11 +11,11 @@
 // so its settings carry from map to map.
 
 const PARAMS = #{
-    a: #{ value: -55.0, caption: "a", hint: "The constant y hops to, less x" },
-    b: #{ value: -1.0, caption: "b", hint: "The angle whose cosine weighs sin(x)" },
-    c: #{ value: -42.0, caption: "c", hint: "The offset inside the absolute value" },
-    size: #{ value: 1400.0, min: 0.0, caption: "Size", hint: "The length the coloring reads as 1: the orbit, in the map's units, is divided by it before the coloring sees it" },
-    radius: #{ value: 100000.0, min: 0.0, caption: "Radius", hint: "An orbit that goes this far from the origin stops" },
+    a: #{ value: -55.0, caption: "a", hint: "Reshapes the attractor. Small changes can make a new picture." },
+    b: #{ value: -1.0, caption: "b", hint: "Changes the pattern's folds along X. Small changes can make a new picture." },
+    c: #{ value: -42.0, caption: "c", hint: "Shifts the pattern's folds. Small changes can make a new picture." },
+    size: #{ value: 1400.0, min: 0.0, caption: "Size", hint: "The size the coloring counts as 1. Raise it when the colors are all at one end." },
+    radius: #{ value: 100000.0, min: 0.0, caption: "Radius", hint: "How far a point may go before it is dropped." },
 };
 
 const INFO = #{

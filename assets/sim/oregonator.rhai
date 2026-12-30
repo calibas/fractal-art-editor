@@ -14,23 +14,23 @@
 const PARAMS = #{
     epsilon: #{
         value: 0.04, min: 0.005, max: 0.3, caption: "ε (timescale)",
-        hint: "How much faster the activator moves than the catalyst. Small values give sharp wave fronts and a stiffer solve — the stable time step is proportional to this.",
+        hint: "How fast the waves react. Small values give sharp wave fronts but need smaller time steps.",
     },
     q: #{
         value: 0.002, min: 0.0002, max: 0.05, caption: "q",
-        hint: "The reaction's small parameter. It sets the activator's threshold, and the stable time step is proportional to it.",
+        hint: "How easily waves start. Small values need smaller time steps.",
     },
     f: #{
         value: 1.4, min: 0.4, max: 3.5, caption: "f (stoichiometry)",
-        hint: "Selects the regime. Around 1 the medium oscillates on its own and fills with traveling wave trains; above about 2.5 it is merely excitable, so a seed fires one wave and the field goes quiet.",
+        hint: "How lively the medium is. Around 1 it fills with traveling waves; above about 2.5 each seed fires only one.",
     },
     diffusion_u: #{
         value: 1.0, min: 0.1, max: 2.0, caption: "Diffusion u",
-        hint: "Activator diffusion, which sets the wave speed.",
+        hint: "How fast the waves spread.",
     },
     diffusion_v: #{
         value: 0.6, min: 0.0, max: 2.0, caption: "Diffusion v",
-        hint: "Catalyst diffusion. The real catalyst is a large ion and barely diffuses; zero is a defensible setting.",
+        hint: "How fast the catalyst spreads. 0 is a good choice.",
     },
 };
 const INFO = #{

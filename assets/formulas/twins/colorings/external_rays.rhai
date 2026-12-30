@@ -9,12 +9,12 @@ const PARAMS = #{
     width: #{
         value: 0.05, min: 0.001, max: 0.5,
         caption: "Width",
-        hint: "Half the width of a ray, in turns of the escape angle, where the orbit has just escaped (Fraktaler 3 draws 0.05).",
+        hint: "How wide the rays are.",
     },
     count: #{
         value: 1.0, min: 1.0, max: 64.0,
         caption: "Rays",
-        hint: "How many rays per turn of the angle: 1 is the one through angle 0, 2 adds the one through a half turn, and so on.",
+        hint: "How many rays go around the center, evenly spaced.",
     },
 };
 

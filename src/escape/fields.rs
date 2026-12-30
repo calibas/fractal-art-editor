@@ -93,27 +93,25 @@ pub static WEIERSTRASS: FieldDef = FieldDef {
         ParamDef::new(
             "a",
             "Amplitude Ratio",
-            "Per-octave amplitude factor a. Roughness rises toward 1 \
-                      (the sum stays convergent below 1).",
+            "How strong each finer layer is. Higher is rougher; keep it below 1.",
             Spec::float(0.55, 0.05, 0.95),
         ),
         ParamDef::new(
             "b",
             "Frequency Ratio",
-            "Per-octave frequency factor b (the lacunary sequence bⁿ). \
-                      Classic Weierstrass needs ab ≥ 1 for nowhere-differentiability.",
+            "How much finer each layer is than the last.",
             Spec::float(2.0, 1.2, 8.0),
         ),
         ParamDef::new(
             "generator",
             "Generator",
-            "0 = cosine, 1 = sine, 2 = triangle wave (Takagi/blancmange).",
+            "The shape of the waves: 0 and 1 are smooth, 2 has sharp corners.",
             Spec::choice(0, &["Cosine", "Sine", "Triangle (Takagi)"]),
         ),
         ParamDef::new(
             "phase",
             "Phase",
-            "Phase offset added inside every octave's generator.",
+            "Shifts the waves of every layer.",
             Spec::float(0.0, 0.0, 6.28318),
         ),
     ],
@@ -193,22 +191,19 @@ pub static MARKUS_LYAPUNOV: FieldDef = FieldDef {
         ParamDef::new(
             "seq_bits",
             "Sequence Bits",
-            "The A/B forcing sequence as a bit pattern (bit n of the \
-                      integer: 0 = A, 1 = B), read LSB-first over the sequence \
-                      length. 2 with length 2 = the classic \"AB\".",
+            "The order in which A and B take turns, as the bits of a number, lowest first: 0 is A, 1 is B.",
             Spec::float(2.0, 0.0, 1023.0),
         ),
         ParamDef::new(
             "seq_len",
             "Sequence Length",
-            "How many bits of the pattern form the repeating sequence.",
+            "How many turns the order of A and B has. Then it starts over.",
             Spec::float(2.0, 1.0, 10.0),
         ),
         ParamDef::new(
             "warmup",
             "Warmup",
-            "Transient iterations discarded before the exponent \
-                      accumulates (lets the orbit settle onto its attractor).",
+            "How many steps are skipped before measuring, while the orbit settles. Raise it when the picture looks noisy.",
             Spec::float(50.0, 0.0, 500.0),
         ),
     ],
@@ -262,8 +257,7 @@ pub static STANDARD_MAP_FTLE: FieldDef = FieldDef {
     parameters: &[ParamDef::new(
         "k",
         "Kick Strength",
-        "Chirikov K. Islands dominate below ~0.97; the chaotic sea \
-                  takes over above it.",
+        "How strongly each step is kicked. Below about 1 there are calm islands; above, chaos takes over.",
         Spec::float(1.0, 0.0, 10.0),
     )],
     wgsl: r#"
@@ -322,13 +316,13 @@ pub static FIELD_VALUE: FieldColoringDef = FieldColoringDef {
         ParamDef::new(
             "scale",
             "Scale",
-            "Palette cycles per unit of field value.",
+            "How many times the palette repeats.",
             Spec::float(1.0, 0.01, 20.0),
         ),
         ParamDef::new(
             "offset",
             "Offset",
-            "Palette phase offset.",
+            "Moves the colors along the palette.",
             Spec::float(0.0, 0.0, 1.0),
         ),
     ],
@@ -349,8 +343,7 @@ pub static FIELD_DIVERGING: FieldColoringDef = FieldColoringDef {
     parameters: &[ParamDef::new(
         "scale",
         "Scale",
-        "Sensitivity: how fast the field value saturates toward the \
-                  palette's ends.",
+        "How fast the color reaches the ends of the palette. Raise it for more contrast.",
         Spec::float(3.0, 0.01, 100.0),
     )],
     wgsl: r#"
@@ -374,26 +367,25 @@ pub static FIELD_HILLSHADE: FieldColoringDef = FieldColoringDef {
         ParamDef::new(
             "azimuth",
             "Light Azimuth",
-            "Light direction, degrees clockwise from north (the \
-                      cartography convention; 315 = upper-left).",
+            "Where the light comes from, clockwise from the top. 315° is the upper left.",
             Spec::float(315.0, 0.0, 360.0),
         ),
         ParamDef::new(
             "elevation",
             "Light Elevation",
-            "Light height above the horizon, degrees.",
+            "How high the light is.",
             Spec::float(45.0, 5.0, 90.0),
         ),
         ParamDef::new(
             "relief",
             "Relief",
-            "Vertical exaggeration of the surface before lighting.",
+            "How strong the relief is.",
             Spec::float(1.0, 0.01, 20.0),
         ),
         ParamDef::new(
             "scale",
             "Palette Scale",
-            "Palette cycles per unit of field value.",
+            "How many times the palette repeats.",
             Spec::float(1.0, 0.01, 20.0),
         ),
     ],

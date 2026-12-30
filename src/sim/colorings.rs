@@ -52,27 +52,25 @@ pub static CHANNEL: SimColoringDef = SimColoringDef {
         ParamDef::new(
             "channel",
             "Channel",
-            "Which state channel to color. For Gray–Scott: A is 0, B is 1.",
+            "Which of the simulation's values is colored.",
             Spec::choice(1, &["A / x", "B / y", "Age / z", "Spare / w"]),
         ),
         ParamDef::new(
             "scale",
             "Scale",
-            "Multiplies the channel before the palette lookup. Gray–Scott's B \
-                      rarely exceeds 0.35, so a scale near 3 uses the whole palette.",
+            "How fast the palette moves with the value. Raise it when the picture uses only a few colors.",
             Spec::float(3.0, -20.0, 20.0),
         ),
         ParamDef::new(
             "offset",
             "Offset",
-            "Added after scaling, before the palette lookup.",
+            "Moves the colors along the palette.",
             Spec::float(0.0, -1.0, 1.0),
         ),
         ParamDef::new(
             "wrap",
             "Wrap",
-            "Off clamps values outside the palette to its ends; on wraps them, \
-                      which suits cyclic state (automata phases) rather than concentrations.",
+            "What happens past the ends of the palette. Clamp keeps the last color; Wrap starts over, which suits states that repeat.",
             Spec::choice(0, &["Clamp", "Wrap"]),
         ),
     ],
@@ -117,32 +115,31 @@ pub static TWO_CHANNEL: SimColoringDef = SimColoringDef {
         ParamDef::new(
             "hue_channel",
             "Color from",
-            "Which channel drives the palette lookup.",
+            "Which value sets the color.",
             Spec::choice(1, &["A / x", "B / y", "Age / z", "Spare / w"]),
         ),
         ParamDef::new(
             "hue_scale",
             "Color scale",
-            "Multiplies that channel before the palette lookup.",
+            "How fast the palette moves with that value.",
             Spec::float(3.0, -20.0, 20.0),
         ),
         ParamDef::new(
             "value_channel",
             "Brightness from",
-            "Which channel scales brightness.",
+            "Which value sets the brightness.",
             Spec::choice(0, &["A / x", "B / y", "Age / z", "Spare / w"]),
         ),
         ParamDef::new(
             "value_scale",
             "Brightness scale",
-            "Multiplies the brightness channel. Negative inverts it, which is \
-                      usually what reads best when the two species are complementary.",
+            "How strongly that value changes the brightness. Negative inverts it.",
             Spec::float(1.0, -8.0, 8.0),
         ),
         ParamDef::new(
             "value_offset",
             "Brightness offset",
-            "Added after scaling. Raise it to keep the dark species visible.",
+            "Makes everything brighter. Raise it to keep the dark parts visible.",
             Spec::float(0.0, -1.0, 2.0),
         ),
     ],
@@ -186,21 +183,19 @@ pub static AGE: SimColoringDef = SimColoringDef {
         ParamDef::new(
             "window",
             "Window (steps)",
-            "How many steps back the palette spans. Anything older than this \
-                      lands at the far end.",
+            "How many steps back the palette reaches.",
             Spec::float(64.0, 1.0, 10000.0),
         ),
         ParamDef::new(
             "invert",
             "Direction",
-            "Whether recent changes take the near end of the palette or the far end.",
+            "Which end of the palette the latest changes take.",
             Spec::choice(0, &["Recent first", "Oldest first"]),
         ),
         ParamDef::new(
             "wrap",
             "Wrap",
-            "Wrapping repeats the palette every window, which draws growth rings \
-                      explicitly; clamping fades once.",
+            "What happens past the end of the palette. Clamp fades once; Wrap repeats it, which draws growth rings.",
             Spec::choice(0, &["Clamp", "Wrap"]),
         ),
     ],
@@ -242,14 +237,13 @@ pub static LABEL: SimColoringDef = SimColoringDef {
         ParamDef::new(
             "channel",
             "Label from",
-            "Which channel holds the label.",
+            "Which value holds the label.",
             Spec::choice(0, &["A / x", "B / y", "Age / z", "Spare / w"]),
         ),
         ParamDef::new(
             "mask_channel",
             "Masked by",
-            "Cells whose mask channel is below 0.5 are drawn as background — \
-                      percolation's closed sites, or a growth model's empty space.",
+            "Hides cells whose chosen channel is below 0.5: closed sites, or the empty space around a growing shape.",
             Spec::choice(1, &["None", "B / y", "Age / z", "Spare / w"]),
         ),
     ],
@@ -296,8 +290,7 @@ pub static SCALE_MIX: SimColoringDef = SimColoringDef {
         ParamDef::new(
             "scales",
             "Scales across palette",
-            "How many scale indices the palette spans. Match the model's scale \
-                      count to use the whole palette once.",
+            "How many scales the palette covers. Match the number in the model.",
             Spec::float(6.0, 1.0, 8.0),
         ),
         ParamDef::new(
@@ -337,15 +330,13 @@ pub static OCCUPANCY: SimColoringDef = SimColoringDef {
         ParamDef::new(
             "scale",
             "Scale",
-            "Multiplies the density before the palette lookup.",
+            "How fast the palette moves with the density.",
             Spec::float(0.2, 0.001, 2.0),
         ),
         ParamDef::new(
             "soften",
             "Soften",
-            "Compresses the bright end, so a cell that happened to take several \
-                      agents does not wash out the ones that took one. At 0 the mapping is \
-                      linear.",
+            "Tones down the brightest cells so the rest stay visible. 0 leaves them alone.",
             Spec::float(1.0, 0.0, 1.0),
         ),
     ],
@@ -387,23 +378,19 @@ pub static GRADIENT: SimColoringDef = SimColoringDef {
         ParamDef::new(
             "channel",
             "Channel",
-            "Which channel's gradient to draw. For fingering, y (the pressure) points \
-                      along the flow.",
+            "Which value's slope is drawn. For fingering, y points along the flow.",
             Spec::choice(0, &["A / x", "B / y", "Age / z", "Spare / w"]),
         ),
         ParamDef::new(
             "scale",
             "Scale",
-            "Multiplies the gradient's magnitude before it becomes brightness. A \
-                      field that changes by 0.25 per cell at its steepest fills the palette \
-                      at 4.",
+            "How bright the slopes are.",
             Spec::float(4.0, 0.1, 100.0),
         ),
         ParamDef::new(
             "rotate",
             "Rotate",
-            "Turns which direction lands at the start of the palette, as a fraction \
-                      of a full turn.",
+            "Turns the colors around the circle of directions.",
             Spec::float(0.0, 0.0, 1.0),
         ),
     ],
@@ -443,25 +430,19 @@ pub static STRUCTURE: SimColoringDef = SimColoringDef {
         ParamDef::new(
             "mode",
             "Draw",
-            "Orientation colors by the direction lines run (half a turn is the \
-                      palette once), bright where the structure is strong. Coherence is how \
-                      line-like each place is, 0 to 1. Energy is how much the field varies \
-                      there at all.",
+            "What the colors show.\nOrientation: The direction the lines run, bright where they are clear.\nCoherence: How line-like each place is.\nEnergy: How much the pattern varies there.",
             Spec::choice(0, &["Orientation", "Coherence", "Energy"]),
         ),
         ParamDef::new(
             "scale",
             "Scale",
-            "Multiplies the strength (the square root of the energy) before it \
-                      becomes brightness in Orientation mode, or the palette position in \
-                      Energy mode.",
+            "How strongly the structure shows: its brightness, or its color for Energy.",
             Spec::float(4.0, 0.1, 100.0),
         ),
         ParamDef::new(
             "rotate",
             "Rotate",
-            "Turns which orientation lands at the start of the palette, as a fraction \
-                      of a half turn.",
+            "Turns the colors around the circle of directions.",
             Spec::float(0.0, 0.0, 1.0),
         ),
     ],
@@ -515,18 +496,13 @@ pub static DISTANCE: SimColoringDef = SimColoringDef {
         ParamDef::new(
             "mode",
             "Draw",
-            "The matte draws the figure, so these color the figure by its distance \
-                      from its own edge. Depth is 0 at the edge and rises inward, full at \
-                      Scale cells. Outline is brightest on the edge and fades to 0 at Scale \
-                      cells in. Signed runs the palette from Scale cells outside to Scale \
-                      cells inside, for a soft matte that shows both sides. Invert the matte \
-                      to color the space AROUND a figure instead — a glow.",
+            "What the colors show.\nSigned: Both sides of the figure's edge, from outside to inside.\nDepth: How far inside the edge a cell is.\nOutline: Brightest at the edge, fading inward.",
             Spec::choice(1, &["Signed", "Depth", "Outline"]),
         ),
         ParamDef::new(
             "scale",
             "Scale (cells)",
-            "How many cells of distance span the palette.",
+            "How far one run of the palette reaches, in cells.",
             Spec::float(8.0, 0.5, 256.0),
         ),
     ],
@@ -575,29 +551,25 @@ pub static LIC: SimColoringDef = SimColoringDef {
         ParamDef::new(
             "channel",
             "Channel",
-            "Which channel's gradient gives the direction. For fingering, y (the \
-                      pressure) points along the flow.",
+            "Which value's slope the lines follow. For fingering, y points along the flow.",
             Spec::choice(0, &["A / x", "B / y", "Age / z", "Spare / w"]),
         ),
         ParamDef::new(
             "direction",
             "Follow",
-            "Contours runs along lines of equal value — the shape of the pattern. \
-                      Gradient runs across them, up the slope — the flow.",
+            "Which way the lines run.\nContours: Along the pattern's shapes.\nGradient: Across them, uphill.",
             Spec::choice(0, &["Contours", "Gradient"]),
         ),
         ParamDef::new(
             "length",
             "Length (cells)",
-            "How far each way the noise is smeared. Longer lines are smoother and \
-                      cost proportionally more.",
+            "How long the lines are, in cells. Longer is smoother and slower.",
             Spec::float(8.0, 1.0, 32.0),
         ),
         ParamDef::new(
             "contrast",
             "Contrast",
-            "Stretches the averaged noise about its mean. The average of many noise \
-                      values is close to a half; this pulls it back out to the palette.",
+            "Spreads the noise over more of the palette. Raise it when the lines look flat and gray.",
             Spec::float(1.0, 0.1, 4.0),
         ),
     ],
@@ -703,23 +675,19 @@ pub static SPECIES: SimColoringDef = SimColoringDef {
         ParamDef::new(
             "scale",
             "Scale",
-            "Multiplies the lead before it becomes brightness. The lead is the length \
-                      of (A − C, B − D), at most about 1.4.",
+            "How bright the leading field is.",
             Spec::float(1.0, 0.1, 10.0),
         ),
         ParamDef::new(
             "rotate",
             "Rotate",
-            "Turns which field lands at the start of the palette, as a fraction of \
-                      the whole.",
+            "Moves the colors around the fields.",
             Spec::float(0.0, 0.0, 1.0),
         ),
         ParamDef::new(
             "fields",
             "Fields",
-            "Four places the channels a quarter turn apart. Three places x, y, z a \
-                      third of a turn apart and ignores w — for the lattice with a memory in \
-                      its fourth channel.",
+            "How many of the fields are colored. Three leaves out the fourth, for the lattice that keeps a memory there.",
             Spec::choice(0, &["Four", "Three"]),
         ),
     ],
@@ -761,26 +729,19 @@ pub static SCALE_MEMORY: SimColoringDef = SimColoringDef {
         ParamDef::new(
             "scales",
             "Scales across palette",
-            "How many scale indices the palette spans. Match the model's scale \
-                      count to use the whole palette once.",
+            "How many scales the palette covers. Match the number in the model.",
             Spec::float(6.0, 1.0, 8.0),
         ),
         ParamDef::new(
             "value_scale",
             "Brightness range",
-            "How much the field sets the brightness. 0 shows the memory alone. At \
-                      1, Multiply is Softology's color times (f + 1) / 2, and Luminance makes \
-                      (f + 1) / 2 the color's whole luminance.",
+            "How much the field changes the brightness. 0 shows the memory's color alone.",
             Spec::float(0.5, 0.0, 1.0),
         ),
         ParamDef::new(
             "brightness",
             "Brightness from",
-            "How the field sets the brightness. Multiply darkens the memory's color \
-                      by it, as Softology's does: low regions go black. Luminance (YUV) keeps \
-                      the color's hue and saturation and sets its luminance from the field, \
-                      as Chau's does: every scale's color stays visible, light and dark, \
-                      and pale where the field is bright.",
+            "How the field changes the brightness.\nMultiply: Darkens the color, so low parts go black.\nLuminance (YUV): Lightens and darkens it, keeping every color visible.",
             Spec::choice(0, &["Multiply", "Luminance (YUV)"]),
         ),
     ],
@@ -858,57 +819,49 @@ pub static RELIEF: SimColoringDef = SimColoringDef {
         ParamDef::new(
             "channel",
             "Height from",
-            "Which channel of the source layer is the height. McCabe: x is the \
-                      pattern, z the step its winning scale last changed (age).",
+            "Which value is used as the height.",
             Spec::choice(0, &["x", "y", "z", "w"]),
         ),
         ParamDef::new(
             "softness",
             "Softness",
-            "Gaussian smoothing of the height, in cells, before its slope is taken. \
-                      Raw, the finest detail's speckle dominates; 2 gives raised cells with \
-                      their nested texture.",
+            "How much the relief is smoothed before it is lit. 0 is grainy; 2 gives raised cells with fine texture inside.",
             Spec::float(2.0, 0.0, 8.0),
         ),
         ParamDef::new(
             "height",
             "Height",
-            "Vertical exaggeration of the slope. Its useful range depends on the \
-                      model's values: McCabe's field runs -1 to 1.",
+            "How strong the relief is.",
             Spec::float(12.0, 0.0, 100.0),
         ),
         ParamDef::new(
             "light",
             "Light angle",
-            "Where the light comes from, in degrees counter-clockwise from east: 135 \
-                      is the upper left, the cartographic convention. Lit from the other side, \
-                      raised detail reads as sunken.",
+            "Where the light comes from, counter-clockwise from the right. From the upper left, detail looks raised; from below, sunken.",
             Spec::float(135.0, 0.0, 360.0),
         ),
         ParamDef::new(
             "model",
             "Lighting",
-            "Tilt: the slope toward the light, symmetric in light and shade. Lambert: \
-                      the light raised by the elevation, so slopes facing away fall into shadow \
-                      sooner the lower it is.",
+            "How the relief is lit.\nTilt: By slope alone: as bright on one side as it is dark on the other.\nLambert: By a light at the chosen height. The lower it is, the more falls into shadow.",
             Spec::choice(0, &["Tilt", "Lambert"]),
         ),
         ParamDef::new(
             "elevation",
             "Light elevation",
-            "The light's height above the horizon in degrees, for Lambert.",
+            "How high the light is. For Lambert.",
             Spec::float(30.0, 1.0, 89.0),
         ),
         ParamDef::new(
             "shadow",
             "Shadow",
-            "How dark the side facing away from the light goes.",
+            "How dark the side away from the light is.",
             Spec::float(0.8, 0.0, 1.0),
         ),
         ParamDef::new(
             "highlight",
             "Highlight",
-            "How light the side facing the light goes.",
+            "How bright the side toward the light is.",
             Spec::float(0.6, 0.0, 1.0),
         ),
     ],

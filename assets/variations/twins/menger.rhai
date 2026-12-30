@@ -21,52 +21,52 @@ const PARAMS = #{
     dim: #{
         value: 0, choices: ["3D Sponge", "4D Tesseract", "Tesseract 4-Gap", "Tesseract 4-Gap 4D"],
         caption: "Dimension",
-        hint: "3D Sponge iterates the classic Menger IFS in xyz. 4D Tesseract iterates in xyzw (the 4th coordinate rides the per-thread w register) and plots the orthographic shadow — combine with the XW/YW/ZW rotations to see genuine 4D structure. Tesseract 4-Gap is Roger Bagula's 96-point cube-within-cube construction (nested corner shells + 4 points per edge, contraction 1/5.33) — a 3D fractal that reads like a tesseract projection; Hole Rule and the rotations don't apply to it. Tesseract 4-Gap 4D applies the same recipe to the actual tesseract (224 points in R⁴, original extension) — genuinely 4D, so the XW/YW/ZW rotations and W coloring work. In 2D render mode all give the Sierpinski carpet.",
+        hint: "Which sponge is built. In 2D, all of them give the Sierpinski carpet.\n3D Sponge: The classic.\n4D Tesseract: The sponge in four dimensions; turn it with XW, YW and ZW.\nTesseract 4-Gap: A cube within a cube. Hole Rule and the rotations do not change it.\nTesseract 4-Gap 4D: The same idea in four dimensions; it can be turned.",
     },
     rule: #{
         value: 1, min: 0, max: 3,
         caption: "Hole Rule",
-        hint: "Maximum zero-coordinates a kept sub-cell may have. 0 = corners only (Cantor dust), 1 = the classic Menger construction, 2+ = fatter sponges where only the most central cells are removed.",
+        hint: "How much of each cube stays. 0 leaves only corners, 1 is the classic sponge, 2 and up are fatter.",
     },
     size: #{
         value: 1.0, min: 0.1, max: 4.0,
         caption: "Size",
-        hint: "Half-extent of the fractal: the attractor spans ±size in every axis.",
+        hint: "The size of the sponge, from its center to its side.",
     },
     steps: #{
         value: 2, min: 1, max: 4,
         caption: "Steps",
-        hint: "IFS rounds per call — each round contracts by 1/3 toward a random kept cell. At 2 every iteration contracts by 1/9, sharpening the attractor much faster for the same iteration budget.",
+        hint: "How many steps each point takes at once. More makes the sponge sharper.",
     },
     rot_xw: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Rotate XW",
-        hint: "4D Tesseract mode: rotation in the x–w plane, degrees. Rotates the entire 4D attractor before its shadow is taken.",
+        hint: "Turns the sponge through the fourth dimension, with X. For the 4D shapes.",
     },
     rot_yw: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Rotate YW",
-        hint: "4D Tesseract mode: rotation in the y–w plane, degrees.",
+        hint: "Turns the sponge through the fourth dimension, with Y. For the 4D shapes.",
     },
     rot_zw: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Rotate ZW",
-        hint: "4D Tesseract mode: rotation in the z–w plane, degrees.",
+        hint: "Turns the sponge through the fourth dimension, with Z. For the 4D shapes.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Cell", "W"],
         caption: "Color Mode",
-        hint: "Direct-color source (needs the transform's Direct Color > 0). Cell: every internal pick acts like a transform with its own palette position — a persistent per-thread color register blends toward each pick's color at Color Speed, exactly the engine's own color evolution (Color Speed 1 = hard per-cell patches). W: color by the 4th coordinate — the 4D depth strata (4D mode).",
+        hint: "What colors the sponge. Needs the transform's Direct Color above 0.\nCell: Each small cube has its own color, mixed at Color Speed.\nW: The position in the fourth dimension.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 8.0,
         caption: "Color Scale",
-        hint: "Palette-index multiplier for the color modes (wrapped with fract).",
+        hint: "How far apart the colors are.",
     },
     color_speed: #{
         value: 0.5, min: 0.0, max: 1.0,
         caption: "Color Speed",
-        hint: "Cell color mode: how hard each internal pick pulls the running color register toward its own palette position — the engine's per-transform color speed, contained in the variation. Low values = long smooth blends of trajectory history, 1 = hard per-pick assignment (the classic patchwork).",
+        hint: "How fast the colors change. Low gives long, smooth blends; 1 gives clear patches.",
     },
 };
 

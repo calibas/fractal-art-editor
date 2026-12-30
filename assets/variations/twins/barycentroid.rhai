@@ -13,22 +13,22 @@ const PARAMS = #{
     a: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "V0.x",
-        hint: "V0 X coordinate (first triangle vertex).",
+        hint: "The triangle's first corner, along X.",
     },
     b: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "V0.y",
-        hint: "V0 Y coordinate.",
+        hint: "The triangle's first corner, along Y.",
     },
     c: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "V1.x",
-        hint: "V1 X coordinate (second triangle vertex).",
+        hint: "The triangle's second corner, along X.",
     },
     d: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "V1.y",
-        hint: "V1 Y coordinate.",
+        hint: "The triangle's second corner, along Y.",
     },
 };
 

@@ -12,52 +12,52 @@ const PARAMS = #{
     avoid_reversal: #{
         value: true,
         caption: "Avoid Reversal",
-        hint: "Skip a generator's inverse immediately after applying it (no g·g⁻¹ cancellation), so the orbit drifts through the limit set instead of dithering on a small subset (Nylander's backtrack-avoid). Off = all six generators equally likely every call.",
+        hint: "Never undoes the step just taken, which spreads the points more evenly. Off, all six moves are equally likely.",
     },
     tri_trace: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "Tri Trace",
-        hint: "Trace of the first generator s1 = [[t,-1],[1,0]]. |t| > 2 is hyperbolic (Bagula's 3 — spreads the elliptic circles fractally), t = 2 parabolic, t = 2·cos(π/n) elliptic of order n.",
+        hint: "How strongly the first move stretches. 3 is the classic; exactly 2 makes circles touch, and below 2 it turns instead.",
     },
     tri_q: #{
         value: 7, min: 1, max: 24,
         caption: "Tri Order Q",
-        hint: "Order of the second generator s2 = [[e^{2πi/q}, shear],[0, e^{-2πi/q}]] — an elliptic rotation of order q (Bagula's 3). Its orbits paint the mid-scale circles.",
+        hint: "How many turns bring the second move back around. It draws the medium-sized circles.",
     },
     tri_r: #{
         value: 8, min: 1, max: 24,
         caption: "Tri Order R",
-        hint: "Order of the third generator s3 — the elliptic rotation by 2π/r fixing ±1 (Bagula's 12, the ⟨2,3,12⟩ 30° angle). Its orbits paint the fine circle rings.",
+        hint: "How many turns bring the third move back around. It draws the smallest circles.",
     },
     tri_shear: #{
         value: -4.0, min: -4.0, max: 4.0, free: true,
         caption: "Tri Shear",
-        hint: "The off-diagonal shear in s2 (Bagula's 3). Pushes s2's two fixed points apart — 0 makes s2 a pure diagonal rotation about 0/∞.",
+        hint: "Pushes the second move's two still points apart. 0 makes it a plain rotation.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Generator"],
         caption: "Color Mode",
-        hint: "Direct-color source (needs the transform's Direct Color > 0). Generator: each of the six group elements has its own palette position, blended through a persistent color register at Color Speed.",
+        hint: "What colors the pattern. Needs the transform's Direct Color above 0.\nGenerator: Each of the six moves has its own color, mixed at Color Speed.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 8.0,
         caption: "Color Scale",
-        hint: "Palette-index multiplier for the Generator color (wrapped with fract).",
+        hint: "How far apart the colors are.",
     },
     color_speed: #{
         value: 0.5, min: 0.0, max: 1.0,
         caption: "Color Speed",
-        hint: "How hard each generator pulls the color register toward its own palette position. Low = long blends of orbit history, 1 = hard per-generator assignment.",
+        hint: "How quickly the colors mix. Low gives long blends, 1 clear patches.",
     },
     space: #{
         value: 0, choices: ["Euclidean", "Hyperbolic H3"],
         caption: "Space",
-        hint: "3D render mode only. Euclidean: the ordinary complex Möbius map in the xy plane (z passes through) — the flat swiss-cheese packing. Hyperbolic H3: the Poincaré extension — SL(2,C) is exactly the isometry group of hyperbolic 3-space, so each generator acts on upper-half-space (the point as a quaternion x+yi+t·j, t = height) via (Aq+B)(Cq+D)⁻¹, filling the packing out to a 3D sphere-packing. The z-slice at t→0 is the 2D picture.",
+        hint: "3D only.\nEuclidean: The flat packing of circles.\nHyperbolic H3: The packing grown into spheres.",
     },
     symmetry: #{
         value: 0, choices: ["None", "2-Fold Point", "2-Fold Mirror", "4-Fold"],
         caption: "Symmetry",
-        hint: "4-Fold applies a random one of {z, −z, conj z, −conj z} to the output each call — 2-Fold Point = {z,−z} (180° rotation), 2-Fold Mirror = {z,conj z} (reflection), 4-Fold = both. Symmetrizes the orbit into an evenly 4-fold packing.",
+        hint: "Mirrors the pattern.\n2-Fold Point: Adds a copy turned half around.\n2-Fold Mirror: Adds a reflection.\n4-Fold: Adds both.",
     },
 };
 

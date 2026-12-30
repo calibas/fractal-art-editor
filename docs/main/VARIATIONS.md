@@ -293,8 +293,9 @@ range, and whether it is slow. `param!` writes one:
 | `bool, default` | a switch (`boolean`) | 0.0 or 1.0 |
 | `enum, default, &[choices]` | a choice (`enum`) | the choice's index |
 
-Each form also takes a trailing description, and `param!(slow ...)`
-marks any form slow. **An angle is never a plain float**: the user sees
+Each form also takes a trailing description, the tooltip: 25 words or
+fewer, and an `enum` may give each choice a line of its own ([UI.md](UI.md),
+*Tooltips*; a test checks both). `param!(slow ...)` marks any form slow. **An angle is never a plain float**: the user sees
 degrees (UI.md, *Angles*), so a port whose source holds radians keeps
 them with `radians` (or `turns`) rather than asking the user to type them.
 The 2026-11-22 audit's leftovers are in

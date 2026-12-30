@@ -11,47 +11,47 @@ const PARAMS = #{
     power: #{
         value: 1.0, min: -4.0, max: 4.0, free: true,
         caption: "Power",
-        hint: "Exact mode: real part of the conformal exponent a — the radial power (z ↦ z^power). Field mode: angular winding of the stretch orientation (how many times the ellipse axis turns going once around the center).",
+        hint: "How the picture opens out from the center. With Field, how many times the stretch turns going around once.",
     },
     spiral: #{
         value: 0.0, min: -4.0, max: 4.0, free: true,
         caption: "Spiral",
-        hint: "Exact mode: imaginary part of a — couples radius into angle so the map spirals (the logarithmic-spiral part of z ↦ z^a). Field mode: radial winding of the stretch orientation (radians per e-fold of radius).",
+        hint: "How strongly the picture spirals. With Field, how the stretch turns with distance.",
     },
     dilation: #{
         value: 0.35, min: 0.0, max: 0.98,
         caption: "Dilation",
-        hint: "The quasiconformal strength k = |μ/a|, the Beltrami modulus. 0 = conformal (a pure power-spiral, circles stay circles); higher values squash circles into ellipses of dilatation K = (1+k)/(1−k). Clamped below 1 (k→1 is the degenerate non-invertible limit).",
+        hint: "How far circles are squashed into ellipses. 0 keeps them round.",
     },
     stretch_angle: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Stretch Angle",
-        hint: "Base orientation ψ of the quasiconformal stretch, in degrees — the direction along which infinitesimal circles are stretched into ellipses (the axis rotates around the plane on top of this base).",
+        hint: "Which way the ellipses point.",
     },
     cx: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Center X",
-        hint: "X of the fixed center: the map is taken about (cx, cy). In Exact mode the center and infinity are the two fixed points.",
+        hint: "Moves the center of the effect along X.",
     },
     cy: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "Center Y",
-        hint: "Y of the fixed center.",
+        hint: "Moves the center of the effect along Y.",
     },
     mode: #{
         value: 0, choices: ["Exact", "Field"],
         caption: "Mode",
-        hint: "Exact: the closed-form log-affine map — a genuine global quasiconformal map with uniform dilatation (Teichmüller-type). Field: the pointwise Beltrami deformation with a spatially-varying stretch orientation (power/spiral become its angular/radial winding) — a locally-QC swirl, not an exact global map.",
+        hint: "How the stretch is laid out.\nExact: The same everywhere, for a clean spiral.\nField: Turning from place to place, for a swirl.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Orientation", "Phase"],
         caption: "Color Mode",
-        hint: "Direct-color source (needs the transform's Direct Color > 0). Orientation: palette by the local ellipse-axis angle (arg of the Beltrami coefficient) — the QC-specific quantity. Phase: palette by the accumulated spiral phase of the output.",
+        hint: "What colors the points. Needs the transform's Direct Color above 0.\nOrientation: Which way the stretch points.\nPhase: How far along the spiral they are.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 8.0,
         caption: "Color Scale",
-        hint: "Palette-index multiplier for the color modes (wrapped with fract).",
+        hint: "How far apart the colors are.",
     },
 };
 

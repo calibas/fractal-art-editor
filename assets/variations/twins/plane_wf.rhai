@@ -24,27 +24,27 @@ const PARAMS = #{
     position: #{
         value: 3.0, min: -100.0, max: 100.0, free: true,
         caption: "Position",
-        hint: "Fixed coordinate along the axis the plane is perpendicular to. For axis=XY the plane sits at z=position; for YZ at x=position; for ZX at y=position.",
+        hint: "Moves the plane forward or back.",
     },
     size: #{
         value: 10.0, min: -100.0, max: 100.0, free: true,
         caption: "Size",
-        hint: "Plane edge length. The two free axes get `(random − 0.5) × size` so positive `size` scatters in a square of side `size` centered on the axis.",
+        hint: "The size of the square.",
     },
     axis: #{
         value: 2, choices: ["XY (fix Z)", "YZ (fix X)", "ZX (fix Y)"],
         caption: "Axis",
-        hint: "Which two axes form the plane. The third axis is fixed at `position`.",
+        hint: "Which way the board faces.",
     },
     direct_color: #{
         value: true,
         caption: "Direct Color",
-        hint: "Write a direct color scalar to `vc` based on the two random plane coordinates. Off skips the write and lets the standard color evolution carry through.",
+        hint: "Colors the plane by its own position. Off, the transform's color is used.",
     },
     color_mode: #{
         value: 3, choices: ["Colormap (→ U fallback)", "U", "V", "UV"],
         caption: "Color Mode",
-        hint: "How the direct-color scalar is derived from the two random coordinates u, v ∈ [0,1). `U` and `V` write that coordinate directly, `UV` writes the product, `Colormap` would sample an image in JWildfire (no texture support here — falls back to U).",
+        hint: "What colors the plane. A picture as a color map is not supported.\nU: The position one way.\nV: The position the other way.\nUV: Both together.",
     },
 };
 

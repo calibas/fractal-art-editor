@@ -14,37 +14,37 @@ const PARAMS = #{
     r: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "R",
-        hint: "Complex-power magnitude.",
+        hint: "How strongly the distance from the center is bent.",
     },
     a: #{
         value: 0.1, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Complex-power angle (scaled by π/2 internally).",
+        hint: "Turns the picture, in quarter turns.",
     },
     divisor: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Divisor",
-        hint: "Divides both r and a contributions; controls how the power scales.",
+        hint: "Weakens the bending and turning.",
     },
     spread: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Spread",
-        hint: "Range of the random angle index `n`. Each iteration picks `n` uniformly in `[0, spread)`.",
+        hint: "How many arms the points are spread over.",
     },
     discrete_spread: #{
         value: 1.0, min: 0.0, max: 1.0, free: true,
         caption: "Discrete Spread",
-        hint: "≥ 1 = truncate `n` to an integer (discrete angular branches); < 1 = continuous angle.",
+        hint: "1 or more puts points on separate arms; less spreads them evenly.",
     },
     spread2: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Spread 2",
-        hint: "Range of the secondary multiplicative random offset on the final angle.",
+        hint: "Adds more spread to the turning, at random.",
     },
     offset2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Offset 2",
-        hint: "Constant offset added to the secondary random multiplier.",
+        hint: "Turns the added spread.",
     },
 };
 

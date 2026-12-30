@@ -10,7 +10,7 @@ const PARAMS = #{
     spread: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Spread",
-        hint: "Tile spacing along X. The random integer from the log-of-uniform draw is multiplied by this value.",
+        hint: "How far apart the copies along X are.",
     },
 };
 

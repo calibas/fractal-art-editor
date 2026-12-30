@@ -8,7 +8,7 @@
 const PARAMS = #{
     scales: #{
         value: 6.0, min: 1.0, max: 8.0, caption: "Scales across palette",
-        hint: "How many scale indices the palette spans. Match the model's scale count to use the whole palette once.",
+        hint: "How many scales the palette covers. Match the number in the model.",
     },
     value_scale: #{
         value: 0.5, min: 0.0, max: 1.0, caption: "Brightness range",

@@ -44,7 +44,7 @@ pub static CANNABISCURVE_WF: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("filled", "Filled", bool, true, "When on, fill the curve interior by randomizing the radius per iteration. When off, trace only the outline."),
+        param!("filled", "Filled", bool, true, "Fills the shape. Off, only its outline is drawn."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -105,8 +105,8 @@ pub static SPHERICAL3D_WF: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::AlwaysZ],
     parameters: &[
-        param!("invert", "Invert", int, 0.0, 0.0, 1.0, "1 = flip the sign of the output (inverts through the origin); 0 = standard direction."),
-        param!("exponent", "Exponent", unlimited_float, 2.0, -10.0, 10.0, "Radial-inversion exponent. 2 = standard spherical (`r⁻²`); higher = stronger inverse; lower = weaker."),
+        param!("invert", "Invert", int, 0.0, 0.0, 1.0, "1 turns the picture half around; 0 leaves it."),
+        param!("exponent", "Exponent", unlimited_float, 2.0, -10.0, 10.0, "How strongly the picture is turned inside out. 2 is the ordinary spherical."),
     ],
     init_param_count: 1,
     wgsl_init: Some(r#"
@@ -189,7 +189,7 @@ pub static SWIRL3D_WF: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::AlwaysZ, Feature::WritesColor],
     parameters: &[
-        param!("n", "N", unlimited_float, 0.0, -10.0, 10.0, "Angular multiplier on the Z-output sine: `sin(6·cos(rad) − n·ang)`. Also drives the direct-color stripes (color = |z output|)."),
+        param!("n", "N", unlimited_float, 0.0, -10.0, 10.0, "How many arms the pattern has along Z. It also sets the color stripes."),
     ],
     init_param_count: 0,
     wgsl_init: None,

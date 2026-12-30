@@ -230,8 +230,8 @@ pub static CIRCULAR: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("angle", "Angle", angle, 90.0, "Maximum rotation per iteration (degrees)."),
-        param!("seed", "Seed", unlimited_float, 0.0, -100.0, 100.0, "Random seed for the noise term — change to vary the pattern."),
+        param!("angle", "Angle", angle, 90.0, "The farthest a point may turn."),
+        param!("seed", "Seed", unlimited_float, 0.0, -100.0, 100.0, "Another number gives another pattern."),
     ],
     init_param_count: 0,
     wgsl_init: None,

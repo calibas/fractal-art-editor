@@ -15,32 +15,32 @@ const PARAMS = #{
     density_pixels: #{
         value: 1000000, min: 100, max: 10000000, free: true,
         caption: "Density Pixels",
-        hint: "Discrete grid resolution.",
+        hint: "How fine the picture is. Lower shows square pixels.",
     },
     seed: #{
         value: 10000, min: 0, max: 10000, free: true,
         caption: "Seed",
-        hint: "JWildfire CPU-only — set `time` directly.",
+        hint: "Does nothing here. Set Time instead. Kept so JWildfire flames load.",
     },
     time: #{
         value: 1.0, min: -10000.0, max: 10000.0, free: true,
         caption: "Time",
-        hint: "Animation parameter. Drives the vertical scrolling (`time/5 · 0.1` per step) and the per-bubble color/size modulation.",
+        hint: "Moves the bubbles upward and changes them.",
     },
     radius: #{
         value: 0.04, min: 0.0, max: 1.0, free: true,
         caption: "Radius",
-        hint: "Base bubble radius — each bubble's actual radius adds `sin(i)·0.12 + 0.08` on top. JWildfire's UI label is 'Radiusy' (typo in source kept for round-trip).",
+        hint: "The size of the bubbles. Each one varies a little around it.",
     },
     bubles: #{
         value: 40, min: 1, max: 200, free: true,
         caption: "Bubles",
-        hint: "Bubble count. **GPU-clamped to ≤ 200.** JWildfire's UI label has the typo 'Bubles'; kept for round-trip.",
+        hint: "How many bubbles there are. Above 200 acts as 200.",
     },
     gradient: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Gradient",
-        hint: "JWildfire color output mode. **Only mode 0 honored.**",
+        hint: "Does nothing here. Kept so JWildfire flames load.",
     },
 };
 

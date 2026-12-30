@@ -15,12 +15,12 @@ const PARAMS = #{
     origin: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Origin",
-        hint: "Color-blend strength: `H = 0.1·origin` weights how strongly the random cell parity pulls the color register. Visible color requires the transform's Direct Color slider > 0.",
+        hint: "How strongly cells get colors of their own. Needs the transform's Direct Color above 0.",
     },
     iterations: #{
         value: 5, min: 1, max: 100,
         caption: "Iterations",
-        hint: "Unused in the body — preserved as a parameter for cpp parity.",
+        hint: "Does nothing. Kept so old flames load.",
     },
 };
 

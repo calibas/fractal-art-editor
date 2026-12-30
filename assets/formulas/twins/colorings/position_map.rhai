@@ -8,17 +8,17 @@ const PARAMS = #{
     freq_x: #{
         value: 3.0, min: 0.05, max: 64.0,
         caption: "Frequency X",
-        hint: "Horizontal frequency of the projected color source, in cycles per unit of the folded plane.",
+        hint: "How closely the colors are packed sideways.",
     },
     freq_y: #{
         value: 2.0, min: 0.05, max: 64.0,
         caption: "Frequency Y",
-        hint: "Vertical frequency of the projected color source.",
+        hint: "How closely the colors are packed up and down.",
     },
     address_mix: #{
         value: 0.0, min: 0.0, max: 8.0,
         caption: "Address mix",
-        hint: "How strongly the orbit's branch address (which iterations moved the point) shifts the palette. This is the channel that keeps detail alive under deep zoom; 0 is the pure projected source.",
+        hint: "How strongly the path the point took shifts the palette. Raise it to keep detail in deep zooms.",
     },
 };
 

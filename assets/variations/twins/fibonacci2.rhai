@@ -13,12 +13,12 @@ const PARAMS = #{
     sc: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale",
-        hint: "Output magnitude scale.",
+        hint: "The size of the picture.",
     },
     sc2: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Scale 2",
-        hint: "Polar-radius exponential scale — controls how quickly the magnitude grows along X.",
+        hint: "How fast the pattern grows along X.",
     },
 };
 

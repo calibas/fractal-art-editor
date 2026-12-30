@@ -11,27 +11,27 @@ const PARAMS = #{
     pull: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "Pull",
-        hint: "Y-axis pull strength — pulls the upper and lower halves apart.",
+        hint: "How far the upper and lower halves are pulled apart.",
     },
     rotate: #{
         value: 1.0, min: -5.0, max: 5.0, free: true,
         caption: "Rotate",
-        hint: "Rotation scaling on both axes.",
+        hint: "Stretches the picture.",
     },
     line_up: #{
         value: 1.0, min: -5.0, max: 5.0, free: true,
         caption: "Line Up",
-        hint: "Linear offset along the mirror line.",
+        hint: "Slides the picture along its mirror line.",
     },
     x: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "X",
-        hint: "Additional X offset.",
+        hint: "Moves the picture along X.",
     },
     y: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "Y",
-        hint: "Additional Y offset for the upper half.",
+        hint: "Moves the upper half along Y.",
     },
 };
 

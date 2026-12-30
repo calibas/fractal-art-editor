@@ -14,42 +14,42 @@ const PARAMS = #{
     density_pixels: #{
         value: 1000000, min: 100, max: 10000000, free: true,
         caption: "Density Pixels",
-        hint: "Discrete grid resolution. See module-level doc.",
+        hint: "How fine the picture is. Lower shows square pixels.",
     },
     seed: #{
         value: 10000, min: 0, max: 10000, free: true,
         caption: "Seed",
-        hint: "JWildfire CPU-only — set `time` directly.",
+        hint: "Does nothing here. Set Time instead. Kept so JWildfire flames load.",
     },
     time: #{
         value: 0.0, min: -10000.0, max: 10000.0, free: true,
         caption: "Time",
-        hint: "Animation parameter. Drives the kaleidoscope's rotation (angle += 0.1·time).",
+        hint: "Turns the pattern.",
     },
     sides: #{
         value: 8, min: 2, max: 32, free: true,
         caption: "Sides",
-        hint: "Number of kaleidoscope sectors. The kaleidoscope angle is `π / sides`; higher = more rotational symmetry.",
+        hint: "How many mirrored slices there are.",
     },
     zoom: #{
         value: 0.0, min: 0.0, max: 1.0, free: true,
         caption: "Zoom",
-        hint: "Pre-fold zoom scalar. Multiplies the input by `0.1 + zoom`, so larger values zoom in. Also fed into the per-fold iteration as the initial Z (depth).",
+        hint: "Zooms the pattern. Larger is closer.",
     },
     p1: #{
         value: 0.0, min: -2.0, max: 2.0, free: true,
         caption: "P1",
-        hint: "Color phase parameter. Modulates the Apollonian fold's offset vector along the green channel (`p1 · 0.4`). Small changes here shift the visible color regions.",
+        hint: "Changes the folds and moves the colors. Small changes make a big difference.",
     },
     radial: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Radial",
-        hint: "Kaleidoscope mode. 0 = pass uv through unchanged. 1 = apply the kaleidoscope fold (sectors + reflection + rotation).",
+        hint: "1 mirrors the pattern like a kaleidoscope; 0 leaves it.",
     },
     gradient: #{
         value: 0, min: 0, max: 1, free: true,
         caption: "Gradient",
-        hint: "JWildfire color output mode. **Only mode 0 (direct RGB) honored.**",
+        hint: "Does nothing here. Kept so JWildfire flames load.",
     },
 };
 

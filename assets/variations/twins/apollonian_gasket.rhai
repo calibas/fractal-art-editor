@@ -11,52 +11,52 @@ const PARAMS = #{
     avoid_reversal: #{
         value: true,
         caption: "Avoid Reversal",
-        hint: "Skip a generator's inverse immediately after applying it (no g·g⁻¹ cancellation) — the Indra's Pearls chaos-game rule. Off = all four generators equally likely every call.",
+        hint: "Never undoes the step just taken, which fills the gasket more evenly. Off, all four moves are equally likely.",
     },
     qc_deform: #{
         value: false,
         caption: "QC Deform",
-        hint: "Apply Bagula's triquasiconformal conjugation C = dk(δ)·s0·qf(θ+iη) to every generator — the 'even → uneven' gasket deformation. Conjugation is a Möbius change of coordinates: circles stay circles and tangencies stay tangencies, but the packing warps out of its symmetric frame. Off = the exact even gasket.",
+        hint: "Bends the even gasket into an uneven one. Circles stay round and keep touching.",
     },
     conj_angle: #{
         value: 45.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Angle",
-        hint: "Elliptic rotation θ in the conjugator qf = rotate(θ + iη) (QC Deform on). Sweeping it slides the gasket through uneven framings.",
+        hint: "Turns the gasket within its uneven shape. For QC Deform.",
     },
     conj_hyper: #{
         value: 0.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Hyper Angle",
-        hint: "Hyperbolic rotation η (imaginary angle) in qf = rotate(θ + iη) (QC Deform on). Compresses the packing toward a limit point.",
+        hint: "Squeezes the gasket toward a point. For QC Deform.",
     },
     qc_strength: #{
         value: 1.0, min: 0.1, max: 2.0,
         caption: "QC Strength",
-        hint: "Quasiconformal δ in dk = [[1+iδ,1],[1,1−iδ]] (QC Deform on).",
+        hint: "How strongly the gasket is stretched. For QC Deform.",
     },
     dc_mode: #{
         value: 0, choices: ["Off", "Generator"],
         caption: "Color Mode",
-        hint: "Direct-color source (needs the transform's Direct Color > 0). Generator: each of the four group elements has its own palette position, blended through a persistent color register at Color Speed.",
+        hint: "What colors the gasket. Needs the transform's Direct Color above 0.\nGenerator: Each of the four moves has its own color, mixed at Color Speed.",
     },
     dc_scale: #{
         value: 1.0, min: 0.1, max: 8.0,
         caption: "Color Scale",
-        hint: "Palette-index multiplier for the Generator color (wrapped with fract).",
+        hint: "How far apart the colors are.",
     },
     color_speed: #{
         value: 0.5, min: 0.0, max: 1.0,
         caption: "Color Speed",
-        hint: "How hard each generator pulls the color register toward its own palette position.",
+        hint: "How quickly the colors mix.",
     },
     space: #{
         value: 0, choices: ["Euclidean", "Hyperbolic H3"],
         caption: "Space",
-        hint: "3D render mode only. Euclidean: the flat gasket in the xy plane (z passes through). Hyperbolic H3: the Poincaré extension — the same SL(2,C) matrices act on upper-half-space (the point as a quaternion x+yi+t·j), filling the gasket out to the Apollonian sphere packing. The z-slice at t→0 is the 2D picture.",
+        hint: "3D only.\nEuclidean: The flat gasket.\nHyperbolic H3: The gasket grown into a packing of spheres.",
     },
     symmetry: #{
         value: 0, choices: ["None", "2-Fold Point", "2-Fold Mirror", "4-Fold"],
         caption: "Symmetry",
-        hint: "Random output symmetrization each call: 2-Fold Point = {z,−z}, 2-Fold Mirror = {z,conj z}, 4-Fold = both.",
+        hint: "Mirrors the pattern.\n2-Fold Point: Adds a copy turned half around.\n2-Fold Mirror: Adds a reflection.\n4-Fold: Adds both.",
     },
 };
 

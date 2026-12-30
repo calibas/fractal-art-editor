@@ -11,7 +11,7 @@ const PARAMS = #{
     size: #{
         value: 0.6, min: 0.01, max: 10.0, free: true,
         caption: "Size",
-        hint: "Width of each cell in the grid.",
+        hint: "How large the cells are.",
     },
 };
 

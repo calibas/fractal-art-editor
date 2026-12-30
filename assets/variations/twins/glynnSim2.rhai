@@ -11,32 +11,32 @@ const PARAMS = #{
     radius: #{
         value: 1.0, min: -5.0, max: 5.0, free: true,
         caption: "Radius",
-        hint: "Main Glynn-set inversion radius.",
+        hint: "The size of the main circle.",
     },
     thickness: #{
         value: 0.1, min: 0.0, max: 1.0,
         caption: "Thickness",
-        hint: "Arc thickness — fraction of the radius.",
+        hint: "How thick the arc is, as a part of the radius.",
     },
     contrast: #{
         value: 0.5, min: 0.0, max: 1.0,
         caption: "Contrast",
-        hint: "Probability scaling for the inversion-vs-pass-through branch.",
+        hint: "How many points outside the circle are bent. Higher bends more.",
     },
     pow: #{
         value: 1.5, min: -10.0, max: 10.0, free: true,
         caption: "Pow",
-        hint: "Power for the contrast probability.",
+        hint: "How strongly points gather at the edge.",
     },
     phi1: #{
         value: 110.0, min: -360.0, max: 360.0, free: true, type: "angle",
         caption: "Phi 1",
-        hint: "Start angle of the arc segment (degrees).",
+        hint: "The angle where the arc starts.",
     },
     phi2: #{
         value: 150.0, min: -360.0, max: 360.0, free: true, type: "angle",
         caption: "Phi 2",
-        hint: "End angle of the arc segment (degrees).",
+        hint: "The angle where the arc ends.",
     },
 };
 

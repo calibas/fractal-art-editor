@@ -17,31 +17,31 @@
 const PARAMS = #{
     population: #{
         value: 5.0, min: 0.5, max: 25.0, caption: "Population (% of grid)",
-        hint: "Agents as a percentage of the grid's cells — the paper's %p, whose useful range is 3 to 15. Too few and the trails never meet; too many and the network fills in.",
+        hint: "How many agents there are, for the size of the grid. 3 to 15 works well: too few never meet, too many fill everything.",
     },
     sensor_angle: #{
         value: 22.5, min: 5.0, max: 90.0, caption: "Sensor angle (SA)",
-        hint: "How far to each side an agent looks, in degrees. One of the three parameters the paper says actually change the pattern; it uses 22.5 or 45.",
+        hint: "How far to each side an agent looks. It changes the pattern a lot; 22.5 and 45 are the classics.",
     },
     rotation_angle: #{
         value: 45.0, min: 5.0, max: 90.0, caption: "Rotation angle (RA)",
-        hint: "How far an agent turns when it turns, in degrees. The paper uses 45.",
+        hint: "How far an agent turns at once. 45° is the classic.",
     },
     sensor_offset: #{
         value: 9.0, min: 1.0, max: 32.0, caption: "Sensor distance (SO)",
-        hint: "How far ahead the sensors sit, in cells. The paper uses 9, and notes that a distance of at least 3 is what makes the population couple strongly enough for networks to form at all.",
+        hint: "How far ahead an agent looks, in cells. 9 is the classic; below 3, networks do not form.",
     },
     step_size: #{
         value: 1.0, min: 0.25, max: 4.0, caption: "Step size (SS)",
-        hint: "How far an agent moves per step, in cells.",
+        hint: "How far an agent moves in each step, in cells.",
     },
     deposit: #{
         value: 5.0, min: 0.5, max: 40.0, caption: "Deposit (depT)",
-        hint: "How much trail an agent lays each step. Scales against the decay: what matters is the ratio.",
+        hint: "How much trail an agent leaves. What counts is how it compares with the decay.",
     },
     decay: #{
         value: 0.1, min: 0.005, max: 0.5, caption: "Decay (decayT)",
-        hint: "How fast the trail fades. The other parameter the paper says matters: low values let old trails persist into thick networks, high values keep only what is currently traveled.",
+        hint: "How fast trails fade. Low values build thick networks; high values keep only the paths in use.",
     },
 };
 const INFO = #{

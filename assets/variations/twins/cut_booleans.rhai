@@ -9,27 +9,27 @@ const PARAMS = #{
     seed: #{
         value: 1000, min: 0, max: 1000000,
         caption: "Seed",
-        hint: "UI-only in JWildfire; ignored by the renderer.",
+        hint: "Does nothing here. Kept so JWildfire flames load.",
     },
     mode: #{
         value: 1, choices: ["Affine Input", "Random Point"],
         caption: "Mode",
-        hint: "Affine Input samples the incoming point; Random Point samples a fresh uniform point each call.",
+        hint: "What the pattern is cut from.\nAffine Input: The incoming points.\nRandom Point: Points spread evenly, to show the pattern itself.",
     },
     type: #{
         value: 0, choices: ["Xor", "And", "Or"],
         caption: "Type",
-        hint: "Bitwise op applied to the integer grid coordinates.",
+        hint: "Which of three patterns is drawn.",
     },
     zoom: #{
         value: 250.0, min: -1000.0, max: 1000.0, free: true,
         caption: "Zoom",
-        hint: "Pattern scale: `uv = point·zoom`.",
+        hint: "How small the pattern is. Larger repeats it more.",
     },
     invert: #{
         value: false,
         caption: "Invert",
-        hint: "Invert the cut — keep what would be hidden and vice versa.",
+        hint: "Keeps what would be hidden and hides the rest.",
     },
 };
 

@@ -14,32 +14,32 @@ const PARAMS = #{
     a: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "Initial denominator `q` of the SB-tree recursion.",
+        hint: "Reshapes the staircase: its first number.",
     },
     b: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "Initial offset on the SB-tree numerator `r`.",
+        hint: "Reshapes the staircase: its second number.",
     },
     c: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "C",
-        hint: "Initial denominator `s` of the SB-tree recursion.",
+        hint: "Reshapes the staircase: its third number.",
     },
     dd: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "D",
-        hint: "Initial step size on the output `y`.",
+        hint: "How high the first step is.",
     },
     e: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "E",
-        hint: "Step decay factor — multiplied with `d` each iteration. 0.5 gives the standard Minkowski function.",
+        hint: "How fast the steps shrink. 0.5 gives the standard Minkowski curve.",
     },
     f: #{
         value: 20, min: 1, max: 50,
         caption: "Iters",
-        hint: "Iteration count. Default 20 yields about 1e-6 precision.",
+        hint: "How exact the curve is. 20 is plenty.",
     },
 };
 

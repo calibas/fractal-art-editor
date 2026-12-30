@@ -10,22 +10,22 @@ const PARAMS = #{
     x: #{
         value: 1.0, min: -20.0, max: 20.0, free: true,
         caption: "X",
-        hint: "How far to push points away from the X axis on either side.",
+        hint: "Pushes the left and right halves apart.",
     },
     y: #{
         value: 1.0, min: -20.0, max: 20.0, free: true,
         caption: "Y",
-        hint: "How far to push points away from the Y axis on either side.",
+        hint: "Pushes the upper and lower halves apart.",
     },
     xinside: #{
         value: 0.0, min: -20.0, max: 20.0, free: true,
         caption: "X Inside",
-        hint: "Inside offset along X — adjusts how the separation looks near the axis.",
+        hint: "Adjusts the gap near the axis, along X.",
     },
     yinside: #{
         value: 0.0, min: -20.0, max: 20.0, free: true,
         caption: "Y Inside",
-        hint: "Inside offset along Y — adjusts how the separation looks near the axis.",
+        hint: "Adjusts the gap near the axis, along Y.",
     },
 };
 

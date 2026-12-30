@@ -145,10 +145,10 @@ pub static GLYNNIA3: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("rscale", "R scale", unlimited_float, 1.0, -10.0, 10.0, "Radial scaling on the input distance."),
-        param!("dscale", "D scale", unlimited_float, 1.0, -10.0, 10.0, "Scaling on the `d = r + x` term used by both branches."),
-        param!("rthresh", "R threshold", unlimited_float, 0.0, -10.0, 10.0, "Radius threshold for the inside-vs-outside branch split."),
-        param!("ythresh", "Y threshold", unlimited_float, 0.0, -10.0, 10.0, "Y threshold added to the branch condition — only points with `y > ythresh` take the outer branch."),
+        param!("rscale", "R scale", unlimited_float, 1.0, -10.0, 10.0, "How strongly the distance from the center counts."),
+        param!("dscale", "D scale", unlimited_float, 1.0, -10.0, 10.0, "How strongly the arms bend."),
+        param!("rthresh", "R threshold", unlimited_float, 0.0, -10.0, 10.0, "Where the inside ends and the outside begins."),
+        param!("ythresh", "Y threshold", unlimited_float, 0.0, -10.0, 10.0, "Points above this height go to the outer part."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -254,12 +254,12 @@ pub static GLYNN_SIM1: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("radius", "Radius", unlimited_float, 1.0, -5.0, 5.0, "Main Glynn-set inversion radius."),
-        param!("radius1", "Radius 1", unlimited_float, 0.1, -5.0, 5.0, "Offset-circle radius for the generator."),
-        param!("phi1", "Phi 1", unlimited_angle, 110.0, -360.0, 360.0, "Angular position of the offset circle (degrees)."),
-        param!("thickness", "Thickness", float, 0.1, 0.0, 1.0, "Circle thickness — fraction of the radius (0 = points on the boundary, 1 = filled disc)."),
-        param!("pow", "Pow", unlimited_float, 1.5, -10.0, 10.0, "Power for the contrast probability — higher concentrates points near the boundary."),
-        param!("contrast", "Contrast", float, 0.5, 0.0, 1.0, "Probability scaling for the inversion-vs-pass-through branch."),
+        param!("radius", "Radius", unlimited_float, 1.0, -5.0, 5.0, "The size of the main circle."),
+        param!("radius1", "Radius 1", unlimited_float, 0.1, -5.0, 5.0, "The size of the small circle."),
+        param!("phi1", "Phi 1", unlimited_angle, 110.0, -360.0, 360.0, "Where the small circle sits around the large one."),
+        param!("thickness", "Thickness", float, 0.1, 0.0, 1.0, "How thick the ring is: 0 is a thin line, 1 a full disc."),
+        param!("pow", "Pow", unlimited_float, 1.5, -10.0, 10.0, "How strongly points gather at the edge."),
+        param!("contrast", "Contrast", float, 0.5, 0.0, 1.0, "How many points outside the circle are bent. Higher bends more."),
     ],
     // 3 derived values at slots 6..9:
     //   6: x1     radius · cos(π·phi1/180)
@@ -394,12 +394,12 @@ pub static GLYNN_SIM2: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("radius", "Radius", unlimited_float, 1.0, -5.0, 5.0, "Main Glynn-set inversion radius."),
-        param!("thickness", "Thickness", float, 0.1, 0.0, 1.0, "Arc thickness — fraction of the radius."),
-        param!("contrast", "Contrast", float, 0.5, 0.0, 1.0, "Probability scaling for the inversion-vs-pass-through branch."),
-        param!("pow", "Pow", unlimited_float, 1.5, -10.0, 10.0, "Power for the contrast probability."),
-        param!("phi1", "Phi 1", unlimited_angle, 110.0, -360.0, 360.0, "Start angle of the arc segment (degrees)."),
-        param!("phi2", "Phi 2", unlimited_angle, 150.0, -360.0, 360.0, "End angle of the arc segment (degrees)."),
+        param!("radius", "Radius", unlimited_float, 1.0, -5.0, 5.0, "The size of the main circle."),
+        param!("thickness", "Thickness", float, 0.1, 0.0, 1.0, "How thick the arc is, as a part of the radius."),
+        param!("contrast", "Contrast", float, 0.5, 0.0, 1.0, "How many points outside the circle are bent. Higher bends more."),
+        param!("pow", "Pow", unlimited_float, 1.5, -10.0, 10.0, "How strongly points gather at the edge."),
+        param!("phi1", "Phi 1", unlimited_angle, 110.0, -360.0, 360.0, "The angle where the arc starts."),
+        param!("phi2", "Phi 2", unlimited_angle, 150.0, -360.0, 360.0, "The angle where the arc ends."),
     ],
     // 5 derived values at slots 6..11:
     //   6: phi10
@@ -504,10 +504,10 @@ pub static GLYNN_SIM3: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("radius", "Radius", unlimited_float, 1.0, -5.0, 5.0, "Main Glynn-set inversion radius."),
-        param!("thickness", "Thickness", float, 0.1, 0.0, 1.0, "Outer-circle thickness — combined with radius to form `r1` and `r2 = radius² / r1`."),
-        param!("contrast", "Contrast", float, 0.5, 0.0, 1.0, "Probability scaling for the inversion-vs-pass-through branch."),
-        param!("pow", "Pow", unlimited_float, 1.5, -10.0, 10.0, "Power for the contrast probability."),
+        param!("radius", "Radius", unlimited_float, 1.0, -5.0, 5.0, "The size of the main circle."),
+        param!("thickness", "Thickness", float, 0.1, 0.0, 1.0, "How thick the outer ring is."),
+        param!("contrast", "Contrast", float, 0.5, 0.0, 1.0, "How many points outside the circle are bent. Higher bends more."),
+        param!("pow", "Pow", unlimited_float, 1.5, -10.0, 10.0, "How strongly points gather at the edge."),
     ],
     // 4 derived values at slots 4..8:
     //   4: r1     radius + thickness

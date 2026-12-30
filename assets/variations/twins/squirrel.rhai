@@ -11,12 +11,12 @@ const PARAMS = #{
     a: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "A",
-        hint: "X² weight in the radius term.",
+        hint: "How much X counts in the distance from the center.",
     },
     b: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "B",
-        hint: "Y² weight in the radius term.",
+        hint: "How much Y counts in the distance from the center.",
     },
 };
 

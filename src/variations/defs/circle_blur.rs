@@ -93,8 +93,8 @@ pub static CIRCLESPLIT: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[],
     parameters: &[
-        param!("radius", "Radius", unlimited_float, 1.0, 0.0, 5.0, "Distance from origin where the splitting starts."),
-        param!("split", "Split", unlimited_float, 0.5, 0.0, 5.0, "Gap size — how far outside the radius points get pushed."),
+        param!("radius", "Radius", unlimited_float, 1.0, 0.0, 5.0, "Where the split starts, from the center."),
+        param!("split", "Split", unlimited_float, 0.5, 0.0, 5.0, "How far points outside the circle are pushed away."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -200,8 +200,8 @@ pub static BLUR_LINEAR: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("length", "Length", unlimited_float, 1.0, 0.0, 10.0, "Maximum scatter distance along the blur direction."),
-        param!("angle", "Angle", unlimited_radians, 0.5, -6.28318, 6.28318, "Direction of the blur."),
+        param!("length", "Length", unlimited_float, 1.0, 0.0, 10.0, "How far the blur reaches."),
+        param!("angle", "Angle", unlimited_radians, 0.5, -6.28318, 6.28318, "Which way the blur runs."),
     ],
     // 2 derived values at slots 2..4:
     //   2: cos_angle

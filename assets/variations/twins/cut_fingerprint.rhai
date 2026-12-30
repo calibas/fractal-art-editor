@@ -9,27 +9,27 @@ const PARAMS = #{
     seed: #{
         value: 10000, min: 0, max: 1000000,
         caption: "Seed",
-        hint: "Selects the ridge whorl pattern (`floor(7·seed)` seeds the hash walk).",
+        hint: "Another number gives another fingerprint.",
     },
     mode: #{
         value: 1, choices: ["Affine Input", "Random Point"],
         caption: "Mode",
-        hint: "Affine Input samples the incoming point; Random Point samples a fresh uniform point each call.",
+        hint: "What the pattern is cut from.\nAffine Input: The incoming points.\nRandom Point: Points spread evenly, to show the pattern itself.",
     },
     zoom: #{
         value: 20.0, min: 1.0, max: 100.0,
         caption: "Zoom",
-        hint: "Pattern scale: `uv = point·zoom`.",
+        hint: "How small the pattern is. Larger repeats it more.",
     },
     width: #{
         value: 0.8, min: 0.02, max: 1.0,
         caption: "Width",
-        hint: "Ridge width fraction.",
+        hint: "How wide the ridges are.",
     },
     invert: #{
         value: false,
         caption: "Invert",
-        hint: "Invert the cut — keep what would be hidden and vice versa.",
+        hint: "Keeps what would be hidden and hides the rest.",
     },
 };
 

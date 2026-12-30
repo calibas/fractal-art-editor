@@ -9,22 +9,22 @@ const PARAMS = #{
     polarweight: #{
         value: 0.0, min: -5.0, max: 5.0, free: true,
         caption: "Polar Weight",
-        hint: "Blend toward polar coordinates inside the center circle. 0 = pass-through; larger magnitudes warp circle content onto the (φ, r) plane, scaled by log((r/rad)²) so the effect strengthens toward the center.",
+        hint: "How strongly the middle circle is warped. 0 leaves it alone.",
     },
     radius: #{
         value: 1.0, min: -3.0, max: 3.0, free: true,
         caption: "Radius",
-        hint: "Center-circle size factor. Effective radius is 0.7071 · s · |radius|; 0 disables the polar core entirely.",
+        hint: "The size of the middle circle. 0 removes it.",
     },
     s: #{
         value: 0.5, min: -2.0, max: 2.0, free: true,
         caption: "S",
-        hint: "Octagon edge size — half the length of the axis-aligned edges, and the scale of the corner triangles.",
+        hint: "The length of the octagon's straight sides, and the size of its corner triangles.",
     },
     t: #{
         value: 0.5, min: -2.0, max: 2.0, free: true,
         caption: "T",
-        hint: "Octagon extent — how far the diagonal edges reach beyond the inner square. The bounding half-size is s/2 + t.",
+        hint: "How far the octagon reaches past its inner square.",
     },
 };
 

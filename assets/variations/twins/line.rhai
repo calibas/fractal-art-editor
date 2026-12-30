@@ -11,12 +11,12 @@ const PARAMS = #{
     delta: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Delta",
-        hint: "Azimuthal angle of the line direction (in units of π).",
+        hint: "Which way the line points around the center, in half turns.",
     },
     phi: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Phi",
-        hint: "Polar angle of the line direction (in units of π). When `δ = φ = 0`, the line projects onto the X axis.",
+        hint: "How far the line leans out of the picture, in half turns.",
     },
 };
 

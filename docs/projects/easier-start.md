@@ -251,9 +251,12 @@ panels in the table below have theirs; a test holds the rule
 - **Two options of the Random Generator had never done anything**: Include
   Final Transform and Include 3D Variations. Both work now.
 - The tips of the affine `b` and `c` had each other's meaning.
-- **Left**: 466 variation parameters have descriptions over 25 words, up to
-  138 (Hyperbolic Camera). They are in the registry, not in `en.yml`, and the
-  online catalog shows them too.
+- **Every parameter's description too**, which the plan left out: 7,591 of
+  them, over the variations, formulas, colorings, simulations, effects and
+  the shipped Rhai files. 849 of the texts were too long or told history, up
+  to 138 words; many of the rest only repeated their label. A choice parameter gives each
+  choice its own line. They keep the same rule, with a test, and the online
+  catalog shows them once it is synced.
 
 What it was before, counted from the text: about 580 tips, half under 20 words, **90 over 40
 words, 35 over 60, the longest 272** (relief's Field). The long ones are

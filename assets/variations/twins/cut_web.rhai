@@ -9,27 +9,27 @@ const PARAMS = #{
     seed: #{
         value: 1000, min: 0, max: 1000000,
         caption: "Seed",
-        hint: "UI-only in JWildfire; ignored by the renderer.",
+        hint: "Does nothing here. Kept so JWildfire flames load.",
     },
     time: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "Time",
-        hint: "Scrolls the log-polar grid radially.",
+        hint: "Moves the pattern outward.",
     },
     mode: #{
         value: 1, choices: ["Affine Input", "Random Point"],
         caption: "Mode",
-        hint: "Affine Input samples the incoming point; Random Point samples a fresh uniform point each call.",
+        hint: "What the pattern is cut from.\nAffine Input: The incoming points.\nRandom Point: Points spread evenly, to show the pattern itself.",
     },
     thick: #{
         value: 0.05, min: 0.0, max: 0.9,
         caption: "Thickness",
-        hint: "Web strand thickness.",
+        hint: "How thick the web's threads are.",
     },
     invert: #{
         value: true,
         caption: "Invert",
-        hint: "Invert the cut — keep what would be hidden and vice versa.",
+        hint: "Keeps what would be hidden and hides the rest.",
     },
 };
 

@@ -45,9 +45,9 @@ pub static LAZYSENSEN: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::AlwaysZ],
     parameters: &[
-        param!("scale_x", "Scale X", unlimited_float, 1.0, -10.0, 10.0, "X-axis stripe scale. 0 disables the X flip; the stripe width is `1/|scale_x|`."),
-        param!("scale_y", "Scale Y", unlimited_float, 1.0, -10.0, 10.0, "Y-axis stripe scale."),
-        param!("scale_z", "Scale Z", unlimited_float, 0.0, -10.0, 10.0, "Z-axis stripe scale (3D only)."),
+        param!("scale_x", "Scale X", unlimited_float, 1.0, -10.0, 10.0, "How narrow the stripes along X are. 0 turns them off."),
+        param!("scale_y", "Scale Y", unlimited_float, 1.0, -10.0, 10.0, "How narrow the stripes along Y are. 0 turns them off."),
+        param!("scale_z", "Scale Z", unlimited_float, 0.0, -10.0, 10.0, "How narrow the stripes along Z are. 0 turns them off. 3D only."),
     ],
     init_param_count: 0,
     wgsl_init: None,
@@ -132,12 +132,12 @@ pub static SPHERECROP: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::NeedsTransform, Feature::AlwaysZ, Feature::CanHide],
     parameters: &[
-        param!("radius", "Radius", unlimited_float, 1.0, -10.0, 10.0, "Sphere radius."),
-        param!("x", "X", unlimited_float, 0.0, -10.0, 10.0, "X center of the sphere."),
-        param!("y", "Y", unlimited_float, 0.0, -10.0, 10.0, "Y center of the sphere."),
-        param!("z", "Z", unlimited_float, 0.0, -10.0, 10.0, "Z center of the sphere."),
-        param!("scatter_area", "Scatter Area", unlimited_float, 0.0, -1.0, 1.0, "Random scatter band along the sphere surface. 0 = snap to surface; ±1 = scatter across full half-radius."),
-        param!("zero", "Zero", bool, true, "When on, points outside the sphere collapse to the origin. When off, they scatter onto the surface."),
+        param!("radius", "Radius", unlimited_float, 1.0, -10.0, 10.0, "The size of the ball."),
+        param!("x", "X", unlimited_float, 0.0, -10.0, 10.0, "Moves the ball along X."),
+        param!("y", "Y", unlimited_float, 0.0, -10.0, 10.0, "Moves the ball along Y."),
+        param!("z", "Z", unlimited_float, 0.0, -10.0, 10.0, "Moves the ball along Z."),
+        param!("scatter_area", "Scatter Area", unlimited_float, 0.0, -1.0, 1.0, "How far points outside the ball are scattered along its surface. 0 puts them exactly on it."),
+        param!("zero", "Zero", bool, true, "Gathers points outside the ball at the center. Off, they land on its surface."),
     ],
     init_param_count: 1,
     wgsl_init: Some(r#"
@@ -241,8 +241,8 @@ pub static XHEART_BLUR_WF: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng],
     parameters: &[
-        param!("angle", "Angle", unlimited_float, 0.0, -10.0, 10.0, "Rotation angle of the heart shape (scaled by π/8 internally and offset from π/4)."),
-        param!("ratio", "Ratio", unlimited_float, 0.0, -10.0, 10.0, "Y-axis stretch factor (added to a base of 6 to control heart roundness, same as `xheart`)."),
+        param!("angle", "Angle", unlimited_float, 0.0, -10.0, 10.0, "Turns the heart's shape."),
+        param!("ratio", "Ratio", unlimited_float, 0.0, -10.0, 10.0, "How tall the heart is."),
     ],
     init_param_count: 3,
     wgsl_init: Some(r#"

@@ -36,7 +36,7 @@ pub static EXTRUDE: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::NeedsTransform, Feature::AlwaysZ],
     parameters: &[
-        param!("root_face", "Root Face", unlimited_float, 0.5, -10.0, 10.0, "Probability threshold for the `root face` branch — values below it set Z to the (clamped) weight; values above set Z to `weight · rand`."),
+        param!("root_face", "Root Face", unlimited_float, 0.5, -10.0, 10.0, "How many points go to the base instead of being spread through the height."),
     ],
     init_param_count: 0,
     wgsl_init: None,

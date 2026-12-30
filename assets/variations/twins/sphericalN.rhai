@@ -12,12 +12,12 @@ const PARAMS = #{
     power: #{
         value: 1.0, min: -50.0, max: 50.0, free: true,
         caption: "Power",
-        hint: "Number of angular branches — `⌊|power|⌋` determines the spoke count, and each iteration picks one at random.",
+        hint: "How many spokes there are.",
     },
     dist: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Distance",
-        hint: "Radial-power exponent — output radius is `1 / r^dist`. `dist = 1` reduces to a standard spherical inversion.",
+        hint: "How the distance from the center is turned inside out. 1 is a plain inversion.",
     },
 };
 

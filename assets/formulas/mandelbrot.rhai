@@ -6,7 +6,7 @@
 // controls the panel shows, which animation and scripts can also set.
 
 const PARAMS = #{
-    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "The squared radius past which a pixel has escaped" },
+    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "How far a point may go before it has escaped. Raise it for smoother colors." },
 };
 
 const INFO = #{ title: "Mandelbrot", center: complex(-0.5, 0.0), maxiter: 500 };

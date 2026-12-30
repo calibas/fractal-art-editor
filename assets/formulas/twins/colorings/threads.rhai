@@ -6,17 +6,17 @@ const PARAMS = #{
     width: #{
         value: 0.1, min: 0.005, max: 2.0,
         caption: "Thread width",
-        hint: "How far from an axis an iterate still counts: the w of exp(-D^2 / w^2).",
+        hint: "How wide the threads along the axes are.",
     },
     scale: #{
         value: 1.0, min: 0.01, max: 20.0,
         caption: "Scale",
-        hint: "Palette distance per unit of averaged thread value.",
+        hint: "How fast the palette moves along the threads.",
     },
     deband: #{
         value: 0, choices: ["Off", "On"],
         caption: "Deband",
-        hint: "Blends the mean with and without the orbit's last term by how far through its last step the orbit escaped, so the color moves smoothly across an iteration boundary instead of stepping.",
+        hint: "Smooths the steps between iteration bands.",
     },
 };
 

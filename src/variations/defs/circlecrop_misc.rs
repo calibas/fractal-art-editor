@@ -39,11 +39,11 @@ pub static CIRCLECROP: VariationDef = VariationDef {
     phase: VariationPhase::Any,
     features: &[Feature::NeedsRng, Feature::NeedsTransform, Feature::CanHide],
     parameters: &[
-        param!("radius", "Radius", unlimited_float, 1.0, -10.0, 10.0, "Crop circle radius."),
-        param!("x", "X", unlimited_float, 0.0, -10.0, 10.0, "X center of the crop circle."),
-        param!("y", "Y", unlimited_float, 0.0, -10.0, 10.0, "Y center of the crop circle."),
-        param!("scatter_area", "Scatter Area", unlimited_float, 0.0, -1.0, 1.0, "Random scatter band along the circle boundary. 0 = snap to boundary; ±1 = scatter across full half-radius."),
-        param!("zero", "Zero", bool, true, "When on, points outside the circle collapse to the origin. When off, they scatter onto the boundary."),
+        param!("radius", "Radius", unlimited_float, 1.0, -10.0, 10.0, "The size of the circle."),
+        param!("x", "X", unlimited_float, 0.0, -10.0, 10.0, "Moves the circle along X."),
+        param!("y", "Y", unlimited_float, 0.0, -10.0, 10.0, "Moves the circle along Y."),
+        param!("scatter_area", "Scatter Area", unlimited_float, 0.0, -1.0, 1.0, "How far points outside the circle are scattered along its edge. 0 puts them exactly on it."),
+        param!("zero", "Zero", bool, true, "Gathers points outside the circle at the center. Off, they land on its edge."),
     ],
     init_param_count: 1,
     wgsl_init: Some(r#"

@@ -47,7 +47,7 @@ pub static CURLIECUE2: VariationDef = VariationDef {
     phase: VariationPhase::Normal,
     features: &[],
     parameters: &[
-        param!("speed", "Speed", float, 0.5, 0.0, 1.0, "Angular velocity of the curlicue walker as a fraction of 2π per iteration. Small irrational values (e.g. golden-ratio fractions) produce the classical curlicue fractal pattern; rational values produce closed loops."),
+        param!("speed", "Speed", float, 0.5, 0.0, 1.0, "How far each step turns. Odd fractions give curly fractals; simple ones like 0.25 give closed loops."),
     ],
     init_param_count: 0,
     wgsl_init: None,

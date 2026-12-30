@@ -11,12 +11,12 @@ const PARAMS = #{
     radius: #{
         value: 1.0, min: -10.0, max: 10.0, free: true,
         caption: "Radius",
-        hint: "Half-width of the μ band to mod-wrap.",
+        hint: "How wide the rings are.",
     },
     distance: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Distance",
-        hint: "Additional μ offset, in units of `radius`.",
+        hint: "Moves points outward within the rings.",
     },
 };
 

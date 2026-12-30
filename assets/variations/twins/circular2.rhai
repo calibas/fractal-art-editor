@@ -11,22 +11,22 @@ const PARAMS = #{
     angle: #{
         value: 90.0, min: -360.0, max: 360.0, type: "angle",
         caption: "Angle",
-        hint: "Maximum rotation per iteration (degrees).",
+        hint: "The farthest a point may turn.",
     },
     seed: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "Seed",
-        hint: "Random seed for the hash term — change to vary the pattern.",
+        hint: "Another number gives another pattern.",
     },
     xx: #{
         value: 12.9898, min: -100.0, max: 100.0, free: true,
         caption: "X mul",
-        hint: "X-axis multiplier for the hash. Default 12.9898 matches the standard Circular.",
+        hint: "Changes the random pattern along X.",
     },
     yy: #{
         value: 78.233, min: -100.0, max: 100.0, free: true,
         caption: "Y mul",
-        hint: "Y-axis multiplier for the hash. Default 78.233 matches the standard Circular.",
+        hint: "Changes the random pattern along Y.",
     },
 };
 

@@ -8,7 +8,7 @@
 // the last `z` went.
 
 const PARAMS = #{
-    scale: #{ value: 0.02, caption: "Scale", hint: "Palette positions per iteration" },
+    scale: #{ value: 0.02, caption: "Scale", hint: "How fast the palette moves with each iteration." },
 };
 
 const INFO = #{ title: "Smooth", region: "outside" };

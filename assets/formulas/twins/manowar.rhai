@@ -4,7 +4,7 @@
 // zoom follows too.
 
 const PARAMS = #{
-    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "The squared radius past which a pixel has escaped" },
+    bailout: #{ value: 4.0, min: 1.0, caption: "Bailout", hint: "How far a point may go before it has escaped. Raise it for smoother colors." },
 };
 
 const INFO = #{ title: "Manowar", description: "Fractint's Manowar: `z -> z^2 + m + c`, with m the previous z; both start at the pixel.", center: complex(-0.4, 0.0), maxiter: 256 };

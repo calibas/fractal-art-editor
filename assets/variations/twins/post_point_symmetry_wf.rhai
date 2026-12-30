@@ -9,22 +9,22 @@ const PARAMS = #{
     centre_x: #{
         value: 0.25, min: -10.0, max: 10.0, free: true,
         caption: "Center X",
-        hint: "X center of the rotational symmetry.",
+        hint: "Moves the center of the pattern along X.",
     },
     centre_y: #{
         value: 0.5, min: -10.0, max: 10.0, free: true,
         caption: "Center Y",
-        hint: "Y center of the rotational symmetry.",
+        hint: "Moves the center of the pattern along Y.",
     },
     order: #{
         value: 3, min: 1, max: 16,
         caption: "Order",
-        hint: "Number of rotational-symmetry orders (≥ 1). 3 = 3-fold rotation, 4 = 4-fold, etc.",
+        hint: "How many copies go around the center.",
     },
     colorshift: #{
         value: 0.0, min: -1.0, max: 1.0, free: true,
         caption: "Color Shift",
-        hint: "Color-register shift per symmetry copy: `color = fmod(color + idx·colorshift, 1)` where `idx` is the randomly chosen rotation index. Visible color requires the transform's Direct Color slider > 0.",
+        hint: "Moves the color a little for each copy around the center. Needs the transform's Direct Color above 0.",
     },
 };
 

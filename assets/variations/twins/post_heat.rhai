@@ -13,47 +13,47 @@ const PARAMS = #{
     theta_period: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "Theta Period",
-        hint: "Period of the θ (azimuthal angle) sine perturbation. 0 disables theta perturbation.",
+        hint: "How closely the waves around the center are packed. 0 turns them off.",
     },
     theta_phase: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Theta Phase",
-        hint: "Phase offset on the θ sine.",
+        hint: "Shifts the waves around the center.",
     },
     theta_amp: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Theta Amp",
-        hint: "Amplitude of the θ sine perturbation.",
+        hint: "How strong the waves around the center are.",
     },
     phi_period: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "Phi Period",
-        hint: "Period of the φ (polar angle) sine perturbation. 0 disables phi perturbation.",
+        hint: "How closely the waves up and down the ball are packed. 0 turns them off.",
     },
     phi_phase: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Phi Phase",
-        hint: "Phase offset on the φ sine.",
+        hint: "Shifts the waves up and down the ball.",
     },
     phi_amp: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "Phi Amp",
-        hint: "Amplitude of the φ sine perturbation.",
+        hint: "How strong the waves up and down the ball are.",
     },
     r_period: #{
         value: 0.0, min: -100.0, max: 100.0, free: true,
         caption: "R Period",
-        hint: "Period of the radial sine perturbation. 0 disables r perturbation.",
+        hint: "How closely the outward waves are packed. 0 turns them off.",
     },
     r_phase: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "R Phase",
-        hint: "Phase offset on the r sine.",
+        hint: "Shifts the waves outward.",
     },
     r_amp: #{
         value: 0.0, min: -10.0, max: 10.0, free: true,
         caption: "R Amp",
-        hint: "Amplitude of the radial sine perturbation.",
+        hint: "How strong the outward waves are.",
     },
 };
 

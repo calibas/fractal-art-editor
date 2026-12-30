@@ -10,17 +10,17 @@ const PARAMS = #{
     x: #{
         value: 0.1, min: -10.0, max: 10.0, free: true,
         caption: "X",
-        hint: "How far positive-X and negative-X points get pushed apart along X.",
+        hint: "Pushes the left and right halves apart.",
     },
     y: #{
         value: 0.3, min: -10.0, max: 10.0, free: true,
         caption: "Y",
-        hint: "How far positive-Y and negative-Y points get pushed apart along Y.",
+        hint: "Pushes the upper and lower halves apart.",
     },
     z: #{
         value: 0.2, min: -10.0, max: 10.0, free: true,
         caption: "Z",
-        hint: "How far positive-Z and negative-Z points get pushed apart along Z.",
+        hint: "Pushes the front and back halves apart.",
     },
 };
 

@@ -19,27 +19,27 @@
 const PARAMS = #{
     eta: #{
         value: 1.0, min: 0.0, max: 4.0, caption: "Field exponent η",
-        hint: "How sharply growth prefers a strong field. THE DIMENSION DEPENDS ON IT and the paper tabulates it: 2 at η = 0, 1.89 at 0.5, 1.75 at 1, about 1.6 at 2. η = 1 is growth proportional to the field — the realistic case for a discharge, and the one whose pattern and dimension match both a photographed Lichtenberg figure and DLA. Higher makes the structure more nearly linear.",
+        hint: "How strongly growth favors the tips. 0 is a solid blob, 1 a natural lightning pattern; higher is nearly a line.",
     },
     relax: #{
         value: 10.0, min: 1.0, max: 200.0, caption: "Relaxation sweeps",
-        hint: "How many times Laplace's equation is iterated between one growth and the next. The paper's own note: 'typically good convergence is obtained with a number of iterations between 5 and 50'. It is warm-started from the last solution, and the cost is proportional: measured at 1080p, 1.8 ms a step at 5 sweeps, 5.5 at 20, 12.8 at 50 — while the pattern's dimension at η = 1 is the same from 3 sweeps to 150 (1.69 to 1.71, within sample noise). Ten is inside the paper's range and twice as fast as twenty.",
+        hint: "How accurately the field is worked out between growth steps. 5 to 50 works well; more takes longer and looks about the same.",
     },
     surface_tension: #{
         value: 0.0, min: 0.0, max: 0.1, caption: "Tip penalty d₀",
-        hint: "Holds the pattern at −d₀ × curvature instead of at 0, so a protruding tip sits at a lower potential and grows more slowly. It thins and straightens the pattern. IT IS NOT SAFFMAN–TAYLOR: it was added as the lattice analogue of their surface-tension boundary condition and measurably does not reproduce their finger — see the model's notes. Above about 0.05 it stops growth altogether. Zero is the dielectric breakdown model as published.",
+        hint: "Holds back sharp tips, for thinner, straighter branches. Above about 0.05 growth stops; 0 is the original model.",
     },
     selection: #{
         value: 0, choices: ["One site (race)", "All sites (rate)"], caption: "Growth",
-        hint: "How many sites join per step. One site is the paper's rule exactly — a single bond added per step, chosen among all candidates in proportion to the field — and it is what a branching DISCHARGE is. All sites advances the whole interface at once, each candidate independently at a rate proportional to the field, which is what a moving FLUID interface is. They are different processes, not an approximation of one another.",
+        hint: "How many sites grow in each step.\nOne site (race): One, for branching lightning.\nAll sites (rate): The whole edge at once, for fingers of fluid.",
     },
     rate: #{
         value: 0.05, min: 0.001, max: 1.0, caption: "Growth rate",
-        hint: "In All-sites mode, the chance per step that a candidate with unit field joins. Small keeps the interface smooth and costs steps; large advances it in coarse jumps. Ignored in One-site mode.",
+        hint: "How fast the edge advances with All sites. Small is smooth and slow; large is coarse. One site does not use it.",
     },
     electrode: #{
         value: 0, choices: ["Radial", "Channel"], caption: "Far electrode",
-        hint: "Where the potential is held at 1. Radial is the paper's figure 2 — a circle at large enough distance, with the discharge starting from a point at the center. Channel is one plate along an edge, for a discharge from a line — seed it with one.",
+        hint: "Where the current runs to.\nRadial: A circle around the center, for a discharge from a point.\nChannel: One edge, for a discharge from a line. Use a line seed.",
     },
 };
 const INFO = #{
