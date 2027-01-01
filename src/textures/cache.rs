@@ -117,7 +117,8 @@ pub fn engine_fingerprint() -> String {
     use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
     let mut feed = |wgsl: &str| hasher.update(wgsl.replace("\r\n", "\n").as_bytes());
-    for model in crate::sim::MODELS {
+    // The flat models: a recipe is a flat picture.
+    for model in crate::sim::MODELS.iter().filter(|m| m.volume.is_none()) {
         for kind in SimInit::KINDS {
             feed(&assembler::assemble_seed(model, kind));
         }

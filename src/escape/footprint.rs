@@ -410,6 +410,7 @@ pub fn terrain_view(config: &FractalConfig, jitter: [f32; 2]) -> TerrainView {
         invert: t.invert,
         range: t.pinned_range(),
         surface: surface_texture(&config.escape),
+        cut: Vec::new(),
     }
 }
 

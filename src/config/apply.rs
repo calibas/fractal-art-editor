@@ -374,7 +374,11 @@ pub fn apply(config: &mut FractalConfig, target: EditingTarget, path: &ConfigPat
                     config.sim.dt = m.default_dt;
                     config.sim.steps = m.default_steps;
                 }
+                let flat = config.sim.volume_grid().is_none();
                 config.sim.model = name;
+                if !same_script {
+                    config.sim.suit_dimension(flat);
+                }
             }
             ConfigPath::SimColoring => {
                 config.sim.coloring = String::try_from(value)?;
@@ -396,6 +400,58 @@ pub fn apply(config: &mut FractalConfig, target: EditingTarget, path: &ConfigPat
                 let h: u32 = u32::try_from(value)?;
                 let (lo, hi) = crate::config::sim::SIM_GRID_SIDE;
                 config.sim.grid.height = h.clamp(lo, hi);
+            }
+            ConfigPath::SimGridDepth => {
+                let d: u32 = u32::try_from(value)?;
+                config.sim.grid.depth = d.clamp(1, crate::config::sim::SIM_VOLUME_SIDE.1);
+            }
+            ConfigPath::SimStackEnabled => {
+                let v: bool = value.try_into()?;
+                config.sim.set_stack(v);
+            }
+            ConfigPath::SimStackEvery => {
+                let v: u32 = value.try_into()?;
+                config.sim.stack.every = v.clamp(1, 100_000);
+            }
+            ConfigPath::SimStackLayers => {
+                let v: u32 = value.try_into()?;
+                let (lo, hi) = crate::config::sim::SIM_STACK_LAYERS;
+                config.sim.stack.layers = v.clamp(lo, hi);
+            }
+            ConfigPath::SimStackScroll => {
+                config.sim.stack.scroll = value.try_into()?;
+            }
+            ConfigPath::SimVolumeLattice => {
+                let v: String = value.try_into()?;
+                config.sim.volume.lattice = crate::config::sim::SimLattice::from_name(&v).unwrap_or_default();
+            }
+            ConfigPath::SimVolumeStyle => {
+                let v: String = value.try_into()?;
+                config.sim.volume.style = crate::config::sim::VolumeStyle::from_name(&v).unwrap_or_default();
+            }
+            ConfigPath::SimVolumeLayer => {
+                let v: u32 = value.try_into()?;
+                config.sim.volume.layer = v.min(7);
+            }
+            ConfigPath::SimVolumeChannel => {
+                let v: u32 = value.try_into()?;
+                config.sim.volume.channel = v.min(3);
+            }
+            ConfigPath::SimVolumeLevel => {
+                config.sim.volume.level = finite_or_zero(value.try_into()?);
+            }
+            ConfigPath::SimVolumeSoftness => {
+                config.sim.volume.softness = finite_or_zero(value.try_into()?).clamp(0.0, 4.0);
+            }
+            ConfigPath::SimVolumeCut => {
+                let v: String = value.try_into()?;
+                config.sim.volume.cut = crate::config::sim::VolumeCut::from_name(&v).unwrap_or_default();
+            }
+            ConfigPath::SimVolumeCutAt => {
+                config.sim.volume.cut_at = finite_or_zero(value.try_into()?).clamp(-1.0, 1.0);
+            }
+            ConfigPath::SimVolumeCutFlip => {
+                config.sim.volume.cut_flip = value.try_into()?;
             }
             ConfigPath::SimSeed => {
                 config.sim.seed = match value {
@@ -443,6 +499,9 @@ pub fn apply(config: &mut FractalConfig, target: EditingTarget, path: &ConfigPat
             }
             ConfigPath::SimTerrainEnabled => {
                 let v: bool = value.try_into()?;
+                if v {
+                    config.sim.set_stack(false);
+                }
                 config.sim.terrain.enabled = v;
             }
             ConfigPath::SimTerrainLayer => {

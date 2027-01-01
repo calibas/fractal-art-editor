@@ -39,15 +39,23 @@
 pub mod assembler;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod app_repro_test;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests_3d;
 pub mod colorings;
 /// Simulation colourings written in Rhai (P4).
 pub mod custom;
 pub mod fft;
 pub mod governor;
+pub mod lattice;
 pub mod models;
+pub mod models_3d;
 pub mod renderer;
 #[cfg(feature = "terrain")]
 pub mod terrain;
+#[cfg(feature = "terrain")]
+mod history;
+#[cfg(feature = "terrain")]
+pub mod volume;
 pub mod spectral;
 
 pub use renderer::SimRenderer;
@@ -136,6 +144,39 @@ pub struct SimPreset {
     /// identity, so choosing a preset that wants no warp clears one
     /// the last preset set.
     pub warp: Option<crate::config::sim::SimWarp>,
+    /// A 3D model's lattice, grid and look, where the preset has its own;
+    /// `None` leaves the model's (`VolumeDef`).
+    pub volume: Option<PresetVolume>,
+}
+
+/// What of a flat model's state is solid when its steps are stacked
+/// (`SimStackConfig`), and how that is drawn, before anyone chooses: the
+/// channel, the level, the style. Where a model's pattern is not its first
+/// channel crossing a half, it is named here.
+pub fn stack_look(model: &ModelDef) -> (u32, f32, crate::config::sim::VolumeStyle) {
+    use crate::config::sim::VolumeStyle::{Cells, Smooth};
+    match model.name {
+        "gray_scott" => (1, 0.2, Smooth),
+        // Waves about a rest state.
+        "fitzhugh_nagumo" | "swift_hohenberg" | "cahn_hilliard" => (0, 0.0, Smooth),
+        "brusselator" | "schnakenberg" => (0, 1.5, Smooth),
+        "oregonator" => (0, 0.2, Smooth),
+        // The trail: under this, the ground between the paths.
+        "physarum" => (0, 2.0, Smooth),
+        _ if model.state == StateKind::Continuous => (0, 0.5, Smooth),
+        _ => (0, 0.5, Cells),
+    }
+}
+
+/// What a 3D preset sets beside its parameters.
+#[derive(Clone, Copy, Debug)]
+pub struct PresetVolume {
+    pub lattice: crate::config::sim::SimLattice,
+    pub grid: [u32; 3],
+    pub style: crate::config::sim::VolumeStyle,
+    pub level: f32,
+    /// Where it is cut open.
+    pub cut: crate::config::sim::VolumeCut,
 }
 
 /// Capability flags a model opts into. Absence means "doesn't have
@@ -243,12 +284,13 @@ pub struct MeasurePass {
 #[derive(Clone, Copy, Debug)]
 pub struct AgentDef {
     /// How many agents these parameters ask for on a grid of this
-    /// size. Clamped to [`MAX_AGENTS`] by the renderer, which
+    /// size (width, height, depth: 1 on a flat grid). Clamped to
+    /// [`MAX_AGENTS`] by the renderer, which
     /// allocates for exactly this many. The grid is an argument
     /// because a population is normally a FRACTION of the area --
     /// Jones' %p -- so the same setting means the same density at
     /// every grid size.
-    pub count: fn(&Params, u32, u32) -> u32,
+    pub count: fn(&Params, [u32; 3]) -> u32,
     /// Dispatches per step. 1 for a population that just moves; 2
     /// when the agents have to AGREE about something first.
     ///
@@ -671,6 +713,23 @@ impl StateKind {
     }
 }
 
+/// What makes a model three-dimensional (docs/projects/simulation-3d.md):
+/// its rule reads `sim_read3` on a grid with a depth. The rest of the
+/// contract is a flat model's; `p` is where the cell is stored, and
+/// `sim_c3` the cell.
+#[derive(Clone, Copy, Debug)]
+pub struct VolumeDef {
+    /// The lattices it runs on, the one it is meant for first.
+    pub lattices: &'static [crate::config::sim::SimLattice],
+    /// The grid it starts on.
+    pub grid: [u32; 3],
+    /// How it is drawn: the style, and the channel and level from which a
+    /// cell is solid. What choosing the model sets.
+    pub style: crate::config::sim::VolumeStyle,
+    pub channel: u32,
+    pub level: f32,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct ModelDef {
     pub name: &'static str,
@@ -786,6 +845,8 @@ pub struct ModelDef {
     /// diverges above 0.02 -- so carrying one model's dt into another
     /// is either unusably slow or unstable.
     pub default_dt: f32,
+    /// Three-dimensional, and how: `None` is a flat model.
+    pub volume: Option<VolumeDef>,
 }
 
 impl ModelDef {
@@ -1217,6 +1278,11 @@ pub static MODELS: &[&ModelDef] = &[
     &models::BRUSSELATOR2,
     &models::ROSSLER,
     &models::TURING,
+    // The three-dimensional ones.
+    &models_3d::GRAY_SCOTT_3D,
+    &models_3d::AUTOMATON_3D,
+    &models_3d::CRYSTAL_DEPOSITION,
+    &models_3d::SNOW_CRYSTAL_3D,
 ];
 
 /// Every colouring, in registration order. Append only.
@@ -1821,7 +1887,7 @@ mod tests {
             }
             for map in cases {
                 for (gw, gh) in [(64u32, 64u32), (256, 256), (1920, 1080), (4096, 4096)] {
-                    let n = (a.count)(&Params { model: m, map: &map }, gw, gh);
+                    let n = (a.count)(&Params { model: m, map: &map }, [gw, gh, 1]);
                     assert!(
                         n >= 1 && n <= MAX_AGENTS,
                         "{}: asks for {n} agents at {gw}x{gh}, outside 1..={MAX_AGENTS}",

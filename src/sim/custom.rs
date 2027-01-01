@@ -538,7 +538,7 @@ fn cached<T: Clone + 'static>(cache: &'static std::thread::LocalKey<std::cell::R
 /// `fn agent_count(p, w, h)` at the parameters in force and the grid's
 /// size; one agent when the script fails. Not cached: it runs when the
 /// population is sized, not per step.
-fn script_agent_count(p: &super::Params, w: u32, h: u32) -> u32 {
+fn script_agent_count(p: &super::Params, [w, h, _]: [u32; 3]) -> u32 {
     let model = p.model();
     let r = with_script(model.name, |e, ast, s| {
         let map = params_map(model.parameters, &s.ints, &s.grids, |n| p.get(n));
@@ -662,6 +662,7 @@ fn presets_of(source: &str, params: &[ParamDef], default_steps: u32) -> Result<V
             coloring_params: &[],
             matte: None,
             warp: None,
+            volume: None,
         };
         for (k, v) in m {
             match k.as_str() {
@@ -957,6 +958,7 @@ pub fn compile_model(source: &str, name: &str) -> Result<ModelDef, String> {
         wgsl_seed: leak(seed),
         default_steps,
         default_dt,
+        volume: None,
     };
     // Every module, as the renderer builds it: a compiler bug is a message
     // here, not a pipeline error at the first step.
@@ -1191,9 +1193,9 @@ fn agent_count(p, w, h) { to_float(w * h) * p.amount }
         register_model_as(&format!("{params}{step}{agents}"), "custom-agents").unwrap();
         let def = model("custom-agents").expect("registered");
         let at = |amount: f32| [("amount".to_string(), amount)].into();
-        assert_eq!((a.count)(&def.params_view(&at(2.0)), 10, 20), 400);
-        assert_eq!((a.count)(&def.params_view(&at(0.0)), 10, 20), 1, "at least one");
-        assert_eq!((a.count)(&def.params_view(&at(4.0)), 4096, 4096), crate::sim::MAX_AGENTS, "at most the ceiling");
+        assert_eq!((a.count)(&def.params_view(&at(2.0)), [10, 20, 1]), 400);
+        assert_eq!((a.count)(&def.params_view(&at(0.0)), [10, 20, 1]), 1, "at least one");
+        assert_eq!((a.count)(&def.params_view(&at(4.0)), [4096, 4096, 1]), crate::sim::MAX_AGENTS, "at most the ceiling");
         // Half a model with agents, and calls in the wrong function.
         let no_step = agents.replace("fn agent_step(", "fn agent_move(").replace("fn agent_step2(", "fn agent_move2(");
         for (src, says) in [
@@ -1721,7 +1723,7 @@ fn cell_step(cell) { vec4(helper(cell.x), 0.0, 0.0, 0.0) }", "custom-x");
                 let at_presets = std::iter::once(std::collections::BTreeMap::new()).chain(builtin.presets.iter().map(|p| p.params.iter().map(|(k, v)| (k.to_string(), *v)).collect()));
                 for at in at_presets {
                     for (w, h) in [(64, 64), (512, 512), (1920, 1080), (4096, 4096)] {
-                        let (x, y) = ((a.count)(&builtin.params_view(&at), w, h), (b.count)(&twin.params_view(&at), w, h));
+                        let (x, y) = ((a.count)(&builtin.params_view(&at), [w, h, 1]), (b.count)(&twin.params_view(&at), [w, h, 1]));
                         assert_eq!(x, y, "{name}: the agents on {w}x{h} at {at:?}");
                     }
                 }

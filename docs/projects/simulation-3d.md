@@ -112,6 +112,29 @@ record holds a 3D place and one number. `agent_count(p, w, h, d)`.
 
 Each has a Rhai twin, as every built-in does.
 
+### 2.8 A flat simulation stacked in time
+
+Asked for 2027-01-01: each step of a flat simulation a layer, so the run
+itself is the solid and Z is time. A spiral becomes a helix, an
+elementary automaton's growth a cone, a Gray-Scott spot's division a
+branching stem.
+
+- It is a second source for the same renderer, which takes a block of
+  cells and a lattice and does not ask where they came from. The flat rule
+  is untouched: after every `every` steps (1 by default) its field is
+  copied into the next layer of a **history**.
+- The history holds the state, at half precision, not the colors, so the
+  coloring, the level and the channel can be changed without running again.
+- The run decides the picture, as everywhere: at step N the block holds
+  the last `layers` captures, or, when the run is shorter, as many as there
+  are. A longer run either **scrolls** (the newest layer on top, the oldest
+  dropped) or **stops** when the block is full.
+- It is a setting of a flat simulation's 3D view, beside Terrain: a choice
+  of Flat, Terrain or Stack. Everything of section 2.4 applies: cells or
+  smooth, cuts, lit and path traced.
+- Memory: 8 bytes a cell, so 256 x 256 x 256 is 128 MB and
+  512 x 512 x 256 half a gigabyte.
+
 ## 3. What a 3D simulation does not have
 
 The flat picture's view; the field warp; the layer map; relief and terrain;
@@ -128,7 +151,8 @@ texture (a slice could serve, later). The panel does not offer them.
 4. **Models**, with presets run and looked at.
 5. **Rhai**: the language, the twins, `deposit-3d.rhai` as an ordinary 3D
    model.
-6. **Docs and generated files**; browser limits; the governor.
+6. **The stack**: a flat simulation's steps as layers (2.8).
+7. **Docs and generated files**; browser limits; the governor.
 
 ## 5. Limits known at the start
 

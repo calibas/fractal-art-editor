@@ -44,13 +44,26 @@ use std::collections::BTreeMap;
 pub struct SimGrid {
     pub width: u32,
     pub height: u32,
+    /// The cells through a 3D model's grid (docs/projects/simulation-3d.md);
+    /// 1, and not written, on a flat one.
+    pub depth: u32,
 }
 
 /// A grid's side, the range an edit is clamped to.
 pub const SIM_GRID_SIDE: (u32, u32) = (16, 8192);
 
 /// A config naming no grid gets this one (D2).
-pub const DEFAULT_SIM_GRID: SimGrid = SimGrid { width: 512, height: 512 };
+pub const DEFAULT_SIM_GRID: SimGrid = SimGrid { width: 512, height: 512, depth: 1 };
+
+/// A 3D grid's side, the range an edit is clamped to. What fits is the
+/// renderer's to say (`SimRenderer::allocation_error`).
+pub const SIM_VOLUME_SIDE: (u32, u32) = (8, 1024);
+
+/// The most cells a 3D grid has, 320 a side or so: a gigabyte of state,
+/// and an agents' buffer of it still within what a browser binds (128 MiB).
+/// A larger one loses depth ([`SimConfig::volume_grid`]) -- by the config
+/// alone, so a file is the same block on every machine.
+pub const SIM_VOLUME_CELLS: u64 = 1 << 25;
 
 impl Default for SimGrid {
     fn default() -> Self {
@@ -60,7 +73,12 @@ impl Default for SimGrid {
 
 impl SimGrid {
     pub fn new(width: u32, height: u32) -> Self {
-        SimGrid { width, height }
+        SimGrid { width, height, depth: 1 }
+    }
+
+    /// A 3D grid.
+    pub fn new3(width: u32, height: u32, depth: u32) -> Self {
+        SimGrid { width, height, depth }
     }
 
     /// The grid's cells, never zero on a side. The caller still has to
@@ -73,7 +91,7 @@ impl SimGrid {
     /// resize buttons and the v7->v8 migration set.
     pub fn clamped(size: (u32, u32)) -> Self {
         let side = |n: u32| n.clamp(SIM_GRID_SIDE.0, SIM_GRID_SIDE.1);
-        SimGrid { width: side(size.0), height: side(size.1) }
+        SimGrid { width: side(size.0), height: side(size.1), depth: 1 }
     }
 }
 
@@ -86,14 +104,26 @@ impl SimGrid {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum GridWire {
-    Fixed { width: u32, height: u32 },
+    Fixed {
+        width: u32,
+        height: u32,
+        #[serde(default = "one_slice", skip_serializing_if = "is_one_slice")]
+        depth: u32,
+    },
     Viewport { scale: f32 },
+}
+
+fn one_slice() -> u32 {
+    1
+}
+fn is_one_slice(d: &u32) -> bool {
+    *d <= 1
 }
 
 impl From<GridWire> for SimGrid {
     fn from(w: GridWire) -> Self {
         match w {
-            GridWire::Fixed { width, height } => SimGrid { width, height },
+            GridWire::Fixed { width, height, depth } => SimGrid { width, height, depth: depth.max(1) },
             GridWire::Viewport { scale } => {
                 let s = if scale.is_finite() { scale.clamp(0.125, 4.0) } else { 1.0 };
                 let side = |n: u32| (n as f32 * s).round() as u32;
@@ -105,7 +135,7 @@ impl From<GridWire> for SimGrid {
 
 impl From<SimGrid> for GridWire {
     fn from(g: SimGrid) -> Self {
-        GridWire::Fixed { width: g.width, height: g.height }
+        GridWire::Fixed { width: g.width, height: g.height, depth: g.depth.max(1) }
     }
 }
 
@@ -1045,6 +1075,210 @@ pub struct SimConfig {
     /// every existing file is byte-stable.
     #[serde(default, skip_serializing_if = "SimTerrainConfig::is_default")]
     pub terrain: SimTerrainConfig,
+
+    /// A 3D model's lattice and how its cells are drawn
+    /// (docs/projects/simulation-3d.md). Unused by a flat model.
+    #[serde(default, skip_serializing_if = "SimVolumeConfig::is_default")]
+    pub volume: SimVolumeConfig,
+
+    /// A flat simulation's steps stacked into a block. A 3D model has one
+    /// of its own, and ignores this.
+    #[serde(default, skip_serializing_if = "SimStackConfig::is_default")]
+    pub stack: SimStackConfig,
+}
+
+/// A block's home view: its pitch, yaw and bank, in radians, and its
+/// distance in the block's sides.
+pub const VOLUME_HOME: (f32, f32, f32) = (0.42, 0.6, 0.0);
+pub const VOLUME_HOME_DISTANCE: f32 = 2.3;
+/// The key light over the home view's left shoulder, as azimuth and
+/// elevation in degrees: the block's three faces in three tones.
+pub const VOLUME_SUN: (f32, f32) = (-78.0, 42.0);
+/// How bright the studio round a block is, its fill light.
+pub const VOLUME_STUDIO: f32 = 0.6;
+
+/// How a 3D simulation's cells are packed (docs/projects/simulation-3d.md,
+/// section 2.3; the geometry is `sim::lattice`). A model names the ones it
+/// runs on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SimLattice {
+    /// Cubes: six neighbours.
+    #[default]
+    Cubic,
+    /// Hexagonal prisms: six neighbours in the layer, one above, one below.
+    Hexagonal,
+    /// Face-centred cubic, the close packing that repeats every three
+    /// layers: twelve neighbours, rhombic dodecahedra.
+    Fcc,
+    /// Hexagonal close packing, which repeats every two: twelve neighbours.
+    Hcp,
+}
+
+impl SimLattice {
+    pub const ALL: [SimLattice; 4] = [SimLattice::Cubic, SimLattice::Hexagonal, SimLattice::Fcc, SimLattice::Hcp];
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SimLattice::Cubic => "cubic",
+            SimLattice::Hexagonal => "hexagonal",
+            SimLattice::Fcc => "fcc",
+            SimLattice::Hcp => "hcp",
+        }
+    }
+    pub fn from_name(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|l| l.as_str() == s)
+    }
+}
+
+/// How a 3D simulation's solid cells are drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VolumeStyle {
+    /// Each cell its own shape, flat faces.
+    #[default]
+    Cells,
+    /// One surface through the field at the level.
+    Smooth,
+}
+
+impl VolumeStyle {
+    pub const ALL: [VolumeStyle; 2] = [VolumeStyle::Cells, VolumeStyle::Smooth];
+    pub fn as_str(self) -> &'static str {
+        match self {
+            VolumeStyle::Cells => "cells",
+            VolumeStyle::Smooth => "smooth",
+        }
+    }
+    pub fn from_name(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|l| l.as_str() == s)
+    }
+}
+
+/// What a 3D simulation's view cuts away, showing the inside.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VolumeCut {
+    #[default]
+    Off,
+    /// The half past a plane across one axis.
+    X,
+    Y,
+    Z,
+    /// An eighth: the corner past all three planes.
+    Corner,
+    /// The half toward the camera, whichever way it looks.
+    Facing,
+}
+
+impl VolumeCut {
+    pub const ALL: [VolumeCut; 6] = [VolumeCut::Off, VolumeCut::X, VolumeCut::Y, VolumeCut::Z, VolumeCut::Corner, VolumeCut::Facing];
+    pub fn as_str(self) -> &'static str {
+        match self {
+            VolumeCut::Off => "off",
+            VolumeCut::X => "x",
+            VolumeCut::Y => "y",
+            VolumeCut::Z => "z",
+            VolumeCut::Corner => "corner",
+            VolumeCut::Facing => "facing",
+        }
+    }
+    pub fn from_name(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|l| l.as_str() == s)
+    }
+}
+
+/// A 3D simulation's lattice and how its cells are drawn. The camera, the
+/// tier, the shadows and the path tracer's settings are the terrain's
+/// ([`SimTerrainConfig`]): one 3D view, two kinds of geometry.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SimVolumeConfig {
+    pub lattice: SimLattice,
+    pub style: VolumeStyle,
+    /// The layer and its channel (0-3) that say what is solid, and the
+    /// value from which it is.
+    pub layer: u32,
+    pub channel: u32,
+    pub level: f32,
+    /// How far Smooth rounds the surface, in cells.
+    pub softness: f32,
+    pub cut: VolumeCut,
+    /// Where the cut is, -1 to 1 across the block, 0 its middle.
+    pub cut_at: f32,
+    /// The other side cut instead.
+    pub cut_flip: bool,
+}
+
+impl Default for SimVolumeConfig {
+    fn default() -> Self {
+        SimVolumeConfig {
+            lattice: SimLattice::Cubic,
+            style: VolumeStyle::Cells,
+            layer: 0,
+            channel: 0,
+            level: 0.5,
+            softness: 1.0,
+            cut: VolumeCut::Off,
+            cut_at: 0.0,
+            cut_flip: false,
+        }
+    }
+}
+
+impl SimVolumeConfig {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// A flat simulation's run as a solid (docs/projects/simulation-3d.md,
+/// 2.8): every so many steps its field is a layer of a block, so the
+/// block's height is time. What of it is solid and how it is drawn is
+/// [`SimVolumeConfig`]'s, the camera and the light the terrain's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SimStackConfig {
+    pub enabled: bool,
+    /// The steps from one layer to the next.
+    pub every: u32,
+    /// The layers the block has.
+    pub layers: u32,
+    /// When there are more than that: the newest kept and the oldest gone,
+    /// or the block finished.
+    pub scroll: bool,
+}
+
+/// The layers a stack may have.
+pub const SIM_STACK_LAYERS: (u32, u32) = (8, 1024);
+
+impl Default for SimStackConfig {
+    fn default() -> Self {
+        SimStackConfig { enabled: false, every: 1, layers: 128, scroll: true }
+    }
+}
+
+impl SimStackConfig {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Which layer of the store step `step` is kept in, if it is kept.
+    pub fn slot(&self, layers: u32, step: u32) -> Option<u32> {
+        let every = self.every.max(1);
+        let k = step / every;
+        if step % every != 0 || (!self.scroll && k >= layers) {
+            return None;
+        }
+        Some(k % layers.max(1))
+    }
+
+    /// After `step` steps: the layers there are, and which of the store's
+    /// is the lowest.
+    pub fn filled(&self, layers: u32, step: u32) -> (u32, u32) {
+        let kept = step / self.every.max(1) + 1;
+        let n = kept.min(layers);
+        (n, if self.scroll && kept > layers { kept % layers.max(1) } else { 0 })
+    }
 }
 
 /// How a simulation's terrain meets the edge of its grid.
@@ -1256,9 +1490,11 @@ impl SimTerrainConfig {
 }
 
 impl SimConfig {
-    /// Whether the config draws its 3D terrain.
+    /// Whether the config is drawn in 3D: its terrain, or a 3D
+    /// simulation's block, which the terrain's camera, lighting and tiers
+    /// draw too.
     pub fn terrain_active(&self) -> bool {
-        self.terrain.enabled
+        self.terrain.enabled || self.block_grid().is_some()
     }
 }
 
@@ -1688,11 +1924,157 @@ impl Default for SimConfig {
             use_transforms: false,
             color_layers: Vec::new(),
             terrain: SimTerrainConfig::default(),
+            volume: SimVolumeConfig::default(),
+            stack: SimStackConfig::default(),
         }
     }
 }
 
 impl SimConfig {
+    /// The block a flat simulation's steps are stacked into, in cells:
+    /// None when they are not, or when a grid this large leaves no room
+    /// for two layers.
+    pub fn stack_grid(&self) -> Option<[u32; 3]> {
+        if !self.stack.enabled || self.volume_def().is_some() {
+            return None;
+        }
+        let (w, h) = (self.grid.width.max(1), self.grid.height.max(1));
+        let most = (SIM_VOLUME_CELLS / (u64::from(w) * u64::from(h))).min(u64::from(SIM_STACK_LAYERS.1)) as u32;
+        (most >= 2).then(|| [w, h, self.stack.layers.clamp(SIM_STACK_LAYERS.0, SIM_STACK_LAYERS.1).min(most)])
+    }
+
+    /// The block this simulation is drawn as: a 3D model's, or a flat
+    /// one's steps.
+    pub fn block_grid(&self) -> Option<[u32; 3]> {
+        self.volume_grid().or_else(|| self.stack_grid())
+    }
+
+    /// The run drawn as a stack or not: the block's camera and light on
+    /// the way in, the terrain's on the way out.
+    pub fn set_stack(&mut self, on: bool) {
+        if on == self.stack.enabled {
+            return;
+        }
+        self.stack.enabled = on;
+        if self.volume_def().is_some() {
+            return;
+        }
+        if on {
+            self.terrain.enabled = false;
+        }
+        self.take_camera_home();
+        self.take_block_light(on);
+    }
+
+    /// What of the model's cells is solid in a stack of its steps, and how
+    /// it is drawn, where nothing has been chosen (`sim::stack_look`).
+    pub fn take_stack_look(&mut self) {
+        let (channel, level, style) = crate::sim::stack_look(crate::sim::model_or_default(self.layer_model_name(0)));
+        (self.volume.channel, self.volume.level, self.volume.style) = (channel, level, style);
+    }
+
+    fn take_block_light(&mut self, block: bool) {
+        let home = crate::config::escape::PathTraceConfig::default();
+        let p = &mut self.terrain.path;
+        (p.studio, p.environment) = if block { (true, VOLUME_STUDIO) } else { (home.studio, home.environment) };
+    }
+
+    /// The 3D definition of the model, when it is a 3D one: the first
+    /// layer's, which every layer shares (`sim::ModelDef::volume`).
+    pub fn volume_def(&self) -> Option<&'static crate::sim::VolumeDef> {
+        crate::sim::model_or_default(self.layer_model_name(0)).volume.as_ref()
+    }
+
+    /// The lattice in force: the config's when the model runs on it, else
+    /// the model's first.
+    pub fn lattice(&self) -> SimLattice {
+        match self.volume_def() {
+            Some(d) if d.lattices.contains(&self.volume.lattice) => self.volume.lattice,
+            Some(d) => d.lattices.first().copied().unwrap_or_default(),
+            None => SimLattice::Cubic,
+        }
+    }
+
+    /// A 3D model's grid, in cells: width, height, depth. None for a flat
+    /// model. Even where the lattice shifts odd rows or layers, so the
+    /// periodic boundary joins like to like, and no more cells than
+    /// [`SIM_VOLUME_CELLS`].
+    pub fn volume_grid(&self) -> Option<[u32; 3]> {
+        self.volume_def()?;
+        let even = |n: u32| if self.lattice() == SimLattice::Cubic { n.max(1) } else { (n & !1).max(2) };
+        let side = |n: u32| n.clamp(1, SIM_VOLUME_SIDE.1);
+        let (w, h) = (side(self.grid.width), even(side(self.grid.height)));
+        let most = (SIM_VOLUME_CELLS / (u64::from(w) * u64::from(h))) as u32;
+        Some([w, h, even(side(self.grid.depth).min(most))])
+    }
+
+    /// What another model means for the grid and its view, once it is set:
+    /// a 3D one brings the grid, lattice and look it is made for
+    /// (`VolumeDef`), and from a flat one (`flat`) the camera to see a
+    /// block by; a flat one after a 3D gets a flat grid back, and its
+    /// terrain's camera. Between flat ones, nothing.
+    pub fn suit_dimension(&mut self, flat: bool) {
+        match self.volume_def() {
+            Some(d) => {
+                self.grid = SimGrid::new3(d.grid[0], d.grid[1], d.grid[2]);
+                self.stack = SimStackConfig::default();
+                self.volume = SimVolumeConfig { lattice: d.lattices.first().copied().unwrap_or_default(), style: d.style, channel: d.channel, level: d.level, ..SimVolumeConfig::default() };
+                if flat {
+                    self.take_camera_home();
+                    self.take_block_light(true);
+                }
+            }
+            None if !flat => {
+                self.grid = SimGrid::default();
+                self.volume = SimVolumeConfig::default();
+                self.take_camera_home();
+                self.take_block_light(false);
+            }
+            None => {}
+        }
+    }
+
+    /// Where this picture's 3D camera rests: a block's is its middle, seen
+    /// from a little above one of its corners.
+    pub fn camera_home(&self) -> SimTerrainConfig {
+        let mut t = SimTerrainConfig::default();
+        if self.volume_def().is_some() || self.stack.enabled {
+            (t.cam_pitch, t.cam_yaw, t.cam_bank) = VOLUME_HOME;
+            t.cam_distance = VOLUME_HOME_DISTANCE;
+            (t.target_x, t.target_y, t.target_lift) = (0.5, 0.5, 0.0);
+        }
+        t
+    }
+
+    fn take_camera_home(&mut self) {
+        let home = self.camera_home();
+        let t = &mut self.terrain;
+        (t.cam_pitch, t.cam_yaw, t.cam_bank, t.cam_fov, t.cam_distance) = (home.cam_pitch, home.cam_yaw, home.cam_bank, home.cam_fov, home.cam_distance);
+        (t.target_x, t.target_y, t.target_lift) = (home.target_x, home.target_y, home.target_lift);
+    }
+
+    /// A preset's lattice, grid and look, or the model's own.
+    pub fn take_preset_volume(&mut self, preset: &crate::sim::SimPreset) {
+        let Some(d) = self.volume_def() else { return };
+        let (lattice, grid, style, level, cut) = match preset.volume {
+            Some(v) => (v.lattice, v.grid, v.style, v.level, v.cut),
+            None => (d.lattices.first().copied().unwrap_or_default(), d.grid, d.style, d.level, VolumeCut::Off),
+        };
+        self.grid = SimGrid::new3(grid[0], grid[1], grid[2]);
+        (self.volume.lattice, self.volume.style, self.volume.channel, self.volume.level) = (lattice, style, d.channel, level);
+        // Cut in the middle, whatever the last one was cut at.
+        (self.volume.cut, self.volume.cut_at, self.volume.cut_flip) = (cut, 0.0, false);
+    }
+
+    /// The grid as it is stored and stepped: a flat grid's own size, a 3D
+    /// one's slices side by side (`sim::lattice::atlas`).
+    pub fn stored_grid(&self) -> (u32, u32) {
+        match self.volume_grid() {
+            Some(d) => crate::sim::lattice::atlas(d).size(d),
+            None => self.grid.cells(),
+        }
+    }
+
     /// Whether this is untouched, for the `FractalConfig` field skip.
     pub fn is_default(&self) -> bool {
         *self == Self::default()
@@ -1866,7 +2248,7 @@ mod tests {
     fn round_trips_through_json() {
         let mut c = SimConfig::default();
         c.model = "gray_scott".into();
-        c.grid = SimGrid { width: 512, height: 384 };
+        c.grid = SimGrid::new(512, 384);
         c.seed = 99;
         c.init = SimInit::Blob { radius: 12 };
         c.steps = 12_345;

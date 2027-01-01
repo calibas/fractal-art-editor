@@ -61,30 +61,30 @@ pub(crate) const HF_MAX_STEPS: u32 = 4096;
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct TerrainParamsGpu {
-    width: u32,
-    height: u32,
-    grid_n: u32,
-    grid_m: u32,
-    levels: u32,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) grid_n: u32,
+    pub(crate) grid_m: u32,
+    pub(crate) levels: u32,
     /// Bit 0: count traversal steps into the stats buffer.
-    flags: u32,
+    pub(crate) flags: u32,
     /// The rays' offset within their pixel, in pixels.
-    jitter: [f32; 2],
+    pub(crate) jitter: [f32; 2],
     /// The eye, in cell units; w the slab's floor (see `slab_floor`).
-    eye: [f32; 4],
+    pub(crate) eye: [f32; 4],
     /// x: shadow strength (0 traces no shadow rays), y: penumbra
     /// softness k, z: occlusion reach in cells, w: shadow-ray bias.
-    misc: [f32; 4],
+    pub(crate) misc: [f32; 4],
     /// The part of the frame (`width` by `height`) the buffers hold: its
     /// origin in the frame's pixels and its size. The whole frame, unless
     /// a still is drawn in tiles.
-    tile: [u32; 4],
+    pub(crate) tile: [u32; 4],
     /// Mode D's rig slots: [2].w the FOV, [3] forward, [4] right, [5]
     /// up, [7].z the light count, [8]-[10] the material and fog, [11..]
     /// two per light (direction and power, colour), [20] the sky, [21]
     /// the colour by the height, [32] the studio (`ifs_studio`), [36..45]
     /// an HDRI sky (`environment::env_fdata`).
-    fdata: [[f32; 4]; 48],
+    pub(crate) fdata: [[f32; 4]; 48],
 }
 
 /// One level of the mipmap build. Mirrored by `BuildParams`.
@@ -656,6 +656,140 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     textureStore(next, p, vec4<f32>(rgb, a));
 }
 "#;
+
+/// A picture a tier draws: what a pass writes and the tail reads.
+pub(crate) fn create_output(device: &Device, w: u32, h: u32) -> (Texture, TextureView) {
+    let t = device.create_texture(&TextureDescriptor {
+        label: Some("Terrain Output"),
+        size: Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: TextureDimension::D2,
+        format: TextureFormat::Rgba32Float,
+        usage: TextureUsages::STORAGE_BINDING | TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let v = t.create_view(&TextureViewDescriptor::default());
+    (t, v)
+}
+
+/// The lit tier's running mean: renders jittered within the pixel, folded
+/// in one at a time ([`ACCUM_WGSL`]). A terrain's and a volume's.
+pub(crate) struct Accumulation {
+    layout: BindGroupLayout,
+    pipeline: ComputePipeline,
+    /// Allocated on the first render folded in; `front` holds the mean.
+    pair: Option<[(Texture, TextureView); 2]>,
+    front: usize,
+    /// Samples in the mean; 0 starts a new one.
+    count: u32,
+}
+
+impl Accumulation {
+    pub(crate) fn new(device: &Device) -> Self {
+        let entry = |binding: u32, ty: BindingType| BindGroupLayoutEntry { binding, visibility: ShaderStages::COMPUTE, ty, count: None };
+        let tex = |binding: u32| {
+            entry(
+                binding,
+                BindingType::Texture {
+                    sample_type: TextureSampleType::Float { filterable: false },
+                    view_dimension: TextureViewDimension::D2,
+                    multisampled: false,
+                },
+            )
+        };
+        let layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+            label: Some("Terrain Accumulate"),
+            entries: &[
+                entry(0, BindingType::Buffer { ty: BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }),
+                tex(1),
+                tex(2),
+                entry(
+                    3,
+                    BindingType::StorageTexture {
+                        access: StorageTextureAccess::WriteOnly,
+                        format: TextureFormat::Rgba32Float,
+                        view_dimension: TextureViewDimension::D2,
+                    },
+                ),
+            ],
+        });
+        let module = device.create_shader_module(ShaderModuleDescriptor { label: Some("Terrain Accumulate"), source: ShaderSource::Wgsl(ACCUM_WGSL.into()) });
+        let pl = device.create_pipeline_layout(&PipelineLayoutDescriptor {
+            label: Some("Terrain Accumulate"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_compute_pipeline(&ComputePipelineDescriptor {
+            label: Some("Terrain Accumulate"),
+            layout: Some(&pl),
+            module: &module,
+            entry_point: Some("main"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
+        Accumulation { layout, pipeline, pair: None, front: 0, count: 0 }
+    }
+
+    /// Start a new mean: the next render replaces it.
+    pub(crate) fn reset(&mut self) {
+        self.count = 0;
+    }
+
+    /// Start over at another size.
+    pub(crate) fn clear(&mut self) {
+        self.pair = None;
+        self.count = 0;
+    }
+
+    /// Fold `sample`, of `w` by `h`, into the mean. Submits its own work.
+    pub(crate) fn add(&mut self, device: &Device, queue: &Queue, sample: &TextureView, w: u32, h: u32) {
+        let pair = self.pair.get_or_insert_with(|| [create_output(device, w, h), create_output(device, w, h)]);
+        let (prev, next) = (self.front, 1 - self.front);
+        let buf = device.create_buffer(&BufferDescriptor {
+            label: Some("Terrain Accumulate Params"),
+            size: 16,
+            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        queue.write_buffer(&buf, 0, bytemuck::cast_slice(&[w, h, self.count, 0u32]));
+        let bg = device.create_bind_group(&BindGroupDescriptor {
+            label: Some("Terrain Accumulate"),
+            layout: &self.layout,
+            entries: &[
+                BindGroupEntry { binding: 0, resource: buf.as_entire_binding() },
+                BindGroupEntry { binding: 1, resource: BindingResource::TextureView(sample) },
+                BindGroupEntry { binding: 2, resource: BindingResource::TextureView(&pair[prev].1) },
+                BindGroupEntry { binding: 3, resource: BindingResource::TextureView(&pair[next].1) },
+            ],
+        });
+        let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Terrain Accumulate") });
+        {
+            let mut pass = enc.begin_compute_pass(&ComputePassDescriptor { label: Some("Terrain Accumulate"), timestamp_writes: None });
+            pass.set_pipeline(&self.pipeline);
+            pass.set_bind_group(0, &bg, &[]);
+            pass.dispatch_workgroups(w.div_ceil(8), h.div_ceil(8), 1);
+        }
+        queue.submit(std::iter::once(enc.finish()));
+        self.front = next;
+        self.count += 1;
+    }
+
+    /// The mean, once anything has been folded in.
+    pub(crate) fn mean(&self) -> Option<&(Texture, TextureView)> {
+        match (&self.pair, self.count) {
+            (Some(pair), 1..) => Some(&pair[self.front]),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn destroy(&self) {
+        if let Some(pair) = &self.pair {
+            pair[0].0.destroy();
+            pair[1].0.destroy();
+        }
+    }
+}
 
 /// What a footprint's ingest needs to know: what its height source is,
 /// and what the interior becomes. The height and the flank width are
@@ -2405,6 +2539,10 @@ pub struct TerrainView {
     /// The surface texture's bump (docs/archive/projects/surface-textures.md);
     /// off for a simulation's terrain.
     pub surface: super::surface::SurfaceTexture,
+    /// What is cut away of a 3D simulation (`sim::volume`): beyond every
+    /// one of these planes, each its normal and its distance from the
+    /// origin along it. Empty, nothing; a terrain has none.
+    pub cut: Vec<[f32; 4]>,
 }
 
 pub use super::path_core::PathSettings;
@@ -2455,7 +2593,7 @@ pub fn light_direction(azimuth_deg: f32, elevation_deg: f32) -> [f32; 3] {
 /// The rig's slots of `fdata` for a terrain: mode D's material, fog and
 /// lights, the lights world-fixed. An untouched panel means a default
 /// sun, as mode D's untouched panel means a default key light.
-fn pack_rig(cam: &SolidCamera, shading: &SolidShadingSettings, fog: (f32, f32, [f32; 3]), out: &mut [[f32; 4]; 48]) {
+pub(crate) fn pack_rig(cam: &SolidCamera, shading: &SolidShadingSettings, fog: (f32, f32, [f32; 3]), out: &mut [[f32; 4]; 48]) {
     out[2][3] = cam.fov;
     out[3] = [cam.forward[0] as f32, cam.forward[1] as f32, cam.forward[2] as f32, 0.0];
     out[4] = [cam.right[0] as f32, cam.right[1] as f32, cam.right[2] as f32, 0.0];
@@ -2517,7 +2655,7 @@ fn pack_rig(cam: &SolidCamera, shading: &SolidShadingSettings, fog: (f32, f32, [
 /// relight. The light DIRECTIONS and whether each is on decide which
 /// shadow rays are traced; their colour and power, the material and
 /// the fog do not.
-fn walk_key(view: &TerrainView, w: u32, h: u32, tile: u64) -> String {
+pub(crate) fn walk_key(view: &TerrainView, w: u32, h: u32, tile: u64) -> String {
     let c = &view.camera;
     let mut k = format!(
         "{w}x{h}|{tile}|{:?}|{:?}|{:?}|{:?}|{}|{}|{}|{}|{:?}|{}|{}",
@@ -2545,6 +2683,9 @@ fn walk_key(view: &TerrainView, w: u32, h: u32, tile: u64) -> String {
     // shadow rays.
     if let Some(e) = view.environment {
         k.push_str(&format!("|env:{}:{}:{}", e.def.id, e.rotation, e.horizon));
+    }
+    if !view.cut.is_empty() {
+        k.push_str(&format!("|cut:{:?}", view.cut));
     }
     k
 }
@@ -2641,8 +2782,6 @@ pub struct TerrainRenderer {
     /// their size.
     scratch: Option<(u32, u32, [(Texture, TextureView); 2])>,
     grid_pipeline: ComputePipeline,
-    accum_layout: BindGroupLayout,
-    accum_pipeline: ComputePipeline,
     albedo_mip_layout: BindGroupLayout,
     albedo_mip_pipeline: ComputePipeline,
     path_layout: BindGroupLayout,
@@ -2694,12 +2833,7 @@ pub struct TerrainRenderer {
     probe_pipeline: ComputePipeline,
     near: Buffer,
     near_read: NearRead,
-    /// The accumulation's pair, allocated on the first `accumulate`;
-    /// `accum_front` is the one holding the mean.
-    accum: Option<[(Texture, TextureView); 2]>,
-    accum_front: usize,
-    /// Samples in the mean; 0 starts a new one.
-    accum_count: u32,
+    accum: Accumulation,
     params: Buffer,
     stats: Buffer,
     geom: Buffer,
@@ -2908,10 +3042,6 @@ impl TerrainRenderer {
             label: Some("Terrain Range Reduce"),
             entries: &[storage(0, false), storage(1, true)],
         });
-        let accum_layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
-            label: Some("Terrain Accumulate"),
-            entries: &[uniform(0), tex(1), tex(2), storage_tex(3, TextureFormat::Rgba32Float)],
-        });
         let entry = |label: &str, layout: &BindGroupLayout, src: &str, entry: &str| {
             let module = device.create_shader_module(ShaderModuleDescriptor {
                 label: Some(label),
@@ -2942,7 +3072,6 @@ impl TerrainRenderer {
         let store_pipeline = entry("Terrain Section Store", &filter_layout, INGEST_WGSL, "store_main");
         let range_reduce_pipeline = entry("Terrain Range Reduce", &range_reduce_layout, RANGE_REDUCE_WGSL, "main");
         let grid_pipeline = entry("Terrain Grid", &ingest_layout, GRID_WGSL, "grid_main");
-        let accum_pipeline = entry("Terrain Accumulate", &accum_layout, ACCUM_WGSL, "main");
         let albedo_mip_pipeline = entry("Terrain Albedo Mips", &albedo_mip_layout, ALBEDO_MIP_WGSL, "main");
         let surface_mip_src = ALBEDO_MIP_WGSL.replace("rgba16float", "rgba8unorm");
         let surface_mip_pipeline = entry("Terrain Surface Mips", &surface_mip_layout, &surface_mip_src, "main");
@@ -2982,7 +3111,7 @@ impl TerrainRenderer {
         });
         let geom = Self::create_geom(device, out_w * out_h);
         let path = PathSum::new(device, out_w * out_h);
-        let output = Self::create_output(device, out_w, out_h);
+        let output = create_output(device, out_w, out_h);
         let range = device.create_buffer(&BufferDescriptor {
             label: Some("Terrain Range"),
             size: 8 + 8 * RANGE_LAYERS,
@@ -3018,8 +3147,6 @@ impl TerrainRenderer {
             range_reduce_layout,
             range_reduce_pipeline,
             grid_pipeline,
-            accum_layout,
-            accum_pipeline,
             albedo_mip_layout,
             albedo_mip_pipeline,
             path_layout,
@@ -3042,9 +3169,7 @@ impl TerrainRenderer {
             probe_pipeline,
             near,
             near_read: NearRead::default(),
-            accum: None,
-            accum_front: 0,
-            accum_count: 0,
+            accum: Accumulation::new(device),
             params,
             stats,
             geom,
@@ -3095,21 +3220,6 @@ impl TerrainRenderer {
         })
     }
 
-    fn create_output(device: &Device, w: u32, h: u32) -> (Texture, TextureView) {
-        let t = device.create_texture(&TextureDescriptor {
-            label: Some("Terrain Output"),
-            size: Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: TextureDimension::D2,
-            format: TextureFormat::Rgba32Float,
-            usage: TextureUsages::STORAGE_BINDING | TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        let v = t.create_view(&TextureViewDescriptor::default());
-        (t, v)
-    }
-
     /// Resize the output; the next render walks.
     /// Size the output; true when the size changed, and with it went the
     /// accumulation and the path tracer's sum.
@@ -3117,9 +3227,8 @@ impl TerrainRenderer {
         if (out_w, out_h) == (self.out_w, self.out_h) {
             return false;
         }
-        self.output = Self::create_output(device, out_w, out_h);
-        self.accum = None;
-        self.accum_count = 0;
+        self.output = create_output(device, out_w, out_h);
+        self.accum.clear();
         if out_w * out_h > self.geom_px {
             self.geom = Self::create_geom(device, out_w * out_h);
             self.geom_px = out_w * out_h;
@@ -3144,7 +3253,7 @@ impl TerrainRenderer {
             self.origin = origin;
             self.walked = None;
             self.path.reset();
-            self.accum_count = 0;
+            self.accum.reset();
         }
     }
 
@@ -3194,10 +3303,7 @@ impl TerrainRenderer {
         self.geom.destroy();
         self.path.destroy();
         self.output.0.destroy();
-        if let Some(pair) = &self.accum {
-            pair[0].0.destroy();
-            pair[1].0.destroy();
-        }
+        self.accum.destroy();
         self.range.destroy();
         if let Some(b) = &self.range_read.stage {
             b.destroy();
@@ -3227,7 +3333,7 @@ impl TerrainRenderer {
 
     /// Start a new accumulation: the next `accumulate` replaces the mean.
     pub fn reset_accumulation(&mut self) {
-        self.accum_count = 0;
+        self.accum.reset();
     }
 
     /// The ground's version: a new one for every ground set, and 0
@@ -3238,57 +3344,22 @@ impl TerrainRenderer {
 
     /// Samples in the accumulation so far.
     pub fn accumulated_samples(&self) -> u32 {
-        self.accum_count
+        self.accum.count
     }
 
     /// Fold the last render into the accumulation. Submits its own work.
     pub fn accumulate(&mut self, device: &Device, queue: &Queue) {
-        let (w, h) = (self.out_w, self.out_h);
-        let pair = self.accum.get_or_insert_with(|| [Self::create_output(device, w, h), Self::create_output(device, w, h)]);
-        let (prev, next) = (self.accum_front, 1 - self.accum_front);
-        let buf = device.create_buffer(&BufferDescriptor {
-            label: Some("Terrain Accumulate Params"),
-            size: 16,
-            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        queue.write_buffer(&buf, 0, bytemuck::cast_slice(&[w, h, self.accum_count, 0u32]));
-        let bg = device.create_bind_group(&BindGroupDescriptor {
-            label: Some("Terrain Accumulate"),
-            layout: &self.accum_layout,
-            entries: &[
-                BindGroupEntry { binding: 0, resource: buf.as_entire_binding() },
-                BindGroupEntry { binding: 1, resource: BindingResource::TextureView(&self.output.1) },
-                BindGroupEntry { binding: 2, resource: BindingResource::TextureView(&pair[prev].1) },
-                BindGroupEntry { binding: 3, resource: BindingResource::TextureView(&pair[next].1) },
-            ],
-        });
-        let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Terrain Accumulate") });
-        {
-            let mut pass = enc.begin_compute_pass(&ComputePassDescriptor { label: Some("Terrain Accumulate"), timestamp_writes: None });
-            pass.set_pipeline(&self.accum_pipeline);
-            pass.set_bind_group(0, &bg, &[]);
-            pass.dispatch_workgroups(w.div_ceil(8), h.div_ceil(8), 1);
-        }
-        queue.submit(std::iter::once(enc.finish()));
-        self.accum_front = next;
-        self.accum_count += 1;
+        self.accum.add(device, queue, &self.output.1, self.out_w, self.out_h);
     }
 
     /// The accumulated mean, once anything has been folded in.
     pub fn accumulated_view(&self) -> Option<&TextureView> {
-        match (&self.accum, self.accum_count) {
-            (Some(pair), 1..) => Some(&pair[self.accum_front].1),
-            _ => None,
-        }
+        self.accum.mean().map(|m| &m.1)
     }
 
     /// The accumulated mean's texture, once anything has been folded in.
     pub fn accumulated_texture(&self) -> Option<&Texture> {
-        match (&self.accum, self.accum_count) {
-            (Some(pair), 1..) => Some(&pair[self.accum_front].0),
-            _ => None,
-        }
+        self.accum.mean().map(|m| &m.0)
     }
 
     /// Levels of the mipmap for an `n x m` tile: level 0 is its cells,
@@ -4450,33 +4521,7 @@ impl TerrainRenderer {
         self.ensure_placed(device, placed);
         self.ensure_path(device, placed);
         self.env.set(device, queue, view.environment);
-        // The denoiser's guides start with the sum; the pass gathers them
-        // only where they fit (`set_guided`).
-        if self.path.set_guided(device, settings.denoise) {
-            self.path.reset();
-        }
-        if self.path.set_adaptive(device, settings.noise_threshold > 0.0) {
-            self.path.reset();
-        }
-        self.path.poll(device);
-        self.path.set_material(settings);
-        let noise_threshold = if self.path.adaptive() { settings.noise_threshold } else { 0.0 };
-        let mut settings = PathSettings { denoise: self.path.guided(), noise_threshold, ..*settings };
-        // No sky's map loaded (this build cannot, or it failed): the
-        // background lights, as it did.
-        if self.env.in_use().is_none() {
-            settings.env = [0.0; 4];
-        }
-        // A sky's sun is a light the clamps follow, with the rig's lights
-        // it draws (as mode D's: `solid_path`).
-        if let Some((sun, set)) = self.env.sun() {
-            let rig = &view.shading;
-            let lights: f32 = if rig.rig_untouched() { 0.0 } else { rig.lights.iter().filter(|l| l.enabled).map(|l| l.intensity.max(0.0)).sum() };
-            let brightest = lights + sun.power(set.scale).iter().cloned().fold(0.0f32, f32::max);
-            settings.clamp = settings.clamp.max(10.0 * brightest);
-            settings.clamp_indirect = settings.clamp_indirect.max(brightest);
-        }
-        let settings = &settings;
+        let settings = &self.path.begin(device, &self.env, &view.shading, settings);
         let (env_view, env_sampler) = self.env.bindings(device);
         let atlas = self.atlas.as_ref().expect("checked");
         self.write_params(queue, view);
@@ -5040,6 +5085,7 @@ pub(crate) mod gpu_tests {
             range: None,
             material: [0.0, 0.5, 0.0, 0.0, 1.0],
             surface: crate::escape::surface::SurfaceTexture::off(),
+            cut: Vec::new(),
         }
     }
 

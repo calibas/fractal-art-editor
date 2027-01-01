@@ -83,6 +83,13 @@ fn look_3d_changes(after: &FractalConfig) -> Vec<(ConfigPath, ConfigValue)> {
     changes
 }
 
+/// Whether the picture is a 3D simulation's block, whose sun stands by its
+/// home camera's shoulder.
+#[cfg(feature = "terrain")]
+fn after_is_volume(config: &FractalConfig) -> bool {
+    config.render_mode == RenderMode::Simulation && config.sim.block_grid().is_some()
+}
+
 /// What an untouched lighting rig becomes when a lit 3D view takes it
 /// over -- on entry (the 3D look) and at the Lighting panel's
 /// first change of it: full strength and no ambient (3d-look-and-tools
@@ -103,7 +110,7 @@ pub fn rig_taken_over(config: &FractalConfig) -> Vec<(ConfigPath, ConfigValue)> 
     {
         use crate::camera::gesture::{view_kind, ViewKind};
         if matches!(view_kind(config), ViewKind::EscapeTerrain | ViewKind::SimTerrain) {
-            let (azimuth, elevation) = crate::escape::terrain::DEFAULT_SUN;
+            let (azimuth, elevation) = if after_is_volume(config) { crate::config::sim::VOLUME_SUN } else { crate::escape::terrain::DEFAULT_SUN };
             changes.push((light("azimuth"), azimuth.into()));
             changes.push((light("elevation"), elevation.into()));
         }

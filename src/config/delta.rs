@@ -427,6 +427,8 @@ pub enum ConfigPath {
     SimGridWidth,
     /// The grid's height in cells.
     SimGridHeight,
+    /// The grid's layers of cells, of a 3D model.
+    SimGridDepth,
     /// Seed for the initial field and every stochastic model.
     SimSeed,
     /// Which initial shape (`noise`, `blob`, `blobs`, `ring`, `line`,
@@ -518,6 +520,23 @@ pub enum ConfigPath {
     SimCouplingChannels { index: usize },
     /// Use the flame's transforms as the layers' maps. Bool.
     SimUseTransforms,
+    /// How a 3D simulation's cells are packed (`SimLattice`), what of them
+    /// is solid, how they are drawn and where they are cut open
+    /// (docs/projects/simulation-3d.md).
+    SimVolumeLattice,
+    SimVolumeStyle,
+    SimVolumeLayer,
+    SimVolumeChannel,
+    SimVolumeLevel,
+    SimVolumeSoftness,
+    SimVolumeCut,
+    SimVolumeCutAt,
+    /// A flat simulation's steps stacked into a block.
+    SimStackEnabled,
+    SimStackEvery,
+    SimStackLayers,
+    SimStackScroll,
+    SimVolumeCutFlip,
     SimTerrainEnabled,
     SimTerrainLayer,
     SimTerrainChannel,
@@ -1248,6 +1267,7 @@ impl Display for ConfigPath {
             ConfigPath::SimCustomModel => write!(f, "Simulation Model Source"),
             ConfigPath::SimGridWidth => write!(f, "Simulation Grid Width"),
             ConfigPath::SimGridHeight => write!(f, "Simulation Grid Height"),
+            ConfigPath::SimGridDepth => write!(f, "Simulation Grid Depth"),
             ConfigPath::SimSeed => write!(f, "Simulation Seed"),
             ConfigPath::SimInitKind => write!(f, "Simulation Init"),
             ConfigPath::SimInitAmplitude => write!(f, "Simulation Init Amplitude"),
@@ -1290,6 +1310,19 @@ impl Display for ConfigPath {
             ConfigPath::SimCouplingStrength { index } => write!(f, "Simulation Coupling {} Strength", index + 1),
             ConfigPath::SimCouplingChannels { index } => write!(f, "Simulation Coupling {} Channels", index + 1),
             ConfigPath::SimUseTransforms => write!(f, "Simulation Use Transforms"),
+            ConfigPath::SimStackEnabled => write!(f, "Simulation Steps Stacked"),
+            ConfigPath::SimStackEvery => write!(f, "Simulation Steps a Layer"),
+            ConfigPath::SimStackLayers => write!(f, "Simulation Stack Layers"),
+            ConfigPath::SimStackScroll => write!(f, "Simulation Stack Scrolls"),
+            ConfigPath::SimVolumeLattice => write!(f, "Simulation 3D Lattice"),
+            ConfigPath::SimVolumeStyle => write!(f, "Simulation 3D Surface"),
+            ConfigPath::SimVolumeLayer => write!(f, "Simulation 3D Layer"),
+            ConfigPath::SimVolumeChannel => write!(f, "Simulation 3D Channel"),
+            ConfigPath::SimVolumeLevel => write!(f, "Simulation 3D Level"),
+            ConfigPath::SimVolumeSoftness => write!(f, "Simulation 3D Softness"),
+            ConfigPath::SimVolumeCut => write!(f, "Simulation 3D Cut"),
+            ConfigPath::SimVolumeCutAt => write!(f, "Simulation 3D Cut Position"),
+            ConfigPath::SimVolumeCutFlip => write!(f, "Simulation 3D Cut Flipped"),
             ConfigPath::SimTerrainEnabled => write!(f, "Simulation Terrain"),
             ConfigPath::SimTerrainLayer => write!(f, "Simulation Terrain Layer"),
             ConfigPath::SimTerrainChannel => write!(f, "Simulation Terrain Channel"),
@@ -1710,6 +1743,7 @@ impl ConfigPath {
             ConfigPath::SimCustomModel => I18nKey::simple("history.param.sim_custom_model"),
             ConfigPath::SimGridWidth => I18nKey::simple("history.param.sim_grid_width"),
             ConfigPath::SimGridHeight => I18nKey::simple("history.param.sim_grid_height"),
+            ConfigPath::SimGridDepth => I18nKey::simple("history.param.sim_grid_depth"),
             ConfigPath::SimSeed => I18nKey::simple("history.param.sim_seed"),
             ConfigPath::SimInitKind => I18nKey::simple("history.param.sim_init_kind"),
             ConfigPath::SimInitAmplitude => I18nKey::simple("history.param.sim_init_amplitude"),
@@ -1766,6 +1800,19 @@ impl ConfigPath {
                 I18nKey::with_params("history.param.sim_coupling", vec![("index", (index + 1).to_string())])
             }
             ConfigPath::SimUseTransforms => I18nKey::simple("history.param.sim_use_transforms"),
+            ConfigPath::SimStackEnabled => I18nKey::simple("history.param.sim_stack_enabled"),
+            ConfigPath::SimStackEvery => I18nKey::simple("history.param.sim_stack_every"),
+            ConfigPath::SimStackLayers => I18nKey::simple("history.param.sim_stack_layers"),
+            ConfigPath::SimStackScroll => I18nKey::simple("history.param.sim_stack_scroll"),
+            ConfigPath::SimVolumeLattice => I18nKey::simple("history.param.sim_volume_lattice"),
+            ConfigPath::SimVolumeStyle => I18nKey::simple("history.param.sim_volume_style"),
+            ConfigPath::SimVolumeLayer => I18nKey::simple("history.param.sim_volume_layer"),
+            ConfigPath::SimVolumeChannel => I18nKey::simple("history.param.sim_volume_channel"),
+            ConfigPath::SimVolumeLevel => I18nKey::simple("history.param.sim_volume_level"),
+            ConfigPath::SimVolumeSoftness => I18nKey::simple("history.param.sim_volume_softness"),
+            ConfigPath::SimVolumeCut => I18nKey::simple("history.param.sim_volume_cut"),
+            ConfigPath::SimVolumeCutAt => I18nKey::simple("history.param.sim_volume_cut_at"),
+            ConfigPath::SimVolumeCutFlip => I18nKey::simple("history.param.sim_volume_cut_flip"),
             ConfigPath::SimTerrainEnabled => I18nKey::simple("history.param.sim_terrain_enabled"),
             ConfigPath::SimTerrainLayer => I18nKey::simple("history.param.sim_terrain_layer"),
             ConfigPath::SimTerrainChannel => I18nKey::simple("history.param.sim_terrain_channel"),
@@ -3499,6 +3546,14 @@ impl ConfigPath {
             | ConfigPath::SimColorLayerOpacity { .. }
             | ConfigPath::SimColorLayerMatteCutoff { .. }
             | ConfigPath::SimColorLayerMatteSoftness { .. }
+            | ConfigPath::SimVolumeStyle
+            | ConfigPath::SimVolumeLayer
+            | ConfigPath::SimVolumeChannel
+            | ConfigPath::SimVolumeLevel
+            | ConfigPath::SimVolumeSoftness
+            | ConfigPath::SimVolumeCut
+            | ConfigPath::SimVolumeCutAt
+            | ConfigPath::SimVolumeCutFlip
             | ConfigPath::SimTerrainEnabled
             | ConfigPath::SimTerrainLayer
             | ConfigPath::SimTerrainChannel
@@ -3547,6 +3602,14 @@ impl ConfigPath {
             | ConfigPath::SimLayerCustomModel { .. }
             | ConfigPath::SimGridWidth
             | ConfigPath::SimGridHeight
+            | ConfigPath::SimGridDepth
+            // Which of its steps a run keeps.
+            | ConfigPath::SimStackEnabled
+            | ConfigPath::SimStackEvery
+            | ConfigPath::SimStackLayers
+            | ConfigPath::SimStackScroll
+            // Who a cell's neighbours are.
+            | ConfigPath::SimVolumeLattice
             | ConfigPath::SimSeed
             | ConfigPath::SimInitKind
             | ConfigPath::SimInitAmplitude
@@ -3833,6 +3896,19 @@ impl ConfigPath {
             ConfigPath::EscapeRotation => "Escape.Rotation".to_string(),
             ConfigPath::EscapeMaxIter => "Escape.MaxIter".to_string(),
             ConfigPath::SimModel => "Sim.Model".to_string(),
+            ConfigPath::SimStackEnabled => "Sim.Stack.Enabled".to_string(),
+            ConfigPath::SimStackEvery => "Sim.Stack.Every".to_string(),
+            ConfigPath::SimStackLayers => "Sim.Stack.Layers".to_string(),
+            ConfigPath::SimStackScroll => "Sim.Stack.Scroll".to_string(),
+            ConfigPath::SimVolumeLattice => "Sim.Volume.Lattice".to_string(),
+            ConfigPath::SimVolumeStyle => "Sim.Volume.Style".to_string(),
+            ConfigPath::SimVolumeLayer => "Sim.Volume.Layer".to_string(),
+            ConfigPath::SimVolumeChannel => "Sim.Volume.Channel".to_string(),
+            ConfigPath::SimVolumeLevel => "Sim.Volume.Level".to_string(),
+            ConfigPath::SimVolumeSoftness => "Sim.Volume.Softness".to_string(),
+            ConfigPath::SimVolumeCut => "Sim.Volume.Cut".to_string(),
+            ConfigPath::SimVolumeCutAt => "Sim.Volume.CutAt".to_string(),
+            ConfigPath::SimVolumeCutFlip => "Sim.Volume.CutFlip".to_string(),
             ConfigPath::SimTerrainEnabled => "Sim.Terrain.Enabled".to_string(),
             ConfigPath::SimTerrainLayer => "Sim.Terrain.Layer".to_string(),
             ConfigPath::SimTerrainChannel => "Sim.Terrain.Channel".to_string(),
@@ -3876,6 +3952,7 @@ impl ConfigPath {
             ConfigPath::SimCustomModel => "Sim.CustomModel".to_string(),
             ConfigPath::SimGridWidth => "Sim.GridWidth".to_string(),
             ConfigPath::SimGridHeight => "Sim.GridHeight".to_string(),
+            ConfigPath::SimGridDepth => "Sim.GridDepth".to_string(),
             ConfigPath::SimSeed => "Sim.Seed".to_string(),
             ConfigPath::SimInitKind => "Sim.InitKind".to_string(),
             ConfigPath::SimInitAmplitude => "Sim.InitAmplitude".to_string(),
@@ -4420,6 +4497,19 @@ impl ConfigPath {
             let parts: Vec<&str> = rest.split('.').collect();
             match parts.as_slice() {
                 ["Model"] => return Some(ConfigPath::SimModel),
+                ["Stack", "Enabled"] => return Some(ConfigPath::SimStackEnabled),
+                ["Stack", "Every"] => return Some(ConfigPath::SimStackEvery),
+                ["Stack", "Layers"] => return Some(ConfigPath::SimStackLayers),
+                ["Stack", "Scroll"] => return Some(ConfigPath::SimStackScroll),
+                ["Volume", "Lattice"] => return Some(ConfigPath::SimVolumeLattice),
+                ["Volume", "Style"] => return Some(ConfigPath::SimVolumeStyle),
+                ["Volume", "Layer"] => return Some(ConfigPath::SimVolumeLayer),
+                ["Volume", "Channel"] => return Some(ConfigPath::SimVolumeChannel),
+                ["Volume", "Level"] => return Some(ConfigPath::SimVolumeLevel),
+                ["Volume", "Softness"] => return Some(ConfigPath::SimVolumeSoftness),
+                ["Volume", "Cut"] => return Some(ConfigPath::SimVolumeCut),
+                ["Volume", "CutAt"] => return Some(ConfigPath::SimVolumeCutAt),
+                ["Volume", "CutFlip"] => return Some(ConfigPath::SimVolumeCutFlip),
                 ["Terrain", "Enabled"] => return Some(ConfigPath::SimTerrainEnabled),
                 ["Terrain", "Layer"] => return Some(ConfigPath::SimTerrainLayer),
                 ["Terrain", "Channel"] => return Some(ConfigPath::SimTerrainChannel),
@@ -4463,6 +4553,7 @@ impl ConfigPath {
                 ["CustomModel"] => return Some(ConfigPath::SimCustomModel),
                 ["GridWidth"] => return Some(ConfigPath::SimGridWidth),
                 ["GridHeight"] => return Some(ConfigPath::SimGridHeight),
+                ["GridDepth"] => return Some(ConfigPath::SimGridDepth),
                 ["Seed"] => return Some(ConfigPath::SimSeed),
                 ["InitKind"] => return Some(ConfigPath::SimInitKind),
                 ["InitAmplitude"] => return Some(ConfigPath::SimInitAmplitude),
@@ -5037,6 +5128,16 @@ pub fn json_to_config_value(json: &serde_json::Value, path: &ConfigPath) -> Opti
         | ConfigPath::SimCouplingForm { .. }
         | ConfigPath::SimCouplingChannels { .. }
         | ConfigPath::SimUseTransforms
+        | ConfigPath::SimStackEnabled
+        | ConfigPath::SimStackEvery
+        | ConfigPath::SimStackLayers
+        | ConfigPath::SimStackScroll
+        | ConfigPath::SimVolumeLattice
+        | ConfigPath::SimVolumeStyle
+        | ConfigPath::SimVolumeLayer
+        | ConfigPath::SimVolumeChannel
+        | ConfigPath::SimVolumeCut
+        | ConfigPath::SimVolumeCutFlip
         | ConfigPath::SimTerrainEnabled
         | ConfigPath::SimTerrainLayer
         | ConfigPath::SimTerrainChannel
@@ -5240,10 +5341,14 @@ pub fn json_to_config_value(json: &serde_json::Value, path: &ConfigPath) -> Opti
         | ConfigPath::SimStepsPerFrame
         | ConfigPath::SimGridWidth
         | ConfigPath::SimGridHeight
+        | ConfigPath::SimGridDepth
         | ConfigPath::SimInitRadius
         | ConfigPath::SimInitCount => json_as_round_u64(json).map(|v| ConfigValue::UInt(v as u32)),
         ConfigPath::SimDt
         | ConfigPath::SimTerrainSoftness
+        | ConfigPath::SimVolumeLevel
+        | ConfigPath::SimVolumeSoftness
+        | ConfigPath::SimVolumeCutAt
         | ConfigPath::SimTerrainHeight
         | ConfigPath::SimTerrainShadow
         | ConfigPath::SimTerrainShadowSharpness
@@ -5507,6 +5612,7 @@ mod tests {
             ConfigPath::SimStepsPerFrame,
             ConfigPath::SimGridWidth,
             ConfigPath::SimGridHeight,
+            ConfigPath::SimGridDepth,
             ConfigPath::SimInitRadius,
             ConfigPath::SimInitCount,
             ConfigPath::MaxIterations,
@@ -6235,7 +6341,22 @@ mod tests {
     #[test]
     fn sim_terrain_paths_round_trip() {
         let paths = [
+            // One or the other: the terrain last, whose settings are read
+            // below.
+            (ConfigPath::SimStackEnabled, ConfigValue::Bool(true), false),
             (ConfigPath::SimTerrainEnabled, ConfigValue::Bool(true), false),
+            (ConfigPath::SimStackEvery, ConfigValue::UInt(3), false),
+            (ConfigPath::SimStackLayers, ConfigValue::UInt(64), false),
+            (ConfigPath::SimStackScroll, ConfigValue::Bool(false), false),
+            (ConfigPath::SimVolumeLattice, ConfigValue::String("fcc".into()), false),
+            (ConfigPath::SimVolumeStyle, ConfigValue::String("smooth".into()), false),
+            (ConfigPath::SimVolumeLayer, ConfigValue::UInt(2), false),
+            (ConfigPath::SimVolumeChannel, ConfigValue::UInt(2), false),
+            (ConfigPath::SimVolumeLevel, ConfigValue::Float(0.25), true),
+            (ConfigPath::SimVolumeSoftness, ConfigValue::Float(0.25), true),
+            (ConfigPath::SimVolumeCut, ConfigValue::String("corner".into()), false),
+            (ConfigPath::SimVolumeCutAt, ConfigValue::Float(0.25), true),
+            (ConfigPath::SimVolumeCutFlip, ConfigValue::Bool(true), false),
             (ConfigPath::SimTerrainLayer, ConfigValue::UInt(2), false),
             (ConfigPath::SimTerrainChannel, ConfigValue::UInt(2), false),
             (ConfigPath::SimTerrainSoftness, ConfigValue::Float(0.25), true),
@@ -6277,13 +6398,14 @@ mod tests {
         let mut m = crate::config::ConfigManager::new(crate::config::FractalConfig::default());
         for (path, value, animates) in paths {
             let key = path.to_string_key();
-            assert!(key.starts_with("Sim.Terrain.") || key.starts_with("Sim.Path."), "{key}");
+            assert!(["Sim.Terrain.", "Sim.Path.", "Sim.Volume.", "Sim.Stack."].iter().any(|p| key.starts_with(p)), "{key}");
             assert_eq!(ConfigPath::from_string_key(&key), Some(path.clone()), "{key}");
             m.update_param(path.clone(), value.clone()).expect("set");
             assert_eq!(m.get_value(&path).expect("get"), value, "{key}");
             assert_eq!(json_to_config_value(&serde_json::json!(0.5), &path).is_some(), animates, "{key}");
         }
         let t = &m.config().sim.terrain;
+        assert!(!m.config().sim.stack.enabled, "a terrain is not a stack");
         assert!(t.enabled && t.tiling == crate::config::sim::SimTiling::Repeat);
         assert_eq!((t.layer, t.path.samples), (2, 2));
     }

@@ -1155,7 +1155,7 @@ async fn render_sim(
         // The still sizes the renderer itself: to the frame, or to its
         // tiles.
         let (tile_w, tile_h) = crate::escape::terrain_tiers::still_tile(job.width, job.height);
-        let make = || crate::sim::terrain::SimTerrain::new(device, tile_w, tile_h);
+        let make = || crate::sim::terrain::SimTerrain::new(device, job.config, tile_w, tile_h);
         let t = match terrain_slot {
             Some(slot) => slot.get_or_insert_with(make),
             None => terrain_owned.insert(make()),

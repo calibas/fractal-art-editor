@@ -23,7 +23,8 @@
 //! middle of the grid and wrong only at its edges.
 
 use super::{ColoringFeature, ModelDef, ModelFeature, SimColoringDef};
-use crate::config::sim::{SimBoundary, SimDownscale, SimUpscale};
+use crate::config::sim::{SimBoundary, SimDownscale, SimLattice, SimUpscale, VolumeStyle};
+use crate::sim::lattice;
 
 /// Shared prelude: bindings, parameter accessors, boundary-aware
 /// reads. Spliced into every pass so the three shaders agree about
@@ -1664,6 +1665,238 @@ pub fn assemble_layer_warp(boundary: SimBoundary, flame_defs: &str) -> String {
     format!("{}{}", &src[..start], &src[end..])
 }
 
+/// An init shape in 3D: about the grid's middle cell, by distance in
+/// space, so a ball is round on every lattice.
+fn init_mask_body_3d(kind: &str) -> &'static str {
+    match kind {
+        "noise" => init_mask_body("noise"),
+        "blob" => {
+            r#"
+fn sim_init_mask(p: vec2<i32>) -> f32 {
+    return select(0.0, 1.0, distance(sim_place(sim_c3), sim_place(sim_middle3())) <= params.init_p0);
+}
+"#
+        }
+        "blobs" => {
+            r#"
+fn sim_init_mask(p: vec2<i32>) -> f32 {
+    // init_p0 = count, init_p1 = radius, as a flat grid's: placed by the
+    // blob's index alone.
+    let g = vec3<u32>(sim_dim3());
+    let at = sim_place(sim_c3);
+    let n = i32(params.init_p0);
+    var hit = 0.0;
+    for (var i = 0; i < n; i = i + 1) {
+        let h0 = sim_pcg(u32(i) * 3u + params.seed_lo);
+        let h1 = sim_pcg(h0 ^ params.seed_hi);
+        let h2 = sim_pcg(h1 ^ 0x3du);
+        let c = vec3<i32>(vec3<u32>(h0 % g.x, h1 % g.y, h2 % g.z));
+        if (distance(at, sim_place(c)) <= params.init_p1) {
+            hit = 1.0;
+        }
+    }
+    return hit;
+}
+"#
+        }
+        // A shell.
+        "ring" => {
+            r#"
+fn sim_init_mask(p: vec2<i32>) -> f32 {
+    let d = distance(sim_place(sim_c3), sim_place(sim_middle3()));
+    return select(0.0, 1.0, abs(d - params.init_p0) <= 1.5);
+}
+"#
+        }
+        "broken_wave" => {
+            r#"
+fn sim_init_mask(p: vec2<i32>) -> f32 {
+    // An excited wall across half the block, its refractory tail behind:
+    // its cut edge curls into a scroll.
+    let g = sim_dim3();
+    let cy = g.y / 2;
+    if (sim_c3.x >= g.x / 2) {
+        return 0.0;
+    }
+    if (sim_c3.y >= cy - 4 && sim_c3.y < cy + 4) {
+        return 1.0;
+    }
+    if (sim_c3.y >= cy - 12 && sim_c3.y < cy - 4) {
+        return 0.5;
+    }
+    return 0.0;
+}
+"#
+        }
+        // The floor: the bottom layer.
+        "line" => {
+            r#"
+fn sim_init_mask(p: vec2<i32>) -> f32 {
+    return select(0.0, 1.0, sim_c3.z == 0);
+}
+"#
+        }
+        _ => {
+            r#"
+fn sim_init_mask(p: vec2<i32>) -> f32 {
+    return select(0.0, 1.0, all(sim_c3 == sim_middle3()));
+}
+"#
+        }
+    }
+}
+
+/// A pass's source for a 3D grid (docs/projects/simulation-3d.md): the
+/// flat pass over the stored texels, with the cell of each known, the
+/// reads going to neighbours in all three directions, and texels past the
+/// last slice left alone. `None` gives the source as it is, so a flat
+/// simulation's shaders do not know this exists.
+pub fn in_3d(src: String, l: Option<SimLattice>) -> String {
+    let Some(l) = l else { return src };
+    let mut out = src;
+    // Every pass carries the prelude; the rest is where it applies.
+    let mut must = |from: &str, to: &str| {
+        assert!(out.contains(from), "the flat prelude changed under the 3D one: {from}");
+        out = out.replace(from, to);
+    };
+    must("    camera_b: vec4<f32>,\n};", "    camera_b: vec4<f32>,\n    // A 3D grid's width, height, depth, and its tiles a row.\n    vol: vec4<u32>,\n    // What is solid: its channel, its level.\n    vol_solid: vec4<f32>,\n};");
+    // A draw belongs to the cell, not to where its slice is stored.
+    must("    let idx = u32(p.y * g.x + p.x);\n    // The layer salts", "    let idx = sim_index3(sim_cell3(p));\n    // The layer salts");
+    let reads = READ_BODY.trim();
+    if out.contains(reads) {
+        out = out.replace(reads, lattice::READS.trim());
+    }
+    // The stack's read that gathers four layers' first channels.
+    out = out.replace("    let w = sim_wrap_sized(p, g);\n    if (sim_gather_fields)", "    let w = sim_wrap(p);\n    if (sim_gather_fields)");
+    if out.contains(STACK_READ_GATHER_HEAD) {
+        out = out.replace(STACK_READ_GATHER_HEAD, "var<private> sim_gather_fields: bool = false;\nfn sim_read(p: vec2<i32>) -> vec4<f32> {\n    if (sim_outside3(sim_c3 + vec3<i32>(p - sim_p3, 0))) {");
+        // The wrap it reads through, in place of the flat one.
+        out = out.replace("fn sim_wrap(p: vec2<i32>) -> vec2<i32> {\n    return sim_wrap_sized(p, sim_grid());\n}\n", "");
+        out.push_str(&lattice::READS.replace(lattice::FLAT_READ, ""));
+    }
+    for from in [
+        "    if (p.x >= g.x || p.y >= g.y) {\n        return;\n    }",
+    ] {
+        out = out.replace(from, &format!("{from}\n    if (!sim_enter3(p)) {{\n        return;\n    }}"));
+    }
+    out = out.replace("if (p.x < g.x && p.y < g.y) {\n        let v = minmax_ord", "if (p.x < g.x && p.y < g.y && sim_enter3(p)) {\n        let v = minmax_ord");
+    out = out.replace(GRADIENT_ON, GRADIENT_3D);
+    if out.contains("fn agent_deposit(") {
+        out.push_str(AGENT_3D);
+    }
+    out.push_str(lattice::COMMON);
+    out.push_str(&lattice::wgsl(l));
+    out
+}
+
+const STACK_READ_GATHER_HEAD: &str = "var<private> sim_gather_fields: bool = false;\nfn sim_read(p: vec2<i32>) -> vec4<f32> {\n    let g = sim_grid();\n    if (sim_outside(p, g)) {";
+
+/// The gradient of a sample in 3D. A colouring reads two components: x,
+/// and the length of the other two, so a magnitude is the true one.
+const GRADIENT_3D: &str = r#"    let gx0 = (sim_read3(sim_c3 + vec3<i32>(1, 0, 0)) - sim_read3(sim_c3 - vec3<i32>(1, 0, 0))) * 0.5;
+    let gy0 = (sim_read3(sim_c3 + vec3<i32>(0, 1, 0)) - sim_read3(sim_c3 - vec3<i32>(0, 1, 0))) * 0.5;
+    let gz0 = (sim_read3(sim_c3 + vec3<i32>(0, 0, 1)) - sim_read3(sim_c3 - vec3<i32>(0, 0, 1))) * 0.5;
+    x.gx = gx0;
+    x.gy = sqrt(gy0 * gy0 + gz0 * gz0);"#;
+
+/// An agent's place in 3D is its record's first three numbers, its state
+/// the fourth; its deposit and claims by cell.
+const AGENT_3D: &str = r#"
+fn sim_agent_cell(a: SimAgent) -> vec3<i32> {
+    return vec3<i32>(i32(floor(a.pos.x)), i32(floor(a.pos.y)), i32(floor(a.heading)));
+}
+fn sim_agent_at(c: vec3<i32>, state: f32) -> SimAgent {
+    return SimAgent(vec2<f32>(c.xy), f32(c.z), state);
+}
+fn agent_deposit3(c: vec3<i32>, amount: f32) {
+    if (sim_outside3(c)) {
+        return;
+    }
+    let q = sim_at3(sim_wrap3(c));
+    atomicAdd(&deposit[u32(q.y * i32(params.grid.x) + q.x)], u32(max(amount, 0.0) * 1024.0));
+}
+fn agent_claim3(c: vec3<i32>, i: u32) {
+    if (sim_outside3(c)) {
+        return;
+    }
+    let q = sim_at3(sim_wrap3(c));
+    atomicMin(&claim[u32(q.y * i32(params.grid.x) + q.x)], i);
+}
+fn agent_claim_check3(c: vec3<i32>, i: u32) -> bool {
+    if (sim_outside3(c)) {
+        return false;
+    }
+    let q = sim_at3(sim_wrap3(c));
+    let idx = u32(q.y * i32(params.grid.x) + q.x);
+    if (atomicLoad(&claim[idx]) == i) {
+        atomicStore(&claim[idx], 0xFFFFFFFFu);
+        return true;
+    }
+    return false;
+}
+"#;
+
+/// A 3D simulation's cells for the renderer of volumes: each cell's color,
+/// as the square root in eight bits, and whether it is solid in its alpha.
+/// The colour pass's own source for one cell, its output a 3D texture
+/// (`volume::VolumeRenderer::begin`): a smooth surface's holds how far
+/// past the level the cell is in place of whether.
+///
+/// `kept`: the field is a stack's store (`sim::history`), whose layers
+/// start at the lowest (`vol_solid.z`) and are empty past the last
+/// (`vol_solid.w`).
+pub fn assemble_volume_cells(colorings: &[&SimColoringDef], stacked: bool, boundary: SimBoundary, l: SimLattice, style: VolumeStyle, kept: bool) -> String {
+    let (up, down) = (SimUpscale::Nearest, SimDownscale::Nearest);
+    let src = if stacked { assemble_color_stack(colorings, boundary, up, down, false) } else { assemble_color(colorings[0], boundary, up, down, false) };
+    let src = in_3d(src, Some(l));
+    let src = src.replace("@group(0) @binding(3) var out_image: texture_storage_2d<rgba32float, write>;", "@group(0) @binding(3) var cells_out: texture_storage_3d<__FORMAT__, write>;");
+    let (format, store) = match style {
+        VolumeStyle::Cells => ("rgba8unorm", "    textureStore(cells_out, c, vec4<f32>(sqrt(clamp(col.rgb, vec3<f32>(0.0, 0.0, 0.0), vec3<f32>(1.0, 1.0, 1.0))), select(0.0, 1.0, v >= level)));\n}"),
+        VolumeStyle::Smooth => ("rgba16float", "    let m = clamp(0.5 + 0.5 * (v - level) / select(abs(level), 0.25, abs(level) < 0.05), 0.0, 1.0);\n    textureStore(cells_out, c, vec4<f32>(clamp(col.rgb, vec3<f32>(0.0, 0.0, 0.0), vec3<f32>(1.0e3, 1.0e3, 1.0e3)) * m, m));\n}"),
+    };
+    let mut src = src.replace("__FORMAT__", format);
+    if kept {
+        let (from, to) = ("    let row = c.z / n;\n    return vec2<i32>((c.z - row * n)", "    let most = i32(params.vol.z);\n    let s = c.z + i32(params.vol_solid.z);\n    let z = s - most * (s / most);\n    let row = z / n;\n    return vec2<i32>((z - row * n)");
+        assert!(src.contains(from), "where a cell is stored changed under a stack");
+        src = src.replace(from, to);
+    }
+    let src = src;
+    let empty = if kept { "    if (c.z >= i32(params.vol_solid.w)) {\n        textureStore(cells_out, c, vec4<f32>(0.0, 0.0, 0.0, 0.0));\n        return;\n    }\n" } else { "" };
+    // The flat pass's entry point goes; the resolve it ends with stays.
+    let (at, end) = (src.find("@compute @workgroup_size(8, 8, 1)\nfn main").expect("the colour pass's entry"), src.find("    textureStore(out_image, o, col);\n}").expect("its end"));
+    let resolve_at = src[at..end].rfind("        return;\n    }\n").expect("the letterbox's test") + at + "        return;\n    }\n".len();
+    // A stored texel does not say which layer of a stack it is: the cell
+    // does.
+    let enter = if kept { "    sim_c3 = c;\n" } else { "" };
+    format!(
+        "{}{}{}{}{store}{}",
+        &src[..at],
+        r#"@compute @workgroup_size(4, 4, 4)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let c = vec3<i32>(gid);
+    if (any(c >= sim_dim3())) {
+        return;
+    }
+    let p = sim_at3(c);
+    if (!sim_enter3(p)) {
+        return;
+    }
+    //__EMPTY__
+    let g = sim_grid();
+    let fit = 1.0;
+    let gf = vec2<f32>(p) + vec2<f32>(0.5, 0.5);
+"#,
+        &src[resolve_at..end],
+        r#"    let state = textureLoad(field_in, p, i32(params.layer), 0);
+    let which = u32(params.vol_solid.x);
+    let v = state[which];
+    let level = params.vol_solid.y;
+"#,
+        &src[end + "    textureStore(out_image, o, col);\n}".len()..],
+    )
+    .replace("    //__EMPTY__\n", &format!("{enter}{empty}"))
+}
+
 /// The seeding pass: config init shape → initial field.
 pub fn assemble_seed(model: &ModelDef, init_kind: &str) -> String {
     splice(
@@ -1673,7 +1906,7 @@ pub fn assemble_seed(model: &ModelDef, init_kind: &str) -> String {
         SimBoundary::Clamp,
         &[(
             "//__MODEL_SEED__",
-            &format!("{}\n{}", init_mask_body(init_kind), model.wgsl_seed),
+            &format!("{}\n{}", if model.volume.is_some() { init_mask_body_3d(init_kind) } else { init_mask_body(init_kind) }, model.wgsl_seed),
         )],
     )
 }
@@ -2707,6 +2940,44 @@ mod tests {
         );
     }
 
+    /// The lattices a model is built for: a 3D model's, or the flat
+    /// source alone.
+    fn lattices(m: &ModelDef) -> Vec<Option<SimLattice>> {
+        m.volume.map_or(vec![None], |v| v.lattices.iter().map(|l| Some(*l)).collect())
+    }
+
+    /// Every 3D source a renderer builds that no model decides: the
+    /// colourings over every lattice and boundary, alone and stacked, and
+    /// the reduction.
+    #[test]
+    fn every_volume_source_validates() {
+        for l in SimLattice::ALL {
+            validate(&in_3d(assemble_reduce(), Some(l)), &format!("reduce {l:?}"));
+            for b in [SimBoundary::Periodic, SimBoundary::Clamp, SimBoundary::Zero, SimBoundary::Mirror] {
+                let all: Vec<&SimColoringDef> = COLORINGS.iter().copied().collect();
+                for style in [VolumeStyle::Cells, VolumeStyle::Smooth] {
+                    validate(&assemble_volume_cells(&all, true, b, l, style, false), &format!("volume stack {l:?} {b:?} {style:?}"));
+                    if l == SimLattice::Cubic {
+                        validate(&assemble_volume_cells(&all, true, b, l, style, true), &format!("kept steps {b:?} {style:?}"));
+                    }
+                    for c in COLORINGS {
+                        validate(&assemble_volume_cells(&[c], false, b, l, style, false), &format!("volume color {} {l:?} {b:?} {style:?}", c.name));
+                    }
+                }
+            }
+        }
+    }
+
+    /// A flat model's sources do not know that a third dimension exists.
+    #[test]
+    fn a_flat_source_says_nothing_of_the_third_dimension() {
+        for m in MODELS.iter().filter(|m| m.volume.is_none()) {
+            for src in [assemble_step(m, SimBoundary::Periodic, 0), assemble_seed(m, "blob")] {
+                assert!(!src.contains("sim_c3") && !src.contains("vol:"), "{}", m.name);
+            }
+        }
+    }
+
     /// Every model x colouring x boundary x resolve combination has to
     /// compile. This is the assembler's whole safety net: a model is
     /// text until something parses it, and a typo in an unused
@@ -2749,10 +3020,12 @@ mod tests {
     fn every_model_validates_coupled_and_uncoupled_is_unchanged() {
         for m in MODELS {
             for pass in 0..m.passes {
-                validate(
-                    &assemble_step_coupled(m, SimBoundary::Periodic, pass, true),
-                    &format!("coupled step {}/{pass}", m.name),
-                );
+                for l in lattices(m) {
+                    validate(
+                        &in_3d(assemble_step_coupled(m, SimBoundary::Periodic, pass, true), l),
+                        &format!("coupled step {}/{pass} {l:?}", m.name),
+                    );
+                }
                 assert_eq!(
                     assemble_step_coupled(m, SimBoundary::Periodic, pass, false),
                     assemble_step(m, SimBoundary::Periodic, pass),
@@ -2829,31 +3102,34 @@ mod tests {
             SimBoundary::Mirror,
         ];
         for m in MODELS {
-            for b in boundaries {
-                for pass in 0..m.passes {
-                    validate(
-                        &assemble_step(m, b, pass),
-                        &format!("step {}/{:?}/pass {pass}", m.name, b),
-                    );
+            for l in lattices(m) {
+                for b in boundaries {
+                    for pass in 0..m.passes {
+                        validate(
+                            &in_3d(assemble_step(m, b, pass), l),
+                            &format!("step {}/{:?}/pass {pass} {l:?}", m.name, b),
+                        );
+                    }
                 }
-            }
-            for kind in crate::config::sim::SimInit::KINDS {
-                validate(&assemble_seed(m, kind), &format!("seed {}/{kind}", m.name));
+                for kind in crate::config::sim::SimInit::KINDS {
+                    validate(&in_3d(assemble_seed(m, kind), l), &format!("seed {}/{kind} {l:?}", m.name));
+                }
             }
         }
         for b in boundaries {
             validate(&assemble_pyramid(b), &format!("pyramid {b:?}"));
             for m in MODELS {
-                if let Some(a) = m.agents {
+                let Some(a) = m.agents else { continue };
+                for l in lattices(m) {
                     for pass in 0..a.passes {
                         validate(
-                            &assemble_agents(m, b, pass),
-                            &format!("agents {}/{b:?}/pass {pass}", m.name),
+                            &in_3d(assemble_agents(m, b, pass), l),
+                            &format!("agents {}/{b:?}/pass {pass} {l:?}", m.name),
                         );
                     }
                     validate(
-                        &assemble_agent_seed(m, b),
-                        &format!("agent seed {}/{b:?}", m.name),
+                        &in_3d(assemble_agent_seed(m, b), l),
+                        &format!("agent seed {}/{b:?} {l:?}", m.name),
                     );
                 }
             }

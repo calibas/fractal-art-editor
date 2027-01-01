@@ -155,7 +155,16 @@ pub fn render_sim_content(
                 ui.label("⏱").on_hover_text(t!("sim_panel.timeline_owns_steps").as_ref());
             }
         });
-        save_as_texture_row(ui, &config, &mut state);
+        // A texture is flat; a block has no one picture to save as one.
+        let block = sim.volume_grid();
+        if sim.block_grid().is_none() {
+            save_as_texture_row(ui, &config, &mut state);
+        }
+        // The grid as the readout names it: a block's three sides.
+        let (across, down) = match block {
+            Some([w, h, d]) => (w.to_string(), format!("{h}×{d}")),
+            None => (state.grid.0.to_string(), state.grid.1.to_string()),
+        };
 
         // Three readouts, because "step 340" alone cannot tell a run that
         // has arrived from one still walking toward a target from one that
@@ -164,21 +173,21 @@ pub fn render_sim_content(
             Some(target) if target < state.step_index => t!(
                 "sim_panel.step_readout_restarting",
                 target = target.to_string(),
-                width = state.grid.0.to_string(),
-                height = state.grid.1.to_string()
+                width = across,
+                height = down
             ),
             Some(target) if target != state.step_index => t!(
                 "sim_panel.step_readout_seeking",
                 step = state.step_index.to_string(),
                 target = target.to_string(),
-                width = state.grid.0.to_string(),
-                height = state.grid.1.to_string()
+                width = across,
+                height = down
             ),
             _ => t!(
                 "sim_panel.step_readout",
                 step = state.step_index.to_string(),
-                width = state.grid.0.to_string(),
-                height = state.grid.1.to_string()
+                width = across,
+                height = down
             ),
         };
         ui.label(readout.as_ref());
@@ -237,6 +246,11 @@ pub fn render_sim_content(
                 ui.separator();
             });
 
+            if sim.volume_def().is_some() {
+                render_volume_section(ui, config_manager, &sim, &mut *state.reseed);
+                ui.separator();
+            }
+
             egui::CollapsingHeader::new(t!("sim_panel.section_settings").as_ref())
                 .default_open(false)
                 .show(ui, |ui| {
@@ -256,9 +270,10 @@ pub fn render_sim_content(
                     );
                     *reseed = true;
                 };
+                let block = sim.volume_grid();
                 ui.add_enabled_ui(!active, |ui| {
                     ui.horizontal(|ui| {
-                        let (lo, hi) = crate::config::sim::SIM_GRID_SIDE;
+                        let (lo, hi) = if block.is_some() { crate::config::sim::SIM_VOLUME_SIDE } else { crate::config::sim::SIM_GRID_SIDE };
                         let mut w = gw;
                         let mut h = gh;
                         ui.label(t!("sim_panel.grid_size").as_ref()).on_hover_text(t!("sim_panel.grid_size_tip"));
@@ -273,7 +288,21 @@ pub fn render_sim_content(
                             let _ = config_manager.update_param(ConfigPath::SimGridHeight, h.into());
                             *state.reseed = true;
                         }
+                        if block.is_some() {
+                            ui.label("×");
+                            let mut d = sim.grid.depth;
+                            let id = ui.id().with("sim_grid_depth");
+                            if super::slow_controls::on_release(ui, id, &mut d, |ui, v| ui.add(egui::DragValue::new(v).range(lo..=hi)).on_hover_text(t!("sim_panel.grid_size_3d_tip"))).1 {
+                                let _ = config_manager.update_param(ConfigPath::SimGridDepth, d.into());
+                                *state.reseed = true;
+                            }
+                        }
                     });
+                    // A window and a picture are flat: neither is a block's
+                    // size.
+                    if block.is_some() {
+                        return;
+                    }
                     ui.horizontal_wrapped(|ui| {
                         if let Some(size) = state.sizes.viewport {
                             let target = SimGrid::clamped(size);
@@ -296,8 +325,16 @@ pub fn render_sim_content(
                 .response
                 .on_disabled_hover_text(t!("sim_panel.grid_locked_tip"));
                 // The grid and the view's zoom, at a glance.
-                let zoom = format!("{:.2}", sim.view.zoom);
-                ui.label(egui::RichText::new(t!("sim_panel.grid_readout", width = gw, height = gh, zoom = zoom).as_ref()).small().weak());
+                match block {
+                    Some([w, h, d]) => {
+                        let cells = format!("{:.1}", f64::from(w) * f64::from(h) * f64::from(d) / 1.0e6);
+                        ui.label(egui::RichText::new(t!("sim_panel.grid_readout_3d", width = w, height = h, depth = d, cells = cells).as_ref()).small().weak());
+                    }
+                    None => {
+                        let zoom = format!("{:.2}", sim.view.zoom);
+                        ui.label(egui::RichText::new(t!("sim_panel.grid_readout", width = gw, height = gh, zoom = zoom).as_ref()).small().weak());
+                    }
+                }
 
                 // How the grid is shown -- the resolve filters, the fit, the
                 // view -- is the View panel's (camera-unification C5).
@@ -468,7 +505,9 @@ pub fn render_sim_content(
             // ---- Warp ----
             // Per-step rates about the centre. The ranges are narrow on
             // purpose: a step is a fraction of a frame, and a percent of zoom
-            // a step is already a fast pull.
+            // a step is already a fast pull. Of a flat field: a block has
+            // none.
+            if sim.volume_def().is_none() {
             ui.collapsing(t!("sim_panel.warp").as_ref(), |ui| {
                 // What the controls below move: the field, or one scale's
                 // reading (mccabe-multiscale plan, section 10).
@@ -604,6 +643,7 @@ pub fn render_sim_content(
             });
 
             ui.separator();
+            }
 
             egui::CollapsingHeader::new(t!("sim_panel.section_coloring").as_ref())
                 .default_open(true)
@@ -613,9 +653,9 @@ pub fn render_sim_content(
             });
 
             #[cfg(feature = "terrain")]
-            {
+            if sim.volume_def().is_none() {
                 ui.separator();
-                render_terrain_section(ui, config_manager, &sim);
+                render_terrain_section(ui, config_manager, &sim, &mut *state.reseed);
             }
 
     });
@@ -625,28 +665,201 @@ pub fn render_sim_content(
     }
 }
 
+/// The **3D** section of a 3D model (docs/projects/simulation-3d.md): how
+/// its cells are packed, which of them are solid, how they are drawn, and
+/// where the block is cut open. How it is seen and lit is the View and
+/// Lighting panels'.
+fn render_volume_section(ui: &mut egui::Ui, config_manager: &mut ConfigManager, sim: &SimConfig, reseed: &mut bool) {
+    egui::CollapsingHeader::new(t!("sim_panel.volume").as_ref()).default_open(true).show(ui, |ui| {
+        render_block_controls(ui, config_manager, sim, reseed);
+    });
+}
+
+/// What of a block is solid, how it is drawn and where it is cut: a 3D
+/// model's, or a flat one's stacked steps.
+fn render_block_controls(ui: &mut egui::Ui, config_manager: &mut ConfigManager, sim: &SimConfig, reseed: &mut bool) {
+    use crate::config::sim::{SimLattice, VolumeCut, VolumeStyle};
+    let v = sim.volume;
+    {
+        // Who a cell's neighbours are: another one is another run.
+        if let Some(def) = sim.volume_def().filter(|d| d.lattices.len() > 1) {
+            let now = sim.lattice();
+            ui.horizontal(|ui| {
+                ui.label(t!("sim_panel.volume_lattice"));
+                egui::ComboBox::from_id_salt("sim_volume_lattice")
+                    .selected_text(t!(&format!("sim_panel.volume_lattice_{}", now.as_str())).as_ref())
+                    .show_ui(ui, |ui| {
+                        for l in SimLattice::ALL.into_iter().filter(|l| def.lattices.contains(l)) {
+                            let key = format!("sim_panel.volume_lattice_{}", l.as_str());
+                            if super::choice(ui, l == now, t!(&key).as_ref(), &format!("{key}_tip")).clicked() && l != now {
+                                let _ = config_manager.update_param(ConfigPath::SimVolumeLattice, l.as_str().to_string().into());
+                                *reseed = true;
+                            }
+                        }
+                    })
+                    .response
+                    .on_hover_text(t!("sim_panel.volume_lattice_tip"));
+            });
+        }
+        ui.horizontal(|ui| {
+            ui.label(t!("sim_panel.volume_style"));
+            for s in [VolumeStyle::Cells, VolumeStyle::Smooth] {
+                let key = format!("sim_panel.volume_style_{}", s.as_str());
+                if super::choice(ui, v.style == s, t!(&key).as_ref(), &format!("{key}_tip")).clicked() && v.style != s {
+                    let _ = config_manager.update_param(ConfigPath::SimVolumeStyle, s.as_str().to_string().into());
+                }
+            }
+        });
+        if v.style == VolumeStyle::Smooth {
+            let mut soft = v.softness;
+            if ui.add(egui::Slider::new(&mut soft, 0.0..=4.0).text(t!("sim_panel.volume_softness").as_ref())).on_hover_text(t!("sim_panel.volume_softness_tip")).changed() {
+                let _ = config_manager.update_param(ConfigPath::SimVolumeSoftness, soft.into());
+            }
+        }
+        let layers = sim.layer_count() as u32;
+        if layers > 1 {
+            // Numbered from 1, as the layer list is; stored from 0.
+            let mut l = v.layer.min(layers - 1) + 1;
+            if ui.add(egui::Slider::new(&mut l, 1..=layers).text(t!("sim_panel.volume_layer").as_ref())).on_hover_text(t!("sim_panel.volume_layer_tip")).changed() {
+                let _ = config_manager.update_param(ConfigPath::SimVolumeLayer, ConfigValue::UInt(l - 1));
+            }
+        }
+        ui.horizontal(|ui| {
+            ui.label(t!("sim_panel.volume_channel"));
+            for (k, name) in ["R", "G", "B", "A"].iter().enumerate() {
+                if ui.selectable_label(v.channel == k as u32, *name).clicked() && v.channel != k as u32 {
+                    let _ = config_manager.update_param(ConfigPath::SimVolumeChannel, ConfigValue::UInt(k as u32));
+                }
+            }
+        })
+        .response
+        .on_hover_text(t!("sim_panel.volume_channel_tip"));
+        let mut level = v.level;
+        if ui
+            .add(egui::Slider::new(&mut level, 0.0..=1.0).clamping(egui::SliderClamping::Never).text(t!("sim_panel.volume_level").as_ref()))
+            .on_hover_text(t!("sim_panel.volume_level_tip"))
+            .changed()
+        {
+            let _ = config_manager.update_param(ConfigPath::SimVolumeLevel, level.into());
+        }
+        ui.horizontal(|ui| {
+            ui.label(t!("sim_panel.volume_cut"));
+            egui::ComboBox::from_id_salt("sim_volume_cut")
+                .selected_text(t!(&format!("sim_panel.volume_cut_{}", v.cut.as_str())).as_ref())
+                .show_ui(ui, |ui| {
+                    for cut in VolumeCut::ALL {
+                        if ui.selectable_label(cut == v.cut, t!(&format!("sim_panel.volume_cut_{}", cut.as_str())).as_ref()).clicked() && cut != v.cut {
+                            let _ = config_manager.update_param(ConfigPath::SimVolumeCut, cut.as_str().to_string().into());
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(t!("sim_panel.volume_cut_tip"));
+        });
+        if v.cut != VolumeCut::Off {
+            let mut at = v.cut_at;
+            if ui.add(egui::Slider::new(&mut at, -1.0..=1.0).text(t!("sim_panel.volume_cut_at").as_ref())).on_hover_text(t!("sim_panel.volume_cut_at_tip")).changed() {
+                let _ = config_manager.update_param(ConfigPath::SimVolumeCutAt, at.into());
+            }
+            let mut flip = v.cut_flip;
+            if ui.checkbox(&mut flip, t!("sim_panel.volume_cut_flip").as_ref()).on_hover_text(t!("sim_panel.volume_cut_flip_tip")).changed() {
+                let _ = config_manager.update_param(ConfigPath::SimVolumeCutFlip, flip.into());
+            }
+        }
+        ui.label(egui::RichText::new(t!("escape_panel.view_has_camera")).small().weak());
+    }
+}
+
+/// How many steps a layer a run of `steps` is stacked by at first: the
+/// whole run over the block, but for a rule of states, whose every step is
+/// a shape of its own.
+#[cfg(feature = "terrain")]
+fn first_stack_every(sim: &SimConfig) -> u32 {
+    if crate::sim::model_or_default(sim.layer_model_name(0)).state == crate::sim::StateKind::Discrete {
+        return 1;
+    }
+    sim.steps.div_ceil(sim.stack.layers.max(1)).max(1)
+}
+
+/// A flat run seen as a terrain, as its steps stacked, or neither. What is
+/// solid of a stack, and how many steps its layers stand for, is chosen for
+/// the model the first time.
+#[cfg(feature = "terrain")]
+pub(crate) fn view3d_changes(sim: &SimConfig, terrain: bool, stack: bool) -> Vec<(ConfigPath, ConfigValue)> {
+    let mut changes = vec![(ConfigPath::SimStackEnabled, stack.into()), (ConfigPath::SimTerrainEnabled, terrain.into())];
+    if stack && sim.stack.is_default() {
+        let (channel, level, style) = crate::sim::stack_look(crate::sim::model_or_default(sim.layer_model_name(0)));
+        changes.extend([
+            (ConfigPath::SimStackEvery, first_stack_every(sim).into()),
+            (ConfigPath::SimVolumeChannel, channel.into()),
+            (ConfigPath::SimVolumeLevel, level.into()),
+            (ConfigPath::SimVolumeStyle, style.as_str().to_string().into()),
+        ]);
+    }
+    changes
+}
+
 /// The **3D terrain** section (heightfield plan T4): the grid as a height
 /// field -- which layer and channel, smoothed how much, how high, and
 /// whether it repeats. How it is seen, lit and rendered is the View
 /// panel's (camera-unification C5). The engine is `sim::terrain`.
 #[cfg(feature = "terrain")]
-fn render_terrain_section(ui: &mut egui::Ui, config_manager: &mut ConfigManager, sim: &SimConfig) {
+fn render_terrain_section(ui: &mut egui::Ui, config_manager: &mut ConfigManager, sim: &SimConfig, reseed: &mut bool) {
     let t = sim.terrain.clone();
-    egui::CollapsingHeader::new(t!("sim_panel.terrain").as_ref())
-        .default_open(t.enabled)
+    egui::CollapsingHeader::new(t!("sim_panel.view3d").as_ref())
+        .default_open(sim.terrain_active())
         .show(ui, |ui| {
-            let mut enabled = t.enabled;
-            if ui
-                .checkbox(&mut enabled, t!("sim_panel.terrain_enabled").as_ref())
-                .on_hover_text(t!("sim_panel.terrain_tip"))
-                .changed()
-            {
-                // On, from the 2D picture: the 3D look with it.
-                let _ = super::render_mode::apply_with_look(
-                    config_manager,
-                    vec![(ConfigPath::SimTerrainEnabled, enabled.into())],
-                    "history.param.sim_terrain_enabled",
-                );
+            // Flat, its values as heights, or its steps as layers.
+            let now = (t.enabled, sim.stack.enabled);
+            ui.horizontal_wrapped(|ui| {
+                for (view, key) in [((false, false), "flat"), ((true, false), "terrain"), ((false, true), "stack")] {
+                    let key = format!("sim_panel.view3d_{key}");
+                    if super::choice(ui, now == view, t!(&key).as_ref(), &format!("{key}_tip")).clicked() && now != view {
+                        // Into 3D, from the 2D picture: the 3D look with it.
+                        let _ = super::render_mode::apply_with_look(config_manager, view3d_changes(sim, view.0, view.1), "history.action.sim_view3d");
+                        *reseed |= view.1;
+                    }
+                }
+            });
+            if sim.stack.enabled {
+                let s = sim.stack;
+                if sim.stack_grid().is_none_or(|d| d.iter().any(|n| *n > 2048)) {
+                    ui.label(egui::RichText::new(t!("sim_panel.stack_too_large")).small());
+                }
+                // Each of these starts the run again: what another choice
+                // shows was not kept.
+                let mut every = s.every;
+                let id = ui.id().with("sim_stack_every");
+                if super::slow_controls::on_release(ui, id, &mut every, |ui, v| {
+                    ui.add(egui::Slider::new(v, 1..=1000).logarithmic(true).clamping(egui::SliderClamping::Never).text(t!("sim_panel.stack_every").as_ref())).on_hover_text(t!("sim_panel.stack_every_tip"))
+                })
+                .1
+                {
+                    let _ = config_manager.update_param(ConfigPath::SimStackEvery, every.into());
+                    *reseed = true;
+                }
+                let (lo, hi) = crate::config::sim::SIM_STACK_LAYERS;
+                let mut layers = s.layers;
+                let id = ui.id().with("sim_stack_layers");
+                if super::slow_controls::on_release(ui, id, &mut layers, |ui, v| {
+                    ui.add(egui::Slider::new(v, lo..=hi).logarithmic(true).text(t!("sim_panel.stack_layers").as_ref())).on_hover_text(t!("sim_panel.stack_layers_tip"))
+                })
+                .1
+                {
+                    let _ = config_manager.update_param(ConfigPath::SimStackLayers, layers.into());
+                    *reseed = true;
+                }
+                if let Some([w, h, d]) = sim.stack_grid() {
+                    let steps = u64::from(d) * u64::from(s.every.max(1));
+                    ui.label(egui::RichText::new(t!("sim_panel.stack_readout", width = w, height = h, depth = d, steps = steps).as_ref()).small().weak());
+                }
+                let mut scroll = s.scroll;
+                if ui.checkbox(&mut scroll, t!("sim_panel.stack_scroll").as_ref()).on_hover_text(t!("sim_panel.stack_scroll_tip")).changed() {
+                    let _ = config_manager.update_param(ConfigPath::SimStackScroll, scroll.into());
+                    *reseed = true;
+                }
+                render_block_controls(ui, config_manager, sim, reseed);
+                return;
             }
             if !t.enabled {
                 return;
@@ -1261,7 +1474,7 @@ fn render_coloring_section(
 /// controls, which is what lets the merged list draw entry 0 the same
 /// way whichever holds it.
 #[derive(Clone, Copy, PartialEq)]
-enum LayerSlot {
+pub(crate) enum LayerSlot {
     /// No `layers` list: layer 0 is the flat `model` fields.
     Flat,
     /// `layers[i]`.
@@ -1479,7 +1692,7 @@ fn init_changes(init: crate::config::sim::SimInit) -> Vec<(ConfigPath, crate::co
 /// simulation's, which is why applying layer 1's preset restyles the
 /// whole picture. That is accepted -- a preset that set only numbers
 /// would show the pattern half-formed.
-fn preset_changes(
+pub(crate) fn preset_changes(
     model: &'static crate::sim::ModelDef,
     pre: &'static crate::sim::SimPreset,
     slot: LayerSlot,
@@ -1536,6 +1749,25 @@ fn preset_changes(
     changes.push((ConfigPath::SimWarpMode, warp.mode.name().to_string().into()));
     changes.push((ConfigPath::SimWarpCull, warp.cull.into()));
     changes.push((ConfigPath::SimWarpLayers, (warp.layers as i32).into()));
+    // And a 3D preset's lattice, grid and look: what it takes, whichever
+    // it replaces.
+    if model.volume.is_some() {
+        let mut sim = SimConfig { model: model.name.to_string(), ..SimConfig::default() };
+        sim.take_preset_volume(pre);
+        let (v, g) = (&sim.volume, &sim.grid);
+        changes.extend([
+            (ConfigPath::SimVolumeLattice, v.lattice.as_str().to_string().into()),
+            (ConfigPath::SimGridWidth, g.width.into()),
+            (ConfigPath::SimGridHeight, g.height.into()),
+            (ConfigPath::SimGridDepth, g.depth.into()),
+            (ConfigPath::SimVolumeStyle, v.style.as_str().to_string().into()),
+            (ConfigPath::SimVolumeChannel, v.channel.into()),
+            (ConfigPath::SimVolumeLevel, v.level.into()),
+            (ConfigPath::SimVolumeCut, v.cut.as_str().to_string().into()),
+            (ConfigPath::SimVolumeCutAt, v.cut_at.into()),
+            (ConfigPath::SimVolumeCutFlip, v.cut_flip.into()),
+        ]);
+    }
     changes
 }
 

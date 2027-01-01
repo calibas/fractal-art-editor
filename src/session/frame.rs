@@ -1018,7 +1018,7 @@ impl Frames {
         let mut samples = None;
         #[cfg(feature = "terrain")]
         let view = if config.sim.terrain_active() {
-            let t = sim_terrain.get_or_insert_with(|| crate::sim::terrain::SimTerrain::new(device, width, height));
+            let t = sim_terrain.get_or_insert_with(|| crate::sim::terrain::SimTerrain::new(device, config, width, height));
             t.resize(device, width, height);
             t.update(device, queue, s, config, renderer.palette_view());
             terrain_busy = t.render_viewport_moments(device, queue, config, moments);
