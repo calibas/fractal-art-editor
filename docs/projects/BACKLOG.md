@@ -14,6 +14,10 @@ take it off this list. When one is done or dropped, delete its line.
 its one list -- what is on `main` since 0.7.0, what is going in and the
 checks before shipping.
 
+**The fractal research review:** [fractal-research-review.md](fractal-research-review.md)
+-- new official plugins for the online catalog, a category at a time, and
+the app features they ask for.
+
 **Active elsewhere:** the
 API update plan ([api-updates.md](../archive/projects/api-updates.md); step 4 built on
 branches, [rhai-scripts-online.md](../archive/projects/rhai-scripts-online.md)) and
