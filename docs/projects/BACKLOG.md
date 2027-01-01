@@ -14,6 +14,9 @@ take it off this list. When one is done or dropped, delete its line.
 its one list -- what is on `main` since 0.7.0, what is going in and the
 checks before shipping.
 
+**3D simulations:** [simulation-3d.md](simulation-3d.md) -- being built,
+for 0.8.0.
+
 **The fractal research review:** [fractal-research-review.md](fractal-research-review.md)
 -- new official plugins for the online catalog, a category at a time, and
 the app features they ask for.
