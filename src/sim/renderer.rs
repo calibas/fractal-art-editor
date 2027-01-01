@@ -127,10 +127,10 @@ impl SliceLayout {
             (base, count)
         };
         let memory: Vec<(u32, u32)> = (0..n)
-            .map(|l| take(model_or_default(cfg.layer_model_name(l)).memory_slices(cfg.layer_model_params(l))))
+            .map(|l| take(cfg.layer_model(l).memory_slices(cfg.layer_model_params(l))))
             .collect();
         let scratch: Vec<(u32, u32)> = (0..n)
-            .map(|l| take(model_or_default(cfg.layer_model_name(l)).scratch_slices(cfg.layer_model_params(l))))
+            .map(|l| take(cfg.layer_model(l).scratch_slices(cfg.layer_model_params(l))))
             .collect();
         SliceLayout { memory, scratch, total: next }
     }
@@ -406,7 +406,7 @@ impl SeedIdentity {
 /// The model of each layer, layer 0 first; one entry for a config
 /// without layers.
 fn layer_models(cfg: &SimConfig) -> Vec<&'static ModelDef> {
-    (0..cfg.layer_count()).map(|l| model_or_default(cfg.layer_model_name(l))).collect()
+    (0..cfg.layer_count()).map(|l| cfg.layer_model(l)).collect()
 }
 
 /// The shader set for one (model, colouring, boundary, resolve)
@@ -949,10 +949,12 @@ impl SimRenderer {
                 "output {out_w}x{out_h} exceeds this device's maximum texture size ({max_dim})."
             ));
         }
-        // Two field textures plus the output, 16 bytes per texel.
+        // Two field textures plus the output, 16 bytes per texel; a stack
+        // keeps every layer at half precision.
         let field_bytes = 2u64 * gw as u64 * gh as u64 * 16;
         let out_bytes = out_w as u64 * out_h as u64 * 16;
-        let total = field_bytes + out_bytes;
+        let kept = cfg.stack_grid().map_or(0, |d| d.iter().map(|n| u64::from(*n)).product::<u64>() * 8);
+        let total = field_bytes + out_bytes + kept;
         // Not a device limit but a sanity bound: past this the machine
         // is thrashing rather than rendering, and refusing with a
         // message beats an out-of-memory abort.
@@ -2384,7 +2386,7 @@ impl SimRenderer {
             dt: {
                 // One dt for every layer: the tightest cap wins.
                 let max_dt = (0..cfg.layer_count())
-                    .map(|l| model_or_default(cfg.layer_model_name(l)).max_dt_for(cfg.layer_model_params(l)))
+                    .map(|l| cfg.layer_model(l).max_dt_for(cfg.layer_model_params(l)))
                     .fold(f32::MAX, f32::min);
                 if cfg.dt.is_finite() { cfg.dt.clamp(1e-4, max_dt) } else { 1.0 }
             },
@@ -2502,7 +2504,7 @@ impl SimRenderer {
     /// boundary a circular convolution is. The grid's own FFT plan is the
     /// last condition, checked when the stage is made.
     fn wants_exact(cfg: &SimConfig, layer: usize) -> bool {
-        let m = model_or_default(cfg.layer_model_name(layer));
+        let m = cfg.layer_model(layer);
         let params = cfg.layer_model_params(layer);
         // McCabe asks by its averaging; a model whose step reads exact
         // discs always does.
@@ -2550,7 +2552,7 @@ impl SimRenderer {
             let (fv, dv) = (&self.field_view, &self.diffs.1);
             if let Some(s) = self.spectral[l].as_mut() {
                 s.bind(device, [&fv[0], &fv[1]], dv);
-                let m = model_or_default(cfg.layer_model_name(l));
+                let m = cfg.layer_model(l);
                 let radii = crate::sim::spectral_scales(m.name, cfg.layer_model_params(l)).unwrap_or_default();
                 s.set_radii(device, queue, &radii);
                 self.exact_base[l] = Some(base);
@@ -2564,7 +2566,7 @@ impl SimRenderer {
     /// elsewhere a moved lattice would leave one edge's cells outside
     /// every texel.
     fn lattice_shift_period(&self, cfg: &SimConfig, layer: usize) -> u32 {
-        let m = model_or_default(cfg.layer_model_name(layer));
+        let m = cfg.layer_model(layer);
         let asks = m.has(ModelFeature::NeedsPyramid)
             && cfg.layer_model_params(layer).get("averaging").is_some_and(|v| v.round() == 1.0);
         if asks && cfg.boundary == crate::config::sim::SimBoundary::Periodic {
@@ -2749,7 +2751,7 @@ impl SimRenderer {
         let layout = SliceLayout::of(cfg);
         let mut mp: Vec<f32> = Vec::with_capacity(MODEL_PARAM_SLOTS * MAX_LAYERS);
         for l in 0..layers {
-            let m = model_or_default(cfg.layer_model_name(l));
+            let m = cfg.layer_model(l);
             let mut block = m.pack_params_from(cfg.layer_model_params(l));
             assert!(
                 block.len() <= MODEL_PARAM_SLOTS - RESERVED_PARAM_SLOTS,
@@ -2819,7 +2821,7 @@ impl SimRenderer {
         self.kernel_offsets.clear();
         self.kernel_lens.clear();
         for l in 0..layers {
-            let m = model_or_default(cfg.layer_model_name(l));
+            let m = cfg.layer_model(l);
             self.kernel_offsets.push(lut.len() as u32);
             match m.kernel_for(cfg.layer_model_params(l)) {
                 Some(k) => {
@@ -2845,7 +2847,7 @@ impl SimRenderer {
                 .take(MAX_COUPLINGS)
                 .map(|c| {
                     let from = c.from.min(layers.saturating_sub(1));
-                    let publishes = model_or_default(cfg.layer_model_name(from)).has(ModelFeature::PublishesSignal);
+                    let publishes = cfg.layer_model(from).has(ModelFeature::PublishesSignal);
                     SimCouplingGpu {
                         to: c.to.min(layers.saturating_sub(1)) as u32,
                         from: from as u32,
@@ -3264,7 +3266,7 @@ impl SimRenderer {
         self.ensure_pipelines(device, cfg);
         self.ensure_pyramid(device, cfg);
         self.ensure_layers(device, queue, cfg);
-        let model = model_or_default(cfg.layer_model_name(0));
+        let model = cfg.layer_model(0);
         let coloring = coloring_or_default(&cfg.coloring);
         self.write_param_arrays(queue, model, coloring, cfg);
 

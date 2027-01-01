@@ -707,7 +707,7 @@ impl StateKind {
     /// layers' (agents, then discrete, then continuous).
     pub fn of_config(cfg: &crate::config::sim::SimConfig) -> StateKind {
         (0..cfg.layer_count())
-            .map(|l| model_or_default(cfg.layer_model_name(l)).state)
+            .map(|l| cfg.layer_model(l).state)
             .max()
             .unwrap_or(StateKind::Continuous)
     }

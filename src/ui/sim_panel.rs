@@ -775,7 +775,7 @@ fn render_block_controls(ui: &mut egui::Ui, config_manager: &mut ConfigManager, 
 /// a shape of its own.
 #[cfg(feature = "terrain")]
 fn first_stack_every(sim: &SimConfig) -> u32 {
-    if crate::sim::model_or_default(sim.layer_model_name(0)).state == crate::sim::StateKind::Discrete {
+    if sim.layer_model(0).state == crate::sim::StateKind::Discrete {
         return 1;
     }
     sim.steps.div_ceil(sim.stack.layers.max(1)).max(1)
@@ -788,7 +788,7 @@ fn first_stack_every(sim: &SimConfig) -> u32 {
 pub(crate) fn view3d_changes(sim: &SimConfig, terrain: bool, stack: bool) -> Vec<(ConfigPath, ConfigValue)> {
     let mut changes = vec![(ConfigPath::SimStackEnabled, stack.into()), (ConfigPath::SimTerrainEnabled, terrain.into())];
     if stack && sim.stack.is_default() {
-        let (channel, level, style) = crate::sim::stack_look(crate::sim::model_or_default(sim.layer_model_name(0)));
+        let (channel, level, style) = crate::sim::stack_look(sim.layer_model(0));
         changes.extend([
             (ConfigPath::SimStackEvery, first_stack_every(sim).into()),
             (ConfigPath::SimVolumeChannel, channel.into()),
@@ -933,7 +933,7 @@ fn render_scale_warp_target(ui: &mut egui::Ui, config_manager: &mut ConfigManage
     // (layer, row) of every scale that can be warped.
     let mut targets: Vec<(usize, usize)> = Vec::new();
     for l in 0..sim.layer_count() {
-        let model = crate::sim::model_or_default(sim.layer_model_name(l));
+        let model = sim.layer_model(l);
         if let Some(sw) = crate::sim::scale_warps(model.name) {
             for r in 0..sw.live_rows(model, sim.layer_model_params(l)) {
                 targets.push((l, r));
@@ -977,7 +977,7 @@ fn render_scale_warp_target(ui: &mut egui::Ui, config_manager: &mut ConfigManage
     let Some(&(l, r)) = chosen.checked_sub(1).and_then(|i| targets.get(i)) else {
         return false;
     };
-    let model = crate::sim::model_or_default(sim.layer_model_name(l));
+    let model = sim.layer_model(l);
     let sw = crate::sim::scale_warps(model.name).expect("listed above");
     let slot = if sim.layers.is_empty() { LayerSlot::Flat } else { LayerSlot::At(l) };
     let params = sim.layer_model_params(l);
@@ -1836,7 +1836,7 @@ fn render_model_section(
 
     for i in 0..count {
         let slot = if layered { LayerSlot::At(i) } else { LayerSlot::Flat };
-        let model = crate::sim::model_or_default(sim.layer_model_name(i));
+        let model = sim.layer_model(i);
         let mut remove = false;
         ui.horizontal(|ui| {
             // With one layer this is the Model row it has always been;
@@ -1851,8 +1851,12 @@ fn render_model_section(
             // picker*): the built-ins and the user's plug-ins (P3, P4), in
             // every layer, a plug-in's source carried beside its name, as
             // Use carries it; each one's description its tooltip.
+            // Beside other layers, only those that run on their grid.
             let admit = |e: &crate::inventory::Entry| {
-                e.kind == crate::inventory::Kind::SimModel && super::inventory::pickable(e)
+                e.kind == crate::inventory::Kind::SimModel
+                    && super::inventory::pickable(e)
+                    && (count < 2
+                        || super::picker::key_name(e).and_then(|n| MODELS.iter().find(|m| m.name == n)).is_none_or(|m| sim.runs_beside(m)))
             };
             let btn = super::picker::button(ui, model.display_name);
             if let Some(e) = super::picker::Picker::new(format!("{}_model", slot.salt()), &admit).current(Some(model.name)).popup(ui, &btn) {
@@ -2216,5 +2220,45 @@ mod locale_tests {
             "these sim_panel keys are missing from locales/en.yml: {missing:#?}"
         );
         assert!(seen.len() > 20, "the scan found almost nothing: {}", seen.len());
+    }
+}
+
+#[cfg(test)]
+mod dimension_tests {
+    use super::*;
+
+    /// A 3D model brings its block, and undoing the choice brings back the
+    /// flat grid: a built-in's, and a Rhai one's with its source carried.
+    /// The Rhai one's block survives its file.
+    #[test]
+    fn choosing_a_3d_model_undoes_to_the_flat_grid() {
+        let mut flat = crate::config::FractalConfig::default();
+        flat.render_mode = RenderMode::Simulation;
+        flat.sim.grid = crate::config::sim::SimGrid::new(300, 200);
+        flat.sim.terrain.cam_yaw = 77.0;
+        let m = MODELS.iter().copied().find(|m| m.name == "automaton_3d").unwrap();
+        let mut cm = ConfigManager::new(flat.clone());
+        choose_model(&mut cm, &flat.sim, LayerSlot::Flat, m);
+        assert_eq!(cm.active_config().sim.volume_grid(), Some(m.volume.as_ref().unwrap().grid));
+        cm.undo().unwrap();
+        assert_eq!(cm.active_config().sim, flat.sim, "the built-in");
+
+        let source = include_str!("../../assets/sim/automaton_3d.rhai").replace("born_a", "born_first");
+        let key = crate::sim::custom::register_model(&source).unwrap();
+        let plugin = crate::storage::library::Plugin {
+            kind: crate::storage::library::Kind::SimModel,
+            file: String::new(),
+            shipped: false,
+            title: String::new(),
+            key: key.clone(),
+            carried: crate::sim::custom::carried(&source),
+        };
+        choose_plugin_model(&mut cm, LayerSlot::Flat, &plugin);
+        let chosen = cm.active_config().clone();
+        assert_eq!((chosen.sim.model.as_str(), chosen.sim.volume_grid()), (key.as_str(), Some(m.volume.as_ref().unwrap().grid)));
+        let back = crate::config::FractalConfig::from_json(&serde_json::to_string(&chosen).unwrap()).unwrap();
+        assert_eq!((back.sim.grid, back.sim.volume), (chosen.sim.grid, chosen.sim.volume), "a file");
+        cm.undo().unwrap();
+        assert_eq!(cm.active_config().sim, flat.sim, "the plug-in");
     }
 }

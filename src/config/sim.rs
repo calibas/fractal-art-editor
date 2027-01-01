@@ -1762,6 +1762,27 @@ impl SimConfig {
         }
     }
 
+    /// The model of layer `l`. Every layer runs on the first one's grid: a
+    /// layer that names a model which cannot (a file written by hand; the
+    /// panel offers none) runs a built-in that can.
+    pub fn layer_model(&self, l: usize) -> &'static crate::sim::ModelDef {
+        let m = crate::sim::model_or_default(self.layer_model_name(l));
+        if self.runs_beside(m) {
+            return m;
+        }
+        crate::sim::model_or_default(if self.volume_def().is_some() { "automaton_3d" } else { "gray_scott" })
+    }
+
+    /// Whether a model runs on the first layer's grid: of its dimension,
+    /// and on its lattice.
+    pub fn runs_beside(&self, m: &crate::sim::ModelDef) -> bool {
+        match (&m.volume, self.volume_def()) {
+            (Some(d), Some(_)) => d.lattices.contains(&self.lattice()),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+
     /// The parameter map of layer `l`, likewise.
     pub fn layer_model_params(&self, l: usize) -> &std::collections::BTreeMap<String, f32> {
         match self.layers.get(l) {
@@ -1863,7 +1884,7 @@ impl SimConfig {
         // Floored as `max_dt_for` is: the manager and `sim.dt()` clamp
         // into [1e-4, this].
         (0..self.layer_count())
-            .map(|l| crate::sim::model_or_default(self.layer_model_name(l)).max_dt)
+            .map(|l| self.layer_model(l).max_dt)
             .fold(f32::INFINITY, f32::min)
             .max(1e-4)
     }
@@ -1873,7 +1894,7 @@ impl SimConfig {
     pub fn effective_max_dt(&self) -> f32 {
         (0..self.layer_count())
             .map(|l| {
-                crate::sim::model_or_default(self.layer_model_name(l))
+                self.layer_model(l)
                     .max_dt_for(self.layer_model_params(l))
             })
             .fold(f32::INFINITY, f32::min)
@@ -1885,7 +1906,7 @@ impl SimConfig {
     /// is worth showing if ANY of them reads it.
     pub fn any_layer_has_a_time_step(&self) -> bool {
         (0..self.layer_count()).any(|l| {
-            !crate::sim::model_or_default(self.layer_model_name(l))
+            !self.layer_model(l)
                 .has(crate::sim::ModelFeature::NoTimeStep)
         })
     }
@@ -2134,6 +2155,23 @@ mod tests {
     /// its own parameters set, because the flat map and a layer's map
     /// are different fields and a merge that dropped one would still
     /// look right for a model whose parameters are all defaults.
+    /// Layers share one grid, so a layer never runs a model made for
+    /// another: flat beside 3D, or 3D on a lattice it does not know.
+    #[test]
+    fn a_layer_runs_on_the_first_ones_grid() {
+        let layered = |first: &str, second: &str| {
+            let layer = |m: &str| SimLayer { model: m.into(), model_params: Default::default(), enabled: true, custom_model: None };
+            let mut s = SimConfig { layers: vec![layer(first), layer(second)], ..Default::default() };
+            s.suit_dimension(true);
+            s
+        };
+        assert_eq!(layered("gray_scott", "turing").layer_model(1).name, "turing");
+        assert_eq!(layered("gray_scott", "snow_crystal_3d").layer_model(1).name, "gray_scott");
+        assert_eq!(layered("gray_scott_3d", "turing").layer_model(1).name, "automaton_3d");
+        assert_eq!(layered("snow_crystal_3d", "automaton_3d").layer_model(1).name, "automaton_3d");
+        assert_eq!(layered("gray_scott_3d", "snow_crystal_3d").layer_model(1).name, "automaton_3d", "no cubic snow");
+    }
+
     #[test]
     fn promotion_then_demotion_round_trips_the_config() {
         for m in crate::sim::MODELS {

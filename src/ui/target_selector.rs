@@ -754,7 +754,7 @@ fn get_sim_items(config: &FractalConfig) -> Vec<TargetItem> {
     // keyframe any of its parameters at all.
     let layered = !sim.layers.is_empty();
     for l in 0..sim.layer_count() {
-        let model = crate::sim::model_or_default(sim.layer_model_name(l));
+        let model = sim.layer_model(l);
         for p in model.parameters {
             // A 32-bit parameter's halves do not animate (exact-u32-parameters.md).
             if matches!(p.kind, crate::params::ParamKind::Word { .. }) {
