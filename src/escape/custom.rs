@@ -100,8 +100,9 @@ fn registry() -> &'static RwLock<Registry> {
 /// A compiled formula's resumable form (docs/projects/resumable-orbits.md):
 /// its step's estimated cost in Mandelbrot steps (`lang::cost`), and its
 /// state's pack and unpack (`lang::wgsl::formula_resume`), the words a
-/// pixel takes, for the plain program and for the one carrying its
-/// derivative (empty where it has none).
+/// pixel takes and those of its repeat check's snapshot (none where no two
+/// passes can be the same), for the plain program and for the one carrying
+/// its derivative (empty where it has none).
 #[derive(Clone, Copy, Debug)]
 pub struct Resume {
     pub weight: f64,
@@ -109,8 +110,10 @@ pub struct Resume {
     pub start: f64,
     pub wgsl: &'static str,
     pub words: u32,
+    pub snapshot: u32,
     pub wgsl_derivative: &'static str,
     pub words_derivative: u32,
+    pub snapshot_derivative: u32,
 }
 
 /// A compiled formula's [`Resume`], by its name.
@@ -817,9 +820,9 @@ fn compile_program(p: ir::Program, name: &str) -> Result<&'static FormulaDef, Ve
     // What a resumable render needs (docs/projects/resumable-orbits.md):
     // the step's estimated cost, and the state as words, for both forms.
     let resume = {
-        let (wgsl, words) = lang::wgsl::formula_resume(&p);
-        let (wgsl_derivative, words_derivative) = lang::wgsl::formula_resume_with_derivative(&p).unwrap_or_default();
-        Resume { weight: lang::cost::step_weight(&p), start: lang::cost::start_weight(&p), wgsl: leak(wgsl), words, wgsl_derivative: leak(wgsl_derivative), words_derivative }
+        let (wgsl, words, snapshot) = lang::wgsl::formula_resume(&p);
+        let (wgsl_derivative, words_derivative, snapshot_derivative) = lang::wgsl::formula_resume_with_derivative(&p).unwrap_or_default();
+        Resume { weight: lang::cost::step_weight(&p), start: lang::cost::start_weight(&p), wgsl: leak(wgsl), words, snapshot, wgsl_derivative: leak(wgsl_derivative), words_derivative, snapshot_derivative }
     };
     #[cfg(not(target_arch = "wasm32"))]
     for w in [&wgsl, &derivative] {

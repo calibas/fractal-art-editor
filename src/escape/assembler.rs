@@ -1381,17 +1381,20 @@ pub fn resume_header_words(width: AccumWidth) -> u32 {
 /// has ended. `formula_resume` is the formula's pack and unpack, `words`
 /// its state's size; `ext` the colouring's extra vec4s; `period` whether
 /// the period check's variables exist, `aux` whether the formula has
-/// `aux` words.
-fn with_resume(template: String, formula_resume: &str, words: u32, width: AccumWidth, period: bool, aux: bool) -> String {
+/// `aux` words; `snapshot` the words of the repeat check's, kept after the
+/// formula's (0: the shader has no check).
+fn with_resume(template: String, formula_resume: &str, words: u32, width: AccumWidth, period: bool, aux: bool, snapshot: u32) -> String {
     let ext = width.ext() as u32;
     let off = resume_header_words(width);
-    let stride = off + words;
+    let snap = off + words;
+    let stride = snap + snapshot;
     let f = |w: u32| format!("bitcast<f32>(rs_words[rs_b + {w}u])");
     let mut load = vec![
         format!("    let rs_b = rs_index * {stride}u;"),
         "    var rs_from = rs_p.iter_start;".to_string(),
         "    let rs_to = min(rs_p.iter_end, params.max_iter);".to_string(),
         "    var rs_was_done = false;".to_string(),
+        "    var rs_repeats = false;".to_string(),
         "    if (rs_p.iter_start > 0u) {".to_string(),
         "        let rs_flags = rs_words[rs_b];".to_string(),
         "        n = rs_words[rs_b + 1u];".to_string(),
@@ -1410,6 +1413,9 @@ fn with_resume(template: String, formula_resume: &str, words: u32, width: AccumW
         load.push(format!("        chk_i = rs_words[rs_b + {}u];", pc + 2));
     }
     load.push(format!("        fs = formula_unpack(rs_b + {off}u);"));
+    if snapshot > 0 {
+        load.push(format!("        isnap = formula_unpack_same(rs_b + {snap}u);"));
+    }
     if aux {
         load.push("        esc_aux = formula_aux(fs);".to_string());
     }
@@ -1424,7 +1430,7 @@ fn with_resume(template: String, formula_resume: &str, words: u32, width: AccumW
     ]);
     let u = |e: &str, w: u32| format!("    rs_words[rs_b + {w}u] = bitcast<u32>({e});");
     let mut store = vec![
-        "    rs_done = rs_was_done || escaped || converged || period > 0u || rs_to >= params.max_iter;".to_string(),
+        "    rs_done = rs_was_done || rs_repeats || escaped || converged || period > 0u || rs_to >= params.max_iter;".to_string(),
         "    if (rs_done && !escaped) {".to_string(),
         "        n = params.max_iter;".to_string(),
         "    }".to_string(),
@@ -1452,6 +1458,9 @@ fn with_resume(template: String, formula_resume: &str, words: u32, width: AccumW
         store.push(format!("    rs_words[rs_b + {}u] = chk_i;", pc + 2));
     }
     store.push(format!("    formula_pack(fs, rs_b + {off}u);"));
+    if snapshot > 0 {
+        store.push(format!("    formula_pack_same(isnap, rs_b + {snap}u);"));
+    }
     let mut out = vec![
         "// The resumable path's state and window (docs/projects/resumable-orbits.md).".to_string(),
         "struct ResumeParams {\n    iter_start: u32,\n    iter_end: u32,\n    _pad0: u32,\n    _pad1: u32,\n}".to_string(),
@@ -10095,28 +10104,64 @@ pub fn assemble_layered(
 /// [`assemble_layered`]'s resumable form, for a program formula
 /// (docs/projects/resumable-orbits.md): its orbits run in windows of
 /// passes across dispatches, each pixel's state kept in `rs_words`
-/// (group 3). No interior detection and no relief orbits; `resume` is the
-/// formula's [`crate::escape::custom::Resume`].
+/// (group 3). No relief orbits; `resume` is the formula's
+/// [`crate::escape::custom::Resume`]. Interior detection keeps its snapshot
+/// in the state, so a repeat is found at the pass the direct path finds it;
+/// without it (`interior_detect` false, the smaller state) a render whose
+/// orbits settle ran every one to the limit: 3.7 s for 0.4 (2026-12-31).
 pub fn assemble_resumable(
     formula: &FormulaDef,
     coloring: &ColoringDef,
     layer: Option<&ColoringDef>,
     damped: bool,
+    interior_detect: bool,
     analytic_relief: bool,
     lens: Option<&str>,
     resume: crate::escape::custom::Resume,
 ) -> String {
-    assemble_direct(formula, coloring, layer, damped, false, analytic_relief, ReliefOrbits::None, lens, Some(resume))
+    assemble_direct(formula, coloring, layer, damped, interior_detect, analytic_relief, ReliefOrbits::None, lens, Some(resume))
 }
 
 /// The words one pixel of [`assemble_resumable`]'s shader keeps, for the
 /// renderer's buffer: computed from the same inputs the assembler reads.
-pub fn resumable_words(formula: &FormulaDef, coloring: &ColoringDef, layer: Option<&ColoringDef>, analytic_relief: bool, resume: crate::escape::custom::Resume) -> u32 {
+pub fn resumable_words(
+    formula: &FormulaDef,
+    coloring: &ColoringDef,
+    layer: Option<&ColoringDef>,
+    interior_detect: bool,
+    analytic_relief: bool,
+    resume: crate::escape::custom::Resume,
+) -> u32 {
     let layer = layer.filter(|l| crate::escape::layer_fits(coloring, l));
     let either = |f: ColoringFeature| coloring.has_feature(f) || layer.is_some_and(|l| l.has_feature(f));
     let width = accum_owner(coloring, layer).map_or(AccumWidth::Narrow, |(o, _)| crate::escape::accum_width(o));
     let derivative = (either(ColoringFeature::NeedsDerivative) || analytic_relief) && !formula.wgsl_derivative.is_empty();
-    resume_header_words(width) + if derivative { resume.words_derivative } else { resume.words }
+    let (words, snapshot) = if derivative { (resume.words_derivative, resume.snapshot_derivative) } else { (resume.words, resume.snapshot) };
+    let interior = interior_detect && detects_interior(formula, coloring, layer, derivative);
+    resume_header_words(width) + words + if interior { snapshot } else { 0 }
+}
+
+/// Whether interior detection may run, and could find anything.
+///
+/// It may only stop an orbit where stopping is INVISIBLE. A coloring that
+/// draws the interior reads the final z (and its accumulator, and its
+/// derivative) for exactly those pixels, so an early stop would change
+/// their colour; a period coloring already terminates on its own cycle
+/// test and wants the period it measured. Where none of that holds, a
+/// non-escaping pixel renders the background no matter which iteration it
+/// stopped on.
+///
+/// A program's state is more than z (z can repeat while the rest has moved
+/// on), so its repeat is the whole state's (`formula_same`), which one
+/// whose passes are never the same does not have
+/// (`lang::perturb::never_repeats`).
+fn detects_interior(formula: &FormulaDef, coloring: &ColoringDef, layer: Option<&ColoringDef>, derivative: bool) -> bool {
+    let wgsl = if derivative { formula.wgsl_derivative } else { formula.wgsl };
+    !coloring.has_feature(ColoringFeature::ColorsInterior)
+        && accum_owner(coloring, layer).is_none()
+        && !coloring.has_feature(ColoringFeature::NeedsPeriod)
+        && !layer.is_some_and(|l| l.has_feature(ColoringFeature::NeedsPeriod))
+        && (!formula.has_feature(FormulaFeature::Program) || wgsl.contains("fn formula_same("))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -10143,23 +10188,10 @@ fn assemble_direct(
     let convergent = formula.has_feature(FormulaFeature::Convergent);
     let creases = formula.has_feature(FormulaFeature::Creases);
     let needs_period = either(ColoringFeature::NeedsPeriod);
-    // Interior detection may only stop an orbit where stopping is
-    // INVISIBLE. A coloring that draws the interior reads the final z
-    // (and its accumulator, and its derivative) for exactly those
-    // pixels, so an early stop would change their colour; a period
-    // coloring already terminates on its own cycle test and wants the
-    // period it measured. Where none of that holds, a non-escaping
-    // pixel renders the background no matter which iteration it
-    // stopped on.
-    // A program's state is more than z (z can repeat while the rest has
-    // moved on), so its repeat is the whole state's (`formula_same`).
     let program = formula.has_feature(FormulaFeature::Program);
-    let interior_ok = interior_detect
-        && !colors_interior
-        && !needs_accum
-        && !needs_period;
     let needs_derivative = (either(ColoringFeature::NeedsDerivative) || analytic_relief)
         && !formula.wgsl_derivative.is_empty();
+    let interior_ok = interior_detect && detects_interior(formula, coloring, layer, needs_derivative);
     let param_seed = if formula.wgsl_param_seed.is_empty() {
         "vec2<f32>(0.0, 0.0)"
     } else {
@@ -10192,8 +10224,8 @@ fn assemble_direct(
     // unpack, for the plain program or the one carrying its derivative.
     let template = match resume {
         Some(r) if program => {
-            let (wgsl, words) = if needs_derivative { (r.wgsl_derivative, r.words_derivative) } else { (r.wgsl, r.words) };
-            with_resume(template, wgsl, words, width, needs_period, aux)
+            let (wgsl, words, snapshot) = if needs_derivative { (r.wgsl_derivative, r.words_derivative, r.snapshot_derivative) } else { (r.wgsl, r.words, r.snapshot) };
+            with_resume(template, wgsl, words, width, needs_period, aux, if interior_ok { snapshot } else { 0 })
         }
         _ => template,
     };
@@ -10378,6 +10410,9 @@ fn assemble_direct(
                 if interior_ok && program {
                     // As below, with the program's whole state.
                     out.push("        if (formula_same(fs, isnap)) {".to_string());
+                    if resume.is_some() {
+                        out.push("            rs_repeats = true;".to_string());
+                    }
                     out.push("            break;".to_string());
                     out.push("        }".to_string());
                     out.push("        if (((i + 1u) & i) == 0u) {".to_string());
@@ -10535,16 +10570,22 @@ mod tests {
             let f = crate::escape::custom::compile_formula(&src, &name).expect("compiles");
             let resume = crate::escape::custom::resume(&name).expect("a resumable form");
             for c in colorings {
-                for analytic in [false, true] {
-                    let what = format!("{entry} x {} analytic={analytic}", c.name);
-                    let src = assemble_resumable(f, c, None, false, analytic, None, resume);
+                for (analytic, interior) in [(false, false), (false, true), (true, false), (true, true)] {
+                    let what = format!("{entry} x {} analytic={analytic} interior={interior}", c.name);
+                    let src = assemble_resumable(f, c, None, false, interior, analytic, None, resume);
                     validate(&src, &what);
                     assert!(!src.contains("//__"), "{what} left a marker");
                     assert!(src.contains("formula_pack(fs, rs_b + ") && src.contains("fs = formula_unpack(rs_b + "), "{what}: the state is not kept");
-                    assert!(!src.contains("formula_same(fs, isnap)"), "{what}: interior detection in a resumable shader");
-                    let words = resumable_words(f, c, None, analytic, resume);
+                    let words = resumable_words(f, c, None, interior, analytic, resume);
                     assert!(src.contains(&format!("let rs_b = rs_index * {words}u;")), "{what}: the stride is not {words}");
-                    let direct = assemble_layered(f, c, None, false, true, analytic, ReliefOrbits::None, None);
+                    let direct = assemble_layered(f, c, None, false, interior, analytic, ReliefOrbits::None, None);
+                    // The direct shader's check, its snapshot kept between
+                    // windows, and room for it only where there is one.
+                    let checks = direct.contains("formula_same(fs, isnap)");
+                    for part in ["formula_same(fs, isnap)", "isnap = formula_unpack_same(rs_b + ", "formula_pack_same(isnap, rs_b + ", "rs_repeats = true;"] {
+                        assert_eq!(src.contains(part), checks, "{what}: {part}");
+                    }
+                    assert_eq!(words > resumable_words(f, c, None, false, analytic, resume), checks, "{what}: the snapshot's words");
                     assert!(!direct.contains("rs_words"), "{what}: the direct shader carries the resumable state");
                 }
             }
@@ -10852,16 +10893,19 @@ mod tests {
         assert!(!plain.contains("fn esc_emboss"), "Embossed spliced into a pipeline without it");
 
         // Programs (escape::lang): interior detection compares the whole
-        // state, Embossed runs the program's own functions, and the
-        // analytic relief steps the derivative the program carries.
+        // state (and is left out where a count never lets it repeat),
+        // Embossed runs the program's own functions, and the analytic
+        // relief steps the derivative the program carries.
         use crate::config::escape::{CustomDialect, CustomSource};
-        for (entry, text) in [
-            ("M", "M {\ninit:\n z = 0\nloop:\n z = sqr(z) + #pixel\nbailout:\n |z| < @bailout\n}"),
+        for (entry, text, checks) in [
+            ("M", "M {\ninit:\n z = 0\nloop:\n z = sqr(z) + #pixel\nbailout:\n |z| < @bailout\n}", true),
             (
                 "S",
-                "S {\ninit:\n z = 0\n int k = 0\n float r = 0\n bool b = false\nloop:\n k = k + 1\n\
-                 z = sqr(z) + #pixel\n r = cabs(z)\n b = r > 2\nbailout:\n !b && k > 0\n}",
+                "S {\ninit:\n z = 0\n int k = 0\n float r = 0\n bool b = false\nloop:\n k = (k + 1) % 3\n\
+                 z = sqr(z) + #pixel\n r = cabs(z)\n b = r > 2\nbailout:\n !b && k >= 0\n}",
+                true,
             ),
+            ("C", "C {\ninit:\n z = 0\n int k = 0\nloop:\n k = k + 1\n z = sqr(z) + #pixel\nbailout:\n |z| < @bailout && k > 0\n}", false),
         ] {
             let src = CustomSource { dialect: CustomDialect::UltraFractal, entry: entry.into(), source: text.into(), variations: Vec::new() };
             let name = crate::escape::custom::name_of(crate::lang::EntryKind::Formula, &src);
@@ -10876,7 +10920,7 @@ mod tests {
                 let what = format!("program {entry} analytic={analytic} {orbits:?}");
                 validate(&src, &what);
                 assert!(!src.contains("//__"), "{what} left a marker");
-                assert!(src.contains("formula_same(fs, isnap)"), "{what}: no interior detection");
+                assert_eq!(src.contains("formula_same(fs, isnap)"), checks, "{what}: interior detection");
                 assert_eq!(src.contains("fn esc_emboss("), orbits == ReliefOrbits::Embossed, "{what}");
                 assert_eq!(src.contains("dz = formula_dz(fs);"), analytic, "{what}");
             }

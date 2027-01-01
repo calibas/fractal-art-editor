@@ -345,6 +345,28 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
   at its own size (one shade a cell) and resampling that picture (a mip
   chain, or any filter over a coloured texture) is cheaper and has no
   cap. The upscale path is unaffected.
+- **Split the field: what neighbours read, apart from the rest**
+  (measured 2026-12-31, GTX 1660 SUPER, 2048 x 2048, a bare step shader;
+  ours matches it). A step moves 32 bytes a cell (`Rgba32Float` read and
+  written) and is bound by that, not by arithmetic or our loop. Nearly
+  every model keeps an age in `z`, which no neighbour reads. Two fields,
+  `Rg32Float` (or `R32Float` for a model of one number) for the
+  neighbours and `Rg32Float` for the cell's own, in place of one:
+
+  | reads a cell | now, ms a step | `rg` + `rg` | `r` + `rg` |
+  |---|---|---|---|
+  | 5 | 0.516 | 0.349 | 0.298 |
+  | 9 | 0.527 | 0.457 | 0.409 |
+  | 25 | 0.909 | 0.870 | 0.822 |
+  | 121 | 3.289 | 3.236 | 3.202 |
+
+  So up to 1.7x for the lightest models, 1.15x to 1.3x for Gray-Scott
+  and its kind, nearly nothing for the wide ones; while the colouring,
+  the warp, the couplings, the pyramid, the distance field and the seed
+  all read the field as one texture of four. Kobayashi and the coupled
+  lattices use all four channels and stay as they are. Storage buffers
+  were no faster than the narrow textures, and several steps a dispatch
+  over tiles in workgroup memory gained at most a fifth more.
 
 ## 3D: solids, terrains, lighting, path tracer
 

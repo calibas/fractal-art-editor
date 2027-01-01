@@ -2680,7 +2680,12 @@ Brent checkpoints) proves the f32 orbit is periodic, so the pixel stops
 early with the same result it would reach at `max_iter`; for a custom
 formula, a repeat of its whole state. It is off for
 colourings that draw the interior, accumulate, or detect the period
-themselves.
+themselves, and for a custom formula no two of whose passes can be the
+same (`lang::perturb::never_repeats`): one that counts its steps
+(`s.n = s.n + 1`), or reads the pass number with no cycle. There the check
+found nothing and cost a tiny step about 30% (GTX 1660 SUPER). Checking
+every 4, 8 or 16 passes instead of every one measured slower there, not
+faster (2026-12-31).
 
 Every assembled combination is parsed and validated by naga at test time
 (`every_combination_parses_as_wgsl`, `perturbed_template_validates_for_every_coloring`,
@@ -2803,15 +2808,25 @@ Windows) loses the device, so no path issues an unbounded one.
   passes**, one band of rows at a time where one pass over the frame is
   too long. The shader is the direct template rewritten at four places
   (`assembler::assemble_resumable`): the state loaded, the loop's window,
-  the state stored, and an unfinished pixel showing nothing; no interior
-  detection, no relief orbits; a pixel finished in an earlier window
-  returns at once. Windows are sized row by row, as the solid path
+  the state stored, and an unfinished pixel showing nothing; no relief
+  orbits; a pixel finished in an earlier window
+  returns at once. Interior detection runs as on the direct path, its
+  snapshot (what `formula_same` compares) stored after the state, so a
+  repeat is found at the same pass; where the buffer would not fit the
+  device with it, the render goes without. Until 2026-12-31 there was
+  none, and a formula whose orbits settle ran every one to the limit once
+  it crossed the threshold. Windows are sized row by row, as the solid path
   tracer's bands are: each row keeps its last band's milliseconds and the
   passes they covered, an upper bound on the next window over it (a
   row's pixels only finish), a row not yet measured priced at twice the
   costliest; a band takes rows while their prices fit the target (the
-  app's 24 ms, the CLI's 200 ms), a window as many passes as eight of the
-  costliest rows hold, at most twice the last. The first band is one pass
+  app's 24 ms, the CLI's 200 ms). A window takes the passes the whole
+  picture holds in one band, or, where the state's load and store would be
+  more than about a sixteenth of that, the passes that outweigh them, in
+  even bands; never more than eight of the costliest rows hold, nor twice
+  the last. (It used to take all those eight rows hold, and bands of eight
+  rows left the card mostly idle: 100 x 100 pixels of 30 million steps
+  each took 5.2 s of GPU time, now 1.4.) The first band is one pass
   over the rows the weight allows (`FIRST_WINDOW_UNITS`), at most 64k
   pixels. One window is in flight at a time, measured by GPU timestamps
   around its pass (the wall clock to its completion callback, less the
@@ -2819,8 +2834,7 @@ Windows) loses the device, so no path issues an unbounded one.
   the app's windows read a frame or two long (the callback runs when a
   later frame polls), collapsed to one row and one pass, and the
   four-body formula took tens of seconds a row in the viewport. A resumed render is the direct render bit for bit, image and
-  records (`a_resumed_render_is_the_direct_render`, interior detection
-  off on the direct side). Measured through the CLI on the GTX 1660 SUPER
+  records (`a_resumed_render_is_the_direct_render`). Measured through the CLI on the GTX 1660 SUPER
   (target 200 ms): the point-vortex formula, whose direct render crashed
   the editor's viewport, renders 640 x 360 in 5.7 s and 1920 x 1080 in
   46 s, its longest window 188 ms; the four-body formula, which lost the

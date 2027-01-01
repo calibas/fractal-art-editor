@@ -1545,7 +1545,7 @@ pub fn validate_solid(wgsl: &str) -> Result<(), String> {
 /// stored as it is. The fields are [`formula`]'s, in its order. Returns
 /// the WGSL and the words a pixel takes. Emitted apart from the formula,
 /// so only a resumable shader carries it.
-pub fn formula_resume(p: &Program) -> (String, u32) {
+pub fn formula_resume(p: &Program) -> (String, u32, u32) {
     let locals = local_vars(p);
     let mut fields: Vec<(String, Ty, Option<usize>)> = vec![("z".into(), Ty::Complex, None)];
     for (i, v) in p.vars.iter().enumerate() {
@@ -1556,6 +1556,23 @@ pub fn formula_resume(p: &Program) -> (String, u32) {
     if p.reads(Predef::Pass) {
         fields.push(("npass".into(), Ty::Int, None));
     }
+    let (mut wgsl, words) = formula_store("", &fields);
+    // The repeat check's snapshot (`formula_same`): what it compares alone.
+    let mut snapshot = 0;
+    if !super::perturb::never_repeats(p) {
+        let carried = super::perturb::carried_vars(&p.loop_body);
+        fields.retain(|(name, ..)| name.strip_prefix('v').and_then(|i| i.parse().ok()).is_none_or(|i: usize| carried.contains(&i)));
+        let (same, n) = formula_store("_same", &fields);
+        let _ = write!(wgsl, "\n{same}");
+        snapshot = n;
+    }
+    (wgsl, words, snapshot)
+}
+
+/// `formula_pack{suffix}` and `formula_unpack{suffix}`: `fields` of a
+/// program's state as words from word `b`, and back (the others zero), and
+/// how many words.
+fn formula_store(suffix: &str, fields: &[(String, Ty, Option<usize>)]) -> (String, u32) {
     // One element's store and load at word `at` (a WGSL index).
     let store = |e: &str, ty: Ty, at: &str| -> String {
         match ty {
@@ -1575,10 +1592,10 @@ pub fn formula_resume(p: &Program) -> (String, u32) {
             Ty::Complex => format!("{e} = vec2<f32>(bitcast<f32>(rs_words[{at}]), bitcast<f32>(rs_words[{at} + 1u]));"),
         }
     };
-    let mut pack = String::from("fn formula_pack(s: FormulaState, b: u32) {\n");
-    let mut unpack = String::from("fn formula_unpack(b: u32) -> FormulaState {\n    var s: FormulaState;\n");
+    let mut pack = format!("fn formula_pack{suffix}(s: FormulaState, b: u32) {{\n");
+    let mut unpack = format!("fn formula_unpack{suffix}(b: u32) -> FormulaState {{\n    var s: FormulaState;\n");
     let mut off = 0u32;
-    for (name, ty, len) in fields {
+    for &(ref name, ty, len) in fields {
         let w = if ty == Ty::Complex { 2 } else { 1 };
         match len {
             None => {
@@ -1602,7 +1619,7 @@ pub fn formula_resume(p: &Program) -> (String, u32) {
 
 /// [`formula_resume`] for the program carrying its derivative, as
 /// [`formula_with_derivative`] compiles it: the same derived program.
-pub fn formula_resume_with_derivative(p: &Program) -> Option<(String, u32)> {
+pub fn formula_resume_with_derivative(p: &Program) -> Option<(String, u32, u32)> {
     super::derive::with_derivative(p).map(|d| formula_resume(&d))
 }
 
@@ -1719,11 +1736,16 @@ pub fn formula(p: &Program) -> String {
         };
         same.push(format!("{} == {}", phase("a"), phase("b")));
     }
-    let _ = write!(
-        body,
-        "\nfn formula_same(a: FormulaState, b: FormulaState) -> bool {{\n    return {};\n}}\n",
-        same.join("\n        && ")
-    );
+    // Left out where no two passes can be the same: the check costs a tiny
+    // step a fifth to a third again (GTX 1660 SUPER, 2026-12-31), and the
+    // assembler makes none without it.
+    if !super::perturb::never_repeats(p) {
+        let _ = write!(
+            body,
+            "\nfn formula_same(a: FormulaState, b: FormulaState) -> bool {{\n    return {};\n}}\n",
+            same.join("\n        && ")
+        );
+    }
     // A folding formula's paper (`FormulaFeature::Creases`): its height
     // and gradient at the starting point, every variable a local.
     if !p.creases.is_empty() {
