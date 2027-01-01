@@ -23,9 +23,18 @@
 //! part -- the state's load and store, the start, the colour -- does not
 //! shrink with fewer passes). A row not yet measured is priced at twice the
 //! costliest that is. A band takes rows, eight at a time (a workgroup's),
-//! while their prices fit the target;
-//! a window takes as many passes as eight of the costliest rows hold, at
-//! most twice the last window's. The first band of a render is one pass
+//! while their prices fit the target.
+//!
+//! A window takes the passes the whole picture holds in one band, so each
+//! dispatch has as many pixels as there are ([`ResumeState::window_passes`]).
+//! It takes more, in several even bands, where so few would go mostly to
+//! each window's load and store; never more than eight of the costliest
+//! rows hold, nor than twice the last window's. It used to take all that
+//! those eight rows hold: its bands shrank to eight rows and fewer, and a
+//! long orbit's few pixels left most of the card idle (100 x 100 in 5.2 s
+//! of GPU time, now 1.4, GTX 1660 SUPER, 2026-12-31).
+//!
+//! The first band of a render is one pass
 //! over the model's rows (the weight times the row's pixels, against
 //! [`FIRST_WINDOW_UNITS`]), at most 64k pixels. Each window is measured
 //! by GPU timestamps around its pass ([`Timestamps`]) where the device has
@@ -73,6 +82,14 @@ const FIRST_WINDOW_UNITS: f64 = 3.0e10;
 /// The rows of a workgroup, the fewest a dispatch runs: a band is whole
 /// ones, but for the picture's last.
 const GROUP_ROWS: u32 = 8;
+
+/// How many times its load and store a window's passes cost at least: what
+/// they take is at most a part in this, and one.
+const WORK_PER_STORE: f32 = 16.0;
+
+/// How much of the target a window of the whole picture is sized for, so
+/// what is measured a little dear does not split off a last thin band.
+const WHOLE_FRAME_FILL: f32 = 0.9;
 
 /// A window's GPU-time target when the caller sets none (the app's): a
 /// frame's share, with the watchdog's two seconds far away.
@@ -210,6 +227,11 @@ pub(super) struct ResumeState {
     next: u32,
     window_end: u32,
     passes: u32,
+    /// The windows begun this render, and what the second cost over the
+    /// whole picture: its load and store, and two passes. (The first also
+    /// starts every orbit, which for some formulas is most of the work.)
+    windows: u32,
+    store_ms: Option<f32>,
     /// The next row of that window, and the last band's rows.
     band_y: u32,
     rows: u32,
@@ -255,6 +277,43 @@ impl ResumeState {
             Some(&(t, p)) if p > 0 => Some(at((t, p))),
             _ => self.row_cost.iter().filter(|(_, p)| *p > 0).map(|&c| at(c)).reduce(f32::max).map(|w| 2.0 * w),
         }
+    }
+
+    /// The passes the next window runs, in a picture whose rows were all
+    /// measured by the last (the module's docs). One before that.
+    fn window_passes(&mut self, target: f32) -> u32 {
+        let Some(worst) = self.worst_per_pass() else { return 1 };
+        let (frame, frame_pass) = self.row_cost.iter().filter(|(_, p)| *p > 0).fold((0.0, 0.0), |(ms, per), &(t, p)| (ms + t, per + t / p as f32));
+        if self.windows == 2 {
+            self.store_ms = Some(frame);
+        }
+        let whole = WHOLE_FRAME_FILL * target / frame_pass.max(1e-9);
+        let store = self.store_ms.map_or(0.0, |s| WORK_PER_STORE * s / frame_pass.max(1e-9));
+        let held = target / (GROUP_ROWS as f32 * worst.max(1e-9));
+        (whole.max(store).min(held) as u32).clamp(1, self.passes.max(1).saturating_mul(2))
+    }
+
+    /// The rows of the next band, from `band_y` in a picture of `h`, every
+    /// one priced: what is left of the window in as few bands as hold it,
+    /// each its share, in whole workgroups -- one at least, since a
+    /// dispatch runs nothing less, and rows it ran past an uneven band's
+    /// end would run this window again in the next.
+    fn band_rows(&self, h: u32, target: f32) -> u32 {
+        let group = |r: u32| -> f32 { (r..(r + GROUP_ROWS).min(h)).map(|r| self.price(r, self.passes).unwrap_or(f32::MAX)).sum() };
+        let left: f32 = (self.band_y..h).step_by(GROUP_ROWS as usize).map(group).sum();
+        let bands = (left / target).ceil();
+        let share = if bands > 1.0 { left / bands } else { f32::INFINITY };
+        let mut sum = 0.0;
+        let mut r = self.band_y;
+        while r < h {
+            let c = group(r);
+            if r > self.band_y && (sum >= share || sum + c > target) {
+                break;
+            }
+            sum += c;
+            r = (r + GROUP_ROWS).min(h);
+        }
+        r - self.band_y
     }
 
     /// The costliest row's milliseconds a pass, its fixed part counted in
@@ -306,11 +365,23 @@ impl EscapeRenderer {
         let coloring = super::super::get_coloring(&escape.coloring);
         let layer = super::super::layer_of(escape);
         let analytic = escape.wants_derivative();
-        let words = assembler::resumable_words(formula, coloring, layer, analytic, resume);
         let (w, h) = (self.width.max(1), self.height.max(1));
-        let bytes = w as u64 * h as u64 * words as u64 * 4;
         let limits = device.limits();
-        if bytes > limits.max_storage_buffer_binding_size as u64 || bytes > limits.max_buffer_size {
+        let sized = |interior: bool| {
+            let words = assembler::resumable_words(formula, coloring, layer, interior, analytic, resume);
+            let bytes = w as u64 * h as u64 * words as u64 * 4;
+            (interior, words, bytes, bytes <= limits.max_storage_buffer_binding_size as u64 && bytes <= limits.max_buffer_size)
+        };
+        // The repeat check's snapshot is given up before the state is.
+        #[cfg(test)]
+        let wanted = !self.disable_interior;
+        #[cfg(not(test))]
+        let wanted = true;
+        let (mut interior, mut words, mut bytes, mut fits) = sized(wanted);
+        if interior && !fits {
+            (interior, words, bytes, fits) = sized(false);
+        }
+        if !fits {
             log::warn!("escape: a resumable render's state ({} MB) does not fit this device; rendering direct", bytes >> 20);
             return None;
         }
@@ -323,6 +394,8 @@ impl EscapeRenderer {
             rs.next = 0;
             rs.window_end = 0;
             rs.passes = 0;
+            rs.windows = 0;
+            rs.store_ms = None;
             rs.band_y = 0;
             rs.rows = 0;
             // The window in flight is finished with, not forgotten (see
@@ -400,32 +473,15 @@ impl EscapeRenderer {
         let rs = &mut self.resume;
         rs.row_cost.resize(h as usize, (0.0, 0));
         if rs.band_y == 0 {
-            // A new window's passes: as many as eight of the costliest
-            // rows hold in the target, at most twice the last window's.
-            // One before anything is measured.
-            let passes = rs.worst_per_pass().map_or(1, |wpp| ((target / (8.0 * wpp)).floor() as u32).clamp(1, rs.passes.max(1).saturating_mul(2)));
-            rs.passes = passes;
-            rs.window_end = rs.next.saturating_add(passes).min(max_iter);
+            rs.passes = rs.window_passes(target);
+            rs.windows += 1;
+            rs.window_end = rs.next.saturating_add(rs.passes).min(max_iter);
         }
-        // The band: rows from here while their prices fit the target, in
-        // whole workgroups, one at least -- a dispatch runs nothing less,
-        // and rows it ran past an uneven band's end would run this window
-        // again in the next. Before any measurement, the model's band, at
-        // most 64k pixels (the model knows the formula's step, not the
-        // state's load and store, which at 1080p cost a second a pass).
+        // Before any measurement, the model's band, at most 64k pixels (the
+        // model knows the formula's step, not the state's load and store,
+        // which at 1080p cost a second a pass).
         let rows = if rs.price(rs.band_y, rs.passes).is_some() {
-            let mut sum = 0.0;
-            let mut r = rs.band_y;
-            while r < h {
-                let end = (r + GROUP_ROWS).min(h);
-                let c: f32 = (r..end).map(|r| rs.price(r, rs.passes).unwrap_or(f32::MAX)).sum();
-                if r > rs.band_y && sum + c > target {
-                    break;
-                }
-                sum += c;
-                r = end;
-            }
-            r - rs.band_y
+            rs.band_rows(h, target)
         } else {
             let model = (FIRST_WINDOW_UNITS / (w as f64 * resume.weight.max(0.1))) as u32;
             (model.min(65_536 / w) / GROUP_ROWS).max(1) * GROUP_ROWS
@@ -435,7 +491,7 @@ impl EscapeRenderer {
 
         params.tile_y0 = band_y;
         queue.write_buffer(&self.params_buffer, 0, bytemuck::bytes_of(params));
-        let pipeline_key = self.ensure_resume_pipeline(device, escape, resume, words);
+        let pipeline_key = self.ensure_resume_pipeline(device, escape, resume, words, interior);
         let rp = self.resume.params.as_ref().expect("made with the buffer");
         queue.write_buffer(rp, 0, bytemuck::cast_slice(&[iter_start, iter_end, 0u32, 0u32]));
         let bind_group = device.create_bind_group(&BindGroupDescriptor {
@@ -549,7 +605,7 @@ impl EscapeRenderer {
 
     /// The resumable pipeline for this config, compiled on first use: the
     /// direct pipeline's identity, the state's size and the window's group.
-    fn ensure_resume_pipeline(&mut self, device: &Device, escape: &EscapeConfig, resume: Resume, words: u32) -> String {
+    fn ensure_resume_pipeline(&mut self, device: &Device, escape: &EscapeConfig, resume: Resume, words: u32, interior: bool) -> String {
         let formula = super::super::get_formula(&escape.formula);
         let coloring = super::super::get_coloring(&escape.coloring);
         let layer = super::super::layer_of(escape);
@@ -558,7 +614,7 @@ impl EscapeRenderer {
         let registry = crate::variations::global_registry();
         let lens_src = super::super::lens::lens_source(escape, &registry);
         let key = format!(
-            "resume{words}|{}|{}|{}|{}|{}|{}",
+            "resume{words}|{interior}|{}|{}|{}|{}|{}|{}",
             formula.name,
             coloring.name,
             layer.map_or("", |l| l.name),
@@ -567,7 +623,7 @@ impl EscapeRenderer {
             super::super::lens::lens_key(escape, &registry),
         );
         if !self.pipelines.contains_key(&key) {
-            let source = assembler::assemble_resumable(formula, coloring, layer, damped, analytic, lens_src.as_deref(), resume);
+            let source = assembler::assemble_resumable(formula, coloring, layer, damped, interior, analytic, lens_src.as_deref(), resume);
             let module = device.create_shader_module(ShaderModuleDescriptor { label: Some(&format!("Escape Shader {key}")), source: ShaderSource::Wgsl(source.into()) });
             let resume_layout = self.resume.layout.as_ref().expect("made with the buffer");
             let lens = lens_src.is_some().then_some(&self.lens_bind_group_layout);
@@ -587,5 +643,78 @@ impl EscapeRenderer {
             self.pipelines.insert(key.clone(), pipeline);
         }
         key
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A render of `h` rows played out against a card whose bands cost
+    /// `store` a row and `pass` a row a pass: every window's passes and
+    /// rows, until `max_iter`.
+    fn play(h: u32, max_iter: u32, target: f32, store: f32, pass: impl Fn(u32) -> f32) -> Vec<(u32, u32, f32)> {
+        let mut rs = ResumeState { row_cost: vec![(0.0, 0); h as usize], ..Default::default() };
+        let mut bands = Vec::new();
+        while rs.next < max_iter {
+            if rs.band_y == 0 {
+                rs.passes = rs.window_passes(target);
+                rs.windows += 1;
+                rs.window_end = (rs.next + rs.passes).min(max_iter);
+            }
+            let rows = if rs.price(rs.band_y, rs.passes).is_some() { rs.band_rows(h, target) } else { h - rs.band_y };
+            let passes = rs.window_end - rs.next;
+            let ms: f32 = (rs.band_y..rs.band_y + rows).map(|r| store + pass(r) * passes as f32).sum();
+            for r in rs.band_y..rs.band_y + rows {
+                rs.row_cost[r as usize] = (ms / rows as f32, passes);
+            }
+            bands.push((passes, rows, ms));
+            rs.band_y += rows;
+            if rs.band_y >= h {
+                rs.band_y = 0;
+                rs.next = rs.window_end;
+            }
+        }
+        bands
+    }
+
+    /// A picture that fits the target runs whole, window after window: its
+    /// bands used to shrink to eight rows, too few pixels to fill the card.
+    #[test]
+    fn a_small_picture_resumes_whole() {
+        let bands = play(104, 100_000, 200.0, 0.001, |_| 0.0001);
+        assert!(bands.iter().all(|&(_, rows, _)| rows == 104), "{bands:?}");
+        assert!(bands.iter().all(|&(.., ms)| ms <= 200.0), "{bands:?}");
+        let full = bands.iter().filter(|&&(.., ms)| ms > 150.0).count();
+        assert!(full >= 5, "the windows never fill the target: {bands:?}");
+    }
+
+    /// Where the load and store are most of a pass, a window takes the
+    /// passes that outweigh them, in even bands that keep the target.
+    #[test]
+    fn dear_stores_are_outweighed() {
+        // 24 ms a frame's share, and 100 ms to load and store the picture.
+        let bands = play(1080, 50_000, 24.0, 100.0 / 1080.0, |_| 2.0 / 1080.0);
+        let (mut work, mut store) = (0.0, 0.0);
+        // Past the first, which nothing measured yet prices.
+        for &(passes, rows, ms) in &bands[1..] {
+            store += rows as f32 * 100.0 / 1080.0;
+            work += rows as f32 * passes as f32 * 2.0 / 1080.0;
+            assert!(ms <= 24.0 * 1.01, "{passes} passes x {rows} rows: {ms} ms");
+        }
+        assert!(store < 0.12 * work, "{store} ms of stores for {work} ms of work");
+        // No scrap of a band at a window's end.
+        let late = &bands[bands.len() / 2..];
+        let (few, many) = late.iter().fold((u32::MAX, 0), |(a, b), &(_, r, _)| (a.min(r), b.max(r)));
+        assert!(few * 2 >= many, "uneven bands, {few} to {many} rows");
+    }
+
+    /// A few rows far dearer than the rest never hold more than the target.
+    #[test]
+    fn dear_rows_bound_a_window() {
+        let bands = play(512, 20_000, 24.0, 0.002, |r| if (200..216).contains(&r) { 0.05 } else { 0.0005 });
+        for &(passes, rows, ms) in &bands {
+            assert!(ms <= 24.0 * 2.1, "{passes} passes x {rows} rows: {ms} ms");
+        }
     }
 }

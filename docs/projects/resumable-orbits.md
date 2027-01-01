@@ -91,8 +91,12 @@ Per pixel, in one storage buffer (stride from the formula):
   the flags (done, escaped, converged), with the period check's
   checkpoint where the colouring asks for one.
 
-Interior detection is left out (its snapshot is the whole state again,
-and it is an optimisation); the period check stays.
+Interior detection was left out at first (its snapshot is the whole state
+again, and it is an optimisation); the period check stays. Since
+2026-12-31 its snapshot is kept too, only the words it compares: without
+it a formula whose orbits settle ran every one to the limit past the
+threshold (3.6 s of GPU time for 0.04, a 300 x 300 Mandelbrot of 100
+steps a pass at 200,000 passes).
 
 ### 3.3 The template
 

@@ -384,6 +384,58 @@ pub(crate) fn carried_vars(body: &[IStmt]) -> Vec<VarId> {
     out
 }
 
+/// Whether no two passes of `p`'s loop leave the same state, by what it
+/// carries: a count (`s.n = s.n + 1`), or the pass number, read with no
+/// cycle known. Looking for a repeat is then work for nothing. A `true`
+/// that is wrong costs time only, never the picture: a float count stands
+/// still from 2^24 on, and an orbit caught by then would have run on to
+/// the limit the same.
+pub(crate) fn never_repeats(p: &Program) -> bool {
+    if p.reads(Predef::Pass) && p.cycle.is_none() {
+        return true;
+    }
+    let carried = carried_vars(&p.loop_body);
+    // At the top of the loop, so every pass counts; its only write, so
+    // nothing takes the count back.
+    p.loop_body.iter().any(|s| match s {
+        IStmt::Assign(Place::Var(v), e) => carried.contains(v) && counts(*v, e) && writes(&p.loop_body, *v) == 1,
+        _ => false,
+    })
+}
+
+/// Whether `e` is `v` and a constant that is not zero, added or taken.
+fn counts(v: VarId, e: &IExpr) -> bool {
+    let own = |e: &IExpr| matches!(e.kind, IExprKind::Var(w) if w == v);
+    match &e.kind {
+        IExprKind::Binary(BinOp::Add, a, b) => (own(a) && literal(b)) || (own(b) && literal(a)),
+        IExprKind::Binary(BinOp::Sub, a, b) => own(a) && literal(b),
+        _ => false,
+    }
+}
+
+/// A number written out, not zero.
+fn literal(e: &IExpr) -> bool {
+    match &e.kind {
+        IExprKind::Int(k) => *k != 0,
+        IExprKind::Float(k) => *k != 0.0,
+        IExprKind::Convert(a) | IExprKind::Unary(_, a) => literal(a),
+        _ => false,
+    }
+}
+
+/// How many statements of `body`, nested ones included, write `v`.
+fn writes(body: &[IStmt], v: VarId) -> usize {
+    body.iter()
+        .map(|s| match s {
+            IStmt::Assign(Place::Var(w), _) | IStmt::SetElem { var: w, .. } => usize::from(*w == v),
+            IStmt::Map { out, .. } => usize::from(out.contains(&v)),
+            IStmt::If { arms, otherwise } => arms.iter().map(|(_, b)| writes(b, v)).sum::<usize>() + writes(otherwise, v),
+            IStmt::While { body, .. } | IStmt::Repeat { body, .. } | IStmt::Scope(body) => writes(body, v),
+            _ => 0,
+        })
+        .sum()
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::check::check;
@@ -397,6 +449,26 @@ mod tests {
         let (p, d) = check(&file.entries[0], EntryKind::Formula, Dialect::UltraFractal);
         assert!(!super::super::has_errors(&d), "{d:?}");
         p.unwrap()
+    }
+
+    /// A count, or a pass number with no cycle, never repeats; a count that
+    /// wraps, resets or is taken only sometimes can.
+    #[test]
+    fn what_never_repeats() {
+        let never = |init: &str, body: &str| never_repeats(&program(&format!("N {{\ninit:\n z = 0\n{init}\nloop:\n z = sqr(z) + #pixel\n{body}\nbailout:\n |z| < 4\n}}")));
+        assert!(!never("", ""));
+        assert!(never(" int n = 0", " n = n + 1"));
+        assert!(never(" int n = 0", " n = 2 + n"));
+        assert!(never(" float n = 0", " n = n - 0.5"));
+        assert!(!never(" int n = 0", " n = n + 0"));
+        assert!(!never(" int n = 0", " n = (n + 1) % 3"));
+        assert!(!never(" int n = 0", " n = n + 1\n if n > 3\n n = 0\n endif"));
+        assert!(!never(" int n = 0", " if |z| > 1\n n = n + 1\n endif"));
+        let rhai = |step: &str| never_repeats(&super::super::rhai::program(&format!("fn start(pixel, p) {{ #{{ z: pixel, n: 0, k: u32(0) }} }}\nfn step(s, p) {{ s.z = s.z * s.z; {step} s }}\nfn escaped(s, p) {{ s.z.norm_sqr() > 4.0 }}\n")).unwrap_or_else(|d| panic!("{d:?}")));
+        assert!(!rhai(""));
+        assert!(rhai("s.n = s.n + 1;"));
+        assert!(rhai("s.n += 1;"));
+        assert!(rhai("s.k = s.k + u32(1);"));
     }
 
     const EQ: &str = "perturbinit:\n #dz = 0\nperturbloop:\n #dz = 2 * #z * #dz + sqr(#dz) + #dpixel\n";

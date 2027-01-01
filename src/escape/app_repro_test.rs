@@ -1998,13 +1998,16 @@ mod tests {
                 ("aux formula", colour(a, "smooth")),
             ]
         };
-        for (what, esc) in cases {
+        // With interior detection, each stops a bounded orbit at the same
+        // pass (the record holds the z it stopped at); and without.
+        for (what, esc, disable) in cases.into_iter().flat_map(|(w, e)| [(w, e.clone(), false), (w, e, true)]) {
             crate::escape::custom::ensure(&esc);
-            // Interior detection stops a bounded orbit early on the direct
-            // path (invisibly: the pixel is not drawn), which the resumable
-            // path does not do; off, the records compare whole.
-            let (dp, dr, dpaths, _) = settle_with(&device, &queue, &renderer, &esc, (w, h), |e| e.disable_interior = true);
-            let (rp, rr, rpaths, calls) = settle_with(&device, &queue, &renderer, &esc, (w, h), |e| e.force_resumable = true);
+            let what = format!("{what}, interior detection {}", if disable { "off" } else { "on" });
+            let (dp, dr, dpaths, _) = settle_with(&device, &queue, &renderer, &esc, (w, h), |e| e.disable_interior = disable);
+            let (rp, rr, rpaths, calls) = settle_with(&device, &queue, &renderer, &esc, (w, h), |e| {
+                e.force_resumable = true;
+                e.disable_interior = disable;
+            });
             println!("{what}: direct {dpaths:?}, resumable {rpaths:?} in {calls} calls");
             assert!(dpaths.contains("direct") && !dpaths.contains("resumable"), "{what}: {dpaths:?}");
             assert!(rpaths.contains("resumable"), "{what}: {rpaths:?}");
@@ -2043,7 +2046,7 @@ mod tests {
         esc.zoom_log2 = 0.4;
         let esc = with_rhai(esc, include_str!("../../assets/formulas/mandelbrot.rhai"));
         crate::escape::custom::ensure(&esc);
-        let (dp, dr, _, _) = settle_with(&device, &queue, &renderer, &esc, (w, h), |e| e.disable_interior = true);
+        let (dp, dr, _, _) = settle_with(&device, &queue, &renderer, &esc, (w, h), |_| {});
         let (rp, rr, rpaths, calls) = settle_with(&device, &queue, &renderer, &esc, (w, h), |e| {
             e.force_resumable = true;
             e.set_chunk_time_target(1e-6);
@@ -2094,7 +2097,6 @@ mod tests {
         // a few milliseconds, safe either way.
         let (dp, _, dpaths, _) = settle_with(&device, &queue, &renderer, &esc, (w, h), |e| {
             e.deny_resumable = true;
-            e.disable_interior = true;
         });
         assert!(dpaths.contains("direct") && !dpaths.contains("resumable"), "{dpaths:?}");
         let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
