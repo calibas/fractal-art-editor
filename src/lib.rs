@@ -191,6 +191,7 @@ fn report_installed_resources() {
 #[cfg(all(not(target_arch = "wasm32"), feature = "web-app"))]
 pub fn export_mode(input: &str, output: &str, width: Option<u32>, height: Option<u32>, category: Option<String>, iterations_per_thread: Option<u32>, dump_shader: bool, transparent: bool, premultiplied: bool, engine: crate::app::export::ExportEngine, supersample: bool, raw: bool, records: bool, deterministic: bool) {
     env_logger::init();
+    gpu::announce_device();
     if dump_shader {
         shader_builder_v2::enable_shader_dump();
     }
@@ -241,6 +242,7 @@ pub fn export_animation_mode(
     rung: animation::export::ExportRung,
 ) {
     env_logger::init();
+    gpu::announce_device();
     // Enable inlined constants for animation export - maximum shader performance
     shader_builder_v2::enable_inlined_constants();
     // Same reason as `export_mode`: an animation is a long batch of
@@ -471,6 +473,9 @@ async fn export_animation_async(
         // Alone on the card: its dispatches stay queued.
         shares_gpu: false,
     };
+    for warning in script::check::tracks(&export_config.config, &export_config.animation) {
+        println!("Warning: {warning}");
+    }
     // The exporter logs these too, but the CLI's logger shows errors
     // only unless RUST_LOG says otherwise.
     let signals = animation::export::export_signals(&export_config.animation, &export_config.signals);

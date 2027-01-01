@@ -6,6 +6,13 @@ run scripts, and worked examples; this page is the complete
 vocabulary. Anything not listed here (or core Rhai) does not exist in
 the sandbox — no filesystem, no network, no clock.
 
+**This page is about scene scripts**, the `.rhai` files that start with
+`script(...)` and that `generate` runs. A formula, coloring, solid,
+variation or simulation is a `.rhai` file too, in another dialect compiled
+for the graphics card; `generate` cannot run one. It goes inside a scene
+script (`escape.custom_formula(...)` and its like, below), and its language
+is in [FORMULA-LANGUAGE.md](FORMULA-LANGUAGE.md).
+
 Conventions used below:
 
 - `float` accepts an int anywhere — every numeric entry point coerces,
@@ -218,7 +225,7 @@ an enum, a colour) is written into the file's JSON as given.
 
 | call | returns | what it does |
 |---|---|---|
-| `config.set(key, value)` | — | Sets a field. A key that changes nothing warns (it may be misspelled — or a legitimate no-op). An element the config does not have (`"Sim.Layer.3.Param.feed"` with two layers) is an error. |
+| `config.set(key, value)` | — | Sets a field. A key that names no setting changes nothing, and warns. An element the config does not have (`"Sim.Layer.3.Param.feed"` with two layers) is an error. |
 | `config["key"] = value` | — | The same, as an index assignment. |
 | `config.get(key)` | any | Reads a field. **Throws when the field is unset** — defaults are omitted from storage — so wrap in `try`/`catch` with a fallback. |
 
@@ -344,13 +351,13 @@ of the mode rather than quirks:
 | `sim.colorings()` | array | Every colouring name. |
 | `sim.custom_model(source)` | — | A model written in Rhai, by its source (easiest as a backtick string): what the Rhai Editor's simulation models are ([SIMULATION.md](SIMULATION.md)). It is compiled here, and a compile error throws. The config then carries the source, so the saved file renders anywhere. Sets `dt` and the steps to the model's own and clears the parameters, as `sim.model` does; `sim.param` and `sim.preset` then reach what it declares. |
 | `sim.custom_coloring(source)` | — | A simulation colouring written in Rhai (`fn cell_color`), the same way. |
-| `sim.param(name, value)` | — | A model parameter. On a layered simulation, the first layer's (as are `sim.model`, `sim.custom_model` and `sim.preset`). A `u32` / `i32` parameter (`u32(...)`, `i32(...)`) takes its whole value by its name -- an int, or text -- as does `sim.coloring_param`. |
+| `sim.param(name, value)` | — | A model parameter; one the model does not have is warned of when the script ends. On a layered simulation, the first layer's (as are `sim.model`, `sim.custom_model` and `sim.preset`). A `u32` / `i32` parameter (`u32(...)`, `i32(...)`) takes its whole value by its name -- an int, or text -- as does `sim.coloring_param`. |
 | `sim.coloring_param(name, value)` | — | A colouring parameter. Under a colour stack, the first colour layer's (as are `sim.coloring` and `sim.custom_coloring`). |
 | `sim.preset(name)` | — | Applies a named preset of the current model as a whole recipe, as the panel does: `dt` reset to the model's default, the parameters, **the measured step count** (the numbers without the steps show the pattern half-formed), the init and the colouring with its parameters when the preset names them, and the matte and warp (cleared when the preset has none). Throws if the current model has no such preset. |
 | `sim.grid(w, h)` | — | The grid's cell count, 16–8192 per side (512×512 by default). Reproducible at any output size: the resolve pass scales the coloured grid to the export, letterboxed to the grid's aspect. |
 | `sim.seed(n)` | — | Seed for the initial field and every stochastic model. With the model, the init and the step count, this is what makes a still reproducible. |
 | `sim.init(kind)` | — | The initial field: `"noise"`, `"blob"`, `"blobs"`, `"ring"`, `"line"`, `"center"` or `"broken_wave"`. The shape's SIZE matters — measured, 12-cell blobs die at Gray–Scott's mitosis parameters where 24-cell blobs survive. |
-| `sim.steps(n)` | — | How many steps a still is. **This is also the animation target that drives the run** — see below. |
+| `sim.steps(n)` | — | How many steps a still is; 0 is the starting field, before any step. **This is also the animation target that drives the run** — see below. |
 | `sim.steps_per_frame(n)` | — | Free-running speed for the panel's Run button only. Not an animation target. |
 | `sim.dt(x)` | — | Model time per step, kept between 1e-4 and the models' own ceiling. The solver runs at no more than the stability bound for the current parameters; too large and an explicit solver diverges. |
 | `sim.boundary(name)` | — | What a step reads outside the grid: `"periodic"` (wraps, no edge artifacts), `"clamp"`, `"zero"` (a sink, for growth models) or `"mirror"`. |

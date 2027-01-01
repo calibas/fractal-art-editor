@@ -117,9 +117,23 @@ pub fn test_store_dir() -> Option<PathBuf> {
     default_dir()
 }
 
+/// A store of the calling test's own, for one that counts the files: the
+/// suite's others save orbits to the shared one meanwhile. This thread's
+/// saves and loads only, so not the background builder's.
+#[cfg(test)]
+pub fn own_test_store_dir(name: &'static str) -> Option<PathBuf> {
+    OWN_STORE.set(name);
+    default_dir()
+}
+
+#[cfg(test)]
+thread_local! {
+    static OWN_STORE: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
+}
+
 #[cfg(test)]
 fn default_dir() -> Option<PathBuf> {
-    let dir = std::env::temp_dir().join(format!("fflame-orbit-store-test-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("fflame-orbit-store-test-{}{}", std::process::id(), OWN_STORE.get()));
     std::fs::create_dir_all(&dir).ok()?;
     Some(dir)
 }

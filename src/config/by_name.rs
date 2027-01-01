@@ -18,9 +18,7 @@ use super::manager::{ConfigError, ConfigManager, EditingTarget};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Applied {
     Changed,
-    /// Nothing changed and the name is not a setting the config knows: a
-    /// misspelling, or a field at its default set to that default (the
-    /// file leaves it out, so the two cannot be told apart).
+    /// The name is no setting the config knows, and nothing changed.
     NoVisibleChange,
 }
 
@@ -152,8 +150,7 @@ fn patch(cfg: &mut FractalConfig, key: &str, value: serde_json::Value) -> Result
     let before = serde_json::to_value(&*cfg).map_err(|e| e.to_string())?;
     // A key already present in the JSON is a known setting, even if the
     // assignment turns out to be a no-op (setting brightness to the value
-    // it already has). Only a key that is BOTH absent and produced no
-    // change is ambiguous enough to warn about.
+    // it already has).
     let key_existed = json_at(&before, key).is_some();
     let mut patched = before.clone();
 
@@ -173,10 +170,31 @@ fn patch(cfg: &mut FractalConfig, key: &str, value: serde_json::Value) -> Result
             .entry((*p).to_string())
             .or_insert_with(|| serde_json::Value::Object(Default::default()));
     }
-    let obj = cur.as_object_mut().ok_or_else(|| format!("`{key}` is not a settable field"))?;
+    let without = patched.clone();
     // Insert rather than require presence: fields sitting at their
     // default are omitted from the JSON entirely (skip-if-default).
-    obj.insert((*last).to_string(), value);
+    let with = |mut root: serde_json::Value, v: serde_json::Value| {
+        let group = at_mut(&mut root, parents).and_then(|g| g.as_object_mut()).ok_or_else(|| format!("`{key}` is not a settable field"))?;
+        group.insert((*last).to_string(), v);
+        Ok::<_, String>(root)
+    };
+    let patched = with(patched, value)?;
+
+    // A name serde does not know is ignored, so a config holding one reads
+    // as one without it. So does a field at its default set to that
+    // default, which the file leaves out: told apart by a value no field
+    // takes, which only a name serde knows refuses. Against the config
+    // with the key's group made, not as it was: a misspelling inside a
+    // group at its default (`escape.cam_yawn` on a flame) made the group,
+    // and passed for a change.
+    let read = |v: serde_json::Value| serde_json::from_value::<FractalConfig>(v).ok();
+    if !key_existed && read(with(without.clone(), serde_json::json!([[[{ "no": "such" }]]]))?).is_some() {
+        let written = |v: serde_json::Value| read(v).and_then(|c| serde_json::to_value(&c).ok());
+        let (a, b) = (written(patched.clone()), written(without));
+        if a.is_some() && a == b {
+            return Ok(Applied::NoVisibleChange);
+        }
+    }
 
     let flame = cfg.flame.clone();
     let mut next: FractalConfig =
@@ -186,10 +204,13 @@ fn patch(cfg: &mut FractalConfig, key: &str, value: serde_json::Value) -> Result
     next.flame = flame;
     next.fixup_ids();
 
-    let after = serde_json::to_value(&next).map_err(|e| e.to_string())?;
-    let changed = after != before;
     *cfg = next;
-    Ok(if changed || key_existed { Applied::Changed } else { Applied::NoVisibleChange })
+    Ok(Applied::Changed)
+}
+
+/// The value at the path `parts`, to write.
+fn at_mut<'a>(root: &'a mut serde_json::Value, parts: &[&str]) -> Option<&'a mut serde_json::Value> {
+    parts.iter().try_fold(root, |v, p| v.get_mut(*p))
 }
 
 /// The value at a dotted path in a config's JSON.
@@ -326,5 +347,23 @@ mod tests {
         let mut preset = crate::resources::presets::create_default_preset();
         let err = set(&mut preset, "Transform.0.Weight", serde_json::json!(0.5)).expect_err("the flame");
         assert!(err.contains("`flame` object"), "{err}");
+    }
+
+    /// **A misspelling is told from a setting**, whatever group it names:
+    /// one inside a group at its default (left out of the file) made the
+    /// group and passed for a change, until 2026-12-31; a setting set to
+    /// the default it already has is no misspelling.
+    #[test]
+    fn a_misspelt_name_changes_nothing_and_says_so() {
+        let json = |c: &FractalConfig| serde_json::to_value(c).expect("json");
+        let plain = FractalConfig::default();
+        for key in ["escape.cam_yawn", "sim.terrain.hieght", "sim.stepz", "escpe.cam_yaw", "no_such", "solid_shading.no_such"] {
+            let mut cfg = plain.clone();
+            assert_eq!(set(&mut cfg, key, serde_json::json!(1.0)), Ok(Applied::NoVisibleChange), "{key}");
+            assert_eq!(json(&cfg), json(&plain), "{key} left the config alone");
+        }
+        for (key, value) in [("escape.cam_yaw", serde_json::json!(0.5)), ("escape.formula", serde_json::json!(plain.escape.formula)), ("color_effects", serde_json::json!([]))] {
+            assert_eq!(set(&mut plain.clone(), key, value), Ok(Applied::Changed), "{key}");
+        }
     }
 }

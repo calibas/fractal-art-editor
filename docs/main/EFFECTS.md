@@ -523,7 +523,7 @@ client splices on the marker actually present.
 
 An effect can be written in the formula language's Rhai
 ([rhai-plugins.md](../archive/projects/rhai-plugins.md), P2; the language is in
-[ESCAPE.md](ESCAPE.md#the-formula-language)): `fn effect(c, p, ctx)`,
+[FORMULA-LANGUAGE.md](FORMULA-LANGUAGE.md)): `fn effect(c, p, ctx)`,
 run per pixel, `c` the input's colour there (an `rgba`), `p` its
 parameters, `ctx` its context. [effects/custom.rs](../../src/effects/custom.rs)
 compiles it (`EntryKind::Effect`) to `fx_effect(uv)` and wraps that in

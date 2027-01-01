@@ -60,10 +60,11 @@ pub fn resolve_params(params: &Value, decls: &[ParamDef]) -> Result<HashMap<Stri
 /// A run's starting config: a modifier's base, or the default config for
 /// a generator.
 pub fn base_config(json: Option<&str>) -> Result<FractalConfig, String> {
-    match json {
-        Some(json) => FractalConfig::from_json(json).map_err(|e| format!("base config did not parse: {e}")),
-        None => Ok(FractalConfig::default()),
-    }
+    let Some(json) = json else { return Ok(FractalConfig::default()) };
+    let base = FractalConfig::from_json(json).map_err(|e| format!("base config did not parse: {e}"))?;
+    // The Rhai it carries, known by name before the script sets its parameters.
+    base.ensure_sources();
+    Ok(base)
 }
 
 /// The embedded library, with each script's id, name, kind, doc summary,

@@ -1181,6 +1181,7 @@ pub async fn export_animation(
         })
         .await
         .map_err(|e| AnimationExportError::GpuError(format!("Failed to find adapter: {:?}", e)))?;
+    crate::gpu::opened(&adapter);
 
     // The renderer's limits and features (`gpu::requirements`). Its own
     // copy once drifted twice: a 4K deep-zoom frame's per-pixel state

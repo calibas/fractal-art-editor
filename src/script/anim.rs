@@ -133,6 +133,10 @@ impl AnimBuilder {
                 ));
                 continue;
             }
+            // A parameter nothing has: a misspelling, whose track moves
+            // nothing. Said, not refused: a script may key a parameter
+            // before it picks what owns it.
+            warnings.extend(super::check::track(config, &draft.target));
             let mut keys = draft.keys.clone();
             // The player walks keyframes in order; a script is free to
             // add them in any. Stable so equal times keep script order.

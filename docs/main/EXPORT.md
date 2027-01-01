@@ -456,6 +456,16 @@ FractalArtEditor export -i formula.fae -o out.npy --raw -w 256 -H 256
 FractalArtEditor export -i formula.fae -o out.npy --raw --records   # out.npy and out.records.npy
 ```
 
+It prints the device it renders on, once (`Rendering on: ...`;
+`gpu::announce_device`, as `export-animation` does): the graphics card, or
+a software renderer on the processor ([HEADLESS.md](HEADLESS.md)).
+
+**A flame's cost is its samples**: a config that does not say has
+`max_iterations` 1,000,000,000, seconds on a graphics card and about half
+a minute on two processor cores. For a quick look set fewer in the script
+that makes it, `config.set("max_iterations", 50000000);`, or in the
+`.fae` file.
+
 | flag | default | meaning |
 | --- | --- | --- |
 | `-i`, `--input` | required | a `.fae` (or `.fflame`) file (one config), a `.flame` XML file (each `<flame>` in it), or a directory (every `*.fae` and `*.fflame` in it, not `.flame`, ordered by flame name) |
@@ -560,6 +570,9 @@ FractalArtEditor export-animation -c config.fae -a animation.anim -o out.mp4 \
 | `--render-scale` | 1: each side's share a frame renders at, 0.25-1 (*Speed*, below) |
 | `--upscaler` | `catmull-rom`; also `nearest`, `bilinear`, `fsr`. An unknown name falls back to the default, with a message |
 | `--escape-supersample` | none: escape-time's supersampling at most this, never above the config's |
+
+A track whose name is no setting, or a parameter the picture does not
+have, moves nothing: a `Warning:` names it before the render starts.
 
 ### list-encoders
 

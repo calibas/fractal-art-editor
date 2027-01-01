@@ -28,6 +28,28 @@ pub mod recovery;
 pub mod requirements;
 pub mod timer;
 
+/// Whether the next device opened says what it is ([`announce_device`]).
+#[cfg(not(target_arch = "wasm32"))]
+static ANNOUNCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Print the device the renders run on once it is open: what the
+/// command-line exports do, where nothing else says whether it is the
+/// graphics card or a software renderer.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn announce_device() {
+    ANNOUNCE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// A device of `adapter` was opened for a render.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn opened(adapter: &wgpu::Adapter) {
+    if ANNOUNCE.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        let info = adapter.get_info();
+        let software = if info.device_type == wgpu::DeviceType::Cpu { " -- a software renderer, on the processor: slow" } else { "" };
+        println!("Rendering on: {} ({:?}){software}", info.name, info.backend);
+    }
+}
+
 /// A device of the adapter's own, for an export off the window's: what
 /// the CLI renders on, the app's background export of a terrain, which on
 /// the window's device would hold the window for minutes, and what draws
@@ -66,6 +88,7 @@ pub(crate) async fn headless_device() -> Result<(wgpu::Device, wgpu::Queue), Str
         })
         .await
         .map_err(|e| format!("Failed to create a device: {e}"))?;
+    opened(&adapter);
     Ok((device, queue))
 }
 

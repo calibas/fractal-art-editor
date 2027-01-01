@@ -49,6 +49,8 @@ pub fn generate_mode(
         },
         None => FractalConfig::default(),
     };
+    // The Rhai it carries, known by name before the script sets its parameters.
+    base.ensure_sources();
 
     // Same palette library the app loads, and the same script library,
     // so `generate` and the Scripts panel resolve names identically —

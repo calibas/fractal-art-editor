@@ -30,7 +30,7 @@ module map. For an AI assistant, the quick reference is
 | 3D views | [TERRAIN](main/TERRAIN.md) - terrains, render tiers, the path tracer, materials · [CAMERA](main/CAMERA.md) - every camera |
 | Shared tail | [COLOR](main/COLOR.md) · [TONE-MAPPING](main/TONE-MAPPING.md) · [EFFECTS](main/EFFECTS.md) · [EXPORT](main/EXPORT.md) · [ANIMATION](main/ANIMATION.md) |
 | App | [CONFIG](main/CONFIG.md) - config, undo, settings, storage · [UI](main/UI.md) - panels, menus, input · [FRACTAL-BROWSER](main/FRACTAL-BROWSER.md) - the Fractal Browser · [PALETTE_LIBRARY](main/PALETTE_LIBRARY.md) · [I18N](main/I18N.md) · [ONLINE](main/ONLINE.md) - the API client, catalogs, plugins |
-| Scripting | [SCRIPTING](main/SCRIPTING.md) - the Rhai API reference · [SCRIPTING-GUIDE](main/SCRIPTING-GUIDE.md) - the language guide and examples |
+| Scripting | [SCRIPTING](main/SCRIPTING.md) - the Rhai API reference · [SCRIPTING-GUIDE](main/SCRIPTING-GUIDE.md) - the language guide and examples · [FORMULA-LANGUAGE](main/FORMULA-LANGUAGE.md) - writing a formula, coloring, solid, variation, effect or simulation · [HEADLESS](main/HEADLESS.md) - the command line without a graphics card |
 
 The server API's description is [main/openapi.json](main/openapi.json).
 

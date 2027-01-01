@@ -413,6 +413,115 @@ fn install_crash_breadcrumb() {
     }));
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn run_command(command: Commands) {
+    match command {
+        Commands::ListEncoders => {
+            // List available FFmpeg encoders
+            fae::animation::export::print_available_encoders();
+        }
+        Commands::SolidSamples { input, output, points, plane, grid } => {
+            if let Err(e) = fae::escape::solid_samples::run(&input, &output, points.as_deref(), plane.as_deref(), &grid) {
+                eprintln!("solid-samples: {e}");
+                std::process::exit(1);
+            }
+        }
+        Commands::Generate { script, output, seed, base, sets, list_params } => {
+            fae::generate_mode(
+                &script,
+                output.as_deref(),
+                seed,
+                base.as_deref(),
+                &sets,
+                list_params,
+            );
+        }
+        Commands::Export { input, output, width, height, category, iterations_per_thread, dump_shader, transparent, premultiplied, supersample, strip_metadata, engine, raw, records, deterministic } => {
+            // Before any render: the encoder reads this from a global.
+            fae::png_metadata::set_strip_metadata(strip_metadata);
+            // Run in headless export mode
+            fae::export_mode(&input, &output, width, height, category, iterations_per_thread, dump_shader, transparent, premultiplied, engine, supersample, raw, records, deterministic);
+        }
+        Commands::ExportAnimation { config, animation, output, width, height, fps, iterations_per_thread, video_codec, hw_accel, video_quality, audio, audio_offset, audio_fade_in, audio_fade_out, audio_bitrate, render_scale, upscaler, escape_supersample } => {
+            use fae::animation::export::{HardwareAccel, VideoCodec};
+
+            // An unknown name falls back to the DEFAULT, and says
+            // which one that is. (It used to print "Using h264" and
+            // encode H.264, while the default is H.265.)
+            let codec = VideoCodec::from_cli_name(&video_codec).unwrap_or_else(|| {
+                let fallback = VideoCodec::default();
+                eprintln!(
+                    "Unknown video codec '{}' (expected h264, h265 or vp9). Using the default, {}.",
+                    video_codec,
+                    fallback.display_name()
+                );
+                fallback
+            });
+
+            let hardware_accel = HardwareAccel::from_cli_name(&hw_accel).unwrap_or_else(|| {
+                let fallback = HardwareAccel::default();
+                eprintln!(
+                    "Unknown hardware acceleration '{}' (expected none, nvenc, qsv, amf or videotoolbox). \
+                     Using the default, {}.",
+                    hw_accel,
+                    fallback.display_name()
+                );
+                fallback
+            });
+
+            // Validate hardware accel supports codec
+            if !hardware_accel.supports_codec(codec) {
+                eprintln!("Warning: {} does not support {}. Falling back to software encoding.",
+                    hardware_accel.display_name(), codec.display_name());
+            }
+
+            // Build video settings (always required - pipes directly to ffmpeg)
+            let video_settings = fae::animation::export::VideoEncodingSettings {
+                codec,
+                hardware_accel: if hardware_accel.supports_codec(codec) {
+                    hardware_accel
+                } else {
+                    fae::animation::export::HardwareAccel::None
+                },
+                quality: video_quality,
+                preset: fae::animation::export::EncodingPreset::default(),  // TODO: Add CLI args
+                tune: fae::animation::export::EncodingTune::default(),
+            };
+
+            // Build audio config (if audio file specified)
+            let audio_config = audio.map(|file| {
+                fae::animation::export::AudioExportConfig {
+                    file: std::path::PathBuf::from(file),
+                    offset: audio_offset,
+                    fade_in: audio_fade_in,
+                    fade_out: audio_fade_out,
+                    bitrate_kbps: audio_bitrate,
+                }
+            });
+
+            // The export's speed-ups (`ExportRung`).
+            let upscaler = fae::renderer::upscale::UpscaleFilter::from_cli_name(&upscaler).unwrap_or_else(|| {
+                let fallback = fae::renderer::upscale::UpscaleFilter::default();
+                eprintln!(
+                    "Unknown upscaler '{upscaler}' (expected nearest, bilinear, catmull-rom or fsr). Using the default, {fallback:?}."
+                );
+                fallback
+            });
+            if !(0.25..=1.0).contains(&render_scale) {
+                eprintln!("--render-scale {render_scale} is outside 0.25-1; it is clamped.");
+            }
+            let rung = fae::animation::export::ExportRung {
+                render_scale,
+                upscaler,
+                escape_supersample,
+            };
+
+            // Run animation export mode
+            fae::export_animation_mode(config.as_deref(), &animation, &output, width, height, fps, iterations_per_thread, video_settings, audio_config, rung);
+        }
+    }
+}
+
 fn main() {
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -428,113 +537,23 @@ fn main() {
         let cli = Cli::parse();
 
         match cli.command {
-            Some(Commands::ListEncoders) => {
-                // List available FFmpeg encoders
-                fae::animation::export::print_available_encoders();
-            }
-            Some(Commands::SolidSamples { input, output, points, plane, grid }) => {
-                if let Err(e) = fae::escape::solid_samples::run(&input, &output, points.as_deref(), plane.as_deref(), &grid) {
-                    eprintln!("solid-samples: {e}");
-                    std::process::exit(1);
-                }
-            }
-            Some(Commands::Generate { script, output, seed, base, sets, list_params }) => {
-                fae::generate_mode(
-                    &script,
-                    output.as_deref(),
-                    seed,
-                    base.as_deref(),
-                    &sets,
-                    list_params,
-                );
-            }
-            Some(Commands::Export { input, output, width, height, category, iterations_per_thread, dump_shader, transparent, premultiplied, supersample, strip_metadata, engine, raw, records, deterministic }) => {
-                // Before any render: the encoder reads this from a global.
-                fae::png_metadata::set_strip_metadata(strip_metadata);
-                // Run in headless export mode
-                fae::export_mode(&input, &output, width, height, category, iterations_per_thread, dump_shader, transparent, premultiplied, engine, supersample, raw, records, deterministic);
-            }
-            Some(Commands::ExportAnimation { config, animation, output, width, height, fps, iterations_per_thread, video_codec, hw_accel, video_quality, audio, audio_offset, audio_fade_in, audio_fade_out, audio_bitrate, render_scale, upscaler, escape_supersample }) => {
-                use fae::animation::export::{HardwareAccel, VideoCodec};
-
-                // An unknown name falls back to the DEFAULT, and says
-                // which one that is. (It used to print "Using h264" and
-                // encode H.264, while the default is H.265.)
-                let codec = VideoCodec::from_cli_name(&video_codec).unwrap_or_else(|| {
-                    let fallback = VideoCodec::default();
-                    eprintln!(
-                        "Unknown video codec '{}' (expected h264, h265 or vp9). Using the default, {}.",
-                        video_codec,
-                        fallback.display_name()
-                    );
-                    fallback
-                });
-
-                let hardware_accel = HardwareAccel::from_cli_name(&hw_accel).unwrap_or_else(|| {
-                    let fallback = HardwareAccel::default();
-                    eprintln!(
-                        "Unknown hardware acceleration '{}' (expected none, nvenc, qsv, amf or videotoolbox). \
-                         Using the default, {}.",
-                        hw_accel,
-                        fallback.display_name()
-                    );
-                    fallback
-                });
-
-                // Validate hardware accel supports codec
-                if !hardware_accel.supports_codec(codec) {
-                    eprintln!("Warning: {} does not support {}. Falling back to software encoding.",
-                        hardware_accel.display_name(), codec.display_name());
-                }
-
-                // Build video settings (always required - pipes directly to ffmpeg)
-                let video_settings = fae::animation::export::VideoEncodingSettings {
-                    codec,
-                    hardware_accel: if hardware_accel.supports_codec(codec) {
-                        hardware_accel
-                    } else {
-                        fae::animation::export::HardwareAccel::None
-                    },
-                    quality: video_quality,
-                    preset: fae::animation::export::EncodingPreset::default(),  // TODO: Add CLI args
-                    tune: fae::animation::export::EncodingTune::default(),
-                };
-
-                // Build audio config (if audio file specified)
-                let audio_config = audio.map(|file| {
-                    fae::animation::export::AudioExportConfig {
-                        file: std::path::PathBuf::from(file),
-                        offset: audio_offset,
-                        fade_in: audio_fade_in,
-                        fade_out: audio_fade_out,
-                        bitrate_kbps: audio_bitrate,
+            // Off the main thread, whose stack Windows fixes at 1 MB: an
+            // unoptimised build overflowed it lowering a long formula (a
+            // sum of 300 terms is an expression 300 deep).
+            Some(command) => {
+                let run = std::thread::Builder::new().name("command".into()).stack_size(256 << 20).spawn(move || run_command(command));
+                match run.map(|t| t.join()) {
+                    Ok(Ok(())) => {}
+                    // The panic said what it was, where it happened.
+                    Ok(Err(_)) => std::process::exit(101),
+                    Err(e) => {
+                        eprintln!("cannot start: {e}");
+                        std::process::exit(1);
                     }
-                });
-
-                // The export's speed-ups (`ExportRung`).
-                let upscaler = fae::renderer::upscale::UpscaleFilter::from_cli_name(&upscaler).unwrap_or_else(|| {
-                    let fallback = fae::renderer::upscale::UpscaleFilter::default();
-                    eprintln!(
-                        "Unknown upscaler '{upscaler}' (expected nearest, bilinear, catmull-rom or fsr). Using the default, {fallback:?}."
-                    );
-                    fallback
-                });
-                if !(0.25..=1.0).contains(&render_scale) {
-                    eprintln!("--render-scale {render_scale} is outside 0.25-1; it is clamped.");
                 }
-                let rung = fae::animation::export::ExportRung {
-                    render_scale,
-                    upscaler,
-                    escape_supersample,
-                };
-
-                // Run animation export mode
-                fae::export_animation_mode(config.as_deref(), &animation, &output, width, height, fps, iterations_per_thread, video_settings, audio_config, rung);
             }
-            None => {
-                // Run normal GUI mode
-                desktop_main();
-            }
+            // The normal GUI mode.
+            None => desktop_main(),
         }
     }
 

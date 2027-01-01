@@ -1514,7 +1514,7 @@ fn custom_variation_params(source: &str) -> Result<(String, Vec<crate::params::P
 
 /// A variation's parameter definitions: the registry's, or a variation
 /// the flame carries, compiled.
-fn variation_defs(cfg: &FractalConfig, var: &str) -> Result<Vec<crate::params::ParamDef>, Box<EvalAltResult>> {
+pub(super) fn variation_defs(cfg: &FractalConfig, var: &str) -> Result<Vec<crate::params::ParamDef>, Box<EvalAltResult>> {
     // The registry's guard released before a carried source compiles,
     // which reads the registry again.
     let built_in: Option<Vec<crate::params::ParamDef>> = crate::variations::global_registry().get(var).map(|info| info.parameters.clone());
@@ -1736,7 +1736,9 @@ fn register_sim(engine: &mut Engine) {
     engine.register_fn("steps", |e: &mut SimHandle, n: i64| {
         let mut cfg = e.cfg.borrow_mut();
         enter(&mut cfg);
-        cfg.sim.steps = n.clamp(1, 10_000_000) as u32;
+        // 0 is the seed, before any step, as `config.set("sim.steps", 0)`
+        // gives: it was raised to 1, a state the script did not ask for.
+        cfg.sim.steps = n.clamp(0, 10_000_000) as u32;
     });
     engine.register_fn("steps_per_frame", |e: &mut SimHandle, n: i64| {
         let mut cfg = e.cfg.borrow_mut();
