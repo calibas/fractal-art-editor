@@ -70,6 +70,9 @@ Cheapest first, so a project that fails early costs little.
 
 | Feature | Wanted by | Status |
 |---|---|---|
+| McMullen's parameter plane started at a critical point (a Start choice; the built-in starts at the pixel, so its plane shows nothing of the family), the root's branch cut turned away from `ctx.center` so it deep-zooms | mcmullen-1, reuleaux-triangle-1, gasket-julia-1 | proposed |
+| Smooth Iteration stops at zero: where an orbit escapes by way of a pole it goes negative and wraps, a white dot at every pole (the built-in McMullen too) | reuleaux-triangle-1, gasket-julia-1 | proposed |
+| Say when a formula cannot deep-zoom: `export` and `generate` draw a wrong picture in silence, and FORMULA-LANGUAGE.md does not list an `if` on the pixel in `start` or a loop inside `step`; perhaps lift the first limit | mcmullen-1, reuleaux-triangle-1 | proposed |
 
 ## Categories
 
@@ -98,7 +101,7 @@ Cheapest first, so a project that fails early costs little.
 | julia-towers | 7 | |
 | kifs | 7 | |
 | lyapunov-fractals | 7 | |
-| mcmullen-maps | 6 | under review |
+| mcmullen-maps | 6 | reviewed 2027-01-01: 2 to ship (Gasket Conjugacy, Inverse McMullen), a generator, presets of the built-in; waiting on the user |
 | monodromy | 4 | |
 | multivalued-maps | 6 | |
 | n-body | 8 | |
