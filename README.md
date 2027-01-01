@@ -31,7 +31,7 @@ cargo run --release -- generate --script assets/scripts/generators/mandala.rhai 
 cargo run --release -- export -i mandala.fae -o mandala.png -w 1920 -H 1080
 cargo run --release -- solid-samples -i solid.fae --points points.txt
 ```
-See the [scripting guide](./docs/main/SCRIPTING-GUIDE.md), the [formula language](./docs/main/FORMULA-LANGUAGE.md), [every flag](./docs/main/EXPORT.md#cli), and [running without a graphics card](./docs/main/HEADLESS.md).
+See the [scripting guide](./docs/main/SCRIPTING-GUIDE.md), the [formula language](./docs/main/FORMULA-LANGUAGE.md), [every flag](./docs/main/EXPORT.md#cli), and [running without a graphics card](./docs/main/HEADLESS.md). To do the same from Python, see [pyfae](./python/README.md).
 
 ## Learn
 

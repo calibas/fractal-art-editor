@@ -57,10 +57,33 @@ pub(crate) fn parameters(base: &FractalConfig, cfg: &FractalConfig) -> Vec<Strin
     out
 }
 
+/// What is wrong with an animation's tracks for the config it plays on:
+/// a hand-written `.anim` was played with a misspelt track left out, and
+/// nothing said.
+pub(crate) fn tracks(cfg: &FractalConfig, animation: &crate::animation::Animation) -> Vec<String> {
+    use crate::animation::TrackSource;
+    cfg.ensure_sources();
+    let named = animation.tracks.iter().filter(|t| {
+        // A script's targets are its own, and a subflame's another flame's.
+        matches!(t.source, TrackSource::Keyframes { .. } | TrackSource::Signal { .. }) && matches!(t.flame_target, EditingTarget::Main)
+    });
+    named.filter_map(|t| track(cfg, &t.target)).collect()
+}
+
+/// What is wrong with a track on `target` for `cfg`, if its name is no
+/// setting, or a parameter nothing has: it moves nothing.
+pub(crate) fn track(cfg: &FractalConfig, target: &str) -> Option<String> {
+    let Some(path) = ConfigPath::from_string_key(target) else {
+        return Some(format!("the track `{target}` names no setting, so it moves nothing"));
+    };
+    let has = missing(cfg, &path)?;
+    Some(format!("the track `{target}` names a parameter the picture does not have, so it moves nothing ({has})"))
+}
+
 /// Where `path` names a parameter that nothing in `cfg` has: what there is
 /// instead ("it has: a, b"). `None` for one there is, and for a path that
 /// is not a parameter's.
-pub(crate) fn missing(cfg: &FractalConfig, path: &ConfigPath) -> Option<String> {
+fn missing(cfg: &FractalConfig, path: &ConfigPath) -> Option<String> {
     let name = path.param_name()?;
     // A transform's variation may be a Rhai one the config carries, known
     // to no registry yet.

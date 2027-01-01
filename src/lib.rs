@@ -473,6 +473,9 @@ async fn export_animation_async(
         // Alone on the card: its dispatches stay queued.
         shares_gpu: false,
     };
+    for warning in script::check::tracks(&export_config.config, &export_config.animation) {
+        println!("Warning: {warning}");
+    }
     // The exporter logs these too, but the CLI's logger shows errors
     // only unless RUST_LOG says otherwise.
     let signals = animation::export::export_signals(&export_config.animation, &export_config.signals);

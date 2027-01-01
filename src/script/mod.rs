@@ -20,7 +20,7 @@ pub mod anim;
 pub mod color;
 pub mod api;
 pub mod builtins;
-mod check;
+pub(crate) mod check;
 /// Headless `generate` command (desktop only — needs the filesystem).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod cli;

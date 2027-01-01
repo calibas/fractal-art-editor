@@ -5222,6 +5222,40 @@ fn rhai_fields_field_colourings_and_solids_by_source() {
     assert!(err.message.contains("colors a field"), "{}", err.message);
 }
 
+/// A `.anim` written by hand is checked as a script's is: its misspelt
+/// tracks are named, and a right one -- a carried Rhai formula's parameter
+/// -- is not.
+#[test]
+fn a_hand_written_animations_misspelt_tracks_are_named() {
+    let source = r#"script("T", "generator");
+        escape.custom_formula(`const PARAMS = #{ twist: 0.25 };
+            fn start(pixel, p) { #{ z: pixel } }
+            fn step(s, p) { s.z = s.z * s.z + p.twist; s }`);
+        anim.key("Escape.FormulaParam.twist", 1.0, 1.0);"#;
+    let out = ScriptHost::new().run(source, &FractalConfig::default(), 1, HashMap::new()).expect("runs");
+    let mut animation = out.animation.expect("an animation");
+    assert_eq!(super::check::tracks(&out.config, &animation), Vec::<String>::new());
+    let mut wrong = animation.tracks[0].clone();
+    for target in ["Escape.FormulaParam.twits", "Zooom"] {
+        wrong.target = target.into();
+        animation.tracks.push(wrong.clone());
+    }
+    let said = super::check::tracks(&out.config, &animation);
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(said[0].contains("`Escape.FormulaParam.twits` names a parameter") && said[1].contains("`Zooom` names no setting"), "{said:?}");
+}
+
+/// `sim.steps(0)` is the seed, before any step, as `config.set` gives it:
+/// it was raised to 1.
+#[test]
+fn no_steps_is_the_seed() {
+    for call in ["sim.steps(0);", r#"config.set("sim.steps", 0);"#] {
+        let source = format!("script(\"T\", \"generator\");\nsim.model(\"gray_scott\");\n{call}");
+        let out = ScriptHost::new().run(&source, &FractalConfig::default(), 1, HashMap::new()).expect("runs");
+        assert_eq!(out.config.sim.steps, 0, "{call}");
+    }
+}
+
 /// **A parameter nothing has, or a whole number given a fraction, is
 /// said** (output of the documentation review, 2026-12-31): a keyframe on
 /// a misspelling and a simulation's unknown parameter did nothing, and an

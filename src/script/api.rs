@@ -1736,7 +1736,9 @@ fn register_sim(engine: &mut Engine) {
     engine.register_fn("steps", |e: &mut SimHandle, n: i64| {
         let mut cfg = e.cfg.borrow_mut();
         enter(&mut cfg);
-        cfg.sim.steps = n.clamp(1, 10_000_000) as u32;
+        // 0 is the seed, before any step, as `config.set("sim.steps", 0)`
+        // gives: it was raised to 1, a state the script did not ask for.
+        cfg.sim.steps = n.clamp(0, 10_000_000) as u32;
     });
     engine.register_fn("steps_per_frame", |e: &mut SimHandle, n: i64| {
         let mut cfg = e.cfg.borrow_mut();

@@ -357,7 +357,7 @@ of the mode rather than quirks:
 | `sim.grid(w, h)` | — | The grid's cell count, 16–8192 per side (512×512 by default). Reproducible at any output size: the resolve pass scales the coloured grid to the export, letterboxed to the grid's aspect. |
 | `sim.seed(n)` | — | Seed for the initial field and every stochastic model. With the model, the init and the step count, this is what makes a still reproducible. |
 | `sim.init(kind)` | — | The initial field: `"noise"`, `"blob"`, `"blobs"`, `"ring"`, `"line"`, `"center"` or `"broken_wave"`. The shape's SIZE matters — measured, 12-cell blobs die at Gray–Scott's mitosis parameters where 24-cell blobs survive. |
-| `sim.steps(n)` | — | How many steps a still is. **This is also the animation target that drives the run** — see below. |
+| `sim.steps(n)` | — | How many steps a still is; 0 is the starting field, before any step. **This is also the animation target that drives the run** — see below. |
 | `sim.steps_per_frame(n)` | — | Free-running speed for the panel's Run button only. Not an animation target. |
 | `sim.dt(x)` | — | Model time per step, kept between 1e-4 and the models' own ceiling. The solver runs at no more than the stability bound for the current parameters; too large and an explicit solver diverges. |
 | `sim.boundary(name)` | — | What a step reads outside the grid: `"periodic"` (wraps, no edge artifacts), `"clamp"`, `"zero"` (a sink, for growth models) or `"mirror"`. |

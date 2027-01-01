@@ -197,8 +197,13 @@ build**: an unoptimized one is many times slower and allows expressions a
 quarter as deep. On a machine without a graphics card, see
 [HEADLESS.md](HEADLESS.md).
 
-**Warnings** are printed after the run, and a script with any still writes
-its file. Besides its own, `generate` warns of a setting whose name does
+A flame's samples start from a random seed, so two exports of one file
+differ a little: compare with `export --deterministic`. Escape-time
+pictures and simulations are the same each time.
+
+**Warnings** are printed after the run (`Warning: ...`); a script with any
+still writes its file and exits with 0, so a program that runs `generate`
+should look for them. Besides its own, `generate` warns of a setting whose name does
 not exist (`config.set("escape.cam_yawn", 1.0)`), a keyframe or a
 simulation parameter that nothing in the picture has, and a whole-number
 parameter given a fraction.

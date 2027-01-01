@@ -164,6 +164,9 @@ Functions of one kind only:
   the formula still draws at ordinary zooms.
 - `if` is a value too: `let x = if a { 1.0 } else { 2.0 };`.
 - A `while` is stopped after 4,096 passes.
+- One expression may be 2,048 levels deep; each link of a chain such as
+  `a + b + c` is one. (A scene script's limit is 512.) Past it, build the
+  value up in steps: `let t = a + b; t += c;`.
 - **Helpers** are any other functions: `fn twice(x) { x * 2.0 }`. They
   see only their arguments, not `p` or `ctx` unless given them, and
   cannot call themselves.
@@ -218,8 +221,9 @@ Both are optional constants at the top of the file. Every entry of
 - `function: "sin"` is a menu of functions, called as `p.name(z)`.
 - `exponential: true` makes the slider logarithmic, `free: true` lets a
   value go past its ends, and `show_if: #{ mode: 1 }` shows it only then.
-- **The ends of a slider are not limits for a script**: it can set any
-  value of the type.
+- **The ends of a slider are not limits for a script**: with `max: 99`,
+  `escape.param("n", 500)` is taken as 500. Where a value can do harm (a
+  loop's count, a divisor), `clamp` it in the formula.
 
 `INFO` has a `title` and a `description` in every kind. The rest belong
 to one:
@@ -410,6 +414,9 @@ fn term(s, p) {
     s
 }
 ```
+
+A field keeps no record of each pixel's orbit, so `export --records`
+refuses one: `--raw` writes its coloring's numbers.
 
 ### Field coloring
 

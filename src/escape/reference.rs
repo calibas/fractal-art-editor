@@ -4537,8 +4537,7 @@ mod tests {
     /// location the user had cached.
     #[test]
     fn a_pan_at_depth_leaves_one_cached_orbit() {
-        let dir = super::super::orbit_store::test_store_dir().expect("test store dir");
-        // This test owns the shared per-process test store.
+        let dir = super::super::orbit_store::own_test_store_dir("-pan").expect("test store dir");
         for e in std::fs::read_dir(&dir).unwrap().flatten() {
             let _ = std::fs::remove_file(e.path());
         }

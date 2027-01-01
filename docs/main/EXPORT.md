@@ -571,6 +571,9 @@ FractalArtEditor export-animation -c config.fae -a animation.anim -o out.mp4 \
 | `--upscaler` | `catmull-rom`; also `nearest`, `bilinear`, `fsr`. An unknown name falls back to the default, with a message |
 | `--escape-supersample` | none: escape-time's supersampling at most this, never above the config's |
 
+A track whose name is no setting, or a parameter the picture does not
+have, moves nothing: a `Warning:` names it before the render starts.
+
 ### list-encoders
 
 Prints the FFmpeg encoders and hardware acceleration found on this
