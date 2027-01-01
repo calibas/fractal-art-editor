@@ -17,6 +17,11 @@ read and are the best worked examples: **Basic Random** for the
 general shape, **Mandala** for symmetry, **Gnarl** for parameter feel,
 **Zoom Dive** for animation, **Decompose Group** for heavy machinery.
 
+A **formula**, coloring, solid, variation, effect or simulation written in
+Rhai is another thing: compiled for the graphics card and run for every
+pixel, in a dialect of its own, [FORMULA-LANGUAGE.md](FORMULA-LANGUAGE.md).
+A scene script carries one as text (`escape.custom_formula`).
+
 An **animation track** written in Rhai is another thing: a script the
 animation runs every frame, declaring the settings it writes and
 returning their values at a time -- with a state stepped at a fixed rate
@@ -186,6 +191,17 @@ FractalArtEditor generate --script my_gen.rhai --list-params
 FractalArtEditor generate --script my_gen.rhai --set "count=7" --set "style=Bold"
 FractalArtEditor export -i out.fae -o out.png --width 1920 --height 1080
 ```
+
+From the source, `cargo run --release -- generate ...`. Use a **release
+build**: an unoptimized one is many times slower and allows expressions a
+quarter as deep. On a machine without a graphics card, see
+[HEADLESS.md](HEADLESS.md).
+
+**Warnings** are printed after the run, and a script with any still writes
+its file. Besides its own, `generate` warns of a setting whose name does
+not exist (`config.set("escape.cam_yawn", 1.0)`), a keyframe or a
+simulation parameter that nothing in the picture has, and a whole-number
+parameter given a fraction.
 
 `--seed` wraps modulo 2⁶⁴ (so `--seed -1` is the last seed on the
 ring). A modifier without `--base` runs against the default config,

@@ -15,7 +15,11 @@ here, with deep zoom by perturbation to effectively unlimited depth.
 - [TERRAIN.md](TERRAIN.md) — an escape picture as a 3D terrain; the Lit and path-traced tiers
 - [CAMERA.md](CAMERA.md) — the solid camera, the gestures, fly mode
 - [EFFECTS.md](EFFECTS.md), [ANIMATION.md](ANIMATION.md), [EXPORT.md](EXPORT.md), [ONLINE.md](ONLINE.md)
-- [SCRIPTING.md](SCRIPTING.md) — the `escape` script object
+- [FORMULA-LANGUAGE.md](FORMULA-LANGUAGE.md) — **writing a formula, a
+  coloring or a solid: start there.** Types, functions, a complete example
+  of each kind. This file is how the engine and the compiler work
+- [SCRIPTING.md](SCRIPTING.md) — the `escape` script object (its scene
+  scripts are `.rhai` files too, and are what `generate` runs; a formula is not)
 - [SIMULATION.md](SIMULATION.md) — the third generator, built on the same registry pattern
 - [FOCUSED-RENDERING.md](FOCUSED-RENDERING.md) — deep zoom for *flames*, a different feature
 - Design record: [escape-time-fractals.md](../archive/escape-time/escape-time-fractals.md)
@@ -397,6 +401,10 @@ is [escape-coloring-survey.md](../archive/projects/escape-coloring-survey.md).
 
 ## The formula language
 
+**To write one, read [FORMULA-LANGUAGE.md](FORMULA-LANGUAGE.md)**, the
+reference for the language itself. This section is how it is compiled,
+with the reasons and the tests.
+
 Formulas and colourings can also be written as text; the formula
 language (`crate::lang`, its own module and feature since 2026-11-02,
 re-exported as `escape::lang`) compiles them to WGSL -- and the flame
@@ -576,9 +584,11 @@ fn escaped(s, p) {
   `perturb_when(p)` says when they hold. Without them, deep zoom
   derives the equations itself (phase 3).
 - Helpers (other functions) are inlined and read only their arguments.
-  A helper's parameters are read only: `x = x + 1.0` in one is refused,
-  and `let y = x;` gives it a copy to change. (An array argument is the
-  helper's own copy, which it may write; below.) A helper gives a
+  A helper's parameters are its own copies, as Rhai passes them: it may
+  set one (`x = x + 1.0`, `v.x = 0.0`, an array's element), and the
+  caller's value stays (`Lowerer::writes_param`: a copy is made only of a
+  parameter the body writes). In `escaped`, one test, a helper sets
+  nothing. A helper gives a
   number, a complex, a `vec3` or a `quat`, never a map: the state is
   set field by field in `step` (`s = helper(s, p)` is refused), so a
   helper that works out several values is split into one a value, or
@@ -590,7 +600,8 @@ fn escaped(s, p) {
   helpers; `escaped` is one test, its `let`s substituted.
 - Values are int, float, bool and complex (`complex(re, im)`); a bool
   and a number do not mix but by `to_float` / `to_int` (1 for true),
-  and two ints divided is refused (Rhai would truncate). A local takes
+  and two ints divided truncate toward zero, as Rhai's do (`7 / 2` is 3,
+  `-7 / 2` is -3). A local takes
   the type of the value its `let` gives it, and `floor`, `round`,
   `ceil` and `trunc` of a real give an int, as UF's do (Rhai's give a
   float): `let j = floor(x);` is an int, and setting it to a float later
@@ -657,7 +668,8 @@ fn escaped(s, p) {
   `norm_sqr` the squared modulus, `.re` / `.im`, `arg`, `atan2(y, x)`,
   `ceiling`, `cot`, `coth`, `PI()`, `E()`, `mix(a, b, t)` (`a + (b -
   a) t`: a morph between two expressions that deep zoom derives through). Loops: `while`, `do ...
-  while/until`, `for i in a..b`; no `break`.
+  while/until`, `for i in a..b`, with `break` and `continue` (*Flow*,
+  below).
 - How: rhai's own parser (optimisation off) gives its syntax tree
   through the `internals` feature, pinned with the rhai version; the
   tree is lowered to the UF parse tree -- the state's fields and the
@@ -682,7 +694,7 @@ fn escaped(s, p) {
   const PARAMS = #{ point: #{ value: complex(0.0, 0.0) }, scale: 2.0 };
   const INFO = #{ title: "Point Trap" };   // region: "inside" / "outside"
 
-  fn start(z, p) { #{ closest: (z - p.point).abs() } }
+  fn start(z, p) { #{ closest: 1e9 } }
   fn step(s, z, p) {
       let d = (z - p.point).abs();
       if d < s.closest { s.closest = d; }
@@ -754,7 +766,9 @@ fn escaped(s, p) {
     Rhai does not, keeping the settings in use.
   - **A colour, not a palette position** (batch 5): beside `finish`,
     `fn color(s, z, p[, ctx])` ends with a `vec3` in linear light, the
-    pixel's colour (`ColoringFeature::DirectColor`; it lowers to the
+    pixel's colour before the tone map -- whose exposure is 2 for an
+    escape-time picture, so 0.5 is saved as white: a script wanting the
+    colour as written adds `config.set("exposure", 1.0);` -- (`ColoringFeature::DirectColor`; it lowers to the
     template's `coloring_color`, the program's transform section).
     `finish` still gives the value the relief and auto contrast read;
     `ctx.value` in `color` is that value after the Palette mapping's
@@ -959,10 +973,14 @@ fn escaped(s, p) {
   derivative, read by the colourings -- `fn step(s, p)` is one
   iteration, `fn escaped(s, p)` the stop (without it every iteration
   runs), `fn distance(s, p)` the estimate after the last one. How many
-  iterations is the template's `levels` parameter (Iterations: 16, at
-  most 64), not the panel's Max Iterations, as for every solid; a solid
-  that needs more declares `levels` in its `PARAMS` with its own default
-  and range (*The built-in solids' twins*, below). It renders
+  iterations is the template's `levels` parameter (Iterations: 16; its
+  slider ends at 64, and a script's `escape.param("levels", 100)` is taken
+  as it is, to 256), not the panel's Max Iterations, as for every solid; a
+  solid that needs more declares `levels` in its `PARAMS` with its own
+  default and range (*The built-in solids' twins*, below). A state field
+  `color` is the surface's own colour, a palette position, shown by the
+  `ifs_address` colouring at `source` 1 and `reach` 0
+  ([FORMULA-LANGUAGE.md](FORMULA-LANGUAGE.md#solid)). It renders
   in mode D ("Use as solid"; see *Mode D*). The position is `#pixel` and
   `#pixelz`, the estimate `#index` in `final:`. `fn prepare(p)` computes
   values once per picture (UF's `global:`), read as `p.name` -- the CPU
@@ -2331,7 +2349,10 @@ chooses how it is marched (*A Rhai solid*, above). The walk around the
 program (`lang::wgsl::solid`) is the
 built-ins' shape, coloured by "Colouring solids" from the state: the
 closest approach of `z` over the first `colour_depth` iterations (the
-trap), its `dr` (the level), its `address` field if it has one.
+trap), its `dr` (the level), its `address` field if it has one, and its
+`color` field, a palette position of the solid's own: the `ifs_address`
+colouring shows it at `source` 1 ("First transform color"), with `reach` 0
+to light the whole surface.
 After them come what its `prepare` computes, run on the CPU each frame
 (`custom::globals`, its parameters read from slot 7). Its function
 parameters' choices follow its own parameters, as a formula's do.

@@ -682,6 +682,9 @@ reseeding on it would make every model unusable.
 
 ## Colourings written in Rhai
 
+The language itself -- types, operators, functions, and a complete model
+and coloring to start from -- is in [FORMULA-LANGUAGE.md](FORMULA-LANGUAGE.md).
+
 A colouring may be a Rhai script ([rhai-plugins.md](../archive/projects/rhai-plugins.md),
 P4): `fn cell_color(cell, p, ctx)`, a cell's sample to a colour and its
 coverage, compiled by the formula language
@@ -753,7 +756,9 @@ any model the built-ins are, each of the 31 with a twin.
   the state (`.x` ... `.w`); `read(dx, dy)` a neighbour's, the offset in
   whole cells through the config's boundary; `p` its `PARAMS`; `ctx.dt`,
   `ctx.step` (the step index, an int: whole at any step, as the
-  framework's), `ctx.cell`, `ctx.width`, `ctx.height`, `ctx.seed_lo` and
+  framework's), `ctx.cell` (its column and row as a complex, whole
+  numbers; cell (0, 0) is the picture's top left and y grows downward,
+  where an escape-time picture's grows upward), `ctx.width`, `ctx.height`, `ctx.seed_lo` and
   `ctx.seed_hi`, `ctx.layer` (which salts the layer's draws: with `pcg`,
   a draw at another cell is `sim_rand` there), and `ctx.field_min`,
   `ctx.field_max`: the field's range of `.x` a step ago, which the

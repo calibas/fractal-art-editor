@@ -387,6 +387,7 @@ impl ScriptHost {
         // to the last keyframe, which isn't known until the script ends.
         let script_name = state.meta.name.clone();
         let anim = state.anim.clone();
+        state.warnings.extend(super::check::parameters(base, &config));
         let animation = anim.build(&config, &script_name, &mut state.warnings);
         Ok(ScriptOutcome {
             config,

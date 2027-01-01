@@ -9,20 +9,29 @@ See the [online version in your browser](https://fractalsforall.com/editor/) (li
 
 See the [Releases](https://github.com/calibas/fractal-art-editor/releases) page for the latest version.
 
-- [Download 0.6 Beta](https://github.com/calibas/fractal-art-editor/releases/tag/v0.6.0)
+- [Download 0.7.0](https://github.com/calibas/fractal-art-editor/releases/tag/v0.7.0)
 
 ### Building
-Download or clone this reposity, [install Rust](https://rust-lang.org/tools/install/) and then run:
+Download or clone this repository, [install Rust](https://rust-lang.org/tools/install/) and then run:
 ```
 cargo run --release
 ```
 
 ### Linux
-A couple other packages are required to build on Linux (pkg-manager & libasound2-dev). You can install them on Ubuntu by running:
+A couple other packages are required to build on Linux (pkg-config & libasound2-dev). You can install them on Ubuntu by running:
 ```
-apt install pkg-manager
+apt install pkg-config
 apt install libasound2-dev
 ```
+
+### Command line
+The same program renders without opening a window. Scripts in [Rhai](https://rhai.rs/) make fractals, and `export` draws them:
+```
+cargo run --release -- generate --script assets/scripts/generators/mandala.rhai --seed 7 -o mandala.fae
+cargo run --release -- export -i mandala.fae -o mandala.png -w 1920 -H 1080
+cargo run --release -- solid-samples -i solid.fae --points points.txt
+```
+See the [scripting guide](./docs/main/SCRIPTING-GUIDE.md), the [formula language](./docs/main/FORMULA-LANGUAGE.md), [every flag](./docs/main/EXPORT.md#cli), and [running without a graphics card](./docs/main/HEADLESS.md).
 
 ## Learn
 

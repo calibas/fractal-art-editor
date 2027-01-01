@@ -44,6 +44,7 @@
 //! pixel.
 
 use super::*;
+use ::rhai::ASTNode;
 
 /// What a vector is: a 3D vector, or a quaternion (its scalar part
 /// first).
@@ -362,12 +363,48 @@ impl Lowerer<'_> {
         }
     }
 
-    /// A value, a vector or a number as it is.
+    /// A helper's arguments as its parameters bind, each whether its body
+    /// writes the parameter ([`Self::writes_param`]).
+    pub(super) fn helper_args(&mut self, def: &ScriptFuncDef, args: &[Expr], scope: &mut Scope) -> R<Vec<Binding>> {
+        let mut out = Vec::new();
+        for (i, a) in args.iter().enumerate() {
+            let written = def.params.get(i).is_some_and(|n| self.writes_param(&def.body, n));
+            out.push(self.helper_arg(a, written, scope)?);
+        }
+        Ok(out)
+    }
+
+    /// Whether a helper's body writes its parameter `name`: an assignment
+    /// to it or a part of it, or a helper called on it as a method, which
+    /// may write its `this`.
+    fn writes_param(&self, body: &StmtBlock, name: &str) -> bool {
+        fn root(e: &Expr) -> Option<&str> {
+            match e {
+                Expr::Variable(v, ..) => Some(v.1.as_str()),
+                Expr::Dot(b, ..) | Expr::Index(b, ..) => root(&b.lhs),
+                _ => None,
+            }
+        }
+        let mut found = false;
+        for st in body.statements() {
+            st.walk(&mut Vec::new(), &mut |path| {
+                found |= match path.last() {
+                    Some(ASTNode::Stmt(Stmt::Assignment(x))) => root(&x.1.lhs) == Some(name),
+                    Some(ASTNode::Expr(e @ Expr::Dot(b, ..))) => root(&b.lhs) == Some(name) && self.helper_method(e),
+                    _ => false,
+                };
+                !found
+            });
+        }
+        found
+    }
+
     /// A helper's argument as its parameter binds: a value, a vector, the
     /// entry's parameters or context passed whole, or an array -- the
     /// helper's own copy, as Rhai and WGSL pass one, by value; where no
     /// statement may go (and so no write), the caller's read in place.
-    pub(super) fn helper_arg(&mut self, e: &Expr, scope: &mut Scope) -> R<Binding> {
+    /// A number or a vector the helper writes is its own copy too.
+    fn helper_arg(&mut self, e: &Expr, written: bool, scope: &mut Scope) -> R<Binding> {
         if let Some(b) = super::passed_whole(e, scope) {
             return Ok(b);
         }
@@ -389,7 +426,7 @@ impl Lowerer<'_> {
                 // example's path tracer took 15 s to compile. Rhai
                 // evaluates an argument once, so this is its meaning too
                 // (a `rand()` in one was drawn at every read).
-                None if !self.pure && !trivial(&a) => {
+                None if !self.pure && (written || !trivial(&a)) => {
                     let span = self.pos.span(e.position());
                     let ty = self.ty_of(&a);
                     let t = self.local("arg", ty);
@@ -399,7 +436,7 @@ impl Lowerer<'_> {
                 None => Binding::Value(a),
             },
             // A vector's parts likewise, each into a local of its own.
-            Val::V(v) if !self.pure && v.parts.iter().any(|x| !trivial(x)) => {
+            Val::V(v) if !self.pure && (written || v.parts.iter().any(|x| !trivial(x))) => {
                 let span = self.pos.span(e.position());
                 let mut names = Vec::new();
                 for (axis, part) in v.kind.axes().iter().zip(v.parts) {
@@ -413,6 +450,7 @@ impl Lowerer<'_> {
         })
     }
 
+    /// A value, a vector or a number as it is.
     pub(super) fn arg(&mut self, e: &Expr, scope: &mut Scope) -> R<Val> {
         if self.is_vec(e, scope) {
             Ok(Val::V(self.vexpr(e, scope)?))
@@ -518,10 +556,7 @@ impl Lowerer<'_> {
             if matches!(n, "start" | "step" | "escaped" | "distance" | "finish" | "prepare" | "init" | "variation" | "variation3") {
                 return self.err(p, format!("`{n}` is the entry's own, not a helper to call"));
             }
-            let mut vals = Vec::new();
-            for a in f.args.iter() {
-                vals.push(self.helper_arg(a, scope)?);
-            }
+            let vals = self.helper_args(&def, &f.args, scope)?;
             if def.params.len() != vals.len() {
                 return self.err(p, format!("`{n}` takes {}", def.params.len()));
             }

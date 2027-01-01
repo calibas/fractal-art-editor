@@ -935,6 +935,12 @@ const CTX_FIELDS: &[(&str, &str)] = &[
     ("crease_reach", "crease_reach"),
 ];
 
+/// Every field a formula's or a colouring's context has, by its Rhai name.
+#[cfg(test)]
+pub(super) fn context_fields() -> impl Iterator<Item = &'static str> {
+    ["julia", "angle"].into_iter().chain(CTX_FIELDS.iter().map(|(_, r)| *r))
+}
+
 // ---- positions --------------------------------------------------------
 
 struct Positions {
@@ -4224,10 +4230,11 @@ impl<'s> Lowerer<'s> {
         match e {
             Expr::Variable(v, _, p) => match scope.get(v.1.as_str()) {
                 Some(Binding::Local(n)) => Ok(mk(ExprKind::Name(n.clone()), span)),
-                // A helper's argument, substituted where it is read
-                // (engine-work-plan.md, C5).
+                // A helper's argument, substituted where it is read: only
+                // where no statement may go, elsewhere one a helper writes
+                // is its own copy (`helper_arg`).
                 Some(Binding::Value(_) | Binding::VecValue(_)) if scope.which == Fn3::Helper => {
-                    self.err(*p, format!("`{}` is a helper's parameter, which is read only: copy it into a variable to change it (`let y = {};`)", v.1, v.1))
+                    self.err(*p, format!("`{}` is a helper's parameter, and this helper is called where a value alone may go (`escaped` is one test), so it sets nothing: work the value out in `step`", v.1))
                 }
                 // `s = helper(s, p)` and the like: the state is set field
                 // by field, and no helper gives a map
@@ -4870,10 +4877,7 @@ impl<'s> Lowerer<'s> {
                 return self.err(p, format!("`{name}` is the formula's own, not a helper to call"));
             }
             // A vector argument binds as one (B1).
-            let mut vals = Vec::new();
-            for a in f.args.iter() {
-                vals.push(self.helper_arg(a, scope)?);
-            }
+            let vals = self.helper_args(&def, &f.args, scope)?;
             if def.params.len() != vals.len() {
                 return self.err(p, format!("`{name}` takes {}", def.params.len()));
             }
@@ -5825,23 +5829,42 @@ fn escaped(s, p) {
         }
     }
 
-    /// A helper's parameters are read only (engine-work-plan.md, C5): an
-    /// assignment to one is refused, saying how to write it; a copy in a
-    /// variable is the helper's own, the caller's value untouched.
+    /// **A helper's parameters are its own copies**, as Rhai passes them: it
+    /// may set one -- a field of the state, a local, a literal, a vector's
+    /// part, one it calls a method on -- and the caller's value is
+    /// untouched. Until 2026-12-31 only an argument that was more than a
+    /// name or a literal could be set, the rest refused.
     #[test]
-    fn a_helpers_parameters_are_read_only() {
-        let src = "fn bump(x) { x = x + 1.0; x * 2.0 }\n\
-                   fn start(pixel, p) { #{ z: complex(0.0, 0.0), k: 3.0 } }\n\
-                   fn step(s, p) { let b = bump(s.k); s.z = complex(b, s.k); s }\n";
-        let d = program(src).err().expect("refused");
-        assert!(
-            d.iter().any(|x| x.message.contains("`x` is a helper's parameter, which is read only")),
-            "{:?}",
-            d.iter().map(|x| &x.message).collect::<Vec<_>>()
-        );
-        let p = rh(&src.replace("fn bump(x) { x = x + 1.0; x * 2.0 }", "fn bump(x) { let y = x; y = y + 1.0; y * 2.0 }"));
-        let z = run(&p, &ParamValues::defaults(&p), None, &Env::at(C64::ZERO, 1)).z;
-        assert_eq!((z.re, z.im), (8.0, 3.0), "bump(3) is 8, and k stays 3");
+    fn a_helper_may_set_its_parameters_and_the_callers_stay() {
+        for (helper, call) in [
+            ("fn bump(x) { x = x + 1.0; x * 2.0 }", "bump(s.k)"),
+            ("fn bump(x) { x += 1.0; x * 2.0 }", "bump(k)"),
+            ("fn bump(x) { x += 1.0; x * 2.0 }", "bump(3.0)"),
+            ("fn bump(x) { if x > 2.0 { x += 1.0; } x * 2.0 }", "bump(k)"),
+            ("fn bump(x) { if x < 2.0 { return 0.0; } x += 1.0; x * 2.0 }", "bump(k)"),
+            ("fn up() { this += 1.0; } fn bump(x) { x.up(); x * 2.0 }", "bump(k)"),
+            ("fn bump(v) { v.x += 1.0; v.x * 2.0 }", "bump(v)"),
+            ("fn bump(v) { v = v + vec3(1.0, 0.0, 0.0); v.x * 2.0 }", "bump(v)"),
+        ] {
+            let src = format!(
+                "{helper}\n\
+                 fn start(pixel, p) {{ #{{ z: complex(0.0, 0.0), k: 3.0 }} }}\n\
+                 fn step(s, p) {{ let k = s.k; let v = vec3(k, 0.0, 0.0); let b = {call}; s.z = complex(b, (k + v.x + s.k) / 3.0); s }}\n"
+            );
+            let p = rh(&src);
+            let z = run(&p, &ParamValues::defaults(&p), None, &Env::at(C64::ZERO, 1)).z;
+            assert_eq!((z.re, z.im), (8.0, 3.0), "{helper} / {call}: bump(3) is 8, and the caller's stay 3");
+        }
+        // `escaped` is one test, with nowhere for a statement to go.
+        let d = program(
+            "fn bump(x) { x = x + 1.0; x }\n\
+             fn start(pixel, p) { #{ z: pixel, k: 3.0 } }\nfn step(s, p) { s }\n\
+             fn escaped(s, p) { bump(s.k) > 2.0 }\n",
+        )
+        .err()
+        .expect("refused");
+        assert!(!d.is_empty());
+        eprintln!("{:?}", d.iter().map(|x| &x.message).collect::<Vec<_>>());
     }
 
     /// **A helper may take the state whole** (engine-work-plan.md, C1): it

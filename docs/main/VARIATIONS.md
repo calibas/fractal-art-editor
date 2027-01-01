@@ -540,7 +540,7 @@ function takes the point, and the ids when it has parameters (as
   pass (`lens_menu` leaves such a variation out), nor inside a formula
   (`vary` refuses it). A transformation's parameters and derived values
   share its transform's block (`MAX_VARIATION_PARAM_SLOTS`), not the
-  formulas' 64 floats.
+  formulas' 256 floats.
 - **The flame carries the source** (`Flame::custom_variations`, skip if
   empty; `ConfigPath::FlameCustomVariations`, one undo step), so a saved
   flame renders anywhere. `custom::ensure` registers a flame's sources

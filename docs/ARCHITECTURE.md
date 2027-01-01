@@ -542,6 +542,8 @@ Detail: [TESTING-GUIDE.md](TESTING-GUIDE.md).
 | [SIMULATION.md](main/SIMULATION.md), [SIMULATION-CATALOG.md](main/SIMULATION-CATALOG.md) | the simulation engine and its models |
 | [FOCUSED-RENDERING.md](main/FOCUSED-RENDERING.md) | deep-zoom targeting for flames |
 | [SCRIPTING.md](main/SCRIPTING.md), [SCRIPTING-GUIDE.md](main/SCRIPTING-GUIDE.md) | the Rhai API and the language guide |
+| [FORMULA-LANGUAGE.md](main/FORMULA-LANGUAGE.md) | the formula language: writing a formula, coloring, solid, field, variation, effect or simulation |
+| [HEADLESS.md](main/HEADLESS.md) | the command line on a machine without a graphics card |
 | [PALETTE_LIBRARY.md](main/PALETTE_LIBRARY.md) | palette packs and the library panel |
 | [FRACTAL-BROWSER.md](main/FRACTAL-BROWSER.md) | the Fractal Browser |
 | [ONLINE.md](main/ONLINE.md) | the online API, sync and downloads |

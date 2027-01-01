@@ -133,6 +133,12 @@ impl AnimBuilder {
                 ));
                 continue;
             }
+            // A parameter nothing has: a misspelling, whose track moves
+            // nothing. Said, not refused: a script may key a parameter
+            // before it picks what owns it.
+            if let Some(has) = ConfigPath::from_string_key(&draft.target).and_then(|p| super::check::missing(config, &p)) {
+                warnings.push(format!("the track `{}` names a parameter the picture does not have, so it moves nothing ({has})", draft.target));
+            }
             let mut keys = draft.keys.clone();
             // The player walks keyframes in order; a script is free to
             // add them in any. Stable so equal times keep script order.

@@ -5221,3 +5221,39 @@ fn rhai_fields_field_colourings_and_solids_by_source() {
     let err = run(&format!("script(\"Wrong\", \"generator\");\nescape.formula(\"mandelbrot\");\nescape.custom_coloring({});\n", rhai_literal(shade)), 1).unwrap_err();
     assert!(err.message.contains("colors a field"), "{}", err.message);
 }
+
+/// **A parameter nothing has, or a whole number given a fraction, is
+/// said** (output of the documentation review, 2026-12-31): a keyframe on
+/// a misspelling and a simulation's unknown parameter did nothing, and an
+/// int took 5.5, without a word. What the picture has is not warned of.
+#[test]
+fn a_parameter_that_cannot_be_what_was_asked_is_warned_about() {
+    let host = ScriptHost::new();
+    let warnings = |body: &str| {
+        let source = format!("script(\"T\", \"generator\");\n{body}");
+        host.run(&source, &FractalConfig::default(), 1, HashMap::new()).unwrap_or_else(|e| panic!("{body}: {}", e.message)).warnings
+    };
+    for (body, says) in [
+        (r#"escape.formula("phoenix"); anim.key("Escape.FormulaParam.nosuch", 0.0, 1.0);"#, "`Escape.FormulaParam.nosuch` names a parameter the picture does not have"),
+        (r#"sim.model("gray_scott"); anim.key("Sim.ModelParam.fede", 0.0, 1.0);"#, "names a parameter the picture does not have"),
+        (r#"let t = flame.add_transform(); t.add_variation("julian", 1.0); t.key("julian.powr", 0.0, 1.0);"#, "names a parameter the picture does not have"),
+        (r#"let t = flame.add_transform(); t.key("julian.power", 0.0, 1.0);"#, "the transform has no variation `julian`"),
+        (r#"sim.model("gray_scott"); sim.param("fede", 0.05);"#, "`gray_scott` has no parameter `fede`"),
+        (r#"let t = flame.add_transform(); t.add_variation("julian", 1.0); t.set_variation_param("julian", "power", 2.5);"#, "`power` (transform 0: julian) is a whole number, and the script set it to 2.5"),
+        (r#"config.set("escape.cam_yawn", 1.0);"#, "changed nothing"),
+    ] {
+        let w = warnings(body);
+        assert!(w.iter().any(|w| w.contains(says)), "{body}: {w:?}");
+    }
+    for body in [
+        r#"escape.custom_formula(`const PARAMS = #{ seed: complex(0.5, 0.0) };
+            fn start(pixel, p) { #{ z: pixel } }
+            fn step(s, p) { s.z = s.z * s.z + p.seed; s }`);
+           escape.param("seed.angle", 45.0);
+           anim.key("Escape.FormulaParam.seed.r", 1.0, 1.0); anim.key("Escape.FormulaParam.seed.re", 1.0, 1.0);"#,
+        r#"sim.model("gray_scott"); sim.param("feed", 0.05); anim.key("Sim.ModelParam.feed", 1.0, 0.03);"#,
+        r#"let t = flame.add_transform(); t.add_variation("julian", 1.0); t.set_variation_param("julian", "power", 3); t.key("julian.power", 1.0, 1.0);"#,
+    ] {
+        assert_eq!(warnings(body), Vec::<String>::new(), "{body}");
+    }
+}

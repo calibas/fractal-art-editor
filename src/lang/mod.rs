@@ -25,6 +25,8 @@ pub mod ir;
 pub mod lexer;
 #[cfg(test)]
 mod meta_agreement;
+#[cfg(test)]
+mod reference_page;
 pub mod modifiers;
 pub mod parser;
 pub mod periodic;

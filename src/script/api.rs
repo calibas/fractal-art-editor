@@ -1514,7 +1514,7 @@ fn custom_variation_params(source: &str) -> Result<(String, Vec<crate::params::P
 
 /// A variation's parameter definitions: the registry's, or a variation
 /// the flame carries, compiled.
-fn variation_defs(cfg: &FractalConfig, var: &str) -> Result<Vec<crate::params::ParamDef>, Box<EvalAltResult>> {
+pub(super) fn variation_defs(cfg: &FractalConfig, var: &str) -> Result<Vec<crate::params::ParamDef>, Box<EvalAltResult>> {
     // The registry's guard released before a carried source compiles,
     // which reads the registry again.
     let built_in: Option<Vec<crate::params::ParamDef>> = crate::variations::global_registry().get(var).map(|info| info.parameters.clone());
