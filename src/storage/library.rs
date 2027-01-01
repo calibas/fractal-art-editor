@@ -540,7 +540,8 @@ pub struct Checked {
     pub errors: Vec<Problem>,
     /// What compiles but may not mean what it says: operators mixed
     /// without parentheses whose Rhai precedence is not C's
-    /// (`lang::rhai::operator_mixes`). Never a reason to refuse.
+    /// (`lang::rhai::operator_mixes`), a loop past the cap on its turns
+    /// (`lang::long_loops`). Never a reason to refuse.
     pub warnings: Vec<Problem>,
     pub parameters: Vec<serde_json::Value>,
     /// An effect's stage, `density` or `color` ([`effect_category`]),
@@ -721,10 +722,98 @@ fn compile_json_with(kind: &str, source: &str, scripts: Option<ScriptCheck>) -> 
     check_with(source, expected, scripts, true).to_json().to_string()
 }
 
+/// What the formula language compiles a kind as; `None` for a script of
+/// the scene's, a library and a UF file.
+fn compiled_as(kind: Kind) -> Option<crate::lang::EntryKind> {
+    use crate::lang::EntryKind;
+    Some(match kind {
+        Kind::Formula => EntryKind::Formula,
+        Kind::Coloring => EntryKind::Coloring,
+        Kind::Variation => EntryKind::Transform,
+        Kind::Solid => EntryKind::Solid,
+        Kind::Effect => EntryKind::Effect,
+        Kind::SimColoring => EntryKind::SimColoring,
+        Kind::SimModel => EntryKind::SimModel,
+        Kind::Field => EntryKind::Field,
+        Kind::FieldColoring => EntryKind::FieldColoring,
+        _ => return None,
+    })
+}
+
+/// A source's program, in the kind it is compiled as.
+fn program_of(entry: crate::lang::EntryKind, source: &str) -> Result<crate::lang::ir::Program, Vec<crate::lang::Diag>> {
+    let src = crate::config::escape::CustomSource {
+        dialect: crate::config::escape::CustomDialect::Rhai,
+        entry: String::new(),
+        source: source.to_string(),
+        variations: Vec::new(),
+    };
+    crate::escape::custom::check_entry(entry, &src)
+}
+
+/// The loops of a source that ask for more turns than a loop gets
+/// (`lang::long_loops`): `program`'s, and those of the other functions of
+/// a simulation model and of a multi-pass effect, each a program of its
+/// own.
+fn long_loops(entry: crate::lang::EntryKind, source: &str, program: &crate::lang::ir::Program) -> Vec<Problem> {
+    use crate::lang::{rhai, EntryKind};
+    let mut found = program.warnings.clone();
+    let mut more = |p: Result<crate::lang::ir::Program, Vec<crate::lang::Diag>>| {
+        for d in p.map(|p| p.warnings).unwrap_or_default() {
+            if !found.iter().any(|f| f.span == d.span) {
+                found.push(d);
+            }
+        }
+    };
+    match entry {
+        EntryKind::SimModel => {
+            let steps = (1..rhai::sim_model_passes(source)).map(rhai::SimFn::Step);
+            let agents = (0..rhai::sim_agent_passes(source)).map(rhai::SimFn::Agent);
+            for f in [rhai::SimFn::Seed, rhai::SimFn::AgentSeed].into_iter().chain(steps).chain(agents) {
+                if rhai::has_function(source, &f.function()) {
+                    more(rhai::sim_model(source, f));
+                }
+            }
+        }
+        EntryKind::Effect => {
+            let passes = rhai::info_json(source, "passes");
+            let runs = passes.as_ref().and_then(|p| p.as_array()).into_iter().flatten().filter_map(|p| p.get("run")?.as_str());
+            for name in runs.filter(|n| *n != "effect") {
+                more(rhai::effect_pass(source, name));
+            }
+        }
+        _ => {}
+    }
+    found.iter().map(|d| Problem::at(source, d, "lint")).collect()
+}
+
+/// What the Rhai a config carries will not do as it is written (its
+/// [`long_loops`]), named by its title: said by `generate` and `export`,
+/// where no editor shows the warnings of [`check`]. `base` is the config a
+/// script started from, whose sources are not the script's.
+pub fn config_warnings(config: &crate::config::FractalConfig, base: Option<&crate::config::FractalConfig>) -> Vec<String> {
+    use crate::curated::trust;
+    let mut sources = trust::sources_in_config(config);
+    if sources.is_empty() {
+        return Vec::new();
+    }
+    let held = base.map(trust::sources_in_config).unwrap_or_default();
+    sources.retain(|s| !held.contains(s));
+    let mut out = Vec::new();
+    for s in &sources {
+        let Some(entry) = compiled_as(rhai_kind(s)) else { continue };
+        let Ok(program) = program_of(entry, s) else { continue };
+        out.extend(long_loops(entry, s, &program).iter().map(|p| match p.line {
+            Some(line) => format!("`{}`, line {line}: {}", program.name, p.message),
+            None => format!("`{}`: {}", program.name, p.message),
+        }));
+    }
+    out
+}
+
 /// [`check`], with the CPU scripts' half given or not ([`ScriptCheck`]),
 /// and the parameters read or not.
 pub fn check_with(source: &str, expected: Option<Kind>, scripts: Option<ScriptCheck>, with_params: bool) -> Checked {
-    use crate::lang::EntryKind;
     let read = rhai_kind(source);
     let kind = expected.unwrap_or(read);
     let mut errors = Vec::new();
@@ -745,15 +834,7 @@ pub fn check_with(source: &str, expected: Option<Kind>, scripts: Option<ScriptCh
         return refuse(kind, title, format!("this source is a {} by its functions, not a {}", wire(read), wire(kind)));
     }
     let entry = match kind {
-        Kind::Formula => Some(EntryKind::Formula),
-        Kind::Coloring => Some(EntryKind::Coloring),
-        Kind::Variation => Some(EntryKind::Transform),
-        Kind::Solid => Some(EntryKind::Solid),
-        Kind::Effect => Some(EntryKind::Effect),
-        Kind::SimColoring => Some(EntryKind::SimColoring),
-        Kind::SimModel => Some(EntryKind::SimModel),
-        Kind::Field => Some(EntryKind::Field),
-        Kind::FieldColoring => Some(EntryKind::FieldColoring),
+        Kind::Formula | Kind::Coloring | Kind::Variation | Kind::Solid | Kind::Effect | Kind::SimColoring | Kind::SimModel | Kind::Field | Kind::FieldColoring => compiled_as(kind),
         Kind::Generator | Kind::Modifier | Kind::Track | Kind::ScriptLibrary => None,
         Kind::UfFormulas | Kind::UfColorings | Kind::Fractint | Kind::Unknown => {
             return refuse(
@@ -763,18 +844,14 @@ pub fn check_with(source: &str, expected: Option<Kind>, scripts: Option<ScriptCh
             );
         }
     };
+    let mut warnings: Vec<Problem> = crate::lang::rhai::operator_mixes(source).iter().map(|d| Problem::at(source, d, "lint")).collect();
     if let Some(entry) = entry {
-        let src = crate::config::escape::CustomSource {
-            dialect: crate::config::escape::CustomDialect::Rhai,
-            entry: String::new(),
-            source: source.to_string(),
-            variations: Vec::new(),
-        };
-        match crate::escape::custom::check_entry(entry, &src) {
+        match program_of(entry, source) {
             Err(diags) => {
                 errors.extend(diags.iter().filter(|d| d.severity == crate::lang::Severity::Error).map(|d| Problem::at(source, d, "check")));
             }
             Ok(program) => {
+                warnings.extend(long_loops(entry, source, &program));
                 title = Some(program.name.clone());
                 let built: Result<(), String> = match kind {
                     // A colouring that sets no index draws nothing.
@@ -836,7 +913,6 @@ pub fn check_with(source: &str, expected: Option<Kind>, scripts: Option<ScriptCh
     if title.is_none() {
         title = script_meta::read(source).ok().and_then(|m| m.title).map(|t| t.resolve_in(&crate::i18n::current_locale())).filter(|t| !t.is_empty());
     }
-    let warnings = crate::lang::rhai::operator_mixes(source).iter().map(|d| Problem::at(source, d, "lint")).collect();
     Checked { kind, title, errors, warnings, parameters, category, meta }
 }
 
@@ -917,6 +993,45 @@ fn step(s, p) {
         let clean = src.replace("s.h + 7 ^ 5", "s.h + (7 ^ 5)");
         let report: serde_json::Value = serde_json::from_str(&compile_json_gpu("formula", &clean)).expect("json");
         assert_eq!(report["warnings"].as_array().map(Vec::len), Some(0), "{report}");
+    }
+
+    /// **A loop past the cap is a warning too**, in the report and for a
+    /// config that carries the source, in every function of a kind with
+    /// several.
+    #[test]
+    fn a_loop_past_the_cap_is_a_warning() {
+        let src = "const INFO = #{ title: \"Sum\" };
+fn start(pixel, p) { #{ z: pixel } }
+fn step(s, p) {
+    for i in 0..12000 { s.z += 0.001; }
+    s
+}
+";
+        let c = check_only(src, None);
+        assert!(c.errors.is_empty(), "{:?}", c.errors);
+        assert_eq!(c.warnings.len(), 1, "{:?}", c.warnings);
+        assert_eq!((c.warnings[0].line, c.warnings[0].stage), (Some(4), "lint"));
+        let mut config = crate::config::FractalConfig::default();
+        config.escape.custom_formula = Some(crate::config::escape::CustomSource {
+            dialect: crate::config::escape::CustomDialect::Rhai,
+            entry: "s".into(),
+            source: src.into(),
+            variations: Vec::new(),
+        });
+        let said = config_warnings(&config, None);
+        assert!(said.len() == 1 && said[0].starts_with("`Sum`, line 4: this loop is written to run 12000 times"), "{said:?}");
+        assert!(config_warnings(&config, Some(&config)).is_empty(), "the base's are not the script's");
+
+        let model = "fn cell_step(c, p, ctx) { c }
+fn cell_step2(c, p, ctx) {
+    let t = 0.0;
+    for i in 0..5000 { t += 0.001; }
+    vec4(t, c.y, c.z, c.w)
+}
+";
+        let c = check_only(model, None);
+        assert!(c.errors.is_empty(), "{:?}", c.errors);
+        assert_eq!(c.warnings.iter().map(|w| w.line).collect::<Vec<_>>(), [Some(4)], "{:?}", c.warnings);
     }
 
     /// The shipped entries are all there, each read: the script starters

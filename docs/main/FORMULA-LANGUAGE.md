@@ -163,7 +163,13 @@ Functions of one kind only:
   for one with `break`, `continue` or an early `return`: it says so, and
   the formula still draws at ordinary zooms.
 - `if` is a value too: `let x = if a { 1.0 } else { 2.0 };`.
-- A `while` is stopped after 4,096 passes.
+- **A loop stops after 4,096 turns**, whichever of these it is, and
+  carries on with what follows it: `for i in 0..12000` adds up 4,096
+  terms. The limit keeps a formula from hanging the graphics card. Each
+  loop counts its own turns, so go further with one inside another:
+  `for b in 0..12 { for i in b * 1000..(b + 1) * 1000 { ... } }`. A
+  range known to be longer, by its numbers or by a parameter's `max`, is
+  warned about in the Rhai Editor, by `generate` and by `export`.
 - One expression may be 2,048 levels deep; each link of a chain such as
   `a + b + c` is one. (A scene script's limit is 512.) Past it, build the
   value up in steps: `let t = a + b; t += c;`.

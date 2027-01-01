@@ -57,12 +57,12 @@ fn code_of(source: &str) -> Code {
 /// `{dialect: "rhai", entry, source}`, wherever it sits -- a flame's,
 /// a subflame's, an escape config's, a simulation layer's, an effect's,
 /// and the variations each one carries).
-fn walk(v: &Value, out: &mut Vec<Code>) {
+fn walk(v: &Value, out: &mut Vec<String>) {
     match v {
         Value::Object(o) => {
             if o.get("dialect").and_then(Value::as_str) == Some("rhai") && o.get("entry").is_some() {
                 if let Some(source) = o.get("source").and_then(Value::as_str) {
-                    out.push(code_of(source));
+                    out.push(source.to_string());
                 }
             }
             for child in o.values() {
@@ -80,17 +80,25 @@ fn dedup(mut code: Vec<Code>) -> Vec<Code> {
     code
 }
 
-/// The code a config carries: all it holds, not only what a save writes
-/// (`config::mode::lean`) -- a file from before that, or the session's
-/// stash, can carry code for an engine not shown, which a switch to it
-/// runs.
-pub fn in_config(config: &FractalConfig) -> Vec<Code> {
+/// The Rhai sources a config carries, as [`in_config`] reads them, each
+/// once.
+pub fn sources_in_config(config: &FractalConfig) -> Vec<String> {
     let mut out = Vec::new();
     if let Ok(mut v) = config.canonical_value() {
         config.unread.restore(&mut v);
         walk(&v, &mut out);
     }
-    dedup(out)
+    let mut seen = HashSet::new();
+    out.retain(|s| seen.insert(s.clone()));
+    out
+}
+
+/// The code a config carries: all it holds, not only what a save writes
+/// (`config::mode::lean`) -- a file from before that, or the session's
+/// stash, can carry code for an engine not shown, which a switch to it
+/// runs.
+pub fn in_config(config: &FractalConfig) -> Vec<Code> {
+    dedup(sources_in_config(config).iter().map(|s| code_of(s)).collect())
 }
 
 /// The code an animation carries: its script tracks, and its base

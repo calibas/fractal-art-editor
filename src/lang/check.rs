@@ -37,8 +37,11 @@ pub const SIM_MODEL_PARAM_SLOTS: usize = 124;
 /// `fdata` (64 vec4s), which nothing else of a custom formula's uses. A
 /// colouring's share its parameter block, [`PARAM_SLOTS`] in all.
 pub const FDATA_FLOATS: usize = 256;
-/// The most times one `while` or `repeat` runs per evaluation; past it
-/// the loop ends, so no formula can hang the GPU.
+/// The most times one loop -- a Rhai `for`, `while`, `loop` or `do`, UF's
+/// `while` and `repeat` -- runs each time it is reached; past it the loop
+/// ends, so no formula can hang the GPU. Each counts its own, so nested
+/// loops go further. One seen to ask for more is warned of
+/// ([`super::long_loops`]).
 pub const LOOP_CAP: u32 = 4096;
 /// The most floats one array may take: a global's must fit its block
 /// anyway, and a per-pixel one lives in each GPU thread's registers and
@@ -119,6 +122,7 @@ fn check_with(entry: &Entry, kind: EntryKind, dialect: Dialect, internal: bool, 
         lastsqr: None,
         settings: SETTINGS.with(|s| s.borrow().clone()),
         maxiter: 0,
+        counted: Vec::new(),
     };
     let program = c.run(entry);
     let failed = super::has_errors(&c.diags);
@@ -153,6 +157,8 @@ struct Checker {
     /// `#maxiter` in a size: the settings', else the entry's, else the
     /// panel's default.
     maxiter: u32,
+    /// The loops that count to a bound, for `long_loops`.
+    counted: Vec<super::long_loops::Counted>,
 }
 
 /// What a written parameter or predefined name copies.
@@ -306,7 +312,9 @@ impl Checker {
             carried: Vec::new(),
             creases,
             transform,
+            warnings: Vec::new(),
         };
+        program.warnings = super::long_loops::warnings(&program, &self.counted);
         // The creases read their own variables, the parameters and the
         // globals: they run apart from the orbit.
         let mut cf = Flow::default();
@@ -1559,10 +1567,11 @@ impl Checker {
                 let otherwise = otherwise.as_ref().map(|b| self.stmts(b)).unwrap_or_default();
                 out.push(IStmt::If { arms: iarms, otherwise });
             }
-            Stmt::While { cond, body, .. } => {
+            Stmt::While { cond, body, span } => {
                 let c = self.expr(cond).and_then(|v| self.to_bool(v, cond.span));
                 let body = self.stmts(body);
                 if let Some(cond) = c {
+                    self.counted.extend(super::long_loops::Counted::of(*span, &cond, &body));
                     out.push(IStmt::While { cond, body });
                 }
             }

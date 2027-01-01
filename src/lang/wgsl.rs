@@ -4715,10 +4715,10 @@ fn min_max_pair<'a>(first: &'a IStmt, second: &'a IStmt) -> Option<(VarId, &'a I
 }
 
 /// A `while` its counter bounds ([`counted_loop`]).
-struct CountedLoop<'a> {
-    counter: &'a IExpr,
-    bound: &'a IExpr,
-    inclusive: bool,
+pub(super) struct CountedLoop<'a> {
+    pub(super) counter: &'a IExpr,
+    pub(super) bound: &'a IExpr,
+    pub(super) inclusive: bool,
     /// The rest of the test, `&&`ed after the bound's.
     rest: Option<&'a IExpr>,
 }
@@ -4730,7 +4730,7 @@ struct CountedLoop<'a> {
 /// the capped form does with the cap folded into its bound
 /// (`min(b, i + LOOP_CAP)`, guarded at the int's top): the GPU's work
 /// is the loop's own, not a second counter's (D1's speed check).
-fn counted_loop<'a>(cond: &'a IExpr, body: &'a [IStmt]) -> Option<CountedLoop<'a>> {
+pub(super) fn counted_loop<'a>(cond: &'a IExpr, body: &'a [IStmt]) -> Option<CountedLoop<'a>> {
     use super::delta::writes_var;
     let (test, rest) = match &cond.kind {
         IExprKind::Binary(BinOp::And, a, b) => (&**a, Some(&**b)),

@@ -86,26 +86,32 @@ pub fn structural_params(p: &Program) -> Vec<ParamId> {
             _ => per_image(e),
         }
     }
-    // Optimistic, then each variable some assignment of which is not
-    // uniform is struck off, until none changes.
+    // Optimistic, then grown until nothing changes: a variable holds every
+    // parameter its assignments read, each once, and is struck off at the
+    // first that is not uniform. The lists themselves must settle, not only
+    // who is struck off (a parameter two variables away was missed); and
+    // kept with their repeats they doubled with every round a variable fed
+    // itself (`a = a + a`), gigabytes of them for 28 variables in a chain.
     let mut alias: Vec<Option<Vec<ParamId>>> = vec![Some(Vec::new()); p.vars.len()];
     loop {
-        let mut next: Vec<Option<Vec<ParamId>>> = vec![Some(Vec::new()); p.vars.len()];
+        let mut changed = false;
         for sec in sections {
             stmts(sec, &mut |s| {
-                if let IStmt::Assign(Place::Var(v), e) = s {
-                    let mut ps = Vec::new();
-                    let ok = uniform(e, &alias, &mut ps);
-                    match (&mut next[*v], ok) {
-                        (Some(acc), true) => acc.extend(ps),
-                        (slot, _) => *slot = None,
-                    }
+                let IStmt::Assign(Place::Var(v), e) = s else { return };
+                let Some(held) = &alias[*v] else { return };
+                let mut ps = held.clone();
+                let next = uniform(e, &alias, &mut ps).then(|| {
+                    ps.sort_unstable();
+                    ps.dedup();
+                    ps
+                });
+                if next != alias[*v] {
+                    alias[*v] = next;
+                    changed = true;
                 }
             });
         }
-        let settled = next.iter().zip(&alias).all(|(a, b)| a.is_some() == b.is_some());
-        alias = next;
-        if settled {
+        if !changed {
             break;
         }
     }
@@ -546,6 +552,31 @@ mod tests {
         for not in ["relax_re", "relax_im", "bailout"] {
             assert!(!names.contains(&not), "{not} in {names:?}");
         }
+    }
+
+    /// A chain of variables fed by one that doubles itself: the lists the
+    /// analysis keeps held every repeat, and doubled with it
+    /// (output/FAE_ISSUES_FROM_CARPETS.md: 750 MB at 24 variables, so 60
+    /// never ended). And a parameter is found however far it is carried.
+    #[test]
+    fn a_chain_of_variables_is_followed_to_its_end_and_stays_small() {
+        let n = 60;
+        let declared: String = (0..n).map(|i| format!("let v{i} = 0.0; ")).collect();
+        let carried: String = (1..n).map(|i| format!("v{} = v{i}; ", i - 1)).collect();
+        let src = format!(
+            "const PARAMS = #{{ k: #{{ value: 2.0, min: 0.0, max: 4.0 }}, other: 1.0 }};
+fn start(pixel, p) {{ #{{ z: pixel, c: pixel }} }}
+fn step(s, p) {{
+    let a = p.k; {declared}
+    for i in 0..4 {{ a = a + a; {carried} v{} = a; }}
+    s.z = s.z ** v0 + s.c * p.other;
+    s
+}}",
+            n - 1
+        );
+        let p = crate::lang::rhai::program(&src).unwrap();
+        let names: Vec<&str> = structural_params(&p).iter().map(|&i| p.params[i].name.as_str()).collect();
+        assert_eq!(names, ["k"]);
     }
 
     #[test]

@@ -388,6 +388,7 @@ impl ScriptHost {
         let script_name = state.meta.name.clone();
         let anim = state.anim.clone();
         state.warnings.extend(super::check::parameters(base, &config));
+        state.warnings.extend(crate::storage::library::config_warnings(&config, Some(base)));
         let animation = anim.build(&config, &script_name, &mut state.warnings);
         Ok(ScriptOutcome {
             config,

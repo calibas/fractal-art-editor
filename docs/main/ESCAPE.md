@@ -1763,7 +1763,8 @@ carries both entries' text.
 **The language.** Types `bool`, `int`, `float`, `complex`; an
 undeclared variable is complex. Conversion only widens; `/` never makes
 an int. `if / elseif / else / endif`, `while / endwhile`, `repeat /
-until` (each loop capped at 4096 passes on the GPU; a loop whose test
+until` (each loop capped at 4096 passes, `check::LOOP_CAP`, one known to
+ask for more warned of, `lang/long_loops.rs`; a loop whose test
 starts `i < b` -- a Rhai range `for`, or a `while` so written -- with
 the int `i` stepped by one as the body's last statement and nowhere
 else, and `b` a literal or a variable the body does not write, carries

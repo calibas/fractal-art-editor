@@ -205,8 +205,10 @@ pictures and simulations are the same each time.
 still writes its file and exits with 0, so a program that runs `generate`
 should look for them. Besides its own, `generate` warns of a setting whose name does
 not exist (`config.set("escape.cam_yawn", 1.0)`), a keyframe or a
-simulation parameter that nothing in the picture has, and a whole-number
-parameter given a fraction.
+simulation parameter that nothing in the picture has, a whole-number
+parameter given a fraction, and a loop in a formula the script carries
+that is longer than a loop may run
+([FORMULA-LANGUAGE.md](FORMULA-LANGUAGE.md#statements-and-helpers)).
 
 `--seed` wraps modulo 2⁶⁴ (so `--seed -1` is the last seed on the
 ring). A modifier without `--base` runs against the default config,

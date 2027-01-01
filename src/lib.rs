@@ -335,6 +335,9 @@ async fn export_async(input: &str, output: &str, width: Option<u32>, height: Opt
             failed.push(flame_name.clone());
             continue;
         }
+        for w in crate::storage::library::config_warnings(config, None) {
+            eprintln!("  Warning: {w}");
+        }
 
         // Use config dimensions or provided dimensions
         let (w, h) = (

@@ -173,7 +173,7 @@ impl Cost<'_> {
 }
 
 /// Every expression assigned to `v` in `stmts`, nested ones included.
-fn collect_assignments<'a>(stmts: &'a [IStmt], v: VarId, out: &mut Vec<&'a IExpr>) {
+pub(super) fn collect_assignments<'a>(stmts: &'a [IStmt], v: VarId, out: &mut Vec<&'a IExpr>) {
     for s in stmts {
         match s {
             IStmt::Assign(Place::Var(w), e) if *w == v => out.push(e),

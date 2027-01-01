@@ -23,6 +23,7 @@ pub mod hybrid;
 pub mod interp;
 pub mod ir;
 pub mod lexer;
+mod long_loops;
 #[cfg(test)]
 mod meta_agreement;
 #[cfg(test)]

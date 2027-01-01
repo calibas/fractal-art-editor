@@ -688,6 +688,10 @@ pub struct Program {
     /// `#pixel` the point in, and the point out once written. Empty for
     /// a formula or a colouring.
     pub transform: Vec<IStmt>,
+    /// What compiles but will not do what it says: a loop written to run
+    /// past the cap (`super::long_loops`). At the source's own places; a
+    /// hybrid's are in its generated text, so nothing shows those.
+    pub warnings: Vec<super::Diag>,
 }
 
 /// A variable the loop carries from one pass to the next besides z, as
