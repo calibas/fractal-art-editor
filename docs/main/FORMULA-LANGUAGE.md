@@ -295,8 +295,8 @@ this in the scene script, after it chooses the formula:
 
 - `config.set("exposure", 1.0);`
 
-At exposure 1, 1.0 is saved as 255 and 0.5 as 188, the screen's value for
-half the light. For a value `v` from a picture program or a web color,
+At exposure 1, 1.0 is saved as 255 and 0.5 as 186: the saved value is
+`v ** (1 / 2.2)`, a plain power, not the sRGB curve (188). For a value `v` from a picture program or a web color,
 use `v ** 2.2`. A simulation has exposure 1 already. `export --raw`
 writes the numbers `color` gave, before the exposure.
 
