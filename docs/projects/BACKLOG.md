@@ -340,6 +340,10 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 - **Script access**: `escape.formula` takes only `FORMULAS` (field and
   IFS refused, `script/api.rs`); no `escape.preset`; curated per-group
   functions later. [escape-sim-followups.md](../archive/projects/escape-sim-followups.md) §"D2".
+- **3D simulations, left for later**
+  ([simulation-3d.md](simulation-3d.md)): Dendrite 3D; cells packed into
+  fewer bits, for blocks past 33 million cells; ice that refracts; a stack
+  coloured by its step; a slice of a block as a texture.
 - **A simulation terrain has no surface texture.**
   [surface-textures.md](../archive/projects/surface-textures.md).
 - **Colour a simulation once, then resample the picture** (proposed

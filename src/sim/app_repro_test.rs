@@ -328,6 +328,13 @@ fn the_rhai_colourings_are_no_slower() {
 fn preset_config(m: &crate::sim::ModelDef, pre: Option<&crate::sim::SimPreset>, n: u32) -> SimConfig {
     let mut cfg = small_config();
     cfg.grid = SimGrid::new(n, n);
+    if let Some(v) = m.volume {
+        // A 3D model in a block of about as many cells, on its preset's
+        // lattice.
+        let side = (f64::from(n * n).cbrt().ceil() as u32).max(24) & !1;
+        cfg.grid = SimGrid::new3(side, side, side);
+        cfg.volume.lattice = pre.and_then(|p| p.volume).map_or(v.lattices[0], |v| v.lattice);
+    }
     cfg.model = m.name.to_string();
     cfg.dt = m.default_dt;
     if let Some(pre) = pre {
@@ -362,10 +369,14 @@ fn the_rhai_models_step_as_the_built_ins() {
     let run = |cfg: &SimConfig| {
         let mut r = SimRenderer::new(&device, cfg, N, N);
         r.seed(&device, &queue, cfg);
-        let first = { let _ = device.poll(PollType::Wait { submission_index: None, timeout: None }); read_rgba32f(&device, &queue, r.field_texture(), N, N) };
+        let field = |r: &SimRenderer| {
+            let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
+            let (w, h) = cfg.stored_grid();
+            read_rgba32f(&device, &queue, r.field_texture(), w, h)
+        };
+        let first = field(&r);
         r.run_steps(&device, &queue, cfg, STEPS);
-        let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
-        (first, read_rgba32f(&device, &queue, r.field_texture(), N, N))
+        (first, field(&r))
     };
     let mut failures = Vec::new();
     for (name, source) in crate::sim::custom::SHIPPED_MODELS {

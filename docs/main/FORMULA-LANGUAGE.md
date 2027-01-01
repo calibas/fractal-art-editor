@@ -154,6 +154,7 @@ Functions of one kind only:
 | Solid | `trap_point(v)` |
 | Simulation coloring | `palette(t)`, `read(dx, dy)`, `read_at(x, y)`, `pcg(n)` |
 | Simulation model | `read(dx, dy)`, `read_at(x, y)`, `rand(k)`, `pcg(n)`, `init_at(x, y)`, `drive()`, `outside(dx, dy)`, `param(k)`, `tap(i)`, `disc(i)`, `pyr_sample(level, x, y)`, `pyr_level(r)`, `pyr_diff(i, x, y)`, `scratch(dx, dy, k)`, `write_scratch(k, v)`, `memory(k)`, `write_memory(k, v)`, `take_deposit()`; an agent's `claim(x, y)`, `claim_check(x, y)`, `deposit(x, y, amount)` ([SIMULATION.md](SIMULATION.md#models-written-in-rhai)) |
+| A 3D simulation model | `read(dx, dy, dz)`, `read_at(cell)`, `near(k)`, `near_count()`, `near_cell(cell, k)`, `place(cell)`, `settle(place)`, `outside(dx, dy, dz)`; an agent's `claim(cell)`, `claim_check(cell)`, `deposit(cell, amount)`. A `cell` or a `place` is a `vec3`, or three numbers in its place. `rand`, `pcg`, `drive`, `param`, `memory` and `take_deposit` as a flat model's ([3D models](#3d-simulation-model)) |
 
 ## Statements and helpers
 
@@ -242,7 +243,7 @@ to one:
 | Field | `gradient`, `coloring`, `tangent` |
 | Variation | `name`, `phase`, `category`, `z`, `replace`, `resets_orbits`, `emits` |
 | Effect | `category`, `passes`, `buffers`, `warmup` |
-| Simulation model | `dt`, `max_dt`, `steps`, `state`, `diffusion`, `presets` and more ([SIMULATION.md](SIMULATION.md#models-written-in-rhai)) |
+| Simulation model | `dt`, `max_dt`, `steps`, `state`, `diffusion`, `presets` and more; a 3D one's `dimensions`, `lattices`, `grid`, `solid` ([SIMULATION.md](SIMULATION.md#models-written-in-rhai)) |
 
 ## The context, `ctx`
 
@@ -258,6 +259,7 @@ to one:
 | Variation | `accum`, `weight`, `color`, `hide`, `rgb`, `w`, the transform's `a` to `f`, `camera_x`, `camera_y`, `camera_z`, `camera_pitch`, `camera_yaw`, `camera_bank`, `perspective` |
 | Effect | `uv` (0 to 1, a complex), `xy`, `width`, `height`, `density_mean`, `pixel_scale`, `pass`, `passes`, `step`, `level`, `levels`, `frame`, `time`, `dt` |
 | Simulation model | `dt`, `step`, `cell` (a complex), `width`, `height`, `seed_lo`, `seed_hi`, `layer`, `periodic`, `field_min`, `field_max`, `agent`, `kernel_radius`, `kernel_taps`, `exact_discs`, `scale_warped`, `scratch_on`, `memory_count` |
+| A 3D simulation model | the same, but `cell` is a `vec3`, with `depth` and `middle` (a `vec3`: the grid's middle cell) |
 | Simulation coloring | `cell`, `width`, `height`, `step`, `seed_lo`, `seed_hi` |
 
 `width` and `height` are ints. What each means in full is in
@@ -287,7 +289,8 @@ c = re[None, :] + 1j * im[:, None]
 
 **Simulations: y points down.** Cell (0, 0) is the top left of the
 picture, `ctx.cell` is the cell's whole-number column and row, and
-`read(0, 1)` is the cell below.
+`read(0, 1)` is the cell below. In 3D, z points up, and the cell is a
+`vec3`.
 
 **Effects: y points down.** `ctx.uv` is (0, 0) at the top left and (1, 1)
 at the bottom right.
@@ -484,6 +487,43 @@ fn cell_step(cell, p, ctx) {
     vec4(alive, 0.0, 0.0, 0.0)
 }
 ```
+
+### 3D simulation model
+
+`dimensions: 3` in `INFO` gives the grid a depth, and its cells are drawn
+as a solid: the ones whose `channel` is at `level` or above. `lattices`
+names the ways the cells may be packed, the model's own first: `"cubic"`
+(a cell touches 6 others), `"hexagonal"` (8: 6 around it, one above, one
+below), `"fcc"` and `"hcp"` (12). A rule that goes over `near(k)` runs on
+any of them.
+
+```rhai
+// A crystal that grows where exactly one neighbor is solid.
+const INFO = #{
+    title: "One Neighbor", dt: 1.0, steps: 40, state: "discrete", time_step: false,
+    dimensions: 3, lattices: ["fcc", "cubic"], grid: [96, 96, 96],
+    solid: #{ channel: 0, level: 0.5, style: "cells" },
+};
+
+fn cell_seed(inside, noise, p, ctx) {
+    let start = length(place(ctx.cell) - place(ctx.middle)) < 0.5;
+    vec4(if start { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0)
+}
+
+fn cell_step(cell, p, ctx) {
+    if cell.x > 0.0 { return cell; }
+    let n = 0;
+    for k in 0..near_count() {
+        if near(k).x > 0.0 { n += 1; }
+    }
+    if n == 1 { vec4(1.0, n, ctx.step, 0.0) } else { cell }
+}
+```
+
+Neighbors 0 up to the layer's are in the cell's own layer, going round;
+then come the ones above, then the ones below. `place` is where a cell is
+in space, its neighbors one unit away, and `settle` the cell a place
+falls in: distances are right on every lattice only through them.
 
 ### Simulation coloring
 

@@ -44,7 +44,7 @@ differ):
 - [src/sim/mod.rs](../../src/sim/mod.rs) — `ModelDef`, `SimColoringDef`,
   `SimPreset`, `SimLayeredPreset`, the `MODELS`, `COLORINGS` and
   `LAYERED_PRESETS` registries, the pure rules
-- [src/sim/models.rs](../../src/sim/models.rs) — 31 models, inline WGSL
+- [src/sim/models.rs](../../src/sim/models.rs) — 31 flat models, inline WGSL
 - [src/sim/colorings.rs](../../src/sim/colorings.rs) — 13 colourings
 - [src/sim/assembler.rs](../../src/sim/assembler.rs) — WGSL assembly
 - [src/sim/renderer.rs](../../src/sim/renderer.rs) — `SimRenderer`
@@ -565,6 +565,83 @@ of its own (see [EXPORT.md](EXPORT.md)).
 
 ---
 
+## 3D simulations
+
+A model can be three-dimensional: a block of cells, stepped along all
+three axes and drawn as a solid. Four are: Crystal Deposition, Snow
+Crystal 3D, Gray-Scott 3D and Cellular Automaton 3D
+([SIMULATION-CATALOG.md](SIMULATION-CATALOG.md#33-3d-models)). The plan, with
+what was measured, is [simulation-3d.md](../projects/simulation-3d.md).
+
+**The dimension is the model's** (`ModelDef::volume`, a `VolumeDef`: the
+lattices it runs on, the grid it starts on, and what of it is solid).
+Choosing a 3D model brings its grid, lattice, look, camera and light
+(`SimConfig::suit_dimension`); choosing a flat one gives a flat grid back.
+
+**Storage** ([src/sim/lattice.rs](../../src/sim/lattice.rs)). The slices of
+the block lie side by side in the same texture a flat grid uses
+(`lattice::atlas`), so seeding, agents, deposits, claims, the field's
+range, memory, layers, couplings and batching are the flat ones.
+`assembler::in_3d` turns a pass's flat source into a 3D one: each
+invocation knows its cell (`sim_c3`), `sim_read3(c)` reads another through
+the boundary, and a random draw belongs to the cell, not to where it is
+stored. A flat model's source is unchanged to the byte
+(`a_flat_source_says_nothing_of_the_third_dimension`).
+
+**Lattices** (`SimLattice`): cubic (6 neighbours), hexagonal prisms (8),
+face-centred cubic (12) and hexagonal close-packed (12). Cells have
+whole-number coordinates on each; `sim_place` is where a cell is, and the
+neighbours are derived from that, never typed. An automaton grows a shape
+of its lattice: an octahedron, a bipyramid, a cuboctahedron.
+
+**Size**: up to 1,024 cells a side and 33 million together
+(`SIM_VOLUME_CELLS`): half a gigabyte for 256 x 256 x 512.
+
+**Drawing** ([src/sim/volume.rs](../../src/sim/volume.rs)). The colouring
+runs once a cell into a 3D texture, with whether the cell is solid, and a
+second, small texture says which blocks of 8 cells hold anything. A ray
+skips empty blocks and steps exactly from cell to cell:
+
+- **Cells**: each solid cell its own shape -- a cube, a prism, a rhombic
+  dodecahedron -- flat faces and sharp edges;
+- **Smooth**: a surface where the values cross the level, blurred by
+  `softness` first.
+
+`sim.volume` has the lattice, style, layer, channel, level, softness and
+the cut: a half or a corner taken away, at a position, or the half that
+faces the camera. The camera, the tier (lit, path traced or auto), shadows,
+occlusion, the path tracer's settings and the material are the terrain's
+(`sim.terrain`, [TERRAIN.md](TERRAIN.md)): one `TerrainTiers` serves both
+through the trait `TierSurface`. A change of colouring, level, style or cut
+keeps the run.
+
+**What a 3D simulation does not have**: the flat picture's view, the field
+warp, the layer map, tiling, and use as a texture. Distance and Relief
+colourings measure within a slice, as a matte's distance does; the
+gradient is the true 3D one.
+
+### Steps stacked
+
+A flat run can be drawn as a block too, every so many of its steps a layer,
+so that height is time (`sim.stack`, the panel's **3D view: Stacked
+steps**). Gray-Scott's dividing spots become branching stems, a cyclic
+automaton's spirals twisted sheets, a growing snowflake a cone.
+
+- The rule is untouched. The renderer keeps the field at the seed and after
+  every `every` steps in a store of `layers` layers, at half precision
+  ([src/sim/history.rs](../../src/sim/history.rs)); the state, not the
+  colours, so colouring, level and channel change without a new run.
+- **The step count decides the picture**, as everywhere: which step is in
+  which layer follows from it alone (`SimStackConfig::filled`), not from how
+  the run was cut into frames.
+- A run longer than the block scrolls (`scroll`): the newest layer is on
+  top and the oldest is gone. Or, with it off, it stops when full.
+- Turning it on, and changing `every` or `layers`, starts the run again:
+  what another choice shows was not kept.
+- `sim::stack_look` says what of each model is solid at first.
+
+---
+
 ## Textures
 
 A **texture** is not an image file: it is a Simulation-mode config, a
@@ -748,7 +825,7 @@ to the `sim_color` the colour template calls.
 A model may be a Rhai script too ([rhai-plugins.md](../archive/projects/rhai-plugins.md),
 P4 steps 2-9): `EntryKind::SimModel`, each function compiled by the
 formula language to the WGSL the step, seed and agent templates call --
-any model the built-ins are, each of the 31 with a twin.
+any model the built-ins are, each of the 35 with a twin.
 
 - **The step**: `fn cell_step(cell, p, ctx)` gives the cell's next state,
   a `vec4`; `cell_step2` ... `cell_step4` are further passes, in order,
@@ -859,6 +936,18 @@ any model the built-ins are, each of the 31 with a twin.
   (`PublishesSignal`).
 - Two ints divided truncate toward zero, as Rhai's do (a block's index,
   `x / r`), the dividend when by zero, as WGSL's.
+- **A 3D model** ([simulation-3d.md](../projects/simulation-3d.md), 2.6):
+  `INFO.dimensions: 3`, with `lattices` (the model's own first), `grid`
+  (`[w, h, d]`) and `solid` (`#{ channel, level, style }`), and a preset's
+  `lattice`, `grid`, `style`, `level` and `cut`. `ctx.cell` is a `vec3`,
+  beside `ctx.depth` and `ctx.middle`. `read(dx, dy, dz)` reads at an
+  offset, `near(k)` a neighbour on the lattice in force (of `near_count()`),
+  `read_at(cell)` any cell; `near_cell(cell, k)` is the cell neighbour `k`
+  is, `place(cell)` where a cell is in space, and `settle(place)` the cell
+  there. An agent's record is its cell and one number, its `claim`,
+  `claim_check` and `deposit` take a cell, and their number is
+  `fn agent_count(p, w, h, d)`. No kernel table, discs, pyramid or measure
+  pass: those are a flat grid's.
 - **The seed**: `fn cell_seed(inside, noise, p, ctx)` gives a cell's
   first state from the init shape (`inside`, 0 or 1) and a draw
   (`noise`); it may draw more (`rand()`, `rand(k)`), and `init_at(x, y)`
@@ -911,7 +1000,7 @@ any model the built-ins are, each of the 31 with a twin.
   Live re-applies each edit (`RhaiEditorPanel::edit_sim_as_rhai`).
   One undo step, entering Simulation from another mode; the built-in is
   untouched, and Save keeps the copy in the library.
-- **Twins**: `sim::custom::SHIPPED_MODELS`, every built-in -- all 31
+- **Twins**: `sim::custom::SHIPPED_MODELS`, every built-in -- all 35
   (`assets/sim/<name>.rhai`). Each is held to its built-in three ways:
   - its settings (`every_twin_carries_its_built_ins_settings`): the
     parameters by name with their labels, ranges and choices, and in the

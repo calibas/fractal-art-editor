@@ -43,6 +43,7 @@ fn every_example_compiles() {
         kinds.push(format!("{kind:?}"));
     }
     kinds.sort();
+    kinds.dedup();
     assert_eq!(kinds, ["Coloring", "Effect", "Field", "FieldColoring", "Formula", "SimColoring", "SimModel", "Solid", "Transform"]);
 }
 

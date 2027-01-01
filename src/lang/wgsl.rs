@@ -294,10 +294,12 @@ fn cell_index(a: &IExpr) -> Option<usize> {
 /// time step (21), the field's minimum and maximum of `.x` a step ago
 /// (22, 23: `NeedsMinMax`, P4 step 9a), the coupled drive (24-27:
 /// `TakesDrive`, 9b). The rest are a colouring's; the step index is an
-/// int (`__host_int`).
-const SIM_MODEL_HOST: [&str; 28] = [
+/// int (`__host_int`). A 3D model's cell (28-30) and the grid's middle
+/// one (31-33).
+const SIM_MODEL_HOST: [&str; 34] = [
     "s.x", "s.y", "s.z", "s.w", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "inside", "noise", "sim_dt()", "sim_minmax().x", "sim_minmax().y",
     "sim_drive(p).x", "sim_drive(p).y", "sim_drive(p).z", "sim_drive(p).w",
+    "f32(sim_c3.x)", "f32(sim_c3.y)", "f32(sim_c3.z)", "f32(sim_middle3().x)", "f32(sim_middle3().y)", "f32(sim_middle3().z)",
 ];
 
 /// A simulation model's function in WGSL (P4): a step pass as the step
@@ -3004,6 +3006,29 @@ impl<'p> Gen<'p> {
     /// part by its literal last argument. An agent's calls name the agent,
     /// `i`, the agent template's.
     fn host(&mut self, h: Host, args: &[IExpr]) -> String {
+        // A 3D cell, from its three coordinates: an int as it is, another
+        // number rounded.
+        if matches!(h, Host::Read3At | Host::Read3 | Host::NearCell3 | Host::Place3 | Host::Outside3 | Host::AgentClaim3 | Host::AgentClaimCheck3 | Host::AgentDeposit3) {
+            let c: Vec<String> = args[..3]
+                .iter()
+                .map(|x| match &x.kind {
+                    IExprKind::Convert(i) if i.ty == Ty::Int => self.expr(i),
+                    _ => format!("i32(round({}))", self.expr(x)),
+                })
+                .collect();
+            let c = format!("vec3<i32>({})", c.join(", "));
+            let part = |k: usize| ["x", "y", "z", "w"][args.get(k).and_then(cell_index).unwrap_or(0).min(3)];
+            return match h {
+                Host::Read3At => format!("sim_read3({c}).{}", part(3)),
+                Host::Read3 => format!("sim_read3(sim_c3 + {c}).{}", part(3)),
+                Host::NearCell3 => format!("f32(sim_near3({c}, {}).{})", self.expr(&args[3]), part(4)),
+                Host::Place3 => format!("sim_place({c}).{}", part(3)),
+                Host::Outside3 => format!("sim_outside3(sim_c3 + {c})"),
+                Host::AgentClaim3 => format!("agent_claim3({c}, i)"),
+                Host::AgentClaimCheck3 => format!("agent_claim_check3({c}, i)"),
+                _ => format!("agent_deposit3({c}, {})", self.expr(&args[3])),
+            };
+        }
         let a: Vec<String> = args.iter().map(|e| self.expr(e)).collect();
         let part = |k: usize| match args.get(k).and_then(cell_index) {
             Some(1) => "y",
@@ -3026,7 +3051,10 @@ impl<'p> Gen<'p> {
             Host::AgentClaimCheck => format!("agent_claim_check(vec2<i32>({}, {}), i)", a[0], a[1]),
             Host::AgentDeposit => format!("agent_deposit(vec2<i32>({}, {}), {})", a[0], a[1], a[2]),
             Host::ReadAt => format!("sim_read(vec2<i32>({}, {})).{}", a[0], a[1], part(2)),
+            Host::Near3 => format!("sim_read3(sim_near3(sim_c3, {})).{}", a[0], part(1)),
+            Host::Settle3 => format!("f32(sim_settle(vec3<f32>({}, {}, {})).{})", a[0], a[1], a[2], part(3)),
             Host::PyrPrepare => "pyr_prepare()".to_string(),
+            Host::Read3At | Host::Read3 | Host::NearCell3 | Host::Place3 | Host::Outside3 | Host::AgentClaim3 | Host::AgentClaimCheck3 | Host::AgentDeposit3 => unreachable!("a 3D cell's, above"),
             // A flame variation's palette, the flame shader's texture at `t`
             // (P7 step 3): as stored, or decoded as the flame decodes it.
             Host::EscPalette | Host::EscPaletteLoad if matches!(self.ctx, Ctx::Variation) => {
@@ -4321,6 +4349,11 @@ impl<'p> Gen<'p> {
                     Some(9) => "sim_mem_count()".into(),
                     Some(10) => "select(0i, 1i, SIM_PERIODIC)".into(),
                     Some(11) => "bitcast<i32>(i)".into(),
+                    // A 3D grid's sides and how many neighbours a cell has.
+                    Some(12) => "sim_dim3().x".into(),
+                    Some(13) => "sim_dim3().y".into(),
+                    Some(14) => "sim_dim3().z".into(),
+                    Some(15) => "SIM_NEAR".into(),
                     _ => "bitcast<i32>(sim_step_index())".into(),
                 }
             }

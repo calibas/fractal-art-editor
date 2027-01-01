@@ -94,11 +94,14 @@ code, the panels and the animation paths serve both.
 ### 2.6 Rhai
 
 A 3D model is `INFO.dimensions: 3` with the functions it knows taking a
-third coordinate: `read(dx, dy, dz)`, `read_at(x, y, z)`, `outside`,
-`take_deposit`, `deposit`, `claim`, `claim_check`, `init_at`; `ctx.depth`
-and `ctx.cell.z`; and for lattices `near_count()`, `near(k)` (the state of
-neighbour k), `near_cell(x, y, z, k)` and `place(x, y, z)`. An agent's
-record holds a 3D place and one number. `agent_count(p, w, h, d)`.
+third coordinate: `read(dx, dy, dz)`, `read_at`, `outside`, `deposit`,
+`claim`, `claim_check`; `ctx.depth`, `ctx.middle`, and `ctx.cell` as a
+`vec3`; and for lattices `near_count()`, `near(k)` (the state of neighbour
+k), `near_cell(cell, k)`, `place(cell)` and `settle(place)`. A cell may be
+given as a `vec3` or as three numbers. An agent's record holds a 3D place
+and one number. `agent_count(p, w, h, d)`. Flat only, and refused in 3D
+with a message: `init_at`, the pyramid, discs, the kernel table, scratch
+and the measure pass.
 
 ### 2.7 Models
 
@@ -106,7 +109,7 @@ record holds a 3D place and one number. `agent_count(p, w, h, d)`.
 |---|---|
 | Crystal Deposition | Atoms wander in, stick, hop along the surface and settle: `output/deposit-1`'s model, from arXiv 2610.20361. No hops is DLA. |
 | Snow Crystal 3D | The three-dimensional snow crystal of Gravner and Griffeath (2009): plates, columns, needles, stars. |
-| Dendrite 3D | Solidification, the phase field: branches along the axes. |
+| Dendrite 3D (not built) | Solidification, the phase field: branches along the axes. |
 | Gray-Scott 3D | Reaction-diffusion in a volume. |
 | Cellular Automaton 3D | Born and survive counts over 6 or 26 neighbours, with states that fade. |
 

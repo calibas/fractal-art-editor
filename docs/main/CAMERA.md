@@ -66,6 +66,7 @@ whether the escape formula is a solid (`escape::ifs::formula_is_solid`).
 | `EscapeTerrain` | no fields of its own: the target is `center_re/im` on the relief's top, lifted by `terrain.target_lift`; mode D's `cam_*` angles; `zoom_log2` sets the world's unit | the eye is 1.3 view widths from the target (`footprint::FRAME_DISTANCE`) | pitch 0 is the horizon; yaw 0 looks up the 2D picture | none: `rotation` turns the heading |
 | `Sim2d` | `sim.view`: `center_x/y` (grid fractions), `zoom` (over the fit), `rotation`, `tile` | `zoom` over the letterbox, cover or actual-size fit | none | `sim.view.rotation` |
 | `SimTerrain` | `sim.terrain`: `target_x/y` (grid fractions), `target_lift`, `cam_pitch`, `cam_yaw`, `cam_bank`, `cam_fov`, `cam_distance` (grid widths) | `cam_distance` | pitch 0 is the horizon; yaw 0 looks north | none |
+| `SimTerrain`, of a 3D simulation or stacked steps | the same fields; the home is the block's middle, from a little above one of its corners (`SimConfig::camera_home`), a drag pans in the plane of the screen, the camera may go below, and fly mode has no ground | | | |
 
 `ViewKind::is_3d` is true for `Flame3d`, `Solid`, `EscapeTerrain` and
 `SimTerrain`.

@@ -267,6 +267,11 @@ impl Lowerer<'_> {
             Owner::Ctx if self.transform && name == "rgb" => {
                 Some(Vector::new(Kind::Vec3, ["vrgb_r", "vrgb_g", "vrgb_b"].into_iter().map(|n| mk(ExprKind::Predef(n.into()), span)).collect()))
             }
+            // A 3D model's cell, and the grid's middle one.
+            Owner::Ctx if self.sim_3d && (name == "middle" || (name == "cell" && !self.sim_fn.agent())) => {
+                let first = if name == "cell" { 28 } else { 31 };
+                Some(Vector::new(Kind::Vec3, (first..first + 3).map(|i| call1("__cell", mk(ExprKind::Int(i), span), span)).collect()))
+            }
             Owner::Ctx => None,
         }
     }
@@ -348,6 +353,8 @@ impl Lowerer<'_> {
         let first = || args.first().and_then(|a| self.vec_kind(a, scope));
         match n {
             "vec3" | "cross" | "hsv" => Some(Kind::Vec3),
+            "near" if self.sim_3d => Some(Kind::Rgba),
+            "near_cell" | "place" | "settle" if self.sim_3d => Some(Kind::Vec3),
             "quat" => Some(Kind::Quat),
             "rgba" | "vec4" | "input" | "input_at" | "read" | "read_at" | "drive" | "scratch" | "memory" | "buffer" | "buffer_at" => Some(Kind::Rgba),
             "palette" | "palette_srgb" | "palette_table" => Some(Kind::Vec3),
@@ -593,6 +600,9 @@ impl Lowerer<'_> {
             };
             self.depth -= 1;
             return r;
+        }
+        if self.sim_3d && matches!(n, "read" | "read_at" | "near" | "near_cell" | "place" | "settle") {
+            return self.sim_3d_vector(f, p, scope);
         }
         let args = if matches!(n, "buffer" | "buffer_at") {
             self.buffer_args(n, &f.args, scope, p)?

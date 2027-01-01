@@ -169,7 +169,7 @@ pub static AUTOMATON_3D: ModelDef = ModelDef {
     state: StateKind::Discrete,
     display_name: "Cellular Automaton 3D",
     description: "Cells are born and survive by how many neighbors are alive, in a block of them.",
-    features: &[ModelFeature::NeedsRng, ModelFeature::NeverStills, ModelFeature::NoTimeStep],
+    features: &[ModelFeature::NeverStills, ModelFeature::NoTimeStep],
     parameters: &[
         ParamDef::new("around", "Neighbors", "Which cells count: the ones that touch by a face, or all 26 around a cube.", Spec::choice(1, &["Touching", "All 26 (cubic)"])),
         ParamDef::new("born_a", "Born from", "An empty cell with at least this many living neighbors comes alive.", Spec::int(5, 0, 27)),
@@ -371,7 +371,7 @@ pub static CRYSTAL_DEPOSITION: ModelDef = ModelDef {
     ],
     parameters: &[
         ParamDef::new("start", "Start", "What the crystal grows from: one atom in the middle, or the whole floor.", Spec::choice(0, &["An atom", "A floor"])),
-        ParamDef::new("hops", "Hops", "How many times each atom may hop along the surface before it stays. 0 grows feathery dust, thousands grow flat faces.", Spec::float(2000.0, 0.0, 1_000_000.0).log()),
+        ParamDef::new("hops", "Hops", "How many times each atom may hop along the surface before it stays. 0 grows feathery dust, thousands grow flat faces.", Spec::float(2000.0, 0.0, 20_000.0).free()),
         ParamDef::new("stay", "Hop chance", "The chance of each hop, for every neighbor past the first that it would leave. Low values hold atoms in corners.", Spec::float(0.1, 0.0001, 1.0)),
         ParamDef::new("crowd", "Crowding", "How many atoms move at once, for each place on the surface. Less is truer and slower.", Spec::float(0.05, 0.0005, 1.0)),
         ParamDef::new("quick", "Hops a step", "How many of its hops an atom makes in one step. More is faster, up to what the graphics card bears.", Spec::int(300, 1, 1000)),
@@ -672,7 +672,7 @@ fn sim_agent(a: SimAgent, i: u32) -> SimAgent {
     if (a.state <= 0.0) {
         for (var k = 0u; k < 80u; k = k + 1u) {
             if (dep_against(c) > 0) {
-                return sim_agent_at(c, mparam(1u) + 1.0);
+                return sim_agent_at(c, max(mparam(1u), 0.0) + 1.0);
             }
             let r = dep_far(c);
             if (r > reach) {

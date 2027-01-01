@@ -17696,6 +17696,10 @@
         "builtin": "smoothlife",
         "kind": "sim_model"
       },
+      "custom-079d85117d2a5c88": {
+        "builtin": "snow_crystal_3d",
+        "kind": "sim_model"
+      },
       "custom-09039ef532eda724": {
         "builtin": "phoenix",
         "kind": "formula"
@@ -19028,6 +19032,10 @@
         "builtin": "lic",
         "kind": "sim_coloring"
       },
+      "custom-b4789ce974fa88a8": {
+        "builtin": "gray_scott_3d",
+        "kind": "sim_model"
+      },
       "custom-b481f3bf57b698bd": {
         "builtin": "scale_mix",
         "kind": "sim_coloring"
@@ -19055,6 +19063,10 @@
       "custom-b7acea134fbd0959": {
         "builtin": "trig",
         "kind": "formula"
+      },
+      "custom-b828042598c8747e": {
+        "builtin": "crystal_deposition",
+        "kind": "sim_model"
       },
       "custom-b8793c0e97737c83": {
         "builtin": "tricorn",
@@ -19207,6 +19219,10 @@
       "custom-cfeae056d5e2cd27": {
         "builtin": "mandelbrot",
         "kind": "formula"
+      },
+      "custom-d03b1f12f4b365bf": {
+        "builtin": "automaton_3d",
+        "kind": "sim_model"
       },
       "custom-d13a473a338aa4fb": {
         "builtin": "magnet",
