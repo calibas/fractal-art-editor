@@ -181,7 +181,8 @@ fn the_volume_shaders_validate() {
 }
 
 /// The walk's surfaces against the nearest solid cell worked out one by
-/// one, each the space its faces bound, on every lattice, whole and cut.
+/// one, each the space its faces bound, on every lattice, whole and cut:
+/// where a ray meets it, and the face it meets.
 #[test]
 fn the_cells_are_met_where_they_are() {
     use crate::config::sim::VolumeCut;
@@ -195,7 +196,19 @@ fn the_cells_are_met_where_they_are() {
     };
     let d = [22u32, 20, 18];
     let (w, h) = (60u32, 40u32);
-    for l in SimLattice::ALL {
+    let view_of = |l: SimLattice, cut: VolumeCut| {
+        let mut c = FractalConfig::default();
+        c.render_mode = crate::scene::transforms::RenderMode::Simulation;
+        c.sim = config("automaton_3d", l, d, SimBoundary::Zero);
+        c.sim.volume.cut = cut;
+        c.sim.volume.cut_at = 0.1;
+        c.sim.terrain.cam_pitch = 0.5;
+        c.sim.terrain.cam_yaw = 0.8;
+        c.sim.terrain.cam_distance = 1.7;
+        (c.sim.terrain.target_x, c.sim.terrain.target_y, c.sim.terrain.target_lift) = (0.5, 0.5, 0.0);
+        sim_terrain_view(&c, 0, 0, [0.0, 0.0])
+    };
+    for (l, walls) in SimLattice::ALL.into_iter().flat_map(|l| [(l, false), (l, true)]) {
         // A few clumps in empty space, so bricks are skipped and met.
         let mut solid = vec![false; (d[0] * d[1] * d[2]) as usize];
         let at = |c: [i64; 3]| ((c[2] * d[1] as i64 + c[1]) * d[0] as i64 + c[0]) as usize;
@@ -214,6 +227,15 @@ fn the_cells_are_met_where_they_are() {
                 solid[at(q)] = true;
             }
         }
+        // Or three walls behind an empty corner, each facing the camera where
+        // the space skipped with the bricks of 8 before it ends.
+        if walls {
+            let forward = view_of(l, VolumeCut::Off).camera.forward;
+            for (i, s) in solid.iter_mut().enumerate() {
+                let c = [i as u32 % d[0], i as u32 / d[0] % d[1], i as u32 / (d[0] * d[1])];
+                *s = (0..3).any(|a| if forward[a] < 0.0 { c[a] <= 6 } else { c[a] >= 9 });
+            }
+        }
         let shape = VolumeShape { grid: d, lattice: l, style: crate::config::sim::VolumeStyle::Cells, softness: 0.0 };
         let mut r = VolumeRenderer::new(&device, w, h);
         r.begin(&device, shape);
@@ -226,22 +248,13 @@ fn the_cells_are_met_where_they_are() {
         );
         r.finish(&device, &queue);
         for cut in VolumeCut::ALL {
-            let mut c = FractalConfig::default();
-            c.render_mode = crate::scene::transforms::RenderMode::Simulation;
-            c.sim = config("automaton_3d", l, d, SimBoundary::Zero);
-            c.sim.volume.cut = cut;
-            c.sim.volume.cut_at = 0.1;
-            c.sim.terrain.cam_pitch = 0.5;
-            c.sim.terrain.cam_yaw = 0.8;
-            c.sim.terrain.cam_distance = 1.7;
-            (c.sim.terrain.target_x, c.sim.terrain.target_y, c.sim.terrain.target_lift) = (0.5, 0.5, 0.0);
-            let view = sim_terrain_view(&c, 0, 0, [0.0, 0.0]);
+            let view = view_of(l, cut);
             r.render(&device, &queue, &view);
             let raw = crate::escape::terrain::gpu_tests::read_buffer(&device, &queue, r.geometry_buffer(), (w * h * 16) as u64);
             let words: &[u32] = bytemuck::cast_slice(&raw);
             let cam = &view.camera;
             let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-            let (mut hits, mut off, mut worst) = (0, 0, 0.0f64);
+            let (mut hits, mut off, mut turned, mut worst) = (0, 0, 0, 0.0f64);
             for py in 0..h {
                 for px in 0..w {
                     let tan = (cam.fov as f64 * 0.5).tan();
@@ -251,16 +264,21 @@ fn the_cells_are_met_where_they_are() {
                     let len = dot(dir, dir).sqrt();
                     dir = dir.map(|a| a / len);
                     // What the cut takes of the ray.
+                    let mut cn = [0.0; 3];
                     let (mut ca, mut cb) = if view.cut.is_empty() { (1e31, -1e31) } else { (-1e30, 1e30) };
                     for m in &view.cut {
                         let n = [m[0] as f64, m[1] as f64, m[2] as f64];
                         let (a, b) = (dot(cam.eye, n) - m[3] as f64, dot(dir, n));
-                        if b > 0.0 { ca = f64::max(ca, -a / b) } else { cb = f64::min(cb, -a / b) }
+                        if b > 0.0 {
+                            ca = f64::max(ca, -a / b)
+                        } else if -a / b < cb {
+                            (cb, cn) = (-a / b, n)
+                        }
                     }
                     if ca >= cb {
                         (ca, cb) = (1e31, -1e31);
                     }
-                    let mut best = f64::INFINITY;
+                    let (mut best, mut face) = (f64::INFINITY, [0.0; 3]);
                     for z in 0..d[2] as i64 {
                         for y in 0..d[1] as i64 {
                             for x in 0..d[0] as i64 {
@@ -269,20 +287,25 @@ fn the_cells_are_met_where_they_are() {
                                 }
                                 let p = lattice::place(l, [x, y, z]);
                                 let rel = [0, 1, 2].map(|a| cam.eye[a] - p[a]);
-                                let (mut t0, mut t1) = (f64::NEG_INFINITY, f64::INFINITY);
+                                let (mut t0, mut t1, mut tn) = (f64::NEG_INFINITY, f64::INFINITY, [0.0; 3]);
                                 for o in lattice::neighbours(l, y & 1 == 1, z & 1 == 1) {
                                     let q = lattice::place(l, [x + o[0] as i64, y + o[1] as i64, z + o[2] as i64]);
                                     let n = [0, 1, 2].map(|a| q[a] - p[a]);
                                     let (a, b) = (0.5 - dot(rel, n), dot(dir, n));
-                                    if b > 0.0 { t1 = t1.min(a / b) } else if b < 0.0 { t0 = t0.max(a / b) } else if a < 0.0 { t1 = f64::NEG_INFINITY }
+                                    if b > 0.0 { t1 = t1.min(a / b) } else if b < 0.0 { if a / b > t0 { (t0, tn) = (a / b, n) } } else if a < 0.0 { t1 = f64::NEG_INFINITY }
                                 }
                                 if t0 >= t1 {
                                     continue;
                                 }
-                                if t0 < ca || t0 >= cb {
-                                    best = best.min(t0);
+                                let met = if t0 < ca || t0 >= cb {
+                                    (t0, tn)
                                 } else if t1 > cb {
-                                    best = best.min(cb);
+                                    (cb, cn)
+                                } else {
+                                    continue;
+                                };
+                                if met.0 < best {
+                                    (best, face) = met;
                                 }
                             }
                         }
@@ -294,13 +317,18 @@ fn the_cells_are_met_where_they_are() {
                     } else if best.is_finite() {
                         worst = worst.max((best - got).abs());
                         off += u32::from((best - got).abs() > 1e-2);
+                        let word = words[((py * w + px) * 4) as usize];
+                        let half = |w: u32| half::f16::from_bits(w as u16).to_f64();
+                        let n = [half(word), half(word >> 16), half(words[((py * w + px) * 4 + 1) as usize])];
+                        turned += u32::from(dot(n, face) < 0.999);
                     }
                 }
             }
-            println!("{l:?} {cut:?}: {hits} hits, {off} off, worst {worst:.2e}");
-            assert!(hits > 60, "{l:?} {cut:?}: {hits} hits");
+            println!("{l:?} walls {walls} {cut:?}: {hits} hits, {off} off, {turned} turned, worst {worst:.2e}");
+            assert!(hits > 60, "{l:?} walls {walls} {cut:?}: {hits} hits");
             // A ray along an edge may fall to either side of it.
-            assert!(off <= 2, "{l:?} {cut:?}: {off} of {} pixels differ", w * h);
+            assert!(off <= 2, "{l:?} walls {walls} {cut:?}: {off} of {} pixels differ", w * h);
+            assert!(turned <= 4, "{l:?} walls {walls} {cut:?}: {turned} of {hits} hits report another face");
         }
         r.destroy();
     }

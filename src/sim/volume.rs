@@ -342,14 +342,16 @@ fn vol_inside(c: vec3<i32>) -> bool {
 fn vol_density_at(q: vec3<f32>) -> vec3<f32> {
     return ((q - 0.5 * VOL_SHIFT) / VOL_SPACING + vec3<f32>(0.5, 0.5, 0.5)) / (2.0 * vec3<f32>(textureDimensions(vol_density, 0)));
 }
-// Where a ray leaves the space that only the cells of brick b and its rim
-// reach.
-fn vol_brick_leave(b: vec3<i32>, o: vec3<f32>, d: vec3<f32>) -> f32 {
+// Where a ray at t leaves the space that only the cells of brick b and its
+// rim reach, or -1 outside it. A little short of its edges: a solid cell's
+// face can lie on one, and a ray put there by rounding would be inside the
+// cell already, its face never met.
+fn vol_brick_leave(b: vec3<i32>, o: vec3<f32>, d: vec3<f32>, t: f32) -> f32 {
     let c = vec3<f32>(b * __BRICK__);
-    let lo = (c - vec3<f32>(2.0, 2.0, 2.0)) * VOL_SPACING + VOL_SHIFT + VOL_REACH;
-    let hi = (c + vec3<f32>(f32(__BRICK__ + 1))) * VOL_SPACING - VOL_REACH;
-    let t = vol_clip(o, d, lo, hi);
-    return select(-1.0, t.y, t.x < t.y);
+    let lo = (c - vec3<f32>(2.0, 2.0, 2.0)) * VOL_SPACING + VOL_SHIFT + VOL_REACH + 0.02;
+    let hi = (c + vec3<f32>(f32(__BRICK__ + 1))) * VOL_SPACING - VOL_REACH - 0.02;
+    let s = vol_clip(o, d, lo, hi);
+    return select(-1.0, s.y, s.x <= t && t < s.y);
 }
 fn vol_trace(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> VolHit {
     var out: VolHit;
@@ -372,7 +374,7 @@ fn vol_trace(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> VolHit {
         if (vol_inside(c)) {
             let b = c / __BRICK__;
             if (textureLoad(vol_bricks, b, 0).r < 0.5) {
-                let e = vol_brick_leave(b, o, d);
+                let e = vol_brick_leave(b, o, d, t);
                 if (e > t + 1.0e-2) {
                     t = e;
                     c = vol_cell_at(o + d * t);
