@@ -1,7 +1,9 @@
 # 3D simulations
 
-**Status 2027-01-01:** planned and started, branch `simulation-3d`; for
-0.8.0. What the user asked for: simulations that are three-dimensional,
+**Status 2027-01-01:** built, on branch `simulation-3d`; for 0.8.0. All
+but Dendrite 3D of section 2.7, left for later with the other leftovers in
+[BACKLOG.md](BACKLOG.md). How it works now is
+[SIMULATION.md](../main/SIMULATION.md), *3D simulations*. What the user asked for: simulations that are three-dimensional,
 not terrains over a flat one -- crystal growth first -- with the cameras,
 the lights and the path tracing the other 3D views have, and able to hold
 what `output/deposit-1` does by hand (a 3D electrodeposition packed into a

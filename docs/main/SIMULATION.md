@@ -638,6 +638,8 @@ automaton's spirals twisted sheets, a growing snowflake a cone.
   top and the oldest is gone. Or, with it off, it stops when full.
 - Turning it on, and changing `every` or `layers`, starts the run again:
   what another choice shows was not kept.
+- The block is made again when a layer is added, not at every step, and in
+  the colours of the newest layer's step (`SimStackConfig::newest`).
 - `sim::stack_look` says what of each model is solid at first.
 
 ---
