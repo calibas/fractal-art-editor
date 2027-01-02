@@ -631,8 +631,10 @@ Step and Reset, and the step counter, because a simulation is stateful
 (in Simulation mode only: no run exists outside it, where a model or a
 preset picked enters the mode).
 Then the Model section (one list whose first entry is the model and the
-rest its layers), Settings (the grid, Warp and more), Colouring, 3D
-terrain, Matte and Couplings, with parameter sliders generated from the
+rest its layers), Settings (the grid, Warp and more), Colouring, **3D
+view** (Flat, Terrain or Stacked steps; for a 3D model, **3D** in its
+place: how its cells are packed and drawn, what of them is solid, and the
+cut), Matte and Couplings, with parameter sliders generated from the
 model and colouring registries, and Save as texture. See
 [SIMULATION.md](SIMULATION.md).
 

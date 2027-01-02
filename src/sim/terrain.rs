@@ -9,13 +9,18 @@
 //! unit. The ground is made again whenever the field or how it is drawn
 //! changes -- every step of a running simulation, so a run shows the lit
 //! tier, and the path tracer gathers once it rests.
+//!
+//! **A 3D simulation** (docs/projects/simulation-3d.md) is drawn here too,
+//! its block of cells in the ground's place ([`super::volume`]): the same
+//! camera about the block's middle, the same lighting, material and tiers.
 
 use crate::config::escape::RenderTier;
 use crate::config::FractalConfig;
 use crate::escape::ifs::{solid_frame, SolidCamera};
 use crate::escape::path_core::{path_settings_from, PathSettings};
 use crate::escape::terrain::{TerrainRenderer, TerrainView};
-use crate::escape::terrain_tiers::{TerrainTiers, TierInputs};
+use crate::escape::terrain_tiers::{TerrainTiers, TierInputs, TierSurface};
+use crate::sim::volume::{self, VolumeRenderer, VolumeShape};
 use wgpu::{Device, Queue, TextureView};
 
 /// The lit tier's antialiasing grid, a side.
@@ -25,9 +30,33 @@ const SUPERSAMPLE: u32 = 2;
 /// bound a config states, and the slab only clips rays.
 const FIELD_BOUND: f32 = 64.0;
 
+/// The world's side, which the camera's distances are in terms of: the
+/// grid's width in cells, or a 3D simulation's longest side.
+pub fn world_side(config: &FractalConfig, gw: u32) -> f32 {
+    match config.sim.block_grid() {
+        Some(d) => volume::side(config.sim.lattice(), d),
+        None => gw.max(2) as f32,
+    }
+}
+
+/// What the camera's target is measured from, and by: `target_x` and
+/// `target_y` from 0 to 1 across the grid, `target_lift` in its sides. A
+/// 3D simulation's home is its block's middle.
+pub fn world_target(config: &FractalConfig, gw: u32, gh: u32) -> ([f64; 3], [f64; 3]) {
+    let t = &config.sim.terrain;
+    let w = world_side(config, gw) as f64;
+    match config.sim.block_grid() {
+        Some(d) => {
+            let c = volume::centre(config.sim.lattice(), d).map(f64::from);
+            ([c[0] - 0.5 * w, c[1] - 0.5 * w, c[2]], [w, w, w])
+        }
+        None => ([0.0, 0.0, 0.5 * t.height as f64 * w], [(gw.max(2) - 1) as f64, (gh.max(2) - 1) as f64, w]),
+    }
+}
+
 /// The camera over a `gw x gh` grid: the solid camera's angles (yaw 0
 /// looking north), its target on the grid at half a field unit's height,
-/// `cam_distance` grid widths away.
+/// `cam_distance` grid widths away -- or about a 3D simulation's block.
 pub fn sim_terrain_camera(config: &FractalConfig, gw: u32, gh: u32) -> SolidCamera {
     let t = &config.sim.terrain;
     let (right, up, forward) = solid_frame(
@@ -36,12 +65,12 @@ pub fn sim_terrain_camera(config: &FractalConfig, gw: u32, gh: u32) -> SolidCame
         t.cam_bank as f64,
         0.0,
     );
-    let w = gw.max(2) as f64;
-    let distance = t.cam_distance.max(1.0e-3) as f64 * w;
+    let distance = t.cam_distance.max(1.0e-3) as f64 * world_side(config, gw) as f64;
+    let (from, by) = world_target(config, gw, gh);
     let target = [
-        t.target_x as f64 * (gw.max(2) - 1) as f64,
-        t.target_y as f64 * (gh.max(2) - 1) as f64,
-        (0.5 * t.height as f64 + t.target_lift as f64) * w,
+        from[0] + t.target_x as f64 * by[0],
+        from[1] + t.target_y as f64 * by[1],
+        from[2] + t.target_lift as f64 * by[2],
     ];
     let eye_rel = [-forward[0] * distance, -forward[1] * distance, -forward[2] * distance];
     SolidCamera {
@@ -60,9 +89,10 @@ pub fn sim_terrain_camera(config: &FractalConfig, gw: u32, gh: u32) -> SolidCame
 /// (world-fixed), and -- on a repeated ground -- the fog toward `far`.
 pub fn sim_terrain_view(config: &FractalConfig, gw: u32, gh: u32, jitter: [f32; 2]) -> TerrainView {
     let t = &config.sim.terrain;
-    let w = gw.max(2) as f32;
+    let w = world_side(config, gw);
     let camera = sim_terrain_camera(config, gw, gh);
-    let (fog, start, far) = if t.tiling == crate::config::sim::SimTiling::Repeat {
+    let cut = volume_cut(config, camera.eye);
+    let (fog, start, far) = if config.sim.block_grid().is_none() && t.tiling == crate::config::sim::SimTiling::Repeat {
         let far = t.far.max(0.5) * w;
         let haze = t.haze.clamp(0.0, 1.0);
         if haze > 0.0 {
@@ -95,6 +125,42 @@ pub fn sim_terrain_view(config: &FractalConfig, gw: u32, gh: u32, jitter: [f32; 
         invert: false,
         range: None,
         surface: crate::escape::surface::SurfaceTexture::off(),
+        cut,
+    }
+}
+
+/// The planes a 3D simulation is cut by (`TerrainView::cut`), as its
+/// settings place them: `cut_at` from -1 to 1 across the block.
+fn volume_cut(config: &FractalConfig, eye: [f64; 3]) -> Vec<[f32; 4]> {
+    use crate::config::sim::VolumeCut;
+    let v = &config.sim.volume;
+    let Some(d) = config.sim.block_grid() else { return Vec::new() };
+    let (lo, hi) = super::lattice::extent(config.sim.lattice(), d);
+    let c = volume::centre(config.sim.lattice(), d);
+    let at = v.cut_at.clamp(-1.0, 1.0);
+    let flip = if v.cut_flip { -1.0f32 } else { 1.0 };
+    // A plane across the block: its normal, toward what goes, and how far
+    // along it from the middle.
+    let plane = |n: [f32; 3], off: f32| [n[0], n[1], n[2], n[0] * c[0] + n[1] * c[1] + n[2] * c[2] + off];
+    let along = |axis: usize, sign: f32| {
+        let mut n = [0.0; 3];
+        n[axis] = sign;
+        plane(n, sign * at * 0.5 * (hi[axis] - lo[axis]))
+    };
+    match v.cut {
+        VolumeCut::Off => Vec::new(),
+        VolumeCut::X => vec![along(0, flip)],
+        VolumeCut::Y => vec![along(1, -flip)],
+        VolumeCut::Z => vec![along(2, flip)],
+        // The upper quarter toward the camera's home, or the one across
+        // from it.
+        VolumeCut::Corner => vec![along(0, flip), along(1, -flip), along(2, 1.0)],
+        VolumeCut::Facing => {
+            let (x, y) = (eye[0] as f32 - c[0], eye[1] as f32 - c[1]);
+            let l = (x * x + y * y).sqrt();
+            let n = if l > 1.0e-6 { [flip * x / l, flip * y / l, 0.0] } else { [0.0, 0.0, flip] };
+            vec![plane(n, at * 0.5 * volume::side(config.sim.lattice(), d))]
+        }
     }
 }
 
@@ -140,7 +206,7 @@ pub fn height_colour(config: &FractalConfig, height_scale: f32) -> Option<[f32; 
 /// the target's terms.
 pub fn sim_path_settings(config: &FractalConfig, gw: u32) -> PathSettings {
     let t = &config.sim.terrain;
-    path_settings_from(&t.path, config, t.cam_distance.max(1.0e-3) * gw.max(2) as f32, 0.05)
+    path_settings_from(&t.path, config, t.cam_distance.max(1.0e-3) * world_side(config, gw), 0.05)
 }
 
 /// What the ground is made from: the run's step, what is drawn of it (the
@@ -154,13 +220,44 @@ fn ground_key(config: &FractalConfig, step: u32) -> String {
     let kept = (t.enabled, t.layer, t.channel, t.softness, t.height, t.tiling);
     sim.terrain = Default::default();
     (sim.terrain.enabled, sim.terrain.layer, sim.terrain.channel, sim.terrain.softness, sim.terrain.height, sim.terrain.tiling) = kept;
+    // A cut is the view's.
+    (sim.volume.cut, sim.volume.cut_at, sim.volume.cut_flip) = Default::default();
     format!("{step}|{}|{:?}", crate::escape::footprint::palette_key(config), sim)
+}
+
+/// What is drawn: a height field, or a 3D simulation's block.
+enum Geometry {
+    Ground(TerrainRenderer),
+    Volume(VolumeRenderer),
+}
+
+impl Geometry {
+    fn new(device: &Device, config: &FractalConfig, w: u32, h: u32) -> Self {
+        if config.sim.block_grid().is_some() {
+            Geometry::Volume(VolumeRenderer::new(device, w, h))
+        } else {
+            Geometry::Ground(TerrainRenderer::new(device, w, h))
+        }
+    }
+    fn surface(&self) -> &dyn TierSurface {
+        match self {
+            Geometry::Ground(t) => t,
+            Geometry::Volume(v) => v,
+        }
+    }
+    fn surface_mut(&mut self) -> &mut dyn TierSurface {
+        match self {
+            Geometry::Ground(t) => t,
+            Geometry::Volume(v) => v,
+        }
+    }
 }
 
 /// A simulation's terrain: the renderer, its tiers, and what its ground
 /// was made from.
 pub struct SimTerrain {
-    terrain: TerrainRenderer,
+    geometry: Geometry,
+    size: (u32, u32),
     tiers: TerrainTiers,
     made: Option<String>,
     grid: (u32, u32),
@@ -170,9 +267,10 @@ pub struct SimTerrain {
 }
 
 impl SimTerrain {
-    pub fn new(device: &Device, out_w: u32, out_h: u32) -> Self {
+    pub fn new(device: &Device, config: &FractalConfig, out_w: u32, out_h: u32) -> Self {
         SimTerrain {
-            terrain: TerrainRenderer::new(device, out_w, out_h),
+            geometry: Geometry::new(device, config, out_w, out_h),
+            size: (out_w, out_h),
             tiers: TerrainTiers::default(),
             made: None,
             grid: (0, 0),
@@ -182,7 +280,8 @@ impl SimTerrain {
 
     /// The output's size.
     pub fn resize(&mut self, device: &Device, out_w: u32, out_h: u32) {
-        if self.terrain.resize(device, out_w, out_h) {
+        self.size = (out_w, out_h);
+        if self.geometry.surface_mut().resize(device, out_w, out_h) {
             self.tiers.invalidate();
         }
     }
@@ -198,21 +297,55 @@ impl SimTerrain {
         config: &FractalConfig,
         palette_view: &TextureView,
     ) -> bool {
-        let key = ground_key(config, sim.step_index());
+        // A stack changes when a layer is added, not at every step; at the
+        // run's end it is made as an export makes it, whose colours may
+        // read the last field's range.
+        let step = match config.sim.stack_grid() {
+            Some([_, _, layers]) if sim.step_index() != config.sim.steps => config.sim.stack.newest(layers, sim.step_index()),
+            _ => sim.step_index(),
+        };
+        let key = ground_key(config, step);
         let (gw, gh) = sim.grid_size();
         if self.made.as_deref() == Some(key.as_str()) && self.grid == (gw, gh) {
             return false;
         }
+        if let Some(grid) = config.sim.block_grid() {
+            if !matches!(self.geometry, Geometry::Volume(_)) {
+                self.change(device, config);
+            }
+            let Geometry::Volume(v) = &mut self.geometry else { unreachable!("made above") };
+            let shape = VolumeShape { grid, lattice: config.sim.lattice(), style: config.sim.volume.style, softness: config.sim.volume.softness };
+            if let Some(why) = volume::allocation_error(device, &shape) {
+                log::warn!("{why}");
+                return false;
+            }
+            sim.volume_cells(device, queue, &config.sim, palette_view, v.begin(device, shape));
+            v.finish(device, queue);
+            self.made = Some(key);
+            self.grid = (gw, gh);
+            return true;
+        }
+        if !matches!(self.geometry, Geometry::Ground(_)) {
+            self.change(device, config);
+        }
+        let Geometry::Ground(terrain) = &mut self.geometry else { unreachable!("made above") };
         let t = &config.sim.terrain;
         let repeat = t.tiling == crate::config::sim::SimTiling::Repeat;
         let scale = t.height * gw.max(2) as f32;
         let bound = FIELD_BOUND * scale.abs() + gw as f32;
         let (relief, albedo) = sim.terrain_inputs(device, queue, &config.sim, palette_view);
-        self.terrain.set_grid(device, queue, relief, albedo, gw, gh, scale, bound, repeat);
-        self.terrain.set_height_colour(palette_view, height_colour(config, scale));
+        terrain.set_grid(device, queue, relief, albedo, gw, gh, scale, bound, repeat);
+        terrain.set_height_colour(palette_view, height_colour(config, scale));
         self.made = Some(key);
         self.grid = (gw, gh);
         true
+    }
+
+    /// The other kind of geometry.
+    fn change(&mut self, device: &Device, config: &FractalConfig) {
+        self.geometry.surface().destroy();
+        self.geometry = Geometry::new(device, config, self.size.0, self.size.1);
+        self.tiers.invalidate();
     }
 
     fn inputs<'a>(&self, config: &FractalConfig, view: &'a dyn Fn([f32; 2], usize) -> TerrainView, moments: usize) -> TierInputs<'a> {
@@ -241,7 +374,7 @@ impl SimTerrain {
         let (gw, gh) = self.grid;
         let view = |jitter, m: usize| sim_terrain_view(moments.get(m).unwrap_or(config), gw, gh, jitter);
         let inputs = self.inputs(config, &view, moments.len().max(1));
-        self.tiers.viewport(&mut self.terrain, device, queue, &inputs)
+        self.tiers.viewport(self.geometry.surface_mut(), device, queue, &inputs)
     }
 
     /// The export's picture: path traced at `samples` unless the tier is
@@ -256,11 +389,11 @@ impl SimTerrain {
         let (gw, gh) = self.grid;
         let view = |jitter, m: usize| sim_terrain_view(moments.get(m).unwrap_or(config), gw, gh, jitter);
         let inputs = self.inputs(config, &view, moments.len().max(1));
-        self.tiers.still(&mut self.terrain, device, queue, &inputs, frame, wait);
+        self.tiers.still(self.geometry.surface_mut(), device, queue, &inputs, frame, wait);
     }
 
     pub fn output_view(&self) -> &TextureView {
-        self.tiers.output_view(&self.terrain)
+        self.tiers.output_view(self.geometry.surface())
     }
 
     /// Measure the ground under the eye for fly mode's floor
@@ -270,22 +403,27 @@ impl SimTerrain {
     /// probe writes the view's uniform.
     pub fn probe_ground(&mut self, device: &Device, queue: &Queue, config: &FractalConfig) {
         let (gw, gh) = self.grid;
+        // A block of cells has no floor to keep above.
+        let Geometry::Ground(terrain) = &mut self.geometry else { return };
         if gw == 0 || gh == 0 {
             return;
         }
-        self.terrain.poll_nearest(device);
-        self.terrain.probe_nearest(device, queue, &sim_terrain_view(config, gw, gh, [0.0, 0.0]));
+        terrain.poll_nearest(device);
+        terrain.probe_nearest(device, queue, &sim_terrain_view(config, gw, gh, [0.0, 0.0]));
     }
 
     /// The ground's height under the eye at the last probe, in cells:
     /// None before one lands, or where no ground lies under the eye.
     pub fn ground_under_eye(&self) -> Option<f32> {
-        self.terrain.ground_under_eye()
+        match &self.geometry {
+            Geometry::Ground(t) => t.ground_under_eye(),
+            Geometry::Volume(_) => None,
+        }
     }
 
     /// Path-traced samples so far, and whether the picture is theirs.
     pub fn path_progress(&self) -> (u32, bool) {
-        self.tiers.path_progress(&self.terrain)
+        self.tiers.path_progress(self.geometry.surface())
     }
 
     /// Whether the tier draws the path tracer at all.
@@ -294,7 +432,7 @@ impl SimTerrain {
     }
 
     pub fn destroy(&self) {
-        self.terrain.destroy();
+        self.geometry.surface().destroy();
         self.tiers.destroy();
         self.moments.destroy();
     }
@@ -353,7 +491,7 @@ mod tests {
     fn config(n: u32, steps: u32) -> FractalConfig {
         let mut c = FractalConfig::default();
         c.render_mode = RenderMode::Simulation;
-        c.sim.grid = SimGrid { width: n, height: n };
+        c.sim.grid = SimGrid::new(n, n);
         c.sim.steps = steps;
         c.sim.terrain.enabled = true;
         c.background_color = [0.4, 0.5, 0.6];
@@ -458,7 +596,7 @@ mod tests {
         let mut c = config(64, 10_000);
         c.sim.terrain.path.samples = 12;
         let mut sim = crate::sim::SimRenderer::new(&device, &c.sim, w, h);
-        let mut t = SimTerrain::new(&device, w, h);
+        let mut t = SimTerrain::new(&device, &c, w, h);
         let wait = || {
             let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
         };
@@ -520,7 +658,7 @@ mod tests {
         c.sim.grid = SimGrid::new(w, h);
         c.sim.terrain.tier = RenderTier::Lit;
         let mut sim = crate::sim::SimRenderer::new(&device, &c.sim, w, h);
-        let mut t = SimTerrain::new(&device, w, h);
+        let mut t = SimTerrain::new(&device, &c, w, h);
         let wait = || {
             let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
         };

@@ -2001,10 +2001,10 @@ impl Checker {
         let literal = match b {
             Builtin::Cell => Some(match self.kind {
                 EntryKind::SimColoring => 0..28,
-                EntryKind::SimModel => 0..28,
+                EntryKind::SimModel => 0..34,
                 _ => 0..0,
             }),
-            Builtin::HostInt => Some(0..12),
+            Builtin::HostInt => Some(0..16),
             _ => None,
         };
         if let Some(range) = literal {

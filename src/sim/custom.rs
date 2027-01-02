@@ -264,6 +264,11 @@ pub const SHIPPED_MODELS: &[(&str, &str)] = &[
     ("mccabe", include_str!("../../assets/sim/mccabe.rhai")),
     ("physarum", include_str!("../../assets/sim/physarum.rhai")),
     ("dla", include_str!("../../assets/sim/dla.rhai")),
+    // The 3D models (docs/projects/simulation-3d.md, 2.6).
+    ("gray_scott_3d", include_str!("../../assets/sim/gray_scott_3d.rhai")),
+    ("automaton_3d", include_str!("../../assets/sim/automaton_3d.rhai")),
+    ("snow_crystal_3d", include_str!("../../assets/sim/snow_crystal_3d.rhai")),
+    ("crystal_deposition", include_str!("../../assets/sim/crystal_deposition.rhai")),
 ];
 
 // ============================================================================
@@ -534,15 +539,26 @@ fn cached<T: Clone + 'static>(cache: &'static std::thread::LocalKey<std::cell::R
     value
 }
 
+/// `fn agent_count(p, w, h)`, or a 3D model's `fn agent_count(p, w, h, d)`
+/// (`d` above 0).
+fn agent_count_at(e: &rhai::Engine, ast: &rhai::AST, map: rhai::Map, [w, h, d]: [u32; 3]) -> Result<rhai::Dynamic, String> {
+    let n = |v: u32| rhai::INT::from(v);
+    if d > 0 {
+        call_cpu_with(e, ast, "agent_count", (map, n(w), n(h), n(d)))
+    } else {
+        call_cpu_with(e, ast, "agent_count", (map, n(w), n(h)))
+    }
+}
+
 /// The `count` of a model with agents (P4 step 9d): its
 /// `fn agent_count(p, w, h)` at the parameters in force and the grid's
 /// size; one agent when the script fails. Not cached: it runs when the
 /// population is sized, not per step.
-fn script_agent_count(p: &super::Params, w: u32, h: u32) -> u32 {
+fn script_agent_count(p: &super::Params, [w, h, d]: [u32; 3]) -> u32 {
     let model = p.model();
     let r = with_script(model.name, |e, ast, s| {
         let map = params_map(model.parameters, &s.ints, &s.grids, |n| p.get(n));
-        call_cpu_with(e, ast, "agent_count", (map, rhai::INT::from(w), rhai::INT::from(h))).and_then(|r| count_of(&r))
+        agent_count_at(e, ast, map, if model.volume.is_some() { [w, h, d] } else { [w, h, 0] }).and_then(|r| count_of(&r))
     });
     match r {
         Some(Ok(n)) => n,
@@ -624,11 +640,73 @@ pub fn discs(name: &str, params: &std::collections::BTreeMap<String, f32>) -> Op
     Some(cached(&DISCS, m, &|n| p.get(n), "discs", discs_of, Vec::new))
 }
 
+/// A 3D model's block (`INFO.dimensions: 3`): the lattices it runs on, the
+/// grid it starts on, and what of it is solid.
+fn volume_of(source: &str) -> Result<Option<super::VolumeDef>, String> {
+    use crate::config::sim::{SimLattice, VolumeStyle};
+    if lang::rhai::info_number(source, "dimensions") != Some(3.0) {
+        return Ok(None);
+    }
+    let names = lang::rhai::info_strings(source, "lattices");
+    let mut lattices = Vec::new();
+    for n in &names {
+        lattices.push(lattice_named(n)?);
+    }
+    if lattices.is_empty() {
+        lattices.push(SimLattice::Cubic);
+    }
+    let grid = match lang::rhai::info_json(source, "grid") {
+        Some(v) => grid_of(&v)?,
+        None => [96; 3],
+    };
+    let solid = lang::rhai::info_json(source, "solid").unwrap_or_default();
+    if let Some(o) = solid.as_object().and_then(|m| m.keys().find(|k| !matches!(k.as_str(), "channel" | "level" | "style"))) {
+        return Err(format!("`INFO.solid` has `channel`, `level` and `style`, not `{o}`"));
+    }
+    let channel = solid.get("channel").map_or(Some(0), serde_json::Value::as_u64).filter(|c| *c < 4).ok_or("`INFO.solid.channel` is 0 to 3")? as u32;
+    let level = solid.get("level").map_or(Some(0.5), serde_json::Value::as_f64).ok_or("`INFO.solid.level` is a number")? as f32;
+    let style = solid.get("style").map_or(Ok(VolumeStyle::Cells), style_of)?;
+    Ok(Some(super::VolumeDef { lattices: Box::leak(lattices.into_boxed_slice()), grid, style, channel, level }))
+}
+
+fn lattice_named(name: &str) -> Result<crate::config::sim::SimLattice, String> {
+    use crate::config::sim::SimLattice;
+    SimLattice::ALL.into_iter().find(|l| l.as_str() == name).ok_or_else(|| format!("a lattice is one of {:?}, not `{name}`", SimLattice::ALL.map(|l| l.as_str())))
+}
+
+fn grid_of(v: &serde_json::Value) -> Result<[u32; 3], String> {
+    let sides: Vec<u32> = v.as_array().into_iter().flatten().filter_map(|n| n.as_u64()).filter(|n| (1..=u64::from(crate::config::sim::SIM_VOLUME_SIDE.1)).contains(n)).map(|n| n as u32).collect();
+    <[u32; 3]>::try_from(sides).map_err(|_| format!("a 3D `grid` is `[width, height, depth]`, 1 to {} each", crate::config::sim::SIM_VOLUME_SIDE.1))
+}
+
+fn style_of(v: &serde_json::Value) -> Result<crate::config::sim::VolumeStyle, String> {
+    serde_json::from_value(v.clone()).map_err(|_| "a 3D model's `style` is \"cells\" or \"smooth\"".to_string())
+}
+
+/// What a preset of a 3D model sets of its block, the model's own where it
+/// says nothing.
+fn preset_volume(m: &serde_json::Map<String, serde_json::Value>, own: &super::VolumeDef) -> Result<super::PresetVolume, String> {
+    let lattice = match m.get("lattice").and_then(serde_json::Value::as_str) {
+        Some(n) => lattice_named(n)?,
+        None => own.lattices[0],
+    };
+    if !own.lattices.contains(&lattice) {
+        return Err(format!("a preset's `lattice` is one of `INFO.lattices`, not `{}`", lattice.as_str()));
+    }
+    Ok(super::PresetVolume {
+        lattice,
+        grid: m.get("grid").map_or(Ok(own.grid), grid_of)?,
+        style: m.get("style").map_or(Ok(own.style), style_of)?,
+        level: m.get("level").map_or(Some(f64::from(own.level)), serde_json::Value::as_f64).ok_or("a preset's `level` is a number")? as f32,
+        cut: m.get("cut").map_or(Ok(Default::default()), |v| serde_json::from_value(v.clone()).map_err(|_| "a preset's `cut` is \"off\", \"x\", \"y\", \"z\", \"corner\" or \"facing\"".to_string()))?,
+    })
+}
+
 /// A model's `INFO.presets` as the built-ins' are: each a map of `name`,
 /// `title`, `params` (by name, of `PARAMS`), `steps`, `dt`, and the
 /// config's `boundary`, `init`, `coloring` (a built-in's name),
 /// `coloring_params`, `matte` and `warp` as a `.fflame` spells them.
-fn presets_of(source: &str, params: &[ParamDef], default_steps: u32) -> Result<Vec<SimPreset>, String> {
+fn presets_of(source: &str, params: &[ParamDef], default_steps: u32, volume: Option<&super::VolumeDef>) -> Result<Vec<SimPreset>, String> {
     use serde_json::Value;
     let Some(list) = lang::rhai::info_json(source, "presets") else { return Ok(Vec::new()) };
     let Value::Array(list) = list else { return Err("`INFO.presets` is a list of maps".to_string()) };
@@ -662,10 +740,16 @@ fn presets_of(source: &str, params: &[ParamDef], default_steps: u32) -> Result<V
             coloring_params: &[],
             matte: None,
             warp: None,
+            volume: None,
         };
+        if let Some(own) = volume {
+            preset.volume = Some(preset_volume(m, own)?);
+        }
         for (k, v) in m {
             match k.as_str() {
                 "name" | "title" => {}
+                // A 3D model's, read above ([`preset_volume`]).
+                "lattice" | "grid" | "style" | "level" | "cut" if volume.is_some() => {}
                 "params" => preset.params = pairs(v, "params", &|n| params.iter().any(|p| p.name == n))?,
                 "steps" => preset.steps = v.as_u64().and_then(|s| u32::try_from(s).ok()).ok_or("a preset's `steps` is a whole number")?,
                 "dt" => preset.dt = Some(v.as_f64().ok_or("a preset's `dt` is a number")? as f32),
@@ -685,7 +769,7 @@ fn presets_of(source: &str, params: &[ParamDef], default_steps: u32) -> Result<V
                 }
                 o => {
                     return Err(format!(
-                        "a preset has `name`, `title`, `params`, `steps`, `dt`, `boundary`, `init`, `coloring`, `coloring_params`, `matte` and `warp`; not `{o}`"
+                        "a preset has `name`, `title`, `params`, `steps`, `dt`, `boundary`, `init`, `coloring`, `coloring_params`, `matte` and `warp`, and a 3D model's `lattice`, `grid`, `style`, `level` and `cut`; not `{o}`"
                     ))
                 }
             }
@@ -714,6 +798,7 @@ pub fn compile_model(source: &str, name: &str) -> Result<ModelDef, String> {
     if lang::rhai::kind_of(source) != Some(EntryKind::SimModel) {
         return Err("a simulation model has `fn cell_step(cell, p)`".to_string());
     }
+    let volume = volume_of(source)?;
     let passes = lang::rhai::sim_model_passes(source);
     let mut wgsl = String::new();
     let mut rng = false;
@@ -739,7 +824,7 @@ pub fn compile_model(source: &str, name: &str) -> Result<ModelDef, String> {
             return Err("a model with agents has `fn agent_seed(p, ctx)`: each agent's first record, `vec4(x, y, heading, state)`".to_string());
         }
         if !has_fn("agent_count") {
-            return Err("a model with agents has `fn agent_count(p, w, h)`: how many, on a grid w by h".to_string());
+            return Err("a model with agents has `fn agent_count(p, w, h)`: how many, on a grid w by h (in 3D `fn agent_count(p, w, h, d)`)".to_string());
         }
         for f in std::iter::once(SimFn::AgentSeed).chain((0..agent_passes).map(SimFn::Agent)) {
             let p = lang::rhai::sim_model(source, f).map_err(|d| first(&d))?;
@@ -903,7 +988,8 @@ pub fn compile_model(source: &str, name: &str) -> Result<ModelDef, String> {
         return Err("the step reads the spectral discs (`disc`, `pyr_diff`, `ctx.exact_discs`): it needs `fn discs(p)`".to_string());
     }
     let agents = if agent_passes > 0 {
-        count_of(&call_cpu_with(&cpu.as_ref().expect("a CPU function").0, &cpu.as_ref().expect("a CPU function").1, "agent_count", (at_defaults_map(), 512 as rhai::INT, 512 as rhai::INT))?)?;
+        let (e, ast, _) = cpu.as_ref().expect("a CPU function");
+        count_of(&agent_count_at(e, ast, at_defaults_map(), volume.map_or([512, 512, 0], |v| v.grid))?)?;
         Some(super::AgentDef { count: script_agent_count, passes: u32::from(agent_passes), wgsl: leak(agent_wgsl) })
     } else {
         None
@@ -931,6 +1017,9 @@ pub fn compile_model(source: &str, name: &str) -> Result<ModelDef, String> {
         return Err("the step reads a measure pass's scratch (`scratch`, `ctx.scratch_on`): it needs `INFO.measure`".to_string());
     }
     scale_warps_of(source, name, parameters)?;
+    if volume.is_some() && (measure.is_some() || kernel.is_some() || has("discs")) {
+        return Err("a 3D model has no kernel table, discs or measure pass: those are a flat grid's".to_string());
+    }
     let def = ModelDef {
         name: leak(name),
         state: if agents.is_some() {
@@ -944,7 +1033,7 @@ pub fn compile_model(source: &str, name: &str) -> Result<ModelDef, String> {
         description: leak(lang::rhai::source_labels(source).map(|l| l.description.resolve()).unwrap_or_default()),
         features: Box::leak(features.into_boxed_slice()),
         parameters,
-        presets: Box::leak(presets_of(source, parameters, default_steps)?.into_boxed_slice()),
+        presets: Box::leak(presets_of(source, parameters, default_steps, volume.as_ref())?.into_boxed_slice()),
         wgsl: leak(wgsl),
         passes: u32::from(passes),
         repeat,
@@ -957,21 +1046,24 @@ pub fn compile_model(source: &str, name: &str) -> Result<ModelDef, String> {
         wgsl_seed: leak(seed),
         default_steps,
         default_dt,
+        volume,
     };
     // Every module, as the renderer builds it: a compiler bug is a message
     // here, not a pipeline error at the first step.
     #[cfg(not(target_arch = "wasm32"))]
     {
+        use super::assembler::in_3d;
         let boundary = crate::config::sim::SimBoundary::default();
+        let l = def.volume.map(|v| v.lattices[0]);
         for pass in 0..def.passes {
-            lang::wgsl::validate_effect(&super::assembler::assemble_step(&def, boundary, pass)).map_err(|e| format!("the compiler produced invalid WGSL (a bug): {e}"))?;
+            lang::wgsl::validate_effect(&in_3d(super::assembler::assemble_step(&def, boundary, pass), l)).map_err(|e| format!("the compiler produced invalid WGSL (a bug): {e}"))?;
         }
-        lang::wgsl::validate_effect(&super::assembler::assemble_seed(&def, "blob")).map_err(|e| format!("the compiler produced an invalid seed (a bug): {e}"))?;
+        lang::wgsl::validate_effect(&in_3d(super::assembler::assemble_seed(&def, "blob"), l)).map_err(|e| format!("the compiler produced an invalid seed (a bug): {e}"))?;
         if let Some(a) = def.agents {
             for pass in 0..a.passes {
-                lang::wgsl::validate_effect(&super::assembler::assemble_agents(&def, boundary, pass)).map_err(|e| format!("the compiler produced an invalid agent pass (a bug): {e}"))?;
+                lang::wgsl::validate_effect(&in_3d(super::assembler::assemble_agents(&def, boundary, pass), l)).map_err(|e| format!("the compiler produced an invalid agent pass (a bug): {e}"))?;
             }
-            lang::wgsl::validate_effect(&super::assembler::assemble_agent_seed(&def, boundary)).map_err(|e| format!("the compiler produced an invalid agent seed (a bug): {e}"))?;
+            lang::wgsl::validate_effect(&in_3d(super::assembler::assemble_agent_seed(&def, boundary), l)).map_err(|e| format!("the compiler produced an invalid agent seed (a bug): {e}"))?;
         }
     }
     Ok(def)
@@ -1191,9 +1283,9 @@ fn agent_count(p, w, h) { to_float(w * h) * p.amount }
         register_model_as(&format!("{params}{step}{agents}"), "custom-agents").unwrap();
         let def = model("custom-agents").expect("registered");
         let at = |amount: f32| [("amount".to_string(), amount)].into();
-        assert_eq!((a.count)(&def.params_view(&at(2.0)), 10, 20), 400);
-        assert_eq!((a.count)(&def.params_view(&at(0.0)), 10, 20), 1, "at least one");
-        assert_eq!((a.count)(&def.params_view(&at(4.0)), 4096, 4096), crate::sim::MAX_AGENTS, "at most the ceiling");
+        assert_eq!((a.count)(&def.params_view(&at(2.0)), [10, 20, 1]), 400);
+        assert_eq!((a.count)(&def.params_view(&at(0.0)), [10, 20, 1]), 1, "at least one");
+        assert_eq!((a.count)(&def.params_view(&at(4.0)), [4096, 4096, 1]), crate::sim::MAX_AGENTS, "at most the ceiling");
         // Half a model with agents, and calls in the wrong function.
         let no_step = agents.replace("fn agent_step(", "fn agent_move(").replace("fn agent_step2(", "fn agent_move2(");
         for (src, says) in [
@@ -1537,6 +1629,8 @@ fn cell_step(cell) { vec4(helper(cell.x), 0.0, 0.0, 0.0) }", "custom-x");
         let mut s = String::new();
         let _ = writeln!(s, "const PARAMS = #{{");
         for p in m.parameters {
+            let whole = matches!(p.kind, crate::params::ParamKind::Int { .. });
+            let float = |v: f64| if whole { format!("{}", v as i64) } else { float(v) };
             let value = if p.options().is_none() { float(f64::from(p.slot_default())) } else { format!("{}", p.slot_default() as i64) };
             let _ = writeln!(s, "    {}: #{{", p.name);
             let _ = write!(s, "        value: {value}, ");
@@ -1569,6 +1663,11 @@ fn cell_step(cell) { vec4(helper(cell.x), 0.0, 0.0, 0.0) }", "custom-x");
         }
         if m.has(ModelFeature::PublishesSignal) {
             let _ = writeln!(s, "    publishes_signal: true,");
+        }
+        if let Some(v) = m.volume {
+            let _ = writeln!(s, "    dimensions: 3,\n    lattices: {},", rhai_literal(&serde_json::json!(v.lattices.iter().map(|l| l.as_str()).collect::<Vec<_>>())));
+            let _ = writeln!(s, "    grid: {},", rhai_literal(&serde_json::json!(v.grid)));
+            let _ = writeln!(s, "    solid: #{{ channel: {}, level: {}, style: {:?} }},", v.channel, float(f64::from(v.level)), v.style.as_str());
         }
         if let Some((pass, param)) = m.repeat {
             let _ = writeln!(s, "    repeat: #{{ pass: {}, param: {param:?} }},", pass + 1);
@@ -1604,6 +1703,20 @@ fn cell_step(cell) { vec4(helper(cell.x), 0.0, 0.0, 0.0) }", "custom-x");
                 }
                 if !p.coloring_params.is_empty() {
                     fields.push(format!("coloring_params: {}", map(p.coloring_params)));
+                }
+                if let Some(v) = p.volume {
+                    fields.push(format!("lattice: {:?}", v.lattice.as_str()));
+                    fields.push(format!("grid: {}", rhai_literal(&serde_json::json!(v.grid))));
+                    let own = m.volume.expect("a 3D model's preset");
+                    if v.style != own.style {
+                        fields.push(format!("style: {:?}", v.style.as_str()));
+                    }
+                    if v.level != own.level {
+                        fields.push(format!("level: {}", float(f64::from(v.level))));
+                    }
+                    if v.cut != Default::default() {
+                        fields.push(format!("cut: {}", rhai_literal(&serde_json::to_value(v.cut).unwrap())));
+                    }
                 }
                 if let Some(matte) = p.matte {
                     fields.push(format!("matte: {}", rhai_literal(&serde_json::to_value(matte).unwrap())));
@@ -1704,10 +1817,11 @@ fn cell_step(cell) { vec4(helper(cell.x), 0.0, 0.0, 0.0) }", "custom-x");
             let presets = |m: &ModelDef| {
                 m.presets
                     .iter()
-                    .map(|p| (p.name, p.display_name, sorted(p.params), p.steps, p.dt, p.boundary, p.init, p.coloring, sorted(p.coloring_params), p.matte, p.warp))
+                    .map(|p| (p.name, p.display_name, sorted(p.params), p.steps, p.dt, p.boundary, p.init, p.coloring, sorted(p.coloring_params), p.matte, p.warp, format!("{:?}", p.volume)))
                     .collect::<Vec<_>>()
             };
             assert_eq!(presets(twin), presets(builtin), "{name}: presets");
+            assert_eq!(format!("{:?}", twin.volume), format!("{:?}", builtin.volume), "{name}: its block");
             let values = |m: &ModelDef| (m.default_dt, m.max_dt, m.default_steps, m.diffusion, m.state, m.passes, m.display_name, m.description);
             assert_eq!(values(twin), values(builtin), "{name}: working values");
             let passes = |m: &ModelDef| (m.repeat, m.measure.map(|x| (x.param, x.slices)));
@@ -1720,9 +1834,10 @@ fn cell_step(cell) { vec4(helper(cell.x), 0.0, 0.0, 0.0) }", "custom-x");
             if let (Some(a), Some(b)) = (builtin.agents, twin.agents) {
                 let at_presets = std::iter::once(std::collections::BTreeMap::new()).chain(builtin.presets.iter().map(|p| p.params.iter().map(|(k, v)| (k.to_string(), *v)).collect()));
                 for at in at_presets {
-                    for (w, h) in [(64, 64), (512, 512), (1920, 1080), (4096, 4096)] {
-                        let (x, y) = ((a.count)(&builtin.params_view(&at), w, h), (b.count)(&twin.params_view(&at), w, h));
-                        assert_eq!(x, y, "{name}: the agents on {w}x{h} at {at:?}");
+                    let sizes = if builtin.volume.is_some() { [[64, 64, 64], [128, 148, 32], [100, 100, 80], [256, 256, 256]] } else { [[64, 64, 1], [512, 512, 1], [1920, 1080, 1], [4096, 4096, 1]] };
+                    for size in sizes {
+                        let (x, y) = ((a.count)(&builtin.params_view(&at), size), (b.count)(&twin.params_view(&at), size));
+                        assert_eq!(x, y, "{name}: the agents on {size:?} at {at:?}");
                     }
                 }
             }
@@ -1761,6 +1876,35 @@ fn cell_step(cell) { vec4(helper(cell.x), 0.0, 0.0, 0.0) }", "custom-x");
                 let discs = |m: &str| super::super::spectral_scales(m, &at).map(|v| v.iter().map(|d| (d.ra, d.rb, d.stretch, d.angle, d.annulus)).collect::<Vec<_>>());
                 assert_eq!(discs(&key), discs(name), "{name}: the spectral discs at {at:?} ({:?})", failure(&format!("{key}:discs")));
             }
+        }
+    }
+
+    /// A 3D model's own calls, and what it is told when it mixes the two
+    /// dimensions up (docs/projects/simulation-3d.md, 2.6).
+    #[test]
+    fn a_3d_model_reads_in_three_dimensions() {
+        let model = |info: &str, step: &str| format!("const PARAMS = #{{ gain: 1.0 }};\nconst INFO = #{{ title: \"T\", {info} }};\nfn cell_step(cell, p, ctx) {{ {step} }}\n");
+        let d = compile_model(&model("dimensions: 3, lattices: [\"fcc\", \"cubic\"], grid: [32, 24, 16], solid: #{ channel: 1, level: 0.25, style: \"smooth\" }, presets: [#{ name: \"a\", lattice: \"cubic\", cut: \"corner\" }]",
+            "let c = ctx.cell + vec3(0.0, 0.0, 1.0); let n = read_at(c) + read(1, 0, 0) + near(near_count() - 1); let q = settle(place(near_cell(c, 2)) * p.gain); if outside(0, 0, 1) || q.x > to_float(ctx.depth) { return cell; } n * p.gain"), "custom-3d").unwrap();
+        let v = d.volume.expect("a 3D model");
+        assert_eq!((v.grid, v.channel, v.level, v.lattices.len()), ([32, 24, 16], 1, 0.25, 2));
+        let own = d.presets[0].volume.expect("its block");
+        assert_eq!((own.grid, own.lattice, own.cut), (v.grid, crate::config::sim::SimLattice::Cubic, crate::config::sim::VolumeCut::Corner));
+        for (info, step, says) in [
+            ("dimensions: 3", "read(1, 0)", "`read(dx, dy, dz)`"),
+            ("dimensions: 3", "read_at(vec4(1.0, 2.0, 3.0, 4.0))", "`read_at(cell)`"),
+            ("dimensions: 3", "deposit(ctx.cell, 1.0); cell", "an agent's"),
+            ("dimensions: 3", "cell * pyr_level(2.0)", "a flat model's"),
+            ("dimensions: 3, lattices: [\"square\"]", "cell", "a lattice is one of"),
+            ("dimensions: 3, solid: #{ depth: 1 }", "cell", "`INFO.solid` has"),
+            ("dimensions: 3, grid: [9999, 8, 8]", "cell", "a 3D `grid`"),
+            ("dimensions: 3, lattices: [\"fcc\"], presets: [#{ name: \"a\", lattice: \"cubic\" }]", "cell", "one of `INFO.lattices`"),
+            ("dimensions: 4", "cell", "`dimensions` is 2 or 3"),
+            ("grid: [8, 8, 8]", "cell", "a 3D model's"),
+            ("dt: 1.0", "cell * to_float(ctx.depth)", "a 3D model's"),
+        ] {
+            let e = compile_model(&model(info, step), "custom-3d-bad").err().unwrap_or_else(|| panic!("{info} / {step}: compiled"));
+            assert!(e.contains(says), "{info} / {step}: {e}");
         }
     }
 

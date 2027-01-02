@@ -5189,6 +5189,32 @@ fn a_script_chooses_a_solid_by_name() {
     assert_eq!(serde_json::to_value(&again).unwrap(), serde_json::to_value(&out.config).unwrap(), "the 3D look was applied");
 }
 
+/// A 3D simulation by a script: the model brings its block, its look and
+/// the 3D look as the panel's choice does, a flat model gives them back,
+/// and a flat run is stacked.
+#[test]
+#[cfg(feature = "terrain")]
+fn a_script_makes_a_3d_simulation() {
+    use crate::config::sim::{SimLattice, VOLUME_HOME_DISTANCE};
+    let head = r#"script("Crystal", "generator");"#;
+    let made = |body: &str| run(&format!("{head}{body}"), 1).expect("script ran").config;
+    let c = made(r#"sim.model("automaton_3d"); sim.preset("octahedron"); sim.grid(64, 48, 32); sim.lattice("cubic");"#);
+    assert_eq!(c.sim.volume_grid(), Some([64, 48, 32]));
+    assert_eq!((c.sim.lattice(), c.sim.terrain.cam_distance), (SimLattice::Cubic, VOLUME_HOME_DISTANCE));
+    assert_eq!((c.exposure, c.gamma), (2.0, 1.0), "the 3D look");
+    assert!(!c.solid_shading.rig_untouched(), "and its light");
+    let c = made(r#"sim.model("automaton_3d"); sim.grid(64, 48); "#);
+    assert!(c.sim.volume_grid().is_some_and(|d| d[2] > 1), "two sides keep the depth");
+    let c = made(r#"sim.model("automaton_3d"); sim.model("gray_scott");"#);
+    assert_eq!((c.sim.block_grid(), c.sim.grid.depth), (None, 1));
+    let c = made(r#"sim.model("gray_scott"); sim.grid(128, 128); sim.stack(20, 64);"#);
+    assert_eq!((c.sim.stack_grid(), c.sim.stack.every, c.sim.volume.channel), (Some([128, 128, 64]), 20, 1));
+    assert_eq!(c.exposure, 2.0);
+    for bad in [r#"sim.model("gray_scott"); sim.grid(64, 64, 64);"#, r#"sim.model("automaton_3d"); sim.stack(1, 64);"#, r#"sim.model("automaton_3d"); sim.lattice("square");"#] {
+        assert!(run(&format!("{head}{bad}"), 1).is_err(), "{bad}");
+    }
+}
+
 /// A Rhai field and field colouring, and a Rhai solid, by their sources
 /// alone: each routed to its own registry by what it defines, as the
 /// panel and a saved config route them, and carried by the config.

@@ -2362,6 +2362,40 @@ impl PathSum {
         }
     }
 
+    /// Ready the sum for samples of `settings`, and the settings as they
+    /// run: the denoiser's guides and the adaptive record where they fit
+    /// (either's change starts the sum over), no sky where its map did not
+    /// load, and the clamps as high as a sky's sun asks. What a terrain's
+    /// and a volume's path passes share.
+    pub(crate) fn begin(&mut self, device: &Device, env: &super::environment::EnvSlot, rig: &crate::config::SolidShadingSettings, settings: &PathSettings) -> PathSettings {
+        // The denoiser's guides start with the sum; the pass gathers them
+        // only where they fit (`set_guided`).
+        if self.set_guided(device, settings.denoise) {
+            self.reset();
+        }
+        if self.set_adaptive(device, settings.noise_threshold > 0.0) {
+            self.reset();
+        }
+        self.poll(device);
+        self.set_material(settings);
+        let noise_threshold = if self.adaptive() { settings.noise_threshold } else { 0.0 };
+        let mut settings = PathSettings { denoise: self.guided(), noise_threshold, ..*settings };
+        // No sky's map loaded (this build cannot, or it failed): the
+        // background lights, as it did.
+        if env.in_use().is_none() {
+            settings.env = [0.0; 4];
+        }
+        // A sky's sun is a light the clamps follow, with the rig's lights
+        // it draws (as mode D's: `solid_path`).
+        if let Some((sun, set)) = env.sun() {
+            let lights: f32 = if rig.rig_untouched() { 0.0 } else { rig.lights.iter().filter(|l| l.enabled).map(|l| l.intensity.max(0.0)).sum() };
+            let brightest = lights + sun.power(set.scale).iter().cloned().fold(0.0f32, f32::max);
+            settings.clamp = settings.clamp.max(10.0 * brightest);
+            settings.clamp_indirect = settings.clamp_indirect.max(brightest);
+        }
+        settings
+    }
+
     /// The material the picture is traced with: the denoiser filters the
     /// specular share apart where it has a coat or a metal, a polished
     /// surface's reflection little (D5).

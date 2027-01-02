@@ -104,11 +104,12 @@ pub struct Indexed {
 fn og_config(config: &crate::config::FractalConfig) -> crate::config::FractalConfig {
     use crate::config::sim::SimGrid;
     let mut c = config.clone();
-    if c.render_mode == crate::scene::transforms::RenderMode::Simulation {
-        let SimGrid { width, height } = c.sim.grid;
+    // A 3D block is drawn by a camera, which sees more at the wider shape.
+    if c.render_mode == crate::scene::transforms::RenderMode::Simulation && c.sim.block_grid().is_none() {
+        let SimGrid { width, height, .. } = c.sim.grid;
         let (w, h) = OG_SIZE;
         let wide = (f64::from(height) * f64::from(w) / f64::from(h)).round() as u32;
-        c.sim.grid = SimGrid { width: wide.max(width), height };
+        c.sim.grid = SimGrid::new(wide.max(width), height);
     }
     c
 }
@@ -518,9 +519,9 @@ mod tests {
         use crate::config::sim::SimGrid;
         let mut sim = crate::config::FractalConfig::default();
         sim.render_mode = crate::scene::transforms::RenderMode::Simulation;
-        sim.sim.grid = SimGrid { width: 400, height: 400 };
+        sim.sim.grid = SimGrid::new(400, 400);
         let og = og_config(&sim);
-        assert_eq!(og.sim.grid, SimGrid { width: 762, height: 400 });
+        assert_eq!(og.sim.grid, SimGrid::new(762, 400));
         let flame = crate::config::FractalConfig::default();
         assert_eq!(og_config(&flame).to_json().unwrap(), flame.to_json().unwrap());
     }

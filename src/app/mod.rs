@@ -3344,7 +3344,7 @@ impl App {
                     };
                     let terrain = self
                         .sim_terrain
-                        .get_or_insert_with(|| crate::sim::terrain::SimTerrain::new(device, w, h));
+                        .get_or_insert_with(|| crate::sim::terrain::SimTerrain::new(device, &final_config, w, h));
                     terrain.resize(device, w, h);
                     terrain.update(device, queue, sim, &final_config, renderer.palette_view());
                     // An export in the background has the GPU meanwhile;

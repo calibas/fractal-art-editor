@@ -18,7 +18,7 @@ script("Simulation Sweep", "generator");
 // in it change the pattern completely: spots, a maze, dividing cells,
 // or a field that dies to uniform grey.
 //
-// Every model in the registry works here. `sim.models()` lists all 31;
+// Every model in the registry works here. `sim.models()` lists them;
 // docs/projects/simulation-catalog.md says what each one's parameters
 // mean and where the rule comes from.
 // ---------------------------------------------------------------- //

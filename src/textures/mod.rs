@@ -179,8 +179,10 @@ pub fn as_recipe(config: &FractalConfig) -> FractalConfig {
         w = ((w as f64 * k).round() as u32).max(1);
         h = ((h as f64 * k).round() as u32).max(1);
     }
-    recipe.sim.grid = SimGrid { width: w, height: h };
+    recipe.sim.grid = SimGrid::new(w, h);
     recipe.sim.fit = crate::config::sim::SimFit::Letterbox;
+    // The flat picture, never a block of its steps.
+    recipe.sim.stack = crate::config::sim::SimStackConfig::default();
     recipe.escape.texture = None;
     recipe
 }
@@ -300,7 +302,7 @@ mod tests {
         });
         let recipe = as_recipe(&config);
         assert_eq!(recipe.render_mode, RenderMode::Simulation);
-        assert_eq!(recipe.sim.grid, SimGrid { width: 2048, height: 1152 });
+        assert_eq!(recipe.sim.grid, SimGrid::new(2048, 1152));
         assert!(recipe.escape.texture.is_none());
         assert_eq!(texture_size(&recipe), (2048, 1152));
     }
@@ -351,7 +353,7 @@ mod tests {
             c.sim.matte = pre.matte.unwrap_or_default();
             c.sim.warp = pre.warp.unwrap_or_default();
             c.sim.boundary = crate::config::sim::SimBoundary::Periodic;
-            c.sim.grid = SimGrid { width: 512, height: 512 };
+            c.sim.grid = SimGrid::new(512, 512);
             c.sim.fit = crate::config::sim::SimFit::Letterbox;
             let path = dir.join(format!("{name}.{EXT}"));
             std::fs::write(&path, c.to_json().unwrap() + "\n").unwrap();

@@ -423,6 +423,7 @@ impl HighResExporter {
         // classified as SerialTiles and miss the GPU accumulate fast path;
         // its texture size, for 16K+ exports; FLOAT32_FILTERABLE, or the
         // density effects no-op on the tiled path.
+        #[cfg(not(target_arch = "wasm32"))]
         crate::gpu::opened(&adapter);
         let adapter_limits = adapter.limits();
         log::info!(

@@ -76,6 +76,7 @@ machinery.
 | Mode D's solid | a 3D IFS's attractor as a distance field, ray-marched | `EscapeRenderer`'s IFS walk | [ESCAPE.md](ESCAPE.md); this doc for its tiers and path tracer |
 | Escape terrain | the escape picture as a height field, to the horizon | `EscapeTerrain` over `TerrainRenderer` | this doc |
 | Simulation terrain | one channel of a simulation layer as a height field | `SimTerrain` over `TerrainRenderer` | this doc |
+| 3D simulation, and a flat one's stacked steps | the cells of a block, as shapes or a smooth surface | `SimVolume` | [SIMULATION.md](SIMULATION.md#3d-simulations); this doc for its tiers and path tracer |
 
 What the last three share:
 
@@ -1569,6 +1570,12 @@ panel; `far` (8) and `haze` (1), `tier` (Auto), `shadow` (0.98),
 Lighting panel; the camera in the View panel.
 
 ---
+
+A 3D simulation and a flat one's stacked steps take these same fields --
+camera, tier, lights, path settings -- with a block of cells in the height
+field's place ([SIMULATION.md](SIMULATION.md#3d-simulations)).
+`TerrainTiers` draws whatever implements `TierSurface`: the WGSL that finds
+what a ray hits, and its bindings.
 
 ## Exports
 

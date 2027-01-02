@@ -12728,10 +12728,12 @@
         "two_channel": "Two Channel"
       },
       "sim_model": {
+        "automaton_3d": "Cellular Automaton 3D",
         "ballistic_deposition": "Ballistic Deposition",
         "brusselator": "Brusselator",
         "brusselator2": "Two-Layer Brusselator",
         "cahn_hilliard": "Cahn–Hilliard",
+        "crystal_deposition": "Crystal Deposition",
         "cyclic_ca": "Cyclic CA",
         "dbm": "Dielectric Breakdown",
         "dla": "Diffusion-Limited Aggregation",
@@ -12739,6 +12741,7 @@
         "fingering": "Viscous Fingering",
         "fitzhugh_nagumo": "FitzHugh–Nagumo",
         "gray_scott": "Gray–Scott",
+        "gray_scott_3d": "Gray–Scott 3D",
         "hodgepodge": "Hodgepodge",
         "invasion_percolation": "Invasion Percolation",
         "ising": "Ising",
@@ -12754,6 +12757,7 @@
         "sandpile": "Abelian Sandpile",
         "schnakenberg": "Schnakenberg",
         "smoothlife": "SmoothLife",
+        "snow_crystal_3d": "Snow Crystal 3D",
         "snowfake": "Gravner–Griffeath Snowfake",
         "spatial_rps": "Spatial RPS",
         "swift_hohenberg": "Swift–Hohenberg",
@@ -13755,6 +13759,9 @@
         }
       },
       "sim_model": {
+        "automaton_3d": {
+          "description": "Cells are born and survive by how many neighbors are alive, in a block of them."
+        },
         "ballistic_deposition": {
           "description": "Particles fall and stick where they first touch. Lateral sticking builds overhangs and a correlated surface; without it the columns are independent."
         },
@@ -13766,6 +13773,9 @@
         },
         "cahn_hilliard": {
           "description": "A mixture separating into two phases and then coarsening: labyrinths at an even mix, droplets of the minority phase away from it."
+        },
+        "crystal_deposition": {
+          "description": "Atoms wander in, touch the crystal, hop along its surface and settle: facets, terraces or dust."
         },
         "cyclic_ca": {
           "description": "States chase each other around a cycle: debris coarsens into droplets and then into spirals whose cores never settle."
@@ -13787,6 +13797,9 @@
         },
         "gray_scott": {
           "description": "Two-species reaction–diffusion. Pearson's (F, k) plane holds spots, worms, mazes and mitosis — the classic reaction–diffusion patterns."
+        },
+        "gray_scott_3d": {
+          "description": "Two chemicals spread and react through a block: spots become balls, stripes become sheets and tubes."
         },
         "hodgepodge": {
           "description": "Belousov–Zhabotinsky as a cellular automaton: dense interlocking spirals and scrolls in an excitable integer medium."
@@ -13832,6 +13845,9 @@
         },
         "smoothlife": {
           "description": "Conway's Life on a continuous domain: the same birth and survival rules read as smooth thresholds, giving gliders and rolling labyrinths."
+        },
+        "snow_crystal_3d": {
+          "description": "Vapor freezes onto a growing crystal: stars, plates, columns and needles."
         },
         "snowfake": {
           "description": "A planar snow crystal grown from vapor on a hexagonal lattice: diffusion, a quasi-liquid boundary layer, and attachment that is harder on a flat face than in a valley. Plates, stars, dendrites and sectored plates."
@@ -17680,6 +17696,10 @@
         "builtin": "smoothlife",
         "kind": "sim_model"
       },
+      "custom-079d85117d2a5c88": {
+        "builtin": "snow_crystal_3d",
+        "kind": "sim_model"
+      },
       "custom-09039ef532eda724": {
         "builtin": "phoenix",
         "kind": "formula"
@@ -18800,6 +18820,10 @@
         "builtin": "percolation",
         "kind": "sim_model"
       },
+      "custom-97d09fafea5f2235": {
+        "builtin": "crystal_deposition",
+        "kind": "sim_model"
+      },
       "custom-97d3811d5ffdb051": {
         "builtin": "scale_memory",
         "kind": "sim_coloring"
@@ -19012,6 +19036,10 @@
         "builtin": "lic",
         "kind": "sim_coloring"
       },
+      "custom-b4789ce974fa88a8": {
+        "builtin": "gray_scott_3d",
+        "kind": "sim_model"
+      },
       "custom-b481f3bf57b698bd": {
         "builtin": "scale_mix",
         "kind": "sim_coloring"
@@ -19039,6 +19067,10 @@
       "custom-b7acea134fbd0959": {
         "builtin": "trig",
         "kind": "formula"
+      },
+      "custom-b828042598c8747e": {
+        "builtin": "crystal_deposition",
+        "kind": "sim_model"
       },
       "custom-b8793c0e97737c83": {
         "builtin": "tricorn",
@@ -19192,6 +19224,10 @@
         "builtin": "mandelbrot",
         "kind": "formula"
       },
+      "custom-d03b1f12f4b365bf": {
+        "builtin": "automaton_3d",
+        "kind": "sim_model"
+      },
       "custom-d13a473a338aa4fb": {
         "builtin": "magnet",
         "kind": "formula"
@@ -19315,6 +19351,10 @@
       "custom-e158062daeadf83c": {
         "builtin": "phoenix",
         "kind": "formula"
+      },
+      "custom-e19b916cc7919385": {
+        "builtin": "crystal_deposition",
+        "kind": "sim_model"
       },
       "custom-e226d5f3406648d0": {
         "builtin": "relief",

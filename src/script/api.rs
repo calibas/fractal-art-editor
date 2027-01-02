@@ -1549,6 +1549,14 @@ fn validate_variation_param(cfg: &FractalConfig, var: &str, param: &str) -> Resu
 fn register_sim(engine: &mut Engine) {
     use crate::scene::transforms::RenderMode;
 
+    /// The 3D look, when a choice made the picture a block of cells, as the
+    /// panel's choice does (`config::mode::look_3d`).
+    fn take_look(cfg: &mut FractalConfig, before: &FractalConfig) {
+        for (path, value) in crate::config::mode::look_3d(before, cfg) {
+            let _ = crate::config::apply(cfg, crate::config::EditingTarget::Main, &path, value);
+        }
+    }
+
     fn enter(cfg: &mut FractalConfig) {
         if cfg.render_mode != RenderMode::Simulation {
             // The tone map a simulation's picture needs
@@ -1594,8 +1602,10 @@ fn register_sim(engine: &mut Engine) {
     /// Choose a model by its registered name, with the source a Rhai one
     /// is carried by (a built-in has none, and drops the last one's).
     fn pick_model(cfg: &mut FractalConfig, name: &str, source: Option<crate::config::escape::CustomSource>) {
+        let before = cfg.clone();
         enter(cfg);
         let current = model_name(cfg);
+        let flat = cfg.sim.volume_grid().is_none();
         if current != name && !crate::config::sim::same_script(name, &current) {
             // Parameters belong to the model that declared them,
             // and dt/steps are per-model working values.
@@ -1610,6 +1620,10 @@ fn register_sim(engine: &mut Engine) {
         };
         *model = name.to_string();
         *custom = source;
+        if current != name && !crate::config::sim::same_script(name, &current) {
+            cfg.sim.suit_dimension(flat);
+            take_look(cfg, &before);
+        }
     }
     /// [`pick_model`], of a colouring.
     fn pick_coloring(cfg: &mut FractalConfig, name: &str, source: Option<crate::config::escape::CustomSource>) {
@@ -1711,7 +1725,55 @@ fn register_sim(engine: &mut Engine) {
         let mut cfg = e.cfg.borrow_mut();
         enter(&mut cfg);
         let side = |n: i64| n.clamp(0, i64::from(u32::MAX)) as u32;
-        cfg.sim.grid = crate::config::sim::SimGrid::clamped((side(w), side(h)));
+        // A 3D model keeps its depth.
+        let depth = cfg.sim.grid.depth;
+        cfg.sim.grid = crate::config::sim::SimGrid { depth, ..crate::config::sim::SimGrid::clamped((side(w), side(h))) };
+    });
+    engine.register_fn("grid", |e: &mut SimHandle, w: i64, h: i64, d: i64| -> Result<(), Box<EvalAltResult>> {
+        let mut cfg = e.cfg.borrow_mut();
+        enter(&mut cfg);
+        if cfg.sim.volume_def().is_none() {
+            return Err(err(format!("the simulation model `{}` is flat: its grid is sim.grid(width, height)", model_name(&cfg))));
+        }
+        let side = |n: i64| n.clamp(1, i64::from(crate::config::sim::SIM_VOLUME_SIDE.1)) as u32;
+        cfg.sim.grid = crate::config::sim::SimGrid::new3(side(w), side(h), side(d));
+        Ok(())
+    });
+    engine.register_fn("lattice", |e: &mut SimHandle, name: &str| -> Result<(), Box<EvalAltResult>> {
+        use crate::config::sim::SimLattice;
+        let mut cfg = e.cfg.borrow_mut();
+        enter(&mut cfg);
+        let has: Vec<&str> = cfg.sim.volume_def().map_or(Vec::new(), |d| d.lattices.iter().map(|l| l.as_str()).collect());
+        match SimLattice::ALL.into_iter().find(|l| l.as_str() == name && has.contains(&name)) {
+            Some(l) => {
+                cfg.sim.volume.lattice = l;
+                Ok(())
+            }
+            None => Err(err(format!("the simulation model `{}` has no lattice `{name}` - it has {has:?}", model_name(&cfg)))),
+        }
+    });
+    // A flat run as a block, its height the steps: a layer every `every`
+    // steps, `layers` of them. 0 steps a layer is the flat picture again.
+    engine.register_fn("stack", |e: &mut SimHandle, every: i64, layers: i64| -> Result<(), Box<EvalAltResult>> {
+        use crate::config::sim::SIM_STACK_LAYERS;
+        let mut cfg = e.cfg.borrow_mut();
+        let before = cfg.clone();
+        enter(&mut cfg);
+        if cfg.sim.volume_def().is_some() {
+            return Err(err(format!("the simulation model `{}` is a 3D one: its block has a depth already, and no steps are stacked", model_name(&cfg))));
+        }
+        if every <= 0 {
+            cfg.sim.set_stack(false);
+            return Ok(());
+        }
+        if cfg.sim.stack.is_default() {
+            cfg.sim.take_stack_look();
+        }
+        cfg.sim.set_stack(true);
+        cfg.sim.stack.every = every.min(1_000_000) as u32;
+        cfg.sim.stack.layers = layers.clamp(i64::from(SIM_STACK_LAYERS.0), i64::from(SIM_STACK_LAYERS.1)) as u32;
+        take_look(&mut cfg, &before);
+        Ok(())
     });
     engine.register_fn("seed", |e: &mut SimHandle, n: i64| {
         let mut cfg = e.cfg.borrow_mut();
@@ -1824,6 +1886,7 @@ fn register_sim(engine: &mut Engine) {
                     // that wants neither clears what the last one set.
                     cfg.sim.matte = p.matte.unwrap_or_default();
                     cfg.sim.warp = p.warp.unwrap_or_default();
+                    cfg.sim.take_preset_volume(p);
                     Ok(())
                 }
                 None => Err(err(format!(

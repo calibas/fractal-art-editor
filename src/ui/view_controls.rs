@@ -602,7 +602,7 @@ pub fn camera_3d(ui: &mut egui::Ui, config_manager: &mut ConfigManager, fly_mode
             // window's, its numbers near enough.
             let (gw, gh) = crate::sim::SimRenderer::grid_for(&config.sim);
             let cam = crate::sim::terrain::sim_terrain_camera(&config, gw, gh);
-            let w = gw.max(2) as f64;
+            let w = f64::from(crate::sim::terrain::world_side(&config, gw));
             position_readout(ui, [cam.eye[0] / w, cam.eye[1] / w, cam.eye[2] / w], 3, &t!("view.position_tip_sim"));
             for (label, path, value) in [
                 (t!("sim_panel.terrain_target_x"), ConfigPath::SimTerrainTargetX, t.target_x),
@@ -776,7 +776,9 @@ pub fn atmosphere_3d(ui: &mut egui::Ui, config_manager: &mut ConfigManager) {
             let t = &config.sim.terrain;
             // A single grid ends at its edge; only a repeated one reaches
             // a horizon to fog.
-            if t.tiling == crate::config::sim::SimTiling::Repeat {
+            if config.sim.block_grid().is_some() {
+                ui.label(egui::RichText::new(t!("view.far_not_in_3d")).small().weak());
+            } else if t.tiling == crate::config::sim::SimTiling::Repeat {
                 float_row(ui, config_manager, &t!("view.far"), &t!("sim_panel.terrain_far_tip"), ConfigPath::SimTerrainFar, t.far, 0.5..=64.0, true);
                 float_row(ui, config_manager, &t!("escape_panel.terrain_haze"), &t!("escape_panel.terrain_haze_tip"), ConfigPath::SimTerrainHaze, t.haze, 0.0..=1.0, false);
             } else {

@@ -21,7 +21,7 @@ use crate::config::sim::{SimBoundary, SimConfig, SimGrid, SimInit};
 use crate::sim::{model_or_default, SimRenderer};
 use wgpu::*;
 
-fn repro_device() -> Option<(Device, Queue)> {
+pub(super) fn repro_device() -> Option<(Device, Queue)> {
     let instance = Instance::new(InstanceDescriptor {
         backends: Backends::all(),
         ..InstanceDescriptor::new_without_display_handle()
@@ -34,7 +34,8 @@ fn repro_device() -> Option<(Device, Queue)> {
     .ok()?;
     let (device, queue) = pollster::block_on(adapter.request_device(&DeviceDescriptor {
         label: Some("sim repro"),
-        required_features: Features::empty(),
+        // What a whole render clears its buffers by.
+        required_features: adapter.features() & Features::CLEAR_TEXTURE,
         required_limits: adapter.limits(),
         memory_hints: MemoryHints::Performance,
         experimental_features: Default::default(),
@@ -46,7 +47,7 @@ fn repro_device() -> Option<(Device, Queue)> {
 }
 
 /// A greyscale ramp, standing in for the flame renderer's palette.
-fn test_palette(device: &Device, queue: &Queue) -> TextureView {
+pub(super) fn test_palette(device: &Device, queue: &Queue) -> TextureView {
     let tex = device.create_texture(&TextureDescriptor {
         label: Some("sim test palette"),
         size: Extent3d { width: 256, height: 1, depth_or_array_layers: 1 },
@@ -80,7 +81,7 @@ fn test_palette(device: &Device, queue: &Queue) -> TextureView {
 
 /// A coloured ramp -- red, green, blue in turn -- for tests that need
 /// the palette's bands to differ in hue, not only in brightness.
-fn hue_palette(device: &Device, queue: &Queue) -> TextureView {
+pub(super) fn hue_palette(device: &Device, queue: &Queue) -> TextureView {
     let tex = device.create_texture(&TextureDescriptor {
         label: Some("sim test hue palette"),
         size: Extent3d { width: 256, height: 1, depth_or_array_layers: 1 },
@@ -110,7 +111,7 @@ fn hue_palette(device: &Device, queue: &Queue) -> TextureView {
 }
 
 /// Read an `Rgba32Float` texture back as `[f32; 4]` per texel.
-fn read_rgba32f(device: &Device, queue: &Queue, tex: &Texture, w: u32, h: u32) -> Vec<[f32; 4]> {
+pub(super) fn read_rgba32f(device: &Device, queue: &Queue, tex: &Texture, w: u32, h: u32) -> Vec<[f32; 4]> {
     read_rgba32f_layer(device, queue, tex, w, h, 0)
 }
 
@@ -173,7 +174,7 @@ fn read_rgba32f_layer(device: &Device, queue: &Queue, tex: &Texture, w: u32, h: 
 
 fn small_config() -> SimConfig {
     let mut cfg = SimConfig::default();
-    cfg.grid = SimGrid { width: 64, height: 64 };
+    cfg.grid = SimGrid::new(64, 64);
     cfg.init = SimInit::Blob { radius: 8 };
     cfg.boundary = SimBoundary::Periodic;
     cfg.seed = 7;
@@ -284,7 +285,7 @@ fn the_rhai_colourings_are_no_slower() {
         }
         let carried = crate::sim::custom::carried(source);
         let mut builtin = if *name == "scale_memory" { mccabe_config(1024) } else { small_config() };
-        builtin.grid = SimGrid { width: 1024, height: 1024 };
+        builtin.grid = SimGrid::new(1024, 1024);
         builtin.model_params.insert("memory".into(), 0.2);
         builtin.coloring = name.to_string();
         let mut twin = builtin.clone();
@@ -326,7 +327,14 @@ fn the_rhai_colourings_are_no_slower() {
 /// a square grid of `n`.
 fn preset_config(m: &crate::sim::ModelDef, pre: Option<&crate::sim::SimPreset>, n: u32) -> SimConfig {
     let mut cfg = small_config();
-    cfg.grid = SimGrid { width: n, height: n };
+    cfg.grid = SimGrid::new(n, n);
+    if let Some(v) = m.volume {
+        // A 3D model in a block of about as many cells, on its preset's
+        // lattice.
+        let side = (f64::from(n * n).cbrt().ceil() as u32).max(24) & !1;
+        cfg.grid = SimGrid::new3(side, side, side);
+        cfg.volume.lattice = pre.and_then(|p| p.volume).map_or(v.lattices[0], |v| v.lattice);
+    }
     cfg.model = m.name.to_string();
     cfg.dt = m.default_dt;
     if let Some(pre) = pre {
@@ -361,10 +369,14 @@ fn the_rhai_models_step_as_the_built_ins() {
     let run = |cfg: &SimConfig| {
         let mut r = SimRenderer::new(&device, cfg, N, N);
         r.seed(&device, &queue, cfg);
-        let first = { let _ = device.poll(PollType::Wait { submission_index: None, timeout: None }); read_rgba32f(&device, &queue, r.field_texture(), N, N) };
+        let field = |r: &SimRenderer| {
+            let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
+            let (w, h) = cfg.stored_grid();
+            read_rgba32f(&device, &queue, r.field_texture(), w, h)
+        };
+        let first = field(&r);
         r.run_steps(&device, &queue, cfg, STEPS);
-        let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
-        (first, read_rgba32f(&device, &queue, r.field_texture(), N, N))
+        (first, field(&r))
     };
     let mut failures = Vec::new();
     for (name, source) in crate::sim::custom::SHIPPED_MODELS {
@@ -939,7 +951,7 @@ fn an_impossible_grid_is_refused_before_allocation() {
     // 32768^2 exceeds every device's max texture dimension, and its
     // field pair would be 64 GiB, so this is refused whichever check
     // fires first -- the test asserts the refusal, not which one.
-    cfg.grid = SimGrid { width: 32768, height: 32768 };
+    cfg.grid = SimGrid::new(32768, 32768);
     let err = SimRenderer::allocation_error(&device, &cfg, 3840, 2160);
     assert!(err.is_some(), "an unallocatable grid must be refused");
     let msg = err.unwrap();
@@ -950,13 +962,13 @@ fn an_impossible_grid_is_refused_before_allocation() {
 
     // A large but genuinely allocatable grid is NOT refused: the check
     // exists to stop the impossible, not to second-guess the user.
-    cfg.grid = SimGrid { width: 2048, height: 2048 };
+    cfg.grid = SimGrid::new(2048, 2048);
     assert!(
         SimRenderer::allocation_error(&device, &cfg, 1920, 1080).is_none(),
         "a 2048 grid is ordinary and must be allowed"
     );
 
-    cfg.grid = SimGrid { width: 256, height: 256 };
+    cfg.grid = SimGrid::new(256, 256);
     assert!(
         SimRenderer::allocation_error(&device, &cfg, 1920, 1080).is_none(),
         "an ordinary config must not be refused"
@@ -1038,7 +1050,7 @@ fn phase1_gate_4k_ten_thousand_steps() {
     };
     let palette = test_palette(&device, &queue);
     let mut cfg = SimConfig::default();
-    cfg.grid = crate::config::sim::SimGrid { width: 3840, height: 2160 };
+    cfg.grid = crate::config::sim::SimGrid::new(3840, 2160);
     cfg.init = crate::config::sim::SimInit::Blobs { count: 6, radius: 24 };
     cfg.steps = 10_000;
     if let Some(why) = SimRenderer::allocation_error(&device, &cfg, 3840, 2160) {
@@ -1192,7 +1204,7 @@ fn ising_matches_onsagers_correlation_across_the_transition() {
     let correlation = |t: f32| -> f64 {
         let mut cfg = SimConfig::default();
         cfg.model = "ising".into();
-        cfg.grid = crate::config::sim::SimGrid { width: N, height: N };
+        cfg.grid = crate::config::sim::SimGrid::new(N, N);
         cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
         cfg.seed = 3;
         cfg.model_params.insert("temperature".into(), t);
@@ -1261,7 +1273,7 @@ fn cyclic_ca_occupies_every_state_and_keeps_moving() {
     const N: u32 = 128;
     let mut cfg = SimConfig::default();
     cfg.model = "cyclic_ca".into();
-    cfg.grid = crate::config::sim::SimGrid { width: N, height: N };
+    cfg.grid = crate::config::sim::SimGrid::new(N, N);
     cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
     cfg.seed = 5;
     let states = 14usize;
@@ -1318,7 +1330,7 @@ fn ising_coarsening_curve() {
     for t in [1.5f32, 2.269, 3.5] {
         let mut cfg = SimConfig::default();
         cfg.model = "ising".into();
-        cfg.grid = crate::config::sim::SimGrid { width: N, height: N };
+        cfg.grid = crate::config::sim::SimGrid::new(N, N);
         cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
         cfg.seed = 3;
         cfg.model_params.insert("temperature".into(), t);
@@ -1369,7 +1381,7 @@ fn wolfram_rule_90_matches_binomials_mod_two() {
     const GENS: usize = 64;
     let mut cfg = SimConfig::default();
     cfg.model = "wolfram_eca".into();
-    cfg.grid = crate::config::sim::SimGrid { width: N, height: N };
+    cfg.grid = crate::config::sim::SimGrid::new(N, N);
     cfg.init = crate::config::sim::SimInit::Center;
     cfg.model_params.insert("rule".into(), 90.0);
 
@@ -1429,7 +1441,7 @@ fn lateral_sticking_correlates_the_interface() {
     let width = |sideways: f32| -> f64 {
         let mut cfg = SimConfig::default();
         cfg.model = "ballistic_deposition".into();
-        cfg.grid = crate::config::sim::SimGrid { width: N, height: N };
+        cfg.grid = crate::config::sim::SimGrid::new(N, N);
         cfg.init = crate::config::sim::SimInit::Center;
         cfg.seed = 11;
         cfg.model_params.insert("sideways".into(), sideways);
@@ -1480,7 +1492,7 @@ fn percolation_labels_match_a_cpu_flood_fill() {
     const N: usize = 64;
     let mut cfg = SimConfig::default();
     cfg.model = "percolation".into();
-    cfg.grid = crate::config::sim::SimGrid { width: N as u32, height: N as u32 };
+    cfg.grid = crate::config::sim::SimGrid::new(N as u32, N as u32);
     cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
     cfg.boundary = SimBoundary::Zero;
     cfg.seed = 9;
@@ -1588,7 +1600,7 @@ fn percolation_convergence_against_grid_size() {
     for n in [64u32, 128, 256, 512] {
         let mut cfg = SimConfig::default();
         cfg.model = "percolation".into();
-        cfg.grid = crate::config::sim::SimGrid { width: n, height: n };
+        cfg.grid = crate::config::sim::SimGrid::new(n, n);
         cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
         cfg.boundary = SimBoundary::Zero;
         cfg.seed = 9;
@@ -1634,14 +1646,14 @@ fn phase2_review_step_cost_per_model() {
     for m in crate::sim::MODELS {
         let mut cfg = SimConfig::default();
         cfg.model = m.name.into();
-        cfg.grid = crate::config::sim::SimGrid { width: W, height: H };
+        cfg.grid = crate::config::sim::SimGrid::new(W, H);
         cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
         cases.push((m.name.to_string(), cfg));
     }
     {
         let mut cfg = SimConfig::default();
         cfg.model = "cyclic_ca".into();
-        cfg.grid = crate::config::sim::SimGrid { width: W, height: H };
+        cfg.grid = crate::config::sim::SimGrid::new(W, H);
         cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
         cfg.model_params.insert("range".into(), 5.0);
         cfg.model_params.insert("neighbourhood".into(), 1.0);
@@ -1709,7 +1721,10 @@ fn rd_models_stay_stable_at_the_diffusion_slider_maxima() {
         }
         let mut cfg = SimConfig::default();
         cfg.model = m.name.into();
-        cfg.grid = crate::config::sim::SimGrid { width: N, height: N };
+        // A 3D model in a block: its stencil has more neighbours to
+        // overshoot by.
+        cfg.grid = if m.volume.is_some() { crate::config::sim::SimGrid::new3(32, 32, 32) } else { crate::config::sim::SimGrid::new(N, N) };
+        let (n, d) = if m.volume.is_some() { (32usize, 32usize) } else { (N as usize, 1) };
         cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
         for name in m.diffusion {
             let def = m.parameters.iter().find(|p| p.name == *name).unwrap();
@@ -1722,40 +1737,43 @@ fn rd_models_stay_stable_at_the_diffusion_slider_maxima() {
 
         let mut r = SimRenderer::new(&device, &cfg, N, N);
         r.seed(&device, &queue, &cfg);
-        let n = N as usize;
         // Nyquist amplitude of channel x, and the field's scale to
         // judge it against.
         let nyquist = |f: &[[f32; 4]]| -> (f64, f64, usize) {
             let mut alt = 0.0f64;
             let mut mag = 0.0f64;
             let mut nonfinite = 0;
-            for y in 0..n {
-                for x in 0..n {
-                    let v = f[y * n + x][0] as f64;
-                    if !v.is_finite() || !f[y * n + x][1].is_finite() {
-                        nonfinite += 1;
-                        continue;
-                    }
-                    alt += if (x + y) % 2 == 0 { v } else { -v };
-                    mag += v.abs();
+            assert_eq!(f.len(), n * n * d);
+            for (i, c) in f.iter().enumerate() {
+                let v = c[0] as f64;
+                if !v.is_finite() || !c[1].is_finite() {
+                    nonfinite += 1;
+                    continue;
                 }
+                alt += if (i % n + i / n % n + i / (n * n)) % 2 == 0 { v } else { -v };
+                mag += v.abs();
             }
-            (alt / (n * n) as f64, mag / (n * n) as f64, nonfinite)
+            (alt / f.len() as f64, mag / f.len() as f64, nonfinite)
+        };
+        let field = |r: &SimRenderer| {
+            if m.volume.is_some() {
+                crate::sim::tests_3d::cells(&device, &queue, r, &cfg)
+            } else {
+                let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
+                read_rgba32f(&device, &queue, r.field_texture(), N, N)
+            }
         };
         r.run_steps(&device, &queue, &cfg, 200);
-        let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
-        let (a200, mag, nf200) = nyquist(&read_rgba32f(&device, &queue, r.field_texture(), N, N));
+        let (a200, mag, nf200) = nyquist(&field(&r));
         r.run_steps(&device, &queue, &cfg, 200);
-        let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
-        let (a400, _, nf400) = nyquist(&read_rgba32f(&device, &queue, r.field_texture(), N, N));
+        let (a400, _, nf400) = nyquist(&field(&r));
         // A third sample, because a Turing pattern forming from noise
         // also raises the alternating mean a little (the Brusselator
         // read 2e-6 -> 4e-4 between 200 and 400 while stable); an
         // unstable mode at even 2% a step would be at the rails by 800.
         r.run_steps(&device, &queue, &cfg, 400);
-        let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
         let (a800, mag800, nf800) =
-            nyquist(&read_rgba32f(&device, &queue, r.field_texture(), N, N));
+            nyquist(&field(&r));
         println!(
             "{:<14} cap {:.4} (declared {})  nonfinite {}  |x| {:.3}  nyquist {:.2e} -> {:.2e} -> {:.2e}",
             m.name,
@@ -1776,7 +1794,7 @@ fn rd_models_stay_stable_at_the_diffusion_slider_maxima() {
         );
         checked += 1;
     }
-    assert_eq!(checked, 4, "expected the four reaction-diffusion models");
+    assert_eq!(checked, 5, "expected the five reaction-diffusion models");
 }
 
 /// A slow kernel must never lose the device to the GPU watchdog.
@@ -1810,7 +1828,7 @@ fn a_slow_kernel_never_trips_the_gpu_watchdog() {
     const H: u32 = 1080;
     let mut cfg = SimConfig::default();
     cfg.model = "cyclic_ca".into();
-    cfg.grid = crate::config::sim::SimGrid { width: W, height: H };
+    cfg.grid = crate::config::sim::SimGrid::new(W, H);
     cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
     cfg.model_params.insert("range".into(), 5.0);
     cfg.model_params.insert("neighbourhood".into(), 1.0);
@@ -1846,7 +1864,7 @@ fn cahn_hilliard_matches_a_cpu_mirror_through_both_passes() {
     const N: usize = 64;
     let mut cfg = SimConfig::default();
     cfg.model = "cahn_hilliard".into();
-    cfg.grid = crate::config::sim::SimGrid { width: N as u32, height: N as u32 };
+    cfg.grid = crate::config::sim::SimGrid::new(N as u32, N as u32);
     cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
     cfg.boundary = SimBoundary::Periodic;
     cfg.seed = 5;
@@ -1925,7 +1943,7 @@ fn cahn_hilliard_conserves_the_mean_composition() {
     for mean in [0.0f32, 0.4] {
         let mut cfg = SimConfig::default();
         cfg.model = "cahn_hilliard".into();
-        cfg.grid = crate::config::sim::SimGrid { width: N, height: N };
+        cfg.grid = crate::config::sim::SimGrid::new(N, N);
         cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
         cfg.boundary = SimBoundary::Periodic;
         cfg.seed = 5;
@@ -1997,7 +2015,7 @@ fn swift_hohenberg_selects_the_wavelength_it_advertises() {
     for target in [10.0f32, 12.0, 16.0] {
         let mut cfg = SimConfig::default();
         cfg.model = "swift_hohenberg".into();
-        cfg.grid = crate::config::sim::SimGrid { width: N, height: N };
+        cfg.grid = crate::config::sim::SimGrid::new(N, N);
         cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
         cfg.boundary = SimBoundary::Periodic;
         cfg.seed = 7;
@@ -2083,7 +2101,7 @@ fn kobayashi_grows_the_symmetry_its_parameter_asks_for() {
     for (mode, theta0, want) in [(1.0f32, 0.0f32, 4usize), (2.0, std::f32::consts::FRAC_PI_2, 6)] {
         let mut cfg = SimConfig::default();
         cfg.model = "kobayashi".into();
-        cfg.grid = crate::config::sim::SimGrid { width: N, height: N };
+        cfg.grid = crate::config::sim::SimGrid::new(N, N);
         cfg.init = crate::config::sim::SimInit::Blob { radius: 4 };
         cfg.boundary = SimBoundary::Clamp;
         cfg.seed = 7;
@@ -2182,7 +2200,7 @@ fn kobayashi_stays_free_of_the_checkerboard_mode() {
     const N: u32 = 128;
     let mut cfg = SimConfig::default();
     cfg.model = "kobayashi".into();
-    cfg.grid = crate::config::sim::SimGrid { width: N, height: N };
+    cfg.grid = crate::config::sim::SimGrid::new(N, N);
     cfg.init = crate::config::sim::SimInit::Blob { radius: 4 };
     cfg.boundary = SimBoundary::Clamp;
     cfg.seed = 7;
@@ -2236,7 +2254,7 @@ fn the_oregonator_front_travels_at_constant_speed() {
     const N: u32 = 256;
     let mut cfg = SimConfig::default();
     cfg.model = "oregonator".into();
-    cfg.grid = crate::config::sim::SimGrid { width: N, height: N };
+    cfg.grid = crate::config::sim::SimGrid::new(N, N);
     cfg.init = crate::config::sim::SimInit::Blob { radius: 5 };
     cfg.boundary = SimBoundary::Periodic;
     cfg.seed = 7;
@@ -2313,7 +2331,7 @@ fn both_hodgepodge_rules_match_a_cpu_mirror_of_their_papers() {
     let run = |variant: f32| -> (Vec<i64>, Vec<i64>) {
         let mut cfg = SimConfig::default();
         cfg.model = "hodgepodge".into();
-        cfg.grid = crate::config::sim::SimGrid { width: N as u32, height: N as u32 };
+        cfg.grid = crate::config::sim::SimGrid::new(N as u32, N as u32);
         cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
         cfg.boundary = SimBoundary::Periodic;
         cfg.seed = 4;
@@ -2445,7 +2463,7 @@ fn the_large_kernel_gathers_match_a_cpu_mirror() {
     for model_name in ["lenia", "smoothlife"] {
         let mut cfg = SimConfig::default();
         cfg.model = model_name.into();
-        cfg.grid = crate::config::sim::SimGrid { width: N as u32, height: N as u32 };
+        cfg.grid = crate::config::sim::SimGrid::new(N as u32, N as u32);
         cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
         cfg.boundary = SimBoundary::Periodic;
         cfg.seed = 11;
@@ -2546,7 +2564,7 @@ fn lenia_meets_the_phase_3_interactive_budget() {
     const STEPS: u32 = 120;
     let mut cfg = SimConfig::default();
     cfg.model = "lenia".into();
-    cfg.grid = crate::config::sim::SimGrid { width: N, height: N };
+    cfg.grid = crate::config::sim::SimGrid::new(N, N);
     cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
     cfg.boundary = SimBoundary::Periodic;
     cfg.model_params.insert("radius".into(), 13.0);
@@ -2593,7 +2611,7 @@ fn large_kernel_cost_against_radius() {
         for v in values {
             let mut cfg = SimConfig::default();
             cfg.model = model.into();
-            cfg.grid = crate::config::sim::SimGrid { width: N, height: N };
+            cfg.grid = crate::config::sim::SimGrid::new(N, N);
             cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
             cfg.model_params.insert(param.into(), v);
             let k = crate::sim::model_or_default(model)
@@ -2679,7 +2697,7 @@ fn cpu_pyramid_level(src: &[f32], sw: usize, sh: usize) -> (Vec<f32>, usize, usi
 fn mccabe_config(n: u32) -> SimConfig {
     let mut cfg = SimConfig::default();
     cfg.model = "mccabe".into();
-    cfg.grid = crate::config::sim::SimGrid { width: n, height: n };
+    cfg.grid = crate::config::sim::SimGrid::new(n, n);
     cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
     cfg.boundary = SimBoundary::Periodic;
     cfg.seed = 7;
@@ -4364,7 +4382,7 @@ fn exact_discs_fall_back_to_the_pyramid_on_a_grid_without_a_plan() {
     };
     let run = |averaging: f32| {
         let mut cfg = mccabe_config(64);
-        cfg.grid = SimGrid { width: 67, height: 64 };
+        cfg.grid = SimGrid::new(67, 64);
         cfg.model_params.insert("scales".into(), 4.0);
         cfg.model_params.insert("averaging".into(), averaging);
         let mut r = SimRenderer::new(&device, &cfg, 67, 64);
@@ -4581,7 +4599,7 @@ fn relief_cost_at_1080p() {
     };
     for softness in [None, Some(2.0f32), Some(8.0)] {
         let mut cfg = mccabe_memory_config(256, 0.1);
-        cfg.grid = crate::config::sim::SimGrid { width: w, height: h };
+        cfg.grid = crate::config::sim::SimGrid::new(w, h);
         cfg.color_layers = vec![base.clone()];
         if let Some(s) = softness {
             cfg.color_layers.push(crate::config::sim::SimColorLayer {
@@ -4680,7 +4698,7 @@ fn mccabe_meets_the_interactive_budget_at_1080p() {
         let mut cfg = mccabe_memory_config(256, memory);
         cfg.model_params.insert("averaging".into(), averaging);
         cfg.model_params.insert("variation".into(), variation);
-        cfg.grid = crate::config::sim::SimGrid { width: w, height: h };
+        cfg.grid = crate::config::sim::SimGrid::new(w, h);
         let mut r = SimRenderer::new(&device, &cfg, w, h);
         r.seed(&device, &queue, &cfg);
         r.run_steps(&device, &queue, &cfg, 16);
@@ -4770,14 +4788,14 @@ fn an_agent_run_reproduces_bit_for_bit_with_a_million_agents() {
     const N: u32 = 2048;
     let mut cfg = SimConfig::default();
     cfg.model = "physarum".into();
-    cfg.grid = crate::config::sim::SimGrid { width: N, height: N };
+    cfg.grid = crate::config::sim::SimGrid::new(N, N);
     cfg.init = crate::config::sim::SimInit::Noise { amplitude: 0.0 };
     cfg.boundary = SimBoundary::Periodic;
     cfg.seed = 5;
     cfg.model_params.insert("population".into(), 25.0);
 
     let model = crate::sim::model_or_default("physarum");
-    let agents = (model.agents.unwrap().count)(&model.params_view(&cfg.model_params), N, N);
+    let agents = (model.agents.unwrap().count)(&model.params_view(&cfg.model_params), [N, N, 1]);
     assert!(agents >= 1_000_000, "wanted a million agents, got {agents}");
 
     let run = || -> Vec<[f32; 4]> {
@@ -4824,7 +4842,7 @@ fn dla_grows_a_cluster_of_the_right_fractal_dimension() {
     const N: usize = 512;
     let mut cfg = SimConfig::default();
     cfg.model = "dla".into();
-    cfg.grid = crate::config::sim::SimGrid { width: N as u32, height: N as u32 };
+    cfg.grid = crate::config::sim::SimGrid::new(N as u32, N as u32);
     cfg.init = crate::config::sim::SimInit::Center;
     cfg.boundary = SimBoundary::Clamp;
     cfg.seed = 3;
@@ -4904,13 +4922,13 @@ fn agent_step_cost_at_1080p() {
     ] {
         let mut cfg = SimConfig::default();
         cfg.model = model.into();
-        cfg.grid = crate::config::sim::SimGrid { width: w, height: h };
+        cfg.grid = crate::config::sim::SimGrid::new(w, h);
         cfg.init = if model == "dla" { crate::config::sim::SimInit::Center }
                    else { crate::config::sim::SimInit::Noise { amplitude: 0.0 } };
         cfg.boundary = boundary;
         cfg.model_params.insert(param.into(), v);
         let m = crate::sim::model_or_default(model);
-        let agents = (m.agents.unwrap().count)(&m.params_view(&cfg.model_params), w, h);
+        let agents = (m.agents.unwrap().count)(&m.params_view(&cfg.model_params), [w, h, 1]);
         let mut r = SimRenderer::new(&device, &cfg, w, h);
         r.seed(&device, &queue, &cfg);
         r.run_steps(&device, &queue, &cfg, 30);
@@ -4971,14 +4989,14 @@ fn physarum_matches_a_cpu_mirror_of_jones_rule() {
     const N: usize = 64;
     let mut cfg = SimConfig::default();
     cfg.model = "physarum".into();
-    cfg.grid = crate::config::sim::SimGrid { width: N as u32, height: N as u32 };
+    cfg.grid = crate::config::sim::SimGrid::new(N as u32, N as u32);
     cfg.init = crate::config::sim::SimInit::Noise { amplitude: 0.0 };
     cfg.boundary = SimBoundary::Periodic;
     cfg.seed = 7;
     // Dense, so claims collide and the exclusion is exercised.
     cfg.model_params.insert("population".into(), 20.0);
     let model = crate::sim::model_or_default("physarum");
-    let count = (model.agents.unwrap().count)(&model.params_view(&cfg.model_params), N as u32, N as u32) as usize;
+    let count = (model.agents.unwrap().count)(&model.params_view(&cfg.model_params), [N as u32, N as u32, 1]) as usize;
     let p = model.pack_params(&cfg);
     let (sa, ra, so, ss, dep, decay) = (
         p[1] * std::f32::consts::PI / 180.0,
@@ -5124,13 +5142,13 @@ fn physarum_agents_do_not_pass_through_a_wall() {
     const N: usize = 64;
     let mut cfg = SimConfig::default();
     cfg.model = "physarum".into();
-    cfg.grid = crate::config::sim::SimGrid { width: N as u32, height: N as u32 };
+    cfg.grid = crate::config::sim::SimGrid::new(N as u32, N as u32);
     cfg.init = crate::config::sim::SimInit::Noise { amplitude: 0.0 };
     cfg.boundary = SimBoundary::Clamp;
     cfg.seed = 11;
     cfg.model_params.insert("population".into(), 5.0);
     let model = crate::sim::model_or_default("physarum");
-    let count = (model.agents.unwrap().count)(&model.params_view(&cfg.model_params), N as u32, N as u32) as usize;
+    let count = (model.agents.unwrap().count)(&model.params_view(&cfg.model_params), [N as u32, N as u32, 1]) as usize;
     let ss = model.pack_params(&cfg)[4];
 
     let mut r = SimRenderer::new(&device, &cfg, N as u32, N as u32);
@@ -5220,7 +5238,7 @@ fn cpu_sandpile(n: usize, grains: i64, moore: bool) -> (u32, Vec<i64>) {
 fn sandpile_config(n: u32, log2: f32, moore: bool) -> SimConfig {
     let mut cfg = SimConfig::default();
     cfg.model = "sandpile".into();
-    cfg.grid = SimGrid { width: n, height: n };
+    cfg.grid = SimGrid::new(n, n);
     cfg.init = SimInit::Center;
     // The edges must be sinks. Under Clamp an edge site would receive
     // copies of its own topplings and the pile would GAIN mass.
@@ -5371,7 +5389,7 @@ fn invasion_percolation_invades_the_true_component() {
     const P_MAX: f32 = 0.60;
     let mut cfg = SimConfig::default();
     cfg.model = "invasion_percolation".into();
-    cfg.grid = SimGrid { width: N as u32, height: N as u32 };
+    cfg.grid = SimGrid::new(N as u32, N as u32);
     // The preset's own geometry and parameters: injection from an
     // edge, which is the paper's and, unlike a point seed, the same
     // picture from any seed.
@@ -5475,7 +5493,7 @@ fn snow_probe_tmp() {
     const N: usize = 128;
     let mut cfg = SimConfig::default();
     cfg.model = "snowfake".into();
-    cfg.grid = SimGrid { width: N as u32, height: N as u32 };
+    cfg.grid = SimGrid::new(N as u32, N as u32);
     cfg.init = SimInit::Center;
     cfg.boundary = SimBoundary::Clamp;
     cfg.seed = 1;
@@ -5626,7 +5644,7 @@ fn cpu_snowfake(n: usize, p: &[f32; 8], steps: u32) -> Vec<[f32; 4]> {
 fn snowfake_config(n: u32, preset: &str) -> (SimConfig, [f32; 8]) {
     let mut cfg = SimConfig::default();
     cfg.model = "snowfake".into();
-    cfg.grid = SimGrid { width: n, height: n };
+    cfg.grid = SimGrid::new(n, n);
     cfg.init = SimInit::Center;
     // Reflecting at the box edge, so no vapour leaves: the paper's own
     // conservation check only means anything under a closed boundary.
@@ -5800,7 +5818,7 @@ fn radial_dimension(pattern: &[bool], n: usize) -> f64 {
 fn dbm_config(n: u32, eta: f32, steps: u32) -> SimConfig {
     let mut cfg = SimConfig::default();
     cfg.model = "dbm".into();
-    cfg.grid = SimGrid { width: n, height: n };
+    cfg.grid = SimGrid::new(n, n);
     cfg.init = SimInit::Center;
     cfg.boundary = SimBoundary::Clamp;
     cfg.seed = 5;
@@ -6007,7 +6025,7 @@ fn phase5_step_cost_at_1080p() {
     ] {
         let mut cfg = SimConfig::default();
         cfg.model = model.into();
-        cfg.grid = SimGrid { width: w, height: h };
+        cfg.grid = SimGrid::new(w, h);
         cfg.init = init;
         cfg.boundary = boundary;
         let mut label = String::new();
@@ -6031,7 +6049,7 @@ fn phase5_step_cost_at_1080p() {
 fn fingering_config(n: u32, log_mobility: f32) -> SimConfig {
     let mut cfg = SimConfig::default();
     cfg.model = "fingering".into();
-    cfg.grid = SimGrid { width: n, height: n };
+    cfg.grid = SimGrid::new(n, n);
     cfg.init = SimInit::Line;
     cfg.boundary = SimBoundary::Clamp;
     cfg.seed = 3;
@@ -6158,7 +6176,7 @@ fn the_warp_matches_a_cpu_resample_of_the_same_field() {
     ] {
         let mut cfg = SimConfig::default();
         cfg.model = "invasion_percolation".into();
-        cfg.grid = SimGrid { width: N as u32, height: N as u32 };
+        cfg.grid = SimGrid::new(N as u32, N as u32);
         cfg.init = SimInit::Center;
         cfg.boundary = SimBoundary::Periodic;
         cfg.seed = 9;
@@ -6268,7 +6286,7 @@ fn an_identity_warp_changes_nothing() {
     };
     const N: usize = 64;
     let mut cfg = SimConfig::default();
-    cfg.grid = SimGrid { width: N as u32, height: N as u32 };
+    cfg.grid = SimGrid::new(N as u32, N as u32);
     cfg.seed = 4;
     let mut r = SimRenderer::new(&device, &cfg, N as u32, N as u32);
     r.seed(&device, &queue, &cfg);
@@ -6307,7 +6325,7 @@ fn the_matte_makes_background_of_the_cells_it_cuts() {
     let mut cfg = SimConfig::default();
     cfg.model = "dla".into();
     cfg.coloring = "age".into();
-    cfg.grid = SimGrid { width: N, height: N };
+    cfg.grid = SimGrid::new(N, N);
     cfg.init = SimInit::Center;
     cfg.boundary = SimBoundary::Clamp;
     cfg.seed = 2;
@@ -6405,7 +6423,7 @@ fn a_capped_run_stops_on_the_step_an_export_stops_on() {
     const PER_FRAME: u32 = 100;
     let palette = test_palette(&device, &queue);
     let mut cfg = SimConfig::default();
-    cfg.grid = SimGrid { width: N, height: N };
+    cfg.grid = SimGrid::new(N, N);
     cfg.seed = 6;
     cfg.steps = CAP;
     cfg.steps_per_frame = PER_FRAME;
@@ -6486,7 +6504,7 @@ fn a_config_that_means_a_different_field_restarts_the_run() {
     const N: u32 = 64;
     let palette = test_palette(&device, &queue);
     let mut a = SimConfig::default();
-    a.grid = SimGrid { width: N, height: N };
+    a.grid = SimGrid::new(N, N);
     a.seed = 11;
     a.steps = 0; // uncapped, so only the reseed can move the index
 
@@ -6568,7 +6586,7 @@ fn every_preset_draws_something() {
         for pre in m.presets {
             let mut cfg = SimConfig::default();
             cfg.model = m.name.into();
-            cfg.grid = SimGrid { width: N, height: N };
+            cfg.grid = SimGrid::new(N, N);
             cfg.seed = 7;
             cfg.steps = pre.steps;
             // Selecting a model sets its dt (manager.rs), and so does
@@ -6647,7 +6665,7 @@ fn the_bilinear_upscale_interpolates_state_not_colour() {
     let mut cfg = SimConfig::default();
     cfg.model = "eden".into();
     cfg.coloring = "channel".into();
-    cfg.grid = SimGrid { width: G, height: G };
+    cfg.grid = SimGrid::new(G, G);
     cfg.init = SimInit::Line;
     cfg.boundary = SimBoundary::Zero;
     cfg.steps = 1;
@@ -6766,7 +6784,7 @@ fn the_bicubic_upscale_reconstructs_a_smooth_field_better() {
 
     let mut cfg = SimConfig::default();
     cfg.coloring = "channel".into();
-    cfg.grid = SimGrid { width: G, height: G };
+    cfg.grid = SimGrid::new(G, G);
     cfg.steps = 0;
     cfg.coloring_params.insert("channel".into(), 0.0);
     cfg.coloring_params.insert("scale".into(), 1.0);
@@ -6982,7 +7000,7 @@ fn the_distance_matte_agrees_on_the_edge_and_feathers_in_cells() {
     let base = || {
         let mut cfg = SimConfig::default();
         cfg.coloring = "channel".into();
-        cfg.grid = SimGrid { width: G, height: G };
+        cfg.grid = SimGrid::new(G, G);
         cfg.steps = 0;
         cfg.upscale = crate::config::sim::SimUpscale::Bilinear;
         cfg.coloring_params.insert("channel".into(), 0.0);
@@ -7132,7 +7150,7 @@ fn the_distance_matte_agrees_on_the_edge_and_feathers_in_cells() {
 /// field read back.
 fn phase_d_fixture(device: &Device, queue: &Queue, n: u32) -> (SimConfig, SimRenderer, Vec<[f32; 4]>) {
     let mut cfg = SimConfig::default();
-    cfg.grid = SimGrid { width: n, height: n };
+    cfg.grid = SimGrid::new(n, n);
     cfg.boundary = SimBoundary::Periodic;
     cfg.seed = 3;
     // The seed as it was before v10: a grid this small dies out under many.
@@ -7422,7 +7440,7 @@ fn phase_d_colouring_cost() {
         ("lic", vec![("length", 24.0)]),
     ] {
         let mut cfg = SimConfig::default();
-        cfg.grid = SimGrid { width: w, height: h };
+        cfg.grid = SimGrid::new(w, h);
         // Noise everywhere, so no cell is flat: the LIC's walk runs its
         // full length from every cell, which is its worst case. On a
         // seeded run most cells are flat and the walk exits at once.
@@ -7464,7 +7482,7 @@ fn lattice4_config(preset: &str, n: u32, seed: u64) -> SimConfig {
     let pre = m.preset(preset).unwrap();
     let mut cfg = SimConfig::default();
     cfg.model = "lattice4".into();
-    cfg.grid = SimGrid { width: n, height: n };
+    cfg.grid = SimGrid::new(n, n);
     cfg.boundary = SimBoundary::Periodic;
     cfg.init = pre.init.unwrap();
     if let Some(w) = pre.warp {
@@ -7997,7 +8015,7 @@ fn octave_doublings_do_not_move_with_the_batch() {
     };
     const N: u32 = 64;
     let mut cfg = SimConfig::default();
-    cfg.grid = SimGrid { width: N, height: N };
+    cfg.grid = SimGrid::new(N, N);
     cfg.seed = 9;
     cfg.steps = 0;
     cfg.warp = crate::config::sim::SimWarp {
@@ -8186,7 +8204,7 @@ fn brusselator2_matches_a_cpu_mirror_in_both_couplings() {
     for cubic in [0.0f32, 1.0] {
         let mut cfg = SimConfig::default();
         cfg.model = "brusselator2".into();
-        cfg.grid = SimGrid { width: N, height: N };
+        cfg.grid = SimGrid::new(N, N);
         cfg.boundary = SimBoundary::Periodic;
         cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
         cfg.seed = 11;
@@ -8324,7 +8342,7 @@ fn brusselator2_boats_carry_two_wavelengths() {
     for (q, label) in [(0.15f32, "boats"), (0.0, "uncoupled")] {
         let mut cfg = SimConfig::default();
         cfg.model = "brusselator2".into();
-        cfg.grid = SimGrid { width: N, height: N };
+        cfg.grid = SimGrid::new(N, N);
         cfg.boundary = SimBoundary::Periodic;
         cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
         cfg.seed = 3;
@@ -8374,7 +8392,7 @@ fn rossler_matches_a_cpu_mirror() {
     const N: u32 = 40;
     let mut cfg = SimConfig::default();
     cfg.model = "rossler".into();
-    cfg.grid = SimGrid { width: N, height: N };
+    cfg.grid = SimGrid::new(N, N);
     cfg.boundary = SimBoundary::Periodic;
     cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
     cfg.seed = 5;
@@ -8434,7 +8452,7 @@ fn rossler_envelope_settles_into_a_structured_map() {
     let pre = m.preset("carpet").unwrap();
     let mut cfg = SimConfig::default();
     cfg.model = "rossler".into();
-    cfg.grid = SimGrid { width: N, height: N };
+    cfg.grid = SimGrid::new(N, N);
     cfg.boundary = SimBoundary::Periodic;
     cfg.init = pre.init.unwrap();
     cfg.seed = 2;
@@ -8487,7 +8505,7 @@ fn rossler_range_probe() {
     ] {
         let mut cfg = SimConfig::default();
         cfg.model = "rossler".into();
-        cfg.grid = SimGrid { width: N, height: N };
+        cfg.grid = SimGrid::new(N, N);
         cfg.boundary = SimBoundary::Periodic;
         cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
         cfg.seed = 3;
@@ -8607,7 +8625,7 @@ fn layered_steps_are_batch_invariant() {
     };
     const N: u32 = 48;
     let mut cfg = SimConfig::default();
-    cfg.grid = SimGrid { width: N, height: N };
+    cfg.grid = SimGrid::new(N, N);
     cfg.seed = 12;
     cfg.steps = 0;
     cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
@@ -8648,7 +8666,7 @@ fn layered_step_cost_at_1080p() {
     let (w, h) = (1920u32, 1080u32);
     for n in [1usize, 2, 4, 8] {
         let mut cfg = SimConfig::default();
-        cfg.grid = SimGrid { width: w, height: h };
+        cfg.grid = SimGrid::new(w, h);
         cfg.steps = 0;
         cfg.layers = (0..n)
             .map(|_| crate::config::sim::SimLayer {
@@ -8725,7 +8743,7 @@ fn two_brusselator_layers_are_the_two_layer_brusselator() {
     // The two-layer model: (u1, v1, u2, v2) in one slice.
     let mut two = SimConfig::default();
     two.model = "brusselator2".into();
-    two.grid = SimGrid { width: N, height: N };
+    two.grid = SimGrid::new(N, N);
     two.boundary = SimBoundary::Periodic;
     two.dt = 0.001;
     two.steps = 0;
@@ -8749,7 +8767,7 @@ fn two_brusselator_layers_are_the_two_layer_brusselator() {
 
     // The layered config: two Brusselators, 5-point, cubic both ways.
     let mut layered = SimConfig::default();
-    layered.grid = SimGrid { width: N, height: N };
+    layered.grid = SimGrid::new(N, N);
     layered.boundary = SimBoundary::Periodic;
     layered.dt = 0.001;
     layered.steps = 0;
@@ -8898,7 +8916,7 @@ fn a_single_normal_colour_layer_is_the_single_colouring() {
     let mut cases: Vec<(String, SimConfig, u32)> = Vec::new();
     {
         let mut cfg = SimConfig::default();
-        cfg.grid = SimGrid { width: N, height: N };
+        cfg.grid = SimGrid::new(N, N);
         cfg.steps = 0;
         cfg.seed = 5;
         cases.push(("gray-scott channel".into(), cfg, 400));
@@ -8908,7 +8926,7 @@ fn a_single_normal_colour_layer_is_the_single_colouring() {
         let pre = m.preset("cluster").or_else(|| m.presets.first()).unwrap();
         let mut cfg = SimConfig::default();
         cfg.model = "dla".into();
-        cfg.grid = SimGrid { width: N, height: N };
+        cfg.grid = SimGrid::new(N, N);
         cfg.boundary = SimBoundary::Clamp;
         cfg.steps = 0;
         cfg.seed = 5;
@@ -8929,7 +8947,7 @@ fn a_single_normal_colour_layer_is_the_single_colouring() {
     }
     {
         let mut cfg = SimConfig::default();
-        cfg.grid = SimGrid { width: N, height: N };
+        cfg.grid = SimGrid::new(N, N);
         cfg.steps = 0;
         cfg.seed = 5;
         cfg.coloring = "distance".into();
@@ -8987,7 +9005,7 @@ fn blend_modes_match_a_cpu_evaluation() {
     const N: u32 = 64;
     let palette = test_palette(&device, &queue);
     let mut cfg = SimConfig::default();
-    cfg.grid = SimGrid { width: N, height: N };
+    cfg.grid = SimGrid::new(N, N);
     cfg.steps = 0;
     cfg.seed = 7;
     cfg.init = crate::config::sim::SimInit::Noise { amplitude: 1.0 };
@@ -9293,7 +9311,7 @@ fn the_rhai_agent_models_move_as_the_built_ins() {
             r.run_steps(&device, &queue, cfg, steps);
             let _ = device.poll(PollType::Wait { submission_index: None, timeout: None });
             let def = crate::sim::model_or_default(&cfg.model);
-            let count = (def.agents.expect("agents").count)(&def.params_view(&cfg.model_params), N, N) as usize;
+            let count = (def.agents.expect("agents").count)(&def.params_view(&cfg.model_params), [N, N, 1]) as usize;
             (read_rgba32f(&device, &queue, r.field_texture(), N, N), read_agents(&device, &queue, r.agent_buffer().expect("agents"), count))
         };
         let ((fa, aa), (fb, ab)) = (run(&builtin), run(&twin));

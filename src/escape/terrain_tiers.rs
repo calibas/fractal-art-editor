@@ -11,6 +11,86 @@ use crate::config::escape::RenderTier;
 use std::sync::{Arc, Mutex};
 use wgpu::{Device, Queue, Texture, TextureView};
 
+/// What the tiers draw: a height field (`escape::terrain`) or a block of
+/// cells (`sim::volume`). One render of a view, folded into a mean, and
+/// path-traced samples of one added to a sum.
+pub trait TierSurface {
+    /// The surface's version: 0 before there is one, and a new one at
+    /// every change to it.
+    fn tile_version(&self) -> u64;
+    /// Size the output; true when it changed, and with it went the mean
+    /// and the sum.
+    fn resize(&mut self, device: &Device, w: u32, h: u32) -> bool;
+    /// Draw the output as the part of a `frame` at `origin`.
+    fn set_frame(&mut self, frame: (u32, u32), origin: (u32, u32));
+    /// A lit render of the view into the output. Submits its own work, as
+    /// everything here.
+    fn render(&mut self, device: &Device, queue: &Queue, view: &TerrainView);
+    fn accumulate(&mut self, device: &Device, queue: &Queue);
+    fn reset_accumulation(&mut self);
+    fn accumulated_view(&self) -> Option<&TextureView>;
+    fn accumulated_texture(&self) -> Option<&Texture>;
+    fn output_view(&self) -> &TextureView;
+    fn output_texture(&self) -> &Texture;
+    fn reset_path(&mut self);
+    fn path_samples(&self) -> u32;
+    fn path_done(&mut self, device: &Device, target: u32, noise_threshold: f32) -> bool;
+    fn resolve_path(&mut self, device: &Device, queue: &Queue);
+    fn render_path(&mut self, device: &Device, queue: &Queue, view: &TerrainView, settings: &PathSettings, samples: u32, per_dispatch: u32);
+    fn destroy(&self);
+}
+
+impl TierSurface for TerrainRenderer {
+    fn tile_version(&self) -> u64 {
+        self.tile_version()
+    }
+    fn resize(&mut self, device: &Device, w: u32, h: u32) -> bool {
+        self.resize(device, w, h)
+    }
+    fn set_frame(&mut self, frame: (u32, u32), origin: (u32, u32)) {
+        self.set_frame(frame, origin);
+    }
+    fn render(&mut self, device: &Device, queue: &Queue, view: &TerrainView) {
+        self.render(device, queue, view);
+    }
+    fn accumulate(&mut self, device: &Device, queue: &Queue) {
+        self.accumulate(device, queue);
+    }
+    fn reset_accumulation(&mut self) {
+        self.reset_accumulation();
+    }
+    fn accumulated_view(&self) -> Option<&TextureView> {
+        self.accumulated_view()
+    }
+    fn accumulated_texture(&self) -> Option<&Texture> {
+        self.accumulated_texture()
+    }
+    fn output_view(&self) -> &TextureView {
+        self.output_view()
+    }
+    fn output_texture(&self) -> &Texture {
+        self.output_texture()
+    }
+    fn reset_path(&mut self) {
+        self.reset_path();
+    }
+    fn path_samples(&self) -> u32 {
+        self.path_samples()
+    }
+    fn path_done(&mut self, device: &Device, target: u32, noise_threshold: f32) -> bool {
+        self.path_done(device, target, noise_threshold)
+    }
+    fn resolve_path(&mut self, device: &Device, queue: &Queue) {
+        self.resolve_path(device, queue);
+    }
+    fn render_path(&mut self, device: &Device, queue: &Queue, view: &TerrainView, settings: &PathSettings, samples: u32, per_dispatch: u32) {
+        self.render_path(device, queue, view, settings, samples, per_dispatch);
+    }
+    fn destroy(&self) {
+        self.destroy();
+    }
+}
+
 /// The time a viewport frame gives the path tracer, in ms.
 const PATH_FRAME_MS: f32 = 12.0;
 
@@ -138,7 +218,7 @@ impl TerrainTiers {
     /// nothing does, showing it from [`PATH_SHOW_SAMPLES`]. Any change to
     /// the view, the ground or the settings restarts both. True while
     /// there is more to do.
-    pub fn viewport(&mut self, terrain: &mut TerrainRenderer, device: &Device, queue: &Queue, i: &TierInputs) -> bool {
+    pub fn viewport(&mut self, terrain: &mut dyn TierSurface, device: &Device, queue: &Queue, i: &TierInputs) -> bool {
         self.showing_picture = false;
         self.drew_fresh_lit = false;
         if terrain.tile_version() == 0 {
@@ -250,7 +330,7 @@ impl TerrainTiers {
     /// Submits its own work.
     pub fn still(
         &mut self,
-        terrain: &mut TerrainRenderer,
+        terrain: &mut dyn TierSurface,
         device: &Device,
         queue: &Queue,
         i: &TierInputs,
@@ -263,7 +343,7 @@ impl TerrainTiers {
     /// [`Self::still`], in tiles of about `side`.
     pub(crate) fn still_in_tiles(
         &mut self,
-        terrain: &mut TerrainRenderer,
+        terrain: &mut dyn TierSurface,
         device: &Device,
         queue: &Queue,
         i: &TierInputs,
@@ -346,7 +426,7 @@ impl TerrainTiers {
 
     /// A still of the renderer's own size.
     /// False when `wait` stopped it.
-    fn still_whole(&mut self, terrain: &mut TerrainRenderer, device: &Device, queue: &Queue, i: &TierInputs, wait: &mut impl FnMut(f32) -> bool) -> bool {
+    fn still_whole(&mut self, terrain: &mut dyn TierSurface, device: &Device, queue: &Queue, i: &TierInputs, wait: &mut impl FnMut(f32) -> bool) -> bool {
         if i.tier == RenderTier::Lit {
             terrain.reset_accumulation();
             for (pass, jitter) in EscapeRenderer::sample_grid(lit_grid(i)).into_iter().enumerate() {
@@ -387,7 +467,7 @@ impl TerrainTiers {
 
     /// Add `samples` path-traced samples of the view, timing them. Submits
     /// its own work.
-    fn trace(&mut self, terrain: &mut TerrainRenderer, device: &Device, queue: &Queue, i: &TierInputs, samples: u32, moment: usize) {
+    fn trace(&mut self, terrain: &mut dyn TierSurface, device: &Device, queue: &Queue, i: &TierInputs, samples: u32, moment: usize) {
         let t0 = web_time::Instant::now();
         terrain.render_path(device, queue, &(i.view)([0.0, 0.0], moment), &i.settings, samples, samples);
         let slot = Arc::clone(&self.path_done);
@@ -423,7 +503,7 @@ impl TerrainTiers {
     /// What the tail reads: a still drawn in tiles, put together; the
     /// path tracer's resolve when it is shown, else the lit tier's
     /// accumulation once there is one, else the last render.
-    pub fn output_view<'a>(&'a self, terrain: &'a TerrainRenderer) -> &'a TextureView {
+    pub fn output_view<'a>(&'a self, terrain: &'a dyn TierSurface) -> &'a TextureView {
         if let (true, Some((_, v))) = (self.showing_picture, self.picture.as_ref()) {
             return v;
         }
@@ -435,7 +515,7 @@ impl TerrainTiers {
 
     /// The texture behind [`Self::output_view`], for a test to read.
     #[cfg(test)]
-    pub(crate) fn output_texture<'a>(&'a self, terrain: &'a TerrainRenderer) -> &'a wgpu::Texture {
+    pub(crate) fn output_texture<'a>(&'a self, terrain: &'a dyn TierSurface) -> &'a wgpu::Texture {
         if let (true, Some((p, _))) = (self.showing_picture, self.picture.as_ref()) {
             return p;
         }
@@ -446,13 +526,13 @@ impl TerrainTiers {
     }
 
     /// Path-traced samples so far, and whether the picture is theirs.
-    pub fn path_progress(&self, terrain: &TerrainRenderer) -> (u32, bool) {
+    pub fn path_progress(&self, terrain: &dyn TierSurface) -> (u32, bool) {
         (terrain.path_samples(), self.showing_path)
     }
 
     /// The texture `output_view` is a view of, for a test to read back.
     #[cfg(test)]
-    pub(crate) fn output_texture_for_test<'a>(&'a self, terrain: &'a TerrainRenderer) -> &'a Texture {
+    pub(crate) fn output_texture_for_test<'a>(&'a self, terrain: &'a dyn TierSurface) -> &'a Texture {
         if let (true, Some((p, _))) = (self.showing_picture, self.picture.as_ref()) {
             return p;
         }

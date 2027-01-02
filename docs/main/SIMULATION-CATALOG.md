@@ -1,7 +1,8 @@
 # Simulation Mode — model catalogue
 
 **Status: LIVE REFERENCE**, started 2026-09-01 as a plan and kept as
-the catalogue it became. **31 of these models ship**; the sections
+the catalogue it became. **31 of these models ship, and four 3D ones
+([section 33](#33-3d-models))**; the sections
 that describe something not implemented say so in place (Lenia's
 multi-ring kernels, the hexagon preset that was refuted, the
 `stop_at_span` condition). This is where a model's governing rule, its
@@ -2610,3 +2611,68 @@ gathers against one four-wide one is the remaining factor.
   plan's phase gates require a NumPy or CPU-Rust run of each model
   before its GPU kernel is written, mainly to pin the step budget and
   the seeding that actually produces the picture.
+
+## 33. 3D models
+
+In `src/sim/models_3d.rs`; how a block is stored, packed and drawn is in
+[SIMULATION.md](SIMULATION.md#3d-simulations). Each has its Rhai twin in
+`assets/sim/`.
+
+### 33a. Crystal Deposition
+
+Electrodeposition, after Aarão Reis, di Caprio, Alves and Carrasco
+(arXiv 2610.20361). An atom walks at random until it touches the crystal,
+then tries `hops` hops along the surface, each allowed with chance
+`stay^(n - 1)` for the `n` neighbours it would leave, and stays. Theirs is
+one atom at a time; this runs as many at once as the surface has room for
+(`crowd`), as `dla` does, so low crowding is the truer.
+
+- **An atom has to be able to turn a corner.** On the cubic and hexagonal
+  lattices a cell's own neighbours do not reach around an edge: with hops
+  to those alone an atom never left the face it landed on, and cubes grew
+  needles. Hops reach past the edge there: 18 ways on cubes, 20 on prisms.
+  The close-packed lattices need nothing more than their 12.
+- No hops is DLA; a few hundred, rounded clusters; thousands, flat faces
+  and terraces, the shape the lattice's: a cube, an octahedron, a hexagonal
+  plate.
+- It stops when the crystal is about to reach the block's side.
+- **What decides a move is in whole numbers.** A crystal is millions of
+  draws, each turning on the ones before, so one that rounds the other way
+  grows another crystal: with a float product picking the hop and
+  `sin`/`cos` the long moves, Chrome and the desktop grew different ones.
+  Directions are whole-number points drawn from a cube, hops a draw's bits.
+
+Channels: x = distance from the start plus one, y = neighbours when it
+settled, z = the step it came.
+
+### 33b. Snow Crystal 3D
+
+Gravner and Griffeath, "Modeling snow crystal growth III: three-dimensional
+snowfakes" (arXiv 0711.4020): vapour spreading through hexagonal prisms,
+freezing at the crystal's edge, and joining it where enough has gathered,
+how much being set by the number of neighbours in the layer and above or
+below (`b01` ... `b31`). Three passes: spread within the layers, spread
+between them, then drift, freezing, joining and melting. Beyond the block
+there is as much vapour as there was at the start, so a small block still
+feeds its crystal.
+
+Its thresholds are met by sums of fractions, whose last digits are each
+compiler's own: Chrome's star has the desktop's shape, but not its every
+cell.
+
+Presets were found by running: thresholds low for tips and high for new
+layers give stars and ferns; high for tips and low for new layers, columns.
+
+### 33c. Gray-Scott 3D
+
+The flat model's reaction with the 19-point stencil (6 faces at 0.1, 12
+edges at 0.05). The feed and kill rates of the flat presets do not carry
+over: what makes worms in the plane dies out or fills the block. The five
+presets are measured in 3D, from worms to bubbles.
+
+### 33d. Cellular Automaton 3D
+
+Two ranges of counts for birth and two for survival, over the cells that
+touch or the 26 around a cube, with states that fade. From one cell the
+lattice decides the shape; from noise, the rule does (clouds, amoeba,
+pyroclastic).

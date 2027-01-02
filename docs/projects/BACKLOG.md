@@ -14,6 +14,9 @@ take it off this list. When one is done or dropped, delete its line.
 its one list -- what is on `main` since 0.7.0, what is going in and the
 checks before shipping.
 
+**3D simulations:** [simulation-3d.md](simulation-3d.md) -- built
+on branch `simulation-3d`, for 0.8.0.
+
 **The fractal research review:** [fractal-research-review.md](fractal-research-review.md)
 -- new official plugins for the online catalog, a category at a time, and
 the app features they ask for.
@@ -337,6 +340,10 @@ and [v0.6.0-release.md](../archive/projects/v0.6.0-release.md).
 - **Script access**: `escape.formula` takes only `FORMULAS` (field and
   IFS refused, `script/api.rs`); no `escape.preset`; curated per-group
   functions later. [escape-sim-followups.md](../archive/projects/escape-sim-followups.md) §"D2".
+- **3D simulations, left for later**
+  ([simulation-3d.md](simulation-3d.md)): Dendrite 3D; cells packed into
+  fewer bits, for blocks past 33 million cells; ice that refracts; a stack
+  coloured by its step; a slice of a block as a texture.
 - **A simulation terrain has no surface texture.**
   [surface-textures.md](../archive/projects/surface-textures.md).
 - **Colour a simulation once, then resample the picture** (proposed

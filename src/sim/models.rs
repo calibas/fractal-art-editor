@@ -88,6 +88,7 @@ pub static GRAY_SCOTT: ModelDef = ModelDef {
             coloring_params: &[("channel", 1.0), ("scale", 3.0), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "coral",
@@ -101,6 +102,7 @@ pub static GRAY_SCOTT: ModelDef = ModelDef {
             coloring_params: &[("channel", 1.0), ("scale", 3.0), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "maze",
@@ -114,6 +116,7 @@ pub static GRAY_SCOTT: ModelDef = ModelDef {
             coloring_params: &[("channel", 1.0), ("scale", 3.0), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "worms",
@@ -127,6 +130,7 @@ pub static GRAY_SCOTT: ModelDef = ModelDef {
             coloring_params: &[("channel", 1.0), ("scale", 3.0), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -195,6 +199,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &["diffusion_a", "diffusion_b"],
     max_dt: 1.25,
     default_dt: 1.0,
+    volume: None,
 };
 
 
@@ -285,6 +290,7 @@ pub static FITZHUGH_NAGUMO: ModelDef = ModelDef {
         coloring_params: &[("channel", 0.0), ("scale", 0.4), ("offset", 0.5), ("wrap", 0.0)],
         matte: None,
         warp: None,
+        volume: None,
     }],
     wgsl: r#"
 fn sim_step(s: vec4<f32>, p: vec2<i32>) -> vec4<f32> {
@@ -356,6 +362,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &["diffusion_v", "diffusion_w"],
     max_dt: 0.75,
     default_dt: 0.1,
+    volume: None,
 };
 
 /// The Brusselator (Prigogine-Lefever), the textbook Turing system.
@@ -428,6 +435,7 @@ pub static BRUSSELATOR: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.3), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "oscillating",
@@ -448,6 +456,7 @@ pub static BRUSSELATOR: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.3), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -517,6 +526,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &["diffusion_x", "diffusion_y"],
     max_dt: 0.04,
     default_dt: 0.01,
+    volume: None,
 };
 
 /// Schnakenberg, the minimal two-species Turing system.
@@ -576,6 +586,7 @@ pub static SCHNAKENBERG: ModelDef = ModelDef {
         coloring_params: &[("channel", 0.0), ("scale", 0.5), ("offset", 0.0), ("wrap", 0.0)],
         matte: None,
         warp: None,
+        volume: None,
     }],
     wgsl: r#"
 fn sim_step(s: vec4<f32>, p: vec2<i32>) -> vec4<f32> {
@@ -631,6 +642,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &["diffusion_u", "diffusion_v"],
     max_dt: 0.02,
     default_dt: 0.01,
+    volume: None,
 };
 
 
@@ -748,6 +760,7 @@ pub static HODGEPODGE: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.005), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "dewdney",
@@ -767,6 +780,7 @@ pub static HODGEPODGE: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.005), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -865,6 +879,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 1.0,
     default_dt: 1.0,
+    volume: None,
 };
 
 /// Cyclic cellular automaton (Fisch-Gravner-Griffeath).
@@ -933,6 +948,7 @@ pub static CYCLIC_CA: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.0714286), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "moore_1_3_3",
@@ -951,6 +967,7 @@ pub static CYCLIC_CA: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.3333333), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -1017,6 +1034,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 1.0,
     default_dt: 1.0,
+    volume: None,
 };
 
 /// Spatial rock-paper-scissors: cyclic competition on a lattice.
@@ -1076,6 +1094,7 @@ pub static SPATIAL_RPS: ModelDef = ModelDef {
         coloring_params: &[("channel", 0.0), ("scale", 0.25), ("offset", 0.0), ("wrap", 0.0)],
         matte: None,
         warp: None,
+        volume: None,
     }],
     wgsl: r#"
 fn sim_step(s: vec4<f32>, p: vec2<i32>) -> vec4<f32> {
@@ -1137,6 +1156,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 1.0,
     default_dt: 1.0,
+    volume: None,
 };
 
 /// The Ising model, Metropolis dynamics on a checkerboard.
@@ -1197,6 +1217,7 @@ pub static ISING: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.5), ("offset", 0.5), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "coarsening",
@@ -1211,6 +1232,7 @@ pub static ISING: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.5), ("offset", 0.5), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -1261,6 +1283,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 1.0,
     default_dt: 1.0,
+    volume: None,
 };
 
 
@@ -1320,6 +1343,7 @@ pub static EDEN: ModelDef = ModelDef {
                 edge: crate::config::sim::SimMatteEdge::Threshold,
             }),
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "rough_front",
@@ -1343,6 +1367,7 @@ pub static EDEN: ModelDef = ModelDef {
                 edge: crate::config::sim::SimMatteEdge::Threshold,
             }),
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -1385,6 +1410,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 1.0,
     default_dt: 1.0,
+    volume: None,
 };
 
 /// Ballistic deposition: particles fall down columns and stick on
@@ -1448,6 +1474,7 @@ pub static BALLISTIC_DEPOSITION: ModelDef = ModelDef {
                 edge: crate::config::sim::SimMatteEdge::Threshold,
             }),
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "random_deposition",
@@ -1467,6 +1494,7 @@ pub static BALLISTIC_DEPOSITION: ModelDef = ModelDef {
                 edge: crate::config::sim::SimMatteEdge::Threshold,
             }),
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -1518,6 +1546,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 1.0,
     default_dt: 1.0,
+    volume: None,
 };
 
 /// Wolfram's elementary cellular automata, drawn as a space-time
@@ -1568,6 +1597,7 @@ pub static WOLFRAM_ECA: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 1.0), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "rule_30",
@@ -1581,6 +1611,7 @@ pub static WOLFRAM_ECA: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 1.0), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "rule_110",
@@ -1594,6 +1625,7 @@ pub static WOLFRAM_ECA: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 1.0), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -1643,6 +1675,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 1.0,
     default_dt: 1.0,
+    volume: None,
 };
 
 
@@ -1710,6 +1743,7 @@ pub static PACKARD_SNOWFLAKE: ModelDef = ModelDef {
                 edge: crate::config::sim::SimMatteEdge::Threshold,
             }),
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "rule_13",
@@ -1729,6 +1763,7 @@ pub static PACKARD_SNOWFLAKE: ModelDef = ModelDef {
                 edge: crate::config::sim::SimMatteEdge::Threshold,
             }),
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "rule_134",
@@ -1748,6 +1783,7 @@ pub static PACKARD_SNOWFLAKE: ModelDef = ModelDef {
                 edge: crate::config::sim::SimMatteEdge::Threshold,
             }),
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -1804,6 +1840,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 1.0,
     default_dt: 1.0,
+    volume: None,
 };
 
 /// Site percolation, coloured by connected component.
@@ -1866,6 +1903,7 @@ pub static PERCOLATION: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("mask_channel", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "subcritical",
@@ -1879,6 +1917,7 @@ pub static PERCOLATION: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("mask_channel", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "supercritical",
@@ -1892,6 +1931,7 @@ pub static PERCOLATION: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("mask_channel", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -1952,6 +1992,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 1.0,
     default_dt: 1.0,
+    volume: None,
 };
 
 
@@ -2049,6 +2090,7 @@ pub static SWIFT_HOHENBERG: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 1.2), ("offset", 0.5), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "spots",
@@ -2064,6 +2106,7 @@ pub static SWIFT_HOHENBERG: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 1.2), ("offset", 0.5), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -2147,6 +2190,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     // range (0.031 to 0.042 across it).
     max_dt: 0.05,
     default_dt: 0.03,
+    volume: None,
 };
 
 /// Cahn-Hilliard: phase separation, and the coarsening that follows.
@@ -2218,6 +2262,7 @@ pub static CAHN_HILLIARD: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.5), ("offset", 0.5), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "droplets",
@@ -2231,6 +2276,7 @@ pub static CAHN_HILLIARD: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.5), ("offset", 0.5), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -2306,6 +2352,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 0.2,
     default_dt: 0.04,
+    volume: None,
 };
 
 
@@ -2406,6 +2453,7 @@ pub static OREGONATOR: ModelDef = ModelDef {
         coloring_params: &[("channel", 0.0), ("scale", 1.2), ("offset", 0.0), ("wrap", 0.0)],
         matte: None,
         warp: None,
+        volume: None,
     }],
     wgsl: r#"
 fn sim_step(s: vec4<f32>, p: vec2<i32>) -> vec4<f32> {
@@ -2478,6 +2526,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 0.01,
     default_dt: 0.0001,
+    volume: None,
 };
 
 /// Kobayashi's phase-field dendrite.
@@ -2578,6 +2627,7 @@ pub static KOBAYASHI: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 1.0), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "metallic",
@@ -2597,6 +2647,7 @@ pub static KOBAYASHI: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 1.0), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -2722,6 +2773,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 0.001,
     default_dt: 0.0001,
+    volume: None,
 };
 
 /// `dx^2 / 4` for Kobayashi's fixed mesh -- the explicit diffusion
@@ -2817,6 +2869,7 @@ pub static LENIA: ModelDef = ModelDef {
         coloring_params: &[("channel", 0.0), ("scale", 1.0), ("offset", 0.0), ("wrap", 0.0)],
         matte: None,
         warp: None,
+        volume: None,
     }],
     wgsl: r#"
 fn sim_step(s: vec4<f32>, p: vec2<i32>) -> vec4<f32> {
@@ -2902,6 +2955,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     // simply jumps over the dynamics.
     max_dt: 0.5,
     default_dt: 0.1,
+    volume: None,
 };
 
 /// SmoothLife: Conway's Life on a continuous domain.
@@ -3049,6 +3103,7 @@ pub static SMOOTHLIFE: ModelDef = ModelDef {
         coloring_params: &[("channel", 0.0), ("scale", 1.0), ("offset", 0.0), ("wrap", 0.0)],
         matte: None,
         warp: None,
+        volume: None,
     },
     SimPreset {
         name: "smoothlife_l",
@@ -3080,6 +3135,7 @@ pub static SMOOTHLIFE: ModelDef = ModelDef {
         coloring_params: &[("channel", 0.0), ("scale", 1.0), ("offset", 0.0), ("wrap", 0.0)],
         matte: None,
         warp: None,
+        volume: None,
     },
     SimPreset {
         name: "soft_gliders",
@@ -3109,6 +3165,7 @@ pub static SMOOTHLIFE: ModelDef = ModelDef {
         coloring_params: &[("channel", 0.0), ("scale", 1.0), ("offset", 0.0), ("wrap", 0.0)],
         matte: None,
         warp: None,
+        volume: None,
     }],
     wgsl: r#"
 fn sl_sigma(x: f32, a: f32, al: f32) -> f32 {
@@ -3247,6 +3304,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     // Rafler's discrete form.
     max_dt: 1.0,
     default_dt: 0.15,
+    volume: None,
 };
 
 
@@ -3987,6 +4045,7 @@ pub static MCCABE: ModelDef = ModelDef {
             coloring_params: &[("scales", 5.0), ("value_scale", 0.5)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "coarse",
@@ -4013,6 +4072,7 @@ pub static MCCABE: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.5), ("offset", 0.5), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "memory",
@@ -4041,6 +4101,7 @@ pub static MCCABE: ModelDef = ModelDef {
             coloring_params: &[("scales", 5.0), ("value_scale", 0.5), ("brightness", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "rosette",
@@ -4063,6 +4124,7 @@ pub static MCCABE: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.5), ("offset", 0.5), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "symmetry_mix",
@@ -4091,6 +4153,7 @@ pub static MCCABE: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.5), ("offset", 0.5), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "uneven",
@@ -4122,6 +4185,7 @@ pub static MCCABE: ModelDef = ModelDef {
             coloring_params: &[("scales", 5.0), ("value_scale", 0.5), ("brightness", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -4446,6 +4510,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 1.0,
     default_dt: 1.0,
+    volume: None,
 };
 
 
@@ -4569,6 +4634,7 @@ pub static PHYSARUM: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.15), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "coarse",
@@ -4592,6 +4658,7 @@ pub static PHYSARUM: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.15), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -4633,7 +4700,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     repeat: None,
     measure: None,
     agents: Some(crate::sim::AgentDef {
-        count: |p, w, h| {
+        count: |p, [w, h, _]| {
             // The paper's %p: a percentage of the image AREA, so the
             // same setting is the same density at any grid size.
             let pct = p.get("population").clamp(0.1, 50.0);
@@ -4753,6 +4820,7 @@ fn sim_agent2(a: SimAgent, i: u32) -> SimAgent {
     diffusion: &[],
     max_dt: 1.0,
     default_dt: 1.0,
+    volume: None,
 };
 
 
@@ -4844,6 +4912,7 @@ pub static DLA: ModelDef = ModelDef {
                 edge: crate::config::sim::SimMatteEdge::Threshold,
             }),
         warp: None,
+        volume: None,
     }],
     wgsl: r#"
 fn sim_step(s: vec4<f32>, p: vec2<i32>) -> vec4<f32> {
@@ -4878,7 +4947,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     repeat: None,
     measure: None,
     agents: Some(crate::sim::AgentDef {
-        count: |p, w, h| {
+        count: |p, [w, h, _]| {
             let pct = p.get("walkers").clamp(0.05, 40.0);
             (((w as f64) * (h as f64) * pct as f64 / 100.0) as u32)
                 .clamp(1, crate::sim::MAX_AGENTS)
@@ -4977,6 +5046,7 @@ fn sim_agent(a: SimAgent, i: u32) -> SimAgent {
     diffusion: &[],
     max_dt: 1.0,
     default_dt: 1.0,
+    volume: None,
 };
 
 
@@ -5048,6 +5118,7 @@ pub static SANDPILE: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.3333333), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "moore",
@@ -5065,6 +5136,7 @@ pub static SANDPILE: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.1428571), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -5129,6 +5201,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 1.0,
     default_dt: 1.0,
+    volume: None,
 };
 
 /// Invasion percolation: a cluster that grows by always taking the
@@ -5233,6 +5306,7 @@ pub static INVASION_PERCOLATION: ModelDef = ModelDef {
                 edge: crate::config::sim::SimMatteEdge::Threshold,
             }),
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "spanning",
@@ -5255,6 +5329,7 @@ pub static INVASION_PERCOLATION: ModelDef = ModelDef {
                 edge: crate::config::sim::SimMatteEdge::Threshold,
             }),
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -5303,6 +5378,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 1.0,
     default_dt: 1.0,
+    volume: None,
 };
 
 
@@ -5483,6 +5559,7 @@ pub static SNOWFAKE: ModelDef = ModelDef {
                 edge: crate::config::sim::SimMatteEdge::Threshold,
             }),
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "simple_star",
@@ -5511,6 +5588,7 @@ pub static SNOWFAKE: ModelDef = ModelDef {
                 edge: crate::config::sim::SimMatteEdge::Threshold,
             }),
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "plate_ends",
@@ -5539,6 +5617,7 @@ pub static SNOWFAKE: ModelDef = ModelDef {
                 edge: crate::config::sim::SimMatteEdge::Threshold,
             }),
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "dendrite_ends",
@@ -5565,6 +5644,7 @@ pub static SNOWFAKE: ModelDef = ModelDef {
                 edge: crate::config::sim::SimMatteEdge::Threshold,
             }),
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -5710,6 +5790,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 1.0,
     default_dt: 1.0,
+    volume: None,
 };
 
 
@@ -5853,6 +5934,7 @@ pub static DBM: ModelDef = ModelDef {
                 edge: crate::config::sim::SimMatteEdge::Threshold,
             }),
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "dense",
@@ -5875,6 +5957,7 @@ pub static DBM: ModelDef = ModelDef {
                 edge: crate::config::sim::SimMatteEdge::Threshold,
             }),
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "sparse",
@@ -5896,6 +5979,7 @@ pub static DBM: ModelDef = ModelDef {
                 edge: crate::config::sim::SimMatteEdge::Threshold,
             }),
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -6085,6 +6169,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 1.0,
     default_dt: 1.0,
+    volume: None,
 };
 
 
@@ -6190,6 +6275,7 @@ pub static FINGERING: ModelDef = ModelDef {
             coloring_params: &[("channel", 2.0), ("scale", 1.0), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "stable",
@@ -6208,6 +6294,7 @@ pub static FINGERING: ModelDef = ModelDef {
             coloring_params: &[("channel", 2.0), ("scale", 1.0), ("offset", 0.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -6321,6 +6408,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 1.0,
     default_dt: 1.0,
+    volume: None,
 };
 
 
@@ -6555,6 +6643,7 @@ pub static LATTICE4: ModelDef = ModelDef {
             coloring_params: &[("scale", 1.0), ("rotate", 0.0), ("fields", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "independent",
@@ -6568,6 +6657,7 @@ pub static LATTICE4: ModelDef = ModelDef {
             coloring_params: &[("scale", 1.0), ("rotate", 0.0), ("fields", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "cells",
@@ -6581,6 +6671,7 @@ pub static LATTICE4: ModelDef = ModelDef {
             coloring_params: &[("scale", 1.0), ("rotate", 0.0), ("fields", 1.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "cells_inflating",
@@ -6604,6 +6695,7 @@ pub static LATTICE4: ModelDef = ModelDef {
                 cull: false,
                 layers: 15,
             }),
+            volume: None,
         },
         SimPreset {
             name: "inflating",
@@ -6627,6 +6719,7 @@ pub static LATTICE4: ModelDef = ModelDef {
                 cull: false,
                 layers: 15,
             }),
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -6745,6 +6838,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 1.0,
     default_dt: 1.0,
+    volume: None,
 };
 
 
@@ -6855,6 +6949,7 @@ pub static BRUSSELATOR2: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.5), ("offset", -1.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "spots_inside",
@@ -6869,6 +6964,7 @@ pub static BRUSSELATOR2: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.5), ("offset", -1.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "superimposed_stripes",
@@ -6883,6 +6979,7 @@ pub static BRUSSELATOR2: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.5), ("offset", -1.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "long_stripes",
@@ -6897,6 +6994,7 @@ pub static BRUSSELATOR2: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.5), ("offset", -1.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "superposition",
@@ -6911,6 +7009,7 @@ pub static BRUSSELATOR2: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.5), ("offset", -1.75), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "beans",
@@ -6925,6 +7024,7 @@ pub static BRUSSELATOR2: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.5), ("offset", -1.75), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "linear_weak",
@@ -6939,6 +7039,7 @@ pub static BRUSSELATOR2: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.5), ("offset", -1.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "linear_strong",
@@ -6953,6 +7054,7 @@ pub static BRUSSELATOR2: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.5), ("offset", -1.0), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -7025,6 +7127,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 0.005,
     default_dt: 0.001,
+    volume: None,
 };
 
 
@@ -7127,6 +7230,7 @@ pub static ROSSLER: ModelDef = ModelDef {
             coloring_params: &[("channel", 3.0), ("scale", 0.2961), ("offset", -3.1622), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "diagonal_mirror",
@@ -7142,6 +7246,7 @@ pub static ROSSLER: ModelDef = ModelDef {
             coloring_params: &[("channel", 3.0), ("scale", 0.2616), ("offset", -2.3020), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "translational",
@@ -7157,6 +7262,7 @@ pub static ROSSLER: ModelDef = ModelDef {
             coloring_params: &[("channel", 3.0), ("scale", 0.1271), ("offset", -1.0928), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "carpet",
@@ -7172,6 +7278,7 @@ pub static ROSSLER: ModelDef = ModelDef {
             coloring_params: &[("channel", 3.0), ("scale", 0.0315), ("offset", -0.3621), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "architecture",
@@ -7187,6 +7294,7 @@ pub static ROSSLER: ModelDef = ModelDef {
             coloring_params: &[("channel", 3.0), ("scale", 0.0655), ("offset", -0.5557), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "square",
@@ -7202,6 +7310,7 @@ pub static ROSSLER: ModelDef = ModelDef {
             coloring_params: &[("channel", 3.0), ("scale", 0.1471), ("offset", -1.2853), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
         SimPreset {
             name: "conventional",
@@ -7217,6 +7326,7 @@ pub static ROSSLER: ModelDef = ModelDef {
             coloring_params: &[("channel", 3.0), ("scale", 0.1385), ("offset", -1.2031), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -7279,6 +7389,7 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     max_dt: 0.002,
     // Under the cap at defaults, 0.96 * 0.002.
     default_dt: 0.0018,
+    volume: None,
 };
 
 
@@ -7423,6 +7534,7 @@ pub static TURING: ModelDef = ModelDef {
             coloring_params: &[("channel", 0.0), ("scale", 0.5), ("offset", 0.5), ("wrap", 0.0)],
             matte: None,
             warp: None,
+            volume: None,
         },
     ],
     wgsl: r#"
@@ -7503,4 +7615,5 @@ fn sim_seed(inside: f32, noise: f32, p: vec2<i32>) -> vec4<f32> {
     diffusion: &[],
     max_dt: 1.0,
     default_dt: 1.0,
+    volume: None,
 };

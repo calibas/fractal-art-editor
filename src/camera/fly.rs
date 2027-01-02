@@ -376,8 +376,18 @@ fn pivot_moved(config: &FractalConfig, kind: ViewKind, v: [f64; 3], panel: [f32;
             let t = &config.sim.terrain;
             let (gw, gh) = crate::sim::SimRenderer::grid_for(&config.sim);
             // In grid widths, the target's distance; the target in cells
-            // over (n − 1).
+            // over (n − 1) -- a 3D simulation's in its block's sides, and
+            // with no ground under it.
             let d = t.cam_distance.max(1.0e-3) as f64;
+            if config.sim.block_grid().is_some() {
+                let at = [t.target_x, t.target_y, t.target_lift];
+                return [ConfigPath::SimTerrainTargetX, ConfigPath::SimTerrainTargetY, ConfigPath::SimTerrainTargetLift]
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(k, _)| v[*k] != 0.0)
+                    .map(|(k, path)| (path, ((at[k] as f64 + v[k] * d) as f32).into()))
+                    .collect();
+            }
             let w = gw.max(2) as f64;
             // The ground under the eye (cells) less half a field unit,
             // where the target rests, in grid widths.

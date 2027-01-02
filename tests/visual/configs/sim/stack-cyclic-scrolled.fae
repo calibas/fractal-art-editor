@@ -1,0 +1,164 @@
+{
+  "exposure": 2.0,
+  "flame": {
+    "name": "Untitled",
+    "transforms": []
+  },
+  "gamma": 1.0,
+  "min_reader": 7,
+  "palette": {
+    "locked": false,
+    "name": "Fire",
+    "stops": [
+      {
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "position": 0.0
+      },
+      {
+        "color": [
+          0.5,
+          0.0,
+          0.0
+        ],
+        "position": 0.25
+      },
+      {
+        "color": [
+          1.0,
+          0.3,
+          0.0
+        ],
+        "position": 0.5
+      },
+      {
+        "color": [
+          1.0,
+          0.8,
+          0.0
+        ],
+        "position": 0.75
+      },
+      {
+        "color": [
+          1.0,
+          1.0,
+          0.8
+        ],
+        "position": 1.0
+      }
+    ]
+  },
+  "render_mode": "simulation",
+  "sim": {
+    "coloring_params": {
+      "channel": 0.0,
+      "offset": 0.0,
+      "scale": 0.0714286,
+      "wrap": 0.0
+    },
+    "downscale": "mitchell",
+    "grid": {
+      "fixed": {
+        "height": 96,
+        "width": 96
+      }
+    },
+    "init": {
+      "noise": {
+        "amplitude": 1.0
+      }
+    },
+    "model": "cyclic_ca",
+    "model_params": {
+      "neighbourhood": 0.0,
+      "range": 1.0,
+      "states": 14.0,
+      "threshold": 1.0
+    },
+    "stack": {
+      "enabled": true,
+      "every": 1,
+      "layers": 48,
+      "scroll": true
+    },
+    "steps": 200,
+    "terrain": {
+      "cam_distance": 2.3,
+      "cam_pitch": 0.42,
+      "cam_yaw": 0.6,
+      "path": {
+        "environment": 0.6,
+        "studio": true
+      }
+    },
+    "upscale": "bicubic"
+  },
+  "solid_shading": {
+    "ambient": 0.0,
+    "diffuse": 0.9,
+    "gap_fill": 0,
+    "gloss": 0.0,
+    "glow": 0.0,
+    "lights": [
+      {
+        "azimuth": -78.0,
+        "color": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "elevation": 42.0,
+        "enabled": true,
+        "intensity": 1.0
+      },
+      {
+        "azimuth": -60.0,
+        "color": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "elevation": 10.0,
+        "enabled": false,
+        "intensity": 0.5
+      },
+      {
+        "azimuth": 35.0,
+        "color": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "elevation": 40.0,
+        "enabled": false,
+        "intensity": 1.0
+      },
+      {
+        "azimuth": 35.0,
+        "color": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "elevation": 40.0,
+        "enabled": false,
+        "intensity": 1.0
+      }
+    ],
+    "normal_smoothing": 1,
+    "roughness": 0.5,
+    "shading_strength": 1.0,
+    "shadow_strength": 0.0,
+    "shininess": 32.0,
+    "specular": 0.35,
+    "ssao_radius": 0.15,
+    "ssao_strength": 0.6
+  },
+  "tonemap_mode": "linear",
+  "version": 10,
+  "deterministic_rng": true
+}

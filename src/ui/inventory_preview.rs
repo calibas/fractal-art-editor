@@ -78,6 +78,8 @@ const SIM_STEPS: u32 = 25_000;
 /// A simulation preview's grid side, in cells (the picture is the
 /// preview's size, the grid resolved down to it).
 const SIM_GRID: u32 = 512;
+/// A 3D model's, its longest side.
+const VOLUME_GRID: u32 = 96;
 
 /// The models that sum a wide disc round every cell: a step costs 2 to 22 ms
 /// on [`SIM_GRID`] (the rest, 0.04 to 3), so previewing one took 4 to 45 s.
@@ -350,7 +352,15 @@ fn configs(e: &Entry, ctx: &egui::Context, palettes: &[crate::scene::palette::Pa
                 // the preview's own 256 cells SmoothLife's gliders die.
                 let (steps, grid) = if wide { (WIDE_STEPS, WIDE_GRID) } else { (SIM_STEPS, SIM_GRID) };
                 config.sim.steps = config.sim.steps.min(steps);
-                config.sim.grid = crate::config::sim::SimGrid { width: grid, height: grid };
+                config.sim.grid = match config.sim.volume_grid() {
+                    // A 3D block, at a size its steps are quick on.
+                    Some(d) => {
+                        let most = d.into_iter().max().unwrap_or(1).max(1);
+                        let side = |n: u32| (n * VOLUME_GRID.min(most) / most).max(8);
+                        crate::config::sim::SimGrid::new3(side(d[0]), side(d[1]), side(d[2]))
+                    }
+                    None => crate::config::sim::SimGrid::new(grid, grid),
+                };
             }
             // What using it gives over a palette nobody chose.
             config.palette = crate::config::mode::starting_palette(&config);

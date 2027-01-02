@@ -754,7 +754,7 @@ fn get_sim_items(config: &FractalConfig) -> Vec<TargetItem> {
     // keyframe any of its parameters at all.
     let layered = !sim.layers.is_empty();
     for l in 0..sim.layer_count() {
-        let model = crate::sim::model_or_default(sim.layer_model_name(l));
+        let model = sim.layer_model(l);
         for p in model.parameters {
             // A 32-bit parameter's halves do not animate (exact-u32-parameters.md).
             if matches!(p.kind, crate::params::ParamKind::Word { .. }) {
@@ -823,6 +823,20 @@ fn get_sim_items(config: &FractalConfig) -> Vec<TargetItem> {
     }
 
     // The 3D terrain's camera, ground and path tracer, when it is on.
+    if sim.block_grid().is_some() {
+        items.extend([
+            TargetItem::new(ConfigPath::SimVolumeCutAt, "3D: Cut position"),
+            TargetItem::new(ConfigPath::SimVolumeLevel, "3D: Level"),
+            TargetItem::new(ConfigPath::SimVolumeSoftness, "3D: Softness"),
+        ]);
+    } else if sim.terrain.enabled {
+        items.extend([
+            TargetItem::new(ConfigPath::SimTerrainHeight, "Terrain: Height"),
+            TargetItem::new(ConfigPath::SimTerrainSoftness, "Terrain: Softness"),
+            TargetItem::new(ConfigPath::SimTerrainFar, "Terrain: Distance"),
+            TargetItem::new(ConfigPath::SimTerrainHaze, "Terrain: Haze"),
+        ]);
+    }
     if sim.terrain_active() {
         items.extend([
             TargetItem::new(ConfigPath::SimTerrainCamPitch, "Camera Pitch"),
@@ -833,10 +847,6 @@ fn get_sim_items(config: &FractalConfig) -> Vec<TargetItem> {
             TargetItem::new(ConfigPath::SimTerrainTargetX, "Camera Target X"),
             TargetItem::new(ConfigPath::SimTerrainTargetY, "Camera Target Y"),
             TargetItem::new(ConfigPath::SimTerrainTargetLift, "Camera Target Lift"),
-            TargetItem::new(ConfigPath::SimTerrainHeight, "Terrain: Height"),
-            TargetItem::new(ConfigPath::SimTerrainSoftness, "Terrain: Softness"),
-            TargetItem::new(ConfigPath::SimTerrainFar, "Terrain: Distance"),
-            TargetItem::new(ConfigPath::SimTerrainHaze, "Terrain: Haze"),
             TargetItem::new(ConfigPath::SimTerrainShadow, "Terrain: Shadows"),
             TargetItem::new(ConfigPath::SimTerrainShadowSharpness, "Terrain: Shadow sharpness"),
             TargetItem::new(ConfigPath::SimTerrainOcclusion, "Terrain: Occlusion reach"),

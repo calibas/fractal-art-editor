@@ -857,6 +857,7 @@ fn lower_full(source: &str, kind: EntryKind, extra: &[(String, ScriptFuncDef)], 
         stmt_call: false,
         texture_reads: 0,
         sim_model: kind == EntryKind::SimModel,
+        sim_3d: kind == EntryKind::SimModel && info_number(source, "dimensions") == Some(3.0),
         sim_fn,
         probe: std::cell::Cell::new(0),
         loops: Vec::new(),
@@ -1180,6 +1181,9 @@ struct Lowerer<'s> {
     effect_buffers: Vec<String>,
     /// Lowering a simulation's model (P4), and which of its functions.
     sim_model: bool,
+    /// Its grid has a depth (`INFO.dimensions: 3`): its cells have three
+    /// coordinates.
+    sim_3d: bool,
     sim_fn: SimFn,
     /// How deep [`Lowerer::is_vec`] has looked into helpers, against a
     /// helper that calls itself.
@@ -1592,6 +1596,11 @@ fn host_int(name: &str, span: Span) -> ast::Expr {
         "memory_count" => 9,
         "periodic" => 10,
         "agent" => 11,
+        // A 3D model's.
+        "width3" => 12,
+        "height3" => 13,
+        "depth3" => 14,
+        "near_count" => 15,
         _ => 2,
     };
     mk(ExprKind::Call { name: "__host_int".into(), args: vec![mk(ExprKind::Int(k), span)], user: false }, span)
@@ -1831,6 +1840,22 @@ impl<'s> Lowerer<'s> {
                     Expr::Array(items, _) if items.iter().all(|i| matches!(i, Expr::StringConstant(..))) => {}
                     _ => return self.err(*p, "`slow` is a list of the parameters that make a step slow, committed when a drag ends: `[\"radius\"]`"),
                 },
+                // A 3D model (docs/projects/simulation-3d.md): its lattices,
+                // the one it is meant for first, the grid it starts on, and
+                // what of it is solid; read by `sim::custom`.
+                "dimensions" if self.sim_model => match v {
+                    Expr::IntegerConstant(2 | 3, _) => {}
+                    _ => return self.err(*p, "`dimensions` is 2 or 3"),
+                },
+                "lattices" | "grid" | "solid" if self.sim_model => match (name.as_str(), v) {
+                    _ if !self.sim_3d => return self.err(*p, format!("`{name}` is a 3D model's: `dimensions: 3`")),
+                    ("lattices", Expr::Array(items, _)) if !items.is_empty() && items.iter().all(|i| matches!(i, Expr::StringConstant(..))) => {}
+                    ("grid", Expr::Array(items, _)) if items.len() == 3 && items.iter().all(|i| matches!(i, Expr::IntegerConstant(..))) => {}
+                    ("solid", Expr::Map(..)) => {}
+                    ("lattices", _) => return self.err(*p, "`lattices` is a list, the model's own first: `[\"cubic\", \"hexagonal\", \"fcc\", \"hcp\"]`"),
+                    ("grid", _) => return self.err(*p, "`grid` is the width, height and depth the model starts on: `[96, 96, 96]`"),
+                    _ => return self.err(*p, "`solid` is `#{ channel: 0, level: 0.5, style: \"cells\" }`: the channel whose cells at the level or above are solid, drawn as \"cells\" or \"smooth\""),
+                },
                 "state" if self.sim_model => match v {
                     Expr::StringConstant(s, _) if matches!(s.as_str(), "continuous" | "discrete") => {}
                     _ => return self.err(*p, "`state` is \"continuous\" (interpolated into a new grid) or \"discrete\" (the nearest cell)"),
@@ -1875,7 +1900,7 @@ impl<'s> Lowerer<'s> {
                         *p,
                         format!(
                             "a simulation model's `INFO` has `title`, `id`, `name`, `description`, `author`, `authors`, `dt`, `max_dt`, `steps`, `diffusion`, `state`, \
-                             `time_step`, `settles`, `presets`, `repeat`, `publishes_signal`, `measure`, `scale_warps` and `slow`, not `{o}`"
+                             `time_step`, `settles`, `presets`, `repeat`, `publishes_signal`, `measure`, `scale_warps` and `slow`, and a 3D one's `dimensions`, `lattices`, `grid` and `solid`, not `{o}`"
                         ),
                     )
                 }
@@ -3969,6 +3994,99 @@ impl<'s> Lowerer<'s> {
         Ok(())
     }
 
+    /// A 3D cell's coordinates, a call's first arguments: a vector of three
+    /// or three numbers, and how many arguments they took.
+    fn cell_3d(&mut self, f: &FnCallExpr, more: usize, want: &str, p: Position, scope: &mut Scope) -> R<(Vec<ast::Expr>, usize)> {
+        let first = f.args.first().is_some_and(|a| self.is_vec(a, scope));
+        let took = if first { 1 } else { 3 };
+        if f.args.len() != took + more {
+            return self.err(p, want);
+        }
+        if first {
+            let v = self.vexpr(&f.args[0], scope)?;
+            if v.kind != vec::Kind::Vec3 {
+                return self.err(p, want);
+            }
+            return Ok((self.hold_all(v, "cell").parts, 1));
+        }
+        let mut c = Vec::new();
+        for a in &f.args[..3] {
+            let a = self.expr(a, scope)?;
+            c.push(self.hold(a, "cell"));
+        }
+        Ok((c, 3))
+    }
+
+    /// A 3D model's call that gives a number or nothing; `None` for a
+    /// name that is not one.
+    fn sim_3d_call(&mut self, f: &FnCallExpr, p: Position, scope: &mut Scope) -> R<Option<ast::Expr>> {
+        let span = self.pos.span(p);
+        let name = f.name.as_str();
+        let (host, want, more) = match name {
+            "near_count" if f.args.is_empty() => return Ok(Some(host_int("near_count", span))),
+            "near_count" => return self.err(p, "`near_count()` takes nothing: how many neighbors a cell has on this lattice"),
+            "pyr_sample" | "pyr_level" | "pyr_diff" | "disc" | "scratch" => return self.err(p, format!("`{name}` is a flat model's: a 3D one has no pyramid, discs or scratch")),
+            "outside" => ("__outside3", "`outside(dx, dy, dz)`: whether the cell at this offset is outside the grid", 0),
+            "claim" => ("__agent_claim3", "`claim(x, y, z)` or `claim(cell)`", 0),
+            "claim_check" => ("__agent_claim_check3", "`claim_check(x, y, z)` or `claim_check(cell)`", 0),
+            "deposit" => ("__agent_deposit3", "`deposit(x, y, z, amount)` or `deposit(cell, amount)`", 1),
+            _ => return Ok(None),
+        };
+        if name == "outside" && !self.sim_fn.cell_step() {
+            return self.err(p, "`outside` is a step's, at its cell");
+        }
+        if name != "outside" && !self.sim_fn.agent() {
+            return self.err(p, format!("`{name}` is an agent's: in `agent_step`"));
+        }
+        let (mut args, took) = self.cell_3d(f, more, want, p, scope)?;
+        for a in &f.args[took..] {
+            args.push(self.expr(a, scope)?);
+        }
+        Ok(Some(mk(ExprKind::Call { name: host.into(), args, user: false }, span)))
+    }
+
+    /// A 3D model's call that gives a vector: the field at a cell, an
+    /// offset or a neighbour, the cell a neighbour is, a cell's place and
+    /// the cell at a place.
+    fn sim_3d_vector(&mut self, f: &FnCallExpr, p: Position, scope: &mut Scope) -> R<vec::Vector> {
+        use vec::Kind::{Rgba, Vec3};
+        let span = self.pos.span(p);
+        let name = f.name.as_str();
+        let step = self.sim_fn.cell_step();
+        if matches!(name, "read" | "near") && !step {
+            let why = if self.sim_fn.agent() { "an agent is at no cell: `read_at(x, y, z)` reads the field at a cell" } else { "a seed reads no field: it makes it" };
+            return self.err(p, why);
+        }
+        if name == "read_at" && self.sim_fn == SimFn::Seed {
+            return self.err(p, "a seed reads no field: it makes it");
+        }
+        let (host, kind, args) = match name {
+            "near" => {
+                let [k] = &f.args[..] else { return self.err(p, "`near(k)`: the state of neighbor `k`, 0 to `near_count() - 1`") };
+                let k = self.expr(k, scope)?;
+                ("__near3", Rgba, vec![self.hold(k, "k")])
+            }
+            "read" => ("__read3", Rgba, self.cell_3d(f, 0, "`read(dx, dy, dz)`: the neighbor's offset, three whole numbers or a vector of them", p, scope)?.0),
+            "read_at" => ("__read3_at", Rgba, self.cell_3d(f, 0, "`read_at(x, y, z)` or `read_at(cell)`: the cell, three whole numbers or a vector of them", p, scope)?.0),
+            "near_cell" => {
+                let (mut c, took) = self.cell_3d(f, 1, "`near_cell(cell, k)` or `near_cell(x, y, z, k)`: the cell that is its neighbor `k`, 0 to `near_count() - 1`", p, scope)?;
+                let k = self.expr(&f.args[took], scope)?;
+                c.push(self.hold(k, "k"));
+                ("__near_cell3", Vec3, c)
+            }
+            "place" => ("__place3", Vec3, self.cell_3d(f, 0, "`place(cell)` or `place(x, y, z)`: where a cell is in space", p, scope)?.0),
+            _ => ("__settle3", Vec3, self.cell_3d(f, 0, "`settle(place)` or `settle(x, y, z)`: the cell a place falls in", p, scope)?.0),
+        };
+        let parts = (0..kind.axes().len())
+            .map(|c| {
+                let mut a = args.clone();
+                a.push(mk(ExprKind::Int(c as i64), span));
+                mk(ExprKind::Call { name: host.into(), args: a, user: false }, span)
+            })
+            .collect();
+        Ok(vec::Vector::new(kind, parts))
+    }
+
     /// `p.grid[row].column` (rhai-plugins P7): at a constant row the cell
     /// by its name, in every kind; at a computed row, a simulation model's,
     /// the row clamped to the grid's, one read at the slot its first row's
@@ -4593,6 +4711,8 @@ impl<'s> Lowerer<'s> {
                             Ok(mk(ExprKind::Call { name: "__cell".into(), args: vec![mk(ExprKind::Int(k), span)], user: false }, span))
                         }
                         "cell" if self.sim_fn.agent() => self.err(*p, "an agent is at no cell: its position is its record's, `a.x`, `a.y`"),
+                        "width" | "height" | "depth" if self.sim_3d => Ok(host_int(&format!("{name}3"), span)),
+                        "depth" | "middle" => self.err(*p, format!("`ctx.{name}` is a 3D model's: `INFO.dimensions: 3`")),
                         "cell" => Ok(mk(ExprKind::Predef("pixel".into()), span)),
                         "width" | "height" => Ok(mk(ExprKind::Predef(name.into()), span)),
                         "step" | "seed_lo" | "seed_hi" | "layer" => Ok(host_int(name, span)),
@@ -4612,7 +4732,7 @@ impl<'s> Lowerer<'s> {
                             format!(
                                 "a simulation model's context has `dt`, `step`, `cell`, `width`, `height`, `seed_lo`, `seed_hi`, `layer`, \
                                  `field_min`, `field_max`, `kernel_radius`, `kernel_taps`, `exact_discs`, `scale_warped`, `scratch_on`, \
-                                 `memory_count`, `periodic` and (an agent's) `agent`; not `{o}`"
+                                 `memory_count`, `periodic`, (an agent's) `agent` and (in 3D) `depth` and `middle`; not `{o}`"
                             ),
                         ),
                     },
@@ -4805,6 +4925,11 @@ impl<'s> Lowerer<'s> {
         // A simulation model's framework calls (P4 step 9c): the pyramid's
         // averages, the spectral differences, a grid test, a parameter by
         // its slot, the agents' deposit -- a step's, but `param`.
+        if self.sim_3d && args.is_empty() && !self.fns.contains_key(name) {
+            if let Some(e) = self.sim_3d_call(f, p, scope)? {
+                return Ok(e);
+            }
+        }
         if self.sim_model && args.is_empty() && !self.fns.contains_key(name) {
             let host = match (name, f.args.len()) {
                 ("pyr_sample", 3) => Some("__pyr_sample"),
@@ -4841,6 +4966,9 @@ impl<'s> Lowerer<'s> {
         // A seed's init shape at another cell (P4 step 5): the cell
         // (x, y), not an offset.
         if name == "init_at" && args.is_empty() && !self.fns.contains_key("init_at") {
+            if self.sim_3d {
+                return self.err(p, "a 3D model's seed has no `init_at`: `inside` is the init shape at its own cell");
+            }
             if !self.sim_model || self.sim_fn != SimFn::Seed {
                 return self.err(p, "`init_at(x, y)` is a seed's: the init shape at the cell (x, y), in `fn cell_seed` alone");
             }

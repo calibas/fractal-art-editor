@@ -174,6 +174,22 @@ pub enum Host {
     AgentClaimCheck,
     AgentDeposit,
     ReadAt,
+    /// A 3D simulation model's (docs/projects/simulation-3d.md, 2.6): the
+    /// field at a cell, at an offset from the cell, and at neighbour `k`,
+    /// part `c`; the cell that neighbour `k` of a cell is, where a cell is
+    /// in space, and the cell a place falls in, axis `c`; whether the cell
+    /// at an offset is outside; an agent's claims and deposit. A cell's
+    /// coordinates are numbers, rounded where they are not whole.
+    Read3At,
+    Read3,
+    Near3,
+    NearCell3,
+    Place3,
+    Settle3,
+    Outside3,
+    AgentClaim3,
+    AgentClaimCheck3,
+    AgentDeposit3,
     /// The pyramid's caches filled (`pyr_prepare()`), placed by the
     /// generator where a step first reads the pyramid on each path; no
     /// script writes it.
@@ -260,6 +276,16 @@ pub const HOSTS: &[(&str, Host)] = &[
     ("__agent_claim_check", Host::AgentClaimCheck),
     ("__agent_deposit", Host::AgentDeposit),
     ("__read_at", Host::ReadAt),
+    ("__read3_at", Host::Read3At),
+    ("__read3", Host::Read3),
+    ("__near3", Host::Near3),
+    ("__near_cell3", Host::NearCell3),
+    ("__place3", Host::Place3),
+    ("__settle3", Host::Settle3),
+    ("__outside3", Host::Outside3),
+    ("__agent_claim3", Host::AgentClaim3),
+    ("__agent_claim_check3", Host::AgentClaimCheck3),
+    ("__agent_deposit3", Host::AgentDeposit3),
     ("__pyr_prepare", Host::PyrPrepare),
     ("__grid_cell", Host::GridParam),
     ("__esc_palette", Host::EscPalette),
@@ -319,6 +345,11 @@ impl Host {
             EmitPlot3 | EmitOffset3 => &[F, F, F, F],
             AgentDeposit => &[I, I, F],
             ReadAt => &[I, I, I],
+            Read3At | Read3 | Place3 | Settle3 => &[F, F, F, I],
+            Near3 => &[I, I],
+            NearCell3 => &[F, F, F, I, I],
+            Outside3 | AgentClaim3 | AgentClaimCheck3 => &[F, F, F],
+            AgentDeposit3 => &[F, F, F, F],
             BufferLoad | Buffer => &[F, F, I, I],
             BufferTexelLoad | BufferTexel => &[I, I, I, I],
             BufferPart => &[I, I],
@@ -333,9 +364,9 @@ impl Host {
     pub fn result(self) -> Option<Ty> {
         use Host::*;
         match self {
-            ScratchWrite | MemWrite | AgentClaim | AgentDeposit | PyrPrepare | EscPaletteLoad | TextureLoad | TexelLoad | BufferLoad | BufferTexelLoad => None,
+            ScratchWrite | MemWrite | AgentClaim | AgentDeposit | AgentClaim3 | AgentDeposit3 | PyrPrepare | EscPaletteLoad | TextureLoad | TexelLoad | BufferLoad | BufferTexelLoad => None,
             EmitPlot2 | EmitPlot3 | EmitOffset2 | EmitOffset3 | EmitSuppress => None,
-            Outside | AgentClaimCheck => Some(Ty::Bool),
+            Outside | AgentClaimCheck | Outside3 | AgentClaimCheck3 => Some(Ty::Bool),
             _ => Some(Ty::Float),
         }
     }
@@ -347,6 +378,12 @@ impl Host {
             Host::ScratchRead
                 | Host::MemRead
                 | Host::ReadAt
+                | Host::Read3At
+                | Host::Read3
+                | Host::Near3
+                | Host::NearCell3
+                | Host::Place3
+                | Host::Settle3
                 | Host::EscPalette
                 | Host::EscPalettePart
                 | Host::TexturePart
@@ -392,7 +429,7 @@ impl Host {
 
     /// Whether an agent function's (else a model step's).
     pub fn agent(self) -> bool {
-        matches!(self, Host::AgentClaim | Host::AgentClaimCheck | Host::AgentDeposit)
+        matches!(self, Host::AgentClaim | Host::AgentClaimCheck | Host::AgentDeposit | Host::AgentClaim3 | Host::AgentClaimCheck3 | Host::AgentDeposit3)
     }
 }
 

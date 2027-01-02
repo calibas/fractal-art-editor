@@ -313,7 +313,8 @@ fn turnable(config: &FractalConfig, kind: ViewKind) -> Option<Turnable> {
                 conv,
                 angles,
                 paths: [ConfigPath::SimTerrainCamPitch, ConfigPath::SimTerrainCamYaw, ConfigPath::SimTerrainCamBank],
-                pitch_range: above_ground(t.target_lift as f64, t.cam_distance as f64, angles.pitch),
+                // A 3D simulation has no ground to stay above.
+                pitch_range: config.sim.block_grid().is_none().then(|| above_ground(t.target_lift as f64, t.cam_distance as f64, angles.pitch)).flatten(),
             })
         }
         _ => None,
@@ -496,7 +497,7 @@ pub fn reset(config: &FractalConfig) -> Option<CameraEdit> {
             changes.push((ConfigPath::SimViewRotation, home.rotation.into()));
         }
         ViewKind::SimTerrain => {
-            let home = crate::config::sim::SimTerrainConfig::default();
+            let home = config.sim.camera_home();
             changes.push((ConfigPath::SimTerrainCamPitch, home.cam_pitch.into()));
             changes.push((ConfigPath::SimTerrainCamYaw, home.cam_yaw.into()));
             changes.push((ConfigPath::SimTerrainCamBank, home.cam_bank.into()));
@@ -1028,6 +1029,20 @@ pub fn sim_terrain_pan(config: &FractalConfig, drag: [f32; 2], panel: [f32; 2]) 
     let ahead = flat(cam.forward).or_else(|| flat(cam.up)).unwrap_or([0.0, 1.0]);
     let along = s / (-cam.forward[2]).clamp(0.2, 1.0);
     let (dx, dy) = (f64::from(drag[0]), f64::from(drag[1]));
+    // About a 3D simulation's block, across the screen, as a solid's.
+    if config.sim.block_grid().is_some() {
+        let w = f64::from(crate::sim::terrain::world_side(config, gw));
+        let t = &config.sim.terrain;
+        let to = |at: f32, k: usize| ((at as f64) + s * (dy * cam.up[k] - dx * cam.right[k]) / w) as f32;
+        return Some(CameraEdit::batch(
+            vec![
+                (ConfigPath::SimTerrainTargetX, to(t.target_x, 0).into()),
+                (ConfigPath::SimTerrainTargetY, to(t.target_y, 1).into()),
+                (ConfigPath::SimTerrainTargetLift, to(t.target_lift, 2).into()),
+            ],
+            PAN,
+        ));
+    }
     let cells = [-dx * s * right[0] + dy * along * ahead[0], -dx * s * right[1] + dy * along * ahead[1]];
     let t = &config.sim.terrain;
     let x = (t.target_x as f64 + cells[0] / (gw.max(2) - 1) as f64) as f32;
@@ -1455,7 +1470,7 @@ mod tests {
     fn viewed_sim() -> FractalConfig {
         let mut c = FractalConfig::default();
         c.render_mode = crate::scene::transforms::RenderMode::Simulation;
-        c.sim.grid = crate::config::sim::SimGrid { width: 200, height: 120 };
+        c.sim.grid = crate::config::sim::SimGrid::new(200, 120);
         c.sim.view.zoom = 2.5;
         c.sim.view.rotation = 0.4;
         c.sim.view.center_x = 0.3;

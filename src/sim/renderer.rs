@@ -127,10 +127,10 @@ impl SliceLayout {
             (base, count)
         };
         let memory: Vec<(u32, u32)> = (0..n)
-            .map(|l| take(model_or_default(cfg.layer_model_name(l)).memory_slices(cfg.layer_model_params(l))))
+            .map(|l| take(cfg.layer_model(l).memory_slices(cfg.layer_model_params(l))))
             .collect();
         let scratch: Vec<(u32, u32)> = (0..n)
-            .map(|l| take(model_or_default(cfg.layer_model_name(l)).scratch_slices(cfg.layer_model_params(l))))
+            .map(|l| take(cfg.layer_model(l).scratch_slices(cfg.layer_model_params(l))))
             .collect();
         SliceLayout { memory, scratch, total: next }
     }
@@ -299,6 +299,11 @@ struct SimParamsGpu {
     /// is not the default -- the default keeps the letterbox mapping it
     /// always had, bit for bit. z, w: spare.
     camera_b: [f32; 4],
+    /// A 3D grid's width, height and depth, and its tiles a row; read by
+    /// its passes alone (`assembler::in_3d`).
+    vol: [u32; 4],
+    /// What of it is solid: the channel, the level.
+    vol_solid: [f32; 4],
 }
 
 /// The flame's transforms as the layers' maps: the definitions the
@@ -377,6 +382,11 @@ struct SeedIdentity {
     /// on, so switching it is a new run (mccabe-multiscale plan,
     /// section 2). Its rate is a parameter like any other.
     memory: Vec<u32>,
+    /// A 3D grid and its lattice: a cell's neighbours, so the run.
+    volume: Option<([u32; 3], crate::config::sim::SimLattice)>,
+    /// Which steps are kept as layers, and how many: what another choice
+    /// would show was never kept.
+    stack: Option<([u32; 3], u32, bool)>,
 }
 
 impl SeedIdentity {
@@ -387,6 +397,8 @@ impl SeedIdentity {
             init: cfg.init,
             seed: cfg.seed_words(),
             memory: SliceLayout::of(cfg).memory.iter().map(|&(_, c)| c).collect(),
+            volume: cfg.volume_grid().map(|d| (d, cfg.lattice())),
+            stack: cfg.stack_grid().map(|d| (d, cfg.stack.every, cfg.stack.scroll)),
         }
     }
 }
@@ -394,7 +406,7 @@ impl SeedIdentity {
 /// The model of each layer, layer 0 first; one entry for a config
 /// without layers.
 fn layer_models(cfg: &SimConfig) -> Vec<&'static ModelDef> {
-    (0..cfg.layer_count()).map(|l| model_or_default(cfg.layer_model_name(l))).collect()
+    (0..cfg.layer_count()).map(|l| cfg.layer_model(l)).collect()
 }
 
 /// The shader set for one (model, colouring, boundary, resolve)
@@ -473,6 +485,8 @@ struct PipelineKey {
     // allocations per frame for nothing.
     init_kind: &'static str,
     magnifying: bool,
+    /// The lattice of a 3D grid.
+    lattice: Option<crate::config::sim::SimLattice>,
 }
 
 /// **A browser's step timing** (2026-12-09): a submission there cannot be
@@ -509,9 +523,11 @@ impl WebStepTiming {
 }
 
 pub struct SimRenderer {
-    /// Simulation grid, in cells.
+    /// Simulation grid, in cells. A 3D grid's as it is stored, its slices
+    /// side by side (`sim::lattice`), and `volume` its own size.
     grid_w: u32,
     grid_h: u32,
+    volume: Option<[u32; 3]>,
     /// Output image, in pixels.
     out_w: u32,
     out_h: u32,
@@ -612,6 +628,11 @@ pub struct SimRenderer {
     /// A 3D terrain's inputs (heightfield plan T4), while one is drawn.
     #[cfg(feature = "terrain")]
     terrain: Option<TerrainInputs>,
+    #[cfg(feature = "terrain")]
+    volume_color: Option<VolumeColor>,
+    /// The steps kept as layers, while the run is drawn as a stack.
+    #[cfg(feature = "terrain")]
+    history: Option<super::history::History>,
     /// The relief stage's uniform: one `SimParamsGpu`.
     relief_params_buffer: Buffer,
     /// One `SimParamsGpu` per jump-flood pass, its jump in the
@@ -690,7 +711,7 @@ fn run_identity(cfg: &SimConfig) -> u64 {
     if let Some(o) = v.as_object_mut() {
         for k in [
             "steps", "steps_per_frame", "coloring", "coloring_params", "color_layers", "view", "matte",
-            "upscale", "downscale", "fit", "terrain", "grid",
+            "upscale", "downscale", "fit", "terrain", "grid", "volume", "stack",
         ] {
             o.remove(k);
         }
@@ -813,6 +834,7 @@ impl SimRenderer {
         Self {
             grid_w,
             grid_h,
+            volume: cfg.volume_grid(),
             out_w,
             out_h,
             moments: Default::default(),
@@ -837,6 +859,10 @@ impl SimRenderer {
             relief: None,
             #[cfg(feature = "terrain")]
             terrain: None,
+            #[cfg(feature = "terrain")]
+            volume_color: None,
+            #[cfg(feature = "terrain")]
+            history: None,
             relief_params_buffer,
             jfa_params_buffer,
             level_params_buffer,
@@ -885,8 +911,10 @@ impl SimRenderer {
     /// clamp belongs at the two ends instead: the config manager
     /// bounds what can be entered, and the constructor bounds what can
     /// be allocated if a caller skipped the check.
+    ///
+    /// A 3D model's grid is its stored size: its slices side by side.
     pub fn grid_for(cfg: &SimConfig) -> (u32, u32) {
-        cfg.grid.cells()
+        cfg.stored_grid()
     }
 
     /// What will actually be allocated: the requested grid, bounded so
@@ -921,10 +949,12 @@ impl SimRenderer {
                 "output {out_w}x{out_h} exceeds this device's maximum texture size ({max_dim})."
             ));
         }
-        // Two field textures plus the output, 16 bytes per texel.
+        // Two field textures plus the output, 16 bytes per texel; a stack
+        // keeps every layer at half precision.
         let field_bytes = 2u64 * gw as u64 * gh as u64 * 16;
         let out_bytes = out_w as u64 * out_h as u64 * 16;
-        let total = field_bytes + out_bytes;
+        let kept = cfg.stack_grid().map_or(0, |d| d.iter().map(|n| u64::from(*n)).product::<u64>() * 8);
+        let total = field_bytes + out_bytes + kept;
         // Not a device limit but a sanity bound: past this the machine
         // is thrashing rather than rendering, and refusing with a
         // message beats an out-of-memory abort.
@@ -1010,8 +1040,7 @@ impl SimRenderer {
         let want = match models.iter().enumerate().find_map(|(l, m)| m.agents.map(|a| (l, m, a))) {
             Some((l, model, a)) => (a.count)(
                 &model.params_view(cfg.layer_model_params(l)),
-                self.grid_w,
-                self.grid_h,
+                self.volume.unwrap_or([self.grid_w, self.grid_h, 1]),
             )
             .clamp(1, MAX_AGENTS),
             None => 0,
@@ -1314,6 +1343,124 @@ impl SimRenderer {
         queue.submit(std::iter::once(enc.finish()));
         let inputs = self.terrain.as_ref().expect("made above");
         (&inputs.relief[1].1, &inputs.albedo.1)
+    }
+
+    /// The stack's store, made for the block, the layers and the field
+    /// this run has, and gone when nothing is stacked.
+    #[cfg(feature = "terrain")]
+    fn ensure_history(&mut self, device: &Device, queue: &Queue, cfg: &SimConfig) {
+        let want = cfg.stack_grid().map(|d| (d, cfg.layer_count() as u32));
+        if want.is_none() {
+            self.history = None;
+            return;
+        }
+        let (d, layers) = want.expect("just seen");
+        if self.history.as_ref().is_none_or(|h| !h.fits(d, layers)) {
+            self.history = Some(super::history::History::new(device, queue, d, layers));
+        }
+        if let Some(h) = self.history.as_mut() {
+            h.bind(device, &self.field_view);
+        }
+    }
+
+    /// A 3D simulation's cells into `out`, a 3D texture of the grid's size
+    /// (`volume::VolumeRenderer::begin`): the colour stack once a cell, as
+    /// a flat picture's pass would at a scale of one, and what is solid.
+    /// Call after `color`, which writes the colourings' parameters.
+    /// Submits its own work.
+    #[cfg(feature = "terrain")]
+    pub(crate) fn volume_cells(&mut self, device: &Device, queue: &Queue, cfg: &SimConfig, palette_view: &TextureView, out: &TextureView) {
+        use crate::config::sim::VolumeStyle;
+        // A 3D model's own field, or a flat one's kept steps, stored alike.
+        let (d, source) = match (self.volume, cfg.stack_grid(), self.history.as_ref()) {
+            (Some(d), ..) => (d, None),
+            (None, Some(d), Some(h)) if h.fits(d, cfg.layer_count() as u32) => (d, Some(h.view())),
+            _ => return,
+        };
+        let stack = source.is_some();
+        let l = cfg.lattice();
+        self.ensure_pipelines(device, cfg);
+        let style = cfg.volume.style;
+        let key = self.pipeline_key(cfg);
+        if self.volume_color.as_ref().is_none_or(|v| v.key != key || v.style != style || v.stack != stack) {
+            let stacked = !cfg.color_layers.is_empty();
+            let defs: Vec<&'static SimColoringDef> = if stacked {
+                cfg.color_layers.iter().take(crate::config::sim::MAX_COLOR_LAYERS).map(|l| coloring_or_default(&l.coloring)).collect()
+            } else {
+                vec![coloring_or_default(&cfg.coloring)]
+            };
+            let src = assembler::assemble_volume_cells(&defs, stacked, cfg.boundary, l, style, stack);
+            let format = match style {
+                VolumeStyle::Cells => TextureFormat::Rgba8Unorm,
+                VolumeStyle::Smooth => TextureFormat::Rgba16Float,
+            };
+            let mut entries = color_layout_entries();
+            entries[3].ty = BindingType::StorageTexture { access: StorageTextureAccess::WriteOnly, format, view_dimension: TextureViewDimension::D3 };
+            let layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor { label: Some("Sim Volume Cells"), entries: &entries });
+            let module = device.create_shader_module(ShaderModuleDescriptor { label: Some("Sim Volume Cells"), source: ShaderSource::Wgsl(src.into()) });
+            let pl = device.create_pipeline_layout(&PipelineLayoutDescriptor { label: Some("Sim Volume Cells"), bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
+            let pipeline = device.create_compute_pipeline(&ComputePipelineDescriptor {
+                label: Some("Sim Volume Cells"),
+                layout: Some(&pl),
+                module: &module,
+                entry_point: Some("main"),
+                compilation_options: Default::default(),
+                cache: None,
+            });
+            let params = device.create_buffer(&BufferDescriptor {
+                label: Some("Sim Volume Params"),
+                size: self.params_stride,
+                usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            self.volume_color = Some(VolumeColor { key, style, stack, layout, pipeline, params });
+        }
+        let v = self.volume_color.as_ref().expect("made above");
+        // A stack's colours are of its newest layer's step, so the steps
+        // until the next change nothing.
+        let step = if stack { cfg.stack.newest(d[2], self.step_index) } else { self.step_index };
+        let mut p = self.params_for_layer(cfg, step, (cfg.volume.layer as usize).min(cfg.layer_count().saturating_sub(1)));
+        if stack {
+            let atlas = super::lattice::atlas(d);
+            let (kept, lowest) = cfg.stack.filled(d[2], self.step_index);
+            p.vol = [d[0], d[1], d[2], atlas.columns];
+            p.grid = atlas.size(d).into();
+            (p.vol_solid[2], p.vol_solid[3]) = (lowest as f32, kept as f32);
+        }
+        p.out_size = p.grid;
+        p.view[0] = 1.0;
+        p.camera_b = [0.0; 4];
+        queue.write_buffer(&v.params, 0, bytemuck::bytes_of(&p));
+        let bg = device.create_bind_group(&BindGroupDescriptor {
+            label: Some("Sim Volume Cells"),
+            layout: &v.layout,
+            entries: &[
+                BindGroupEntry {
+                    binding: 0,
+                    resource: BindingResource::Buffer(BufferBinding {
+                        buffer: &v.params,
+                        offset: 0,
+                        size: std::num::NonZeroU64::new(std::mem::size_of::<SimParamsGpu>() as u64),
+                    }),
+                },
+                BindGroupEntry { binding: 1, resource: self.model_params_buffer.as_entire_binding() },
+                BindGroupEntry { binding: 2, resource: self.coloring_params_buffer.as_entire_binding() },
+                BindGroupEntry { binding: 3, resource: BindingResource::TextureView(out) },
+                BindGroupEntry { binding: 4, resource: BindingResource::TextureView(source.as_ref().unwrap_or(&self.field_view[self.current])) },
+                BindGroupEntry { binding: 5, resource: BindingResource::TextureView(palette_view) },
+                BindGroupEntry { binding: 6, resource: BindingResource::TextureView(&self.sdf_dummy.1) },
+                BindGroupEntry { binding: 7, resource: self.color_layers_buffer.as_entire_binding() },
+                BindGroupEntry { binding: 8, resource: BindingResource::TextureView(&self.sdf_dummy.1) },
+            ],
+        });
+        let mut enc = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("Sim Volume Cells") });
+        {
+            let mut pass = enc.begin_compute_pass(&ComputePassDescriptor { label: Some("Sim Volume Cells"), timestamp_writes: None });
+            pass.set_pipeline(&v.pipeline);
+            pass.set_bind_group(0, &bg, &[0]);
+            pass.dispatch_workgroups(d[0].div_ceil(4), d[1].div_ceil(4), d[2].div_ceil(4));
+        }
+        queue.submit(std::iter::once(enc.finish()));
     }
 
     /// The relief texture, for a test to read back.
@@ -1712,7 +1859,9 @@ impl SimRenderer {
         crate::sim::custom::ensure(cfg);
         let (gw, gh) = Self::allocatable_grid(cfg);
         let out_changed = out_w != self.out_w || out_h != self.out_h;
-        let grid_changed = gw != self.grid_w || gh != self.grid_h;
+        // A 3D grid of another shape can be stored in the same size.
+        let volume = cfg.volume_grid();
+        let grid_changed = gw != self.grid_w || gh != self.grid_h || volume != self.volume;
         if !out_changed && !grid_changed {
             return false;
         }
@@ -1744,6 +1893,11 @@ impl SimRenderer {
             self.agent_bind_groups = None;
             self.grid_w = gw;
             self.grid_h = gh;
+            self.volume = volume;
+            #[cfg(feature = "terrain")]
+            {
+                self.history = None;
+            }
             self.current = 0;
             self.needs_seed = true;
         }
@@ -1783,6 +1937,7 @@ impl SimRenderer {
             init_kind: cfg.init.kind_name(),
             // FSR magnifies after the colour pass, not in it (`fsr_size`).
             magnifying: self.magnifying(cfg) && cfg.upscale != crate::config::sim::SimUpscale::Fsr,
+            lattice: cfg.volume_grid().map(|_| cfg.lattice()),
         }
     }
 
@@ -1838,7 +1993,7 @@ impl SimRenderer {
             let mut v: Vec<(&'static str, String)> = Vec::new();
             for m in &models {
                 if !v.iter().any(|(n, _)| *n == m.name) {
-                    v.push((m.name, assembler::assemble_seed(m, cfg.init.kind_name())));
+                    v.push((m.name, assembler::in_3d(assembler::assemble_seed(m, cfg.init.kind_name()), key.lattice)));
                 }
             }
             v
@@ -1852,7 +2007,7 @@ impl SimRenderer {
                     v.push((
                         m.name,
                         (0..m.passes)
-                            .map(|pass| assembler::assemble_step_coupled(m, cfg.boundary, pass, key.coupled))
+                            .map(|pass| assembler::in_3d(assembler::assemble_step_coupled(m, cfg.boundary, pass, key.coupled), key.lattice))
                             .collect(),
                     ));
                 }
@@ -1876,14 +2031,14 @@ impl SimRenderer {
             assembler::assemble_color_stack(&stack, cfg.boundary, cfg.upscale, cfg.downscale, key.magnifying)
         };
         let pyramid_src = any_pyramid.then(|| assembler::assemble_pyramid(cfg.boundary));
-        let reduce_src = any_minmax.then(assembler::assemble_reduce);
+        let reduce_src = any_minmax.then(|| assembler::in_3d(assembler::assemble_reduce(), key.lattice));
         let agent_srcs: Vec<String> = match agent_model.and_then(|m| m.agents.map(|a| (m, a))) {
             Some((m, a)) => (0..a.passes)
-                .map(|p| assembler::assemble_agents(m, cfg.boundary, p))
+                .map(|p| assembler::in_3d(assembler::assemble_agents(m, cfg.boundary, p), key.lattice))
                 .collect(),
             None => Vec::new(),
         };
-        let agent_seed_src = agent_model.map(|m| assembler::assemble_agent_seed(m, cfg.boundary));
+        let agent_seed_src = agent_model.map(|m| assembler::in_3d(assembler::assemble_agent_seed(m, cfg.boundary), key.lattice));
 
         let make = |label: &str, src: &str| {
             device.create_shader_module(ShaderModuleDescriptor {
@@ -2056,20 +2211,7 @@ impl SimRenderer {
         });
         let color_layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
             label: Some("Sim Color Layout"),
-            entries: &[
-                uniform_entry(0),
-                storage_ro(1),
-                storage_ro(2),
-                storage_tex(3),
-                sampled_field(4),
-                sampled_tex(5, false),
-                // The distance field, or its dummy.
-                sampled_tex(6, true),
-                // The colour stack's layer records.
-                storage_ro(7),
-                // The relief stage's height and slope, or its dummy.
-                sampled_tex(8, true),
-            ],
+            entries: &color_layout_entries(),
         });
         // The jump flood: the shared uniform and param buffers (its
         // shaders carry the common header), one storage target, the
@@ -2247,7 +2389,7 @@ impl SimRenderer {
             dt: {
                 // One dt for every layer: the tightest cap wins.
                 let max_dt = (0..cfg.layer_count())
-                    .map(|l| model_or_default(cfg.layer_model_name(l)).max_dt_for(cfg.layer_model_params(l)))
+                    .map(|l| cfg.layer_model(l).max_dt_for(cfg.layer_model_params(l)))
                     .fold(f32::MAX, f32::min);
                 if cfg.dt.is_finite() { cfg.dt.clamp(1e-4, max_dt) } else { 1.0 }
             },
@@ -2292,7 +2434,7 @@ impl SimRenderer {
                     crate::config::sim::SimWarpMode::Octaves => cfg.warp.octave(step_index).view,
                 },
                 cfg.fit.code(),
-                if cfg.warp.cull && cfg.warp.mode == crate::config::sim::SimWarpMode::Octaves {
+                if self.volume.is_none() && cfg.warp.cull && cfg.warp.mode == crate::config::sim::SimWarpMode::Octaves {
                     1.0
                 } else {
                     0.0
@@ -2332,6 +2474,11 @@ impl SimRenderer {
                 0.0,
                 0.0,
             ],
+            vol: match self.volume {
+                Some(d) => [d[0], d[1], d[2], crate::sim::lattice::atlas(d).columns],
+                None => [self.grid_w, self.grid_h, 1, 1],
+            },
+            vol_solid: [cfg.volume.channel.min(3) as f32, cfg.volume.level, 0.0, 0.0],
         }
     }
 
@@ -2360,7 +2507,7 @@ impl SimRenderer {
     /// boundary a circular convolution is. The grid's own FFT plan is the
     /// last condition, checked when the stage is made.
     fn wants_exact(cfg: &SimConfig, layer: usize) -> bool {
-        let m = model_or_default(cfg.layer_model_name(layer));
+        let m = cfg.layer_model(layer);
         let params = cfg.layer_model_params(layer);
         // McCabe asks by its averaging; a model whose step reads exact
         // discs always does.
@@ -2408,7 +2555,7 @@ impl SimRenderer {
             let (fv, dv) = (&self.field_view, &self.diffs.1);
             if let Some(s) = self.spectral[l].as_mut() {
                 s.bind(device, [&fv[0], &fv[1]], dv);
-                let m = model_or_default(cfg.layer_model_name(l));
+                let m = cfg.layer_model(l);
                 let radii = crate::sim::spectral_scales(m.name, cfg.layer_model_params(l)).unwrap_or_default();
                 s.set_radii(device, queue, &radii);
                 self.exact_base[l] = Some(base);
@@ -2422,7 +2569,7 @@ impl SimRenderer {
     /// elsewhere a moved lattice would leave one edge's cells outside
     /// every texel.
     fn lattice_shift_period(&self, cfg: &SimConfig, layer: usize) -> u32 {
-        let m = model_or_default(cfg.layer_model_name(layer));
+        let m = cfg.layer_model(layer);
         let asks = m.has(ModelFeature::NeedsPyramid)
             && cfg.layer_model_params(layer).get("averaging").is_some_and(|v| v.round() == 1.0);
         if asks && cfg.boundary == crate::config::sim::SimBoundary::Periodic {
@@ -2435,7 +2582,7 @@ impl SimRenderer {
     /// The layer map's rate for a layer: its transform's weight, when
     /// the config uses transforms and a map is set; 0 otherwise.
     fn layer_rate(&self, cfg: &SimConfig, layer: usize) -> f32 {
-        if !cfg.use_transforms {
+        if !cfg.use_transforms || self.volume.is_some() {
             return 0.0;
         }
         self.layer_map
@@ -2607,7 +2754,7 @@ impl SimRenderer {
         let layout = SliceLayout::of(cfg);
         let mut mp: Vec<f32> = Vec::with_capacity(MODEL_PARAM_SLOTS * MAX_LAYERS);
         for l in 0..layers {
-            let m = model_or_default(cfg.layer_model_name(l));
+            let m = cfg.layer_model(l);
             let mut block = m.pack_params_from(cfg.layer_model_params(l));
             assert!(
                 block.len() <= MODEL_PARAM_SLOTS - RESERVED_PARAM_SLOTS,
@@ -2677,7 +2824,7 @@ impl SimRenderer {
         self.kernel_offsets.clear();
         self.kernel_lens.clear();
         for l in 0..layers {
-            let m = model_or_default(cfg.layer_model_name(l));
+            let m = cfg.layer_model(l);
             self.kernel_offsets.push(lut.len() as u32);
             match m.kernel_for(cfg.layer_model_params(l)) {
                 Some(k) => {
@@ -2703,7 +2850,7 @@ impl SimRenderer {
                 .take(MAX_COUPLINGS)
                 .map(|c| {
                     let from = c.from.min(layers.saturating_sub(1));
-                    let publishes = model_or_default(cfg.layer_model_name(from)).has(ModelFeature::PublishesSignal);
+                    let publishes = cfg.layer_model(from).has(ModelFeature::PublishesSignal);
                     SimCouplingGpu {
                         to: c.to.min(layers.saturating_sub(1)) as u32,
                         from: from as u32,
@@ -2996,6 +3143,14 @@ impl SimRenderer {
                 pass.dispatch_workgroups(gx, gy, 1);
             }
         }
+        // The seed is a stack's first layer.
+        #[cfg(feature = "terrain")]
+        {
+            self.ensure_history(device, queue, cfg);
+            if let Some(h) = &self.history {
+                h.keep(&mut enc.begin_compute_pass(&ComputePassDescriptor { label: Some("Sim History"), timestamp_writes: None }), &cfg.stack, self.current, 0);
+            }
+        }
         queue.submit(std::iter::once(enc.finish()));
         self.needs_seed = false;
         self.seeded_as = Some(SeedIdentity::of(cfg));
@@ -3114,7 +3269,7 @@ impl SimRenderer {
         self.ensure_pipelines(device, cfg);
         self.ensure_pyramid(device, cfg);
         self.ensure_layers(device, queue, cfg);
-        let model = model_or_default(cfg.layer_model_name(0));
+        let model = cfg.layer_model(0);
         let coloring = coloring_or_default(&cfg.coloring);
         self.write_param_arrays(queue, model, coloring, cfg);
 
@@ -3124,6 +3279,8 @@ impl SimRenderer {
         self.ensure_step_bind_groups(device);
         self.ensure_stage_bind_groups(device);
         self.ensure_flame_bind_group(device);
+        #[cfg(feature = "terrain")]
+        self.ensure_history(device, queue, cfg);
         let agent_groups = self.agent_capacity.div_ceil(64);
         let (gx, gy) = Self::dispatch_size(self.grid_w, self.grid_h);
         let stride = self.params_stride as u32;
@@ -3192,7 +3349,8 @@ impl SimRenderer {
         // calibrated batch that happens to equal it is shrunk once and
         // re-measured, which costs one small submission and nothing
         // else.
-        let warping = !cfg.warp.is_identity();
+        // The warp moves a flat field; a 3D grid's slices would tear.
+        let warping = !cfg.warp.is_identity() && self.volume.is_none();
         let octaves = cfg.warp.mode == crate::config::sim::SimWarpMode::Octaves;
         if self.steps_per_submit == FIRST_SUBMIT {
             let dispatches: u32 =
@@ -3223,7 +3381,7 @@ impl SimRenderer {
                     .step_bind_groups
                     .as_ref()
                     .expect("built by ensure_step_bind_groups");
-                let flame_bg = if p.layer_warp.is_some() && self.layer_map.iter().any(|m| m.rates.iter().any(|r| *r > 0.0)) {
+                let flame_bg = if self.volume.is_none() && p.layer_warp.is_some() && self.layer_map.iter().any(|m| m.rates.iter().any(|r| *r > 0.0)) {
                     self.layer_map.as_ref().and_then(|m| m.bind_group.as_ref())
                 } else {
                     None
@@ -3241,7 +3399,9 @@ impl SimRenderer {
                     // written, so the pair flips once. In octave mode
                     // the field is resampled only on the steps where
                     // the accumulated zoom crosses a power of two.
-                    let warp_now = if octaves {
+                    let warp_now = if self.volume.is_some() {
+                        false
+                    } else if octaves {
                         cfg.warp.octave(self.step_index).warp.is_some()
                     } else {
                         warping
@@ -3382,6 +3542,10 @@ impl SimRenderer {
                         }
                     }
                     self.step_index += 1;
+                    #[cfg(feature = "terrain")]
+                    if let Some(h) = &self.history {
+                        h.keep(&mut pass, &cfg.stack, self.current, self.step_index);
+                    }
                 }
             }
             // What is still in flight first (a previous frame's tail, the
@@ -3485,6 +3649,12 @@ impl SimRenderer {
         let model = model_or_default(&cfg.model);
         let coloring = coloring_or_default(&cfg.coloring);
         self.write_param_arrays(queue, model, coloring, cfg);
+        // A 3D grid has no flat picture: `volume_cells` colours it, for
+        // the renderer of volumes, from the parameters written here. (A
+        // build without one shows its slices side by side.)
+        if cfg!(feature = "terrain") && cfg.block_grid().is_some() {
+            return;
+        }
 
         let sdf = Self::wants_sdf(cfg);
         self.ensure_sdf(device, sdf);
@@ -3670,6 +3840,51 @@ impl SimRenderer {
 }
 
 
+/// The colour pass's bindings, in order of their numbers. A 3D
+/// simulation's differ in what is written (3).
+fn color_layout_entries() -> [BindGroupLayoutEntry; 9] {
+    let entry = |binding: u32, ty: BindingType| BindGroupLayoutEntry { binding, visibility: ShaderStages::COMPUTE, ty, count: None };
+    let storage = |binding: u32| {
+        entry(binding, BindingType::Buffer { ty: BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None })
+    };
+    // Non-filterable: FLOAT32_FILTERABLE is an optional feature, and every
+    // read here is a textureLoad anyway.
+    let tex = |binding: u32, float32: bool, view_dimension: TextureViewDimension| {
+        entry(binding, BindingType::Texture { sample_type: TextureSampleType::Float { filterable: !float32 }, view_dimension, multisampled: false })
+    };
+    [
+        // Dynamic, as the step loop's: one shape of uniform for every pass.
+        entry(0, BindingType::Buffer { ty: BufferBindingType::Uniform, has_dynamic_offset: true, min_binding_size: None }),
+        storage(1),
+        storage(2),
+        entry(
+            3,
+            BindingType::StorageTexture { access: StorageTextureAccess::WriteOnly, format: TextureFormat::Rgba32Float, view_dimension: TextureViewDimension::D2 },
+        ),
+        tex(4, true, TextureViewDimension::D2Array),
+        tex(5, false, TextureViewDimension::D2),
+        // The distance field, or its dummy.
+        tex(6, true, TextureViewDimension::D2),
+        // The colour stack's layer records.
+        storage(7),
+        // The relief stage's height and slope, or its dummy.
+        tex(8, true, TextureViewDimension::D2),
+    ]
+}
+
+/// The pass that colours a 3D simulation's cells
+/// (`SimRenderer::volume_cells`), and what it was built for.
+#[cfg(feature = "terrain")]
+struct VolumeColor {
+    key: PipelineKey,
+    style: crate::config::sim::VolumeStyle,
+    /// Of a stack's kept steps, not a 3D field.
+    stack: bool,
+    layout: BindGroupLayout,
+    pipeline: ComputePipeline,
+    params: Buffer,
+}
+
 /// A 3D terrain's inputs at grid size (`SimRenderer::terrain_inputs`).
 #[cfg(feature = "terrain")]
 struct TerrainInputs {
@@ -3695,7 +3910,7 @@ mod tests {
     fn the_grid_is_the_configs() {
         let mut cfg = SimConfig::default();
         assert_eq!(SimRenderer::grid_for(&cfg), (512, 512), "the default");
-        cfg.grid = SimGrid { width: 256, height: 128 };
+        cfg.grid = SimGrid::new(256, 128);
         assert_eq!(SimRenderer::grid_for(&cfg), (256, 128));
     }
 
@@ -3706,7 +3921,7 @@ mod tests {
     #[test]
     fn an_absurd_grid_is_reported_honestly_and_allocated_safely() {
         let mut cfg = SimConfig::default();
-        cfg.grid = SimGrid { width: 100_000, height: 100_000 };
+        cfg.grid = SimGrid::new(100_000, 100_000);
         assert_eq!(
             SimRenderer::grid_for(&cfg),
             (100_000, 100_000),
