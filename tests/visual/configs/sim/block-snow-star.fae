@@ -1,0 +1,177 @@
+{
+  "exposure": 2.0,
+  "flame": {
+    "name": "Untitled",
+    "transforms": []
+  },
+  "gamma": 1.0,
+  "min_reader": 7,
+  "palette": {
+    "locked": false,
+    "name": "Fire",
+    "stops": [
+      {
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "position": 0.0
+      },
+      {
+        "color": [
+          0.5,
+          0.0,
+          0.0
+        ],
+        "position": 0.25
+      },
+      {
+        "color": [
+          1.0,
+          0.3,
+          0.0
+        ],
+        "position": 0.5
+      },
+      {
+        "color": [
+          1.0,
+          0.8,
+          0.0
+        ],
+        "position": 0.75
+      },
+      {
+        "color": [
+          1.0,
+          1.0,
+          0.8
+        ],
+        "position": 1.0
+      }
+    ]
+  },
+  "render_mode": "simulation",
+  "sim": {
+    "boundary": "zero",
+    "coloring": "age",
+    "coloring_params": {
+      "invert": 1.0,
+      "window": 4400.0,
+      "wrap": 0.0
+    },
+    "downscale": "mitchell",
+    "grid": {
+      "fixed": {
+        "depth": 24,
+        "height": 112,
+        "width": 96
+      }
+    },
+    "init": {
+      "blob": {
+        "radius": 2
+      }
+    },
+    "model": "snow_crystal_3d",
+    "model_params": {
+      "b01": 3.0,
+      "b10": 1.5,
+      "b11": 1.5,
+      "b21": 1.0,
+      "b30": 1.0,
+      "b31": 1.0,
+      "drift": 0.0,
+      "kappa": 0.05,
+      "mu": 0.001,
+      "vapor": 0.1
+    },
+    "steps": 2000,
+    "terrain": {
+      "cam_distance": 2.3,
+      "cam_pitch": 0.42,
+      "cam_yaw": 0.6,
+      "path": {
+        "environment": 0.6,
+        "studio": true
+      }
+    },
+    "upscale": "bicubic",
+    "volume": {
+      "channel": 0,
+      "cut": "off",
+      "cut_at": 0.0,
+      "cut_flip": false,
+      "lattice": "hexagonal",
+      "layer": 0,
+      "level": 0.5,
+      "softness": 1.0,
+      "style": "cells"
+    }
+  },
+  "solid_shading": {
+    "ambient": 0.0,
+    "diffuse": 0.9,
+    "gap_fill": 0,
+    "gloss": 0.0,
+    "glow": 0.0,
+    "lights": [
+      {
+        "azimuth": -78.0,
+        "color": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "elevation": 42.0,
+        "enabled": true,
+        "intensity": 1.0
+      },
+      {
+        "azimuth": -60.0,
+        "color": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "elevation": 10.0,
+        "enabled": false,
+        "intensity": 0.5
+      },
+      {
+        "azimuth": 35.0,
+        "color": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "elevation": 40.0,
+        "enabled": false,
+        "intensity": 1.0
+      },
+      {
+        "azimuth": 35.0,
+        "color": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "elevation": 40.0,
+        "enabled": false,
+        "intensity": 1.0
+      }
+    ],
+    "normal_smoothing": 1,
+    "roughness": 0.5,
+    "shading_strength": 1.0,
+    "shadow_strength": 0.0,
+    "shininess": 32.0,
+    "specular": 0.35,
+    "ssao_radius": 0.15,
+    "ssao_strength": 0.6
+  },
+  "tonemap_mode": "linear",
+  "version": 10,
+  "deterministic_rng": true
+}

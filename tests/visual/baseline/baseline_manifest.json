@@ -4,7 +4,7 @@
     120
   ],
   "generated_by": "tests/visual/run_tests.py --update-baseline",
-  "git_hash": "7c169868",
+  "git_hash": "9a33e9a5",
   "images": {
     "2d-plastic-sierpinski.png": {
       "bytes": 35102,
@@ -598,6 +598,22 @@
       "bytes": 8735,
       "sha256": "3a5470eb1a9516fd462cc7b5deda0d71de0df3e0b9288902591f6142cb65ed55"
     },
+    "sim-block-automaton-cut.png": {
+      "bytes": 6038,
+      "sha256": "138163b37be1f01fb3571b09172b58d99ad0227aa88300ab5dcf18e25dd95219"
+    },
+    "sim-block-deposition-cubic.png": {
+      "bytes": 5275,
+      "sha256": "ec5b04752a42b7838512f0bfc751b2484eaa5620431956d9d1a8bdb38cb7d895"
+    },
+    "sim-block-gray-scott-worms.png": {
+      "bytes": 16983,
+      "sha256": "8e4ed0303c4094978ea4e4ea115cab849bfc793dc4eae93829e2d7d615716c26"
+    },
+    "sim-block-snow-star.png": {
+      "bytes": 1742,
+      "sha256": "901880906c962e31a066dbf3c2348998277ccdbb15c68cd61c83cffff645e227"
+    },
     "sim-brusselator-oscillating.png": {
       "bytes": 14565,
       "sha256": "81f5e45e679788d5abeaf50fcfafe517e73cfd1b3eec32de620aa051f630f629"
@@ -997,6 +1013,14 @@
     "sim-spatial-rps.png": {
       "bytes": 24550,
       "sha256": "eeadf4be8612f0a95f9cbc27759c86bde3378323e13e01e724982684d1ab6c8a"
+    },
+    "sim-stack-cyclic-scrolled.png": {
+      "bytes": 12117,
+      "sha256": "df26c9d87fd20411f6d9f46d7e5a986b3466c4913acd38494d1dc4053475848a"
+    },
+    "sim-stack-gray-scott-mitosis.png": {
+      "bytes": 11680,
+      "sha256": "3a946aba69c1f3c3d3135ee6c74f49fac0c559eda70105875959d4c7a02eec56"
     },
     "sim-swift-hohenberg-fine.png": {
       "bytes": 27794,
