@@ -191,8 +191,27 @@ fn cell_seed(inside, noise, p, ctx) {
     vec4(if on { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0)
 }
 
+// A walk is thousands of draws, each turning on the ones before: one that
+// rounds the other way on another machine grows another crystal there. So
+// what decides a move is in whole numbers, or in products of a few bits;
+// a length, whose root's last digit is anyone's, is cut to a whole one,
+// off the values a grid's lengths come near.
+fn whole(v) { floor(v + 0.37) }
+
 // The crystal's size, in space.
-fn size_now(ctx) { max(ctx.field_max - 1.0, 0.0) }
+fn size_now(ctx) { whole(max(ctx.field_max - 1.0, 0.0)) }
+
+// The chance to leave so many neighbors. Multiplied out: the last digits
+// of pow() differ between machines, and atoms tried this often would grow
+// another crystal.
+fn stay_chance(touching, p) {
+    let chance = 1.0;
+    for j in 1..13 {
+        if j >= touching { break; }
+        chance *= p.stay;
+    }
+    chance
+}
 
 // How far from the middle a ball stays inside the block.
 fn half_block(ctx) {
@@ -203,11 +222,24 @@ fn half_block(ctx) {
 
 fn height_of(ctx) { place(0, 0, ctx.depth - 1).z }
 
-fn on_sphere(salt) {
-    let a = rand(salt) * 6.28318530718;
-    let up = 2.0 * rand(salt + 20) - 1.0;
-    let q = sqrt(max(1.0 - up * up, 0.0));
-    vec3(cos(a) * q, sin(a) * q, up)
+// A draw's 24 bits.
+fn bits(salt) { to_int(rand(salt) * 16777216.0) }
+
+// A way to go, any as likely as another: a place in whole numbers between
+// `least` and 127 from the middle, drawn from the cube about it until one
+// is there.
+fn ball(salt, least) {
+    for t in 0..96 {
+        let b = bits(salt + t);
+        let x = 2 * (b % 128) - 127;
+        let y = 2 * ((b / 128) % 128) - 127;
+        let z = 2 * ((b / 16384) % 128) - 127;
+        let far = x * x + y * y + z * z;
+        if far >= least * least && far <= 16129 {
+            return vec3(to_float(x), to_float(y), to_float(z));
+        }
+    }
+    vec3(127.0, 1.0, 1.0)
 }
 
 fn launch(salt, p, ctx) {
@@ -218,8 +250,9 @@ fn launch(salt, p, ctx) {
         let z = settle(0.0, 0.0, min(out + 4.0, height_of(ctx) - 1.0)).z;
         return vec4(x, y, z, 0.0);
     }
-    let r = min(out, half_block(ctx) - 1.0);
-    vec4(settle(place(ctx.middle) + on_sphere(salt) * r), 0.0)
+    // From the distance to a fifteenth past it.
+    let r = floor(min(out * 1.0625, half_block(ctx) - 1.0));
+    vec4(settle(place(ctx.middle) + ball(2000 + 100 * salt, 119) * r / 128.0), 0.0)
 }
 
 fn agent_seed(p, ctx) { launch(1, p, ctx) }
@@ -227,7 +260,7 @@ fn agent_seed(p, ctx) { launch(1, p, ctx) }
 // One move through open space: a long one when the crystal is far.
 fn wander(c, k, away, p, ctx) {
     if away > 12.0 {
-        return settle(place(c) + on_sphere(1000 + k) * (away - 6.0));
+        return settle(place(c) + ball(4000 + 100 * k, 100) * (away - 6.0) / 128.0);
     }
     let n = min(to_int(floor(rand(100 + k) * to_float(near_count()))), near_count() - 1);
     wrapped(near_cell(c, n), p, ctx)
@@ -257,7 +290,7 @@ fn way(c, k) {
 fn agent_step(a, p, ctx) {
     let size = size_now(ctx);
     let room = 0.5 * 6.28318530718 * 4.0 * (size + 1.0) * (size + 1.0);
-    let edge = half_block(ctx) - 3.0;
+    let edge = floor(half_block(ctx)) - 3.0;
     let reach = min(2.0 * size + 16.0, 1.6 * edge);
     if p.start == 1 {
         room = to_float(ctx.width * ctx.height);
@@ -273,7 +306,7 @@ fn agent_step(a, p, ctx) {
     if a.w <= 0.0 {
         for k in 0..80 {
             if against(c, p, ctx) > 0 { return vec4(c, max(p.hops, 0.0) + 1.0); }
-            let r = far(c, p, ctx);
+            let r = whole(far(c, p, ctx));
             if r > reach { return launch(4, p, ctx); }
             // Over a floor no long moves: sideways they could pass through.
             let away = if p.start == 1 { 0.0 } else { r - size };
@@ -286,9 +319,10 @@ fn agent_step(a, p, ctx) {
     for k in 0..1000 {
         if k >= p.quick || left <= 1.0 { break; }
         left = left - 1.0;
-        let q = rand(400 + k) * to_float(way_count()) * 0.99999;
-        let n = to_int(floor(q));
-        if touching > 1 && q - to_float(n) >= pow(p.stay, to_float(touching - 1)) { continue; }
+        // One draw: the way, and what is left of it for the chance.
+        let q = bits(400 + k) * way_count();
+        let n = q / 16777216;
+        if touching > 1 && to_float(q % 16777216) / 16777216.0 >= stay_chance(touching, p) { continue; }
         let to = wrapped(way(c, n), p, ctx);
         if !inside_block(to, ctx) || solid(to, p, ctx) { continue; }
         let m = against(to, p, ctx);

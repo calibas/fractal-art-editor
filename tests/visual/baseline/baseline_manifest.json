@@ -4,7 +4,7 @@
     120
   ],
   "generated_by": "tests/visual/run_tests.py --update-baseline",
-  "git_hash": "9a33e9a5",
+  "git_hash": "c55bf117",
   "images": {
     "2d-plastic-sierpinski.png": {
       "bytes": 35102,
@@ -603,8 +603,8 @@
       "sha256": "138163b37be1f01fb3571b09172b58d99ad0227aa88300ab5dcf18e25dd95219"
     },
     "sim-block-deposition-cubic.png": {
-      "bytes": 5275,
-      "sha256": "ec5b04752a42b7838512f0bfc751b2484eaa5620431956d9d1a8bdb38cb7d895"
+      "bytes": 4753,
+      "sha256": "97864fa15d65292dfff146631ceaa51425e4e11fc16aaf75be12fa78c7e56a1c"
     },
     "sim-block-gray-scott-worms.png": {
       "bytes": 16983,

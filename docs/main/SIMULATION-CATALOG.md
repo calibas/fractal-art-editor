@@ -2636,6 +2636,11 @@ one atom at a time; this runs as many at once as the surface has room for
   and terraces, the shape the lattice's: a cube, an octahedron, a hexagonal
   plate.
 - It stops when the crystal is about to reach the block's side.
+- **What decides a move is in whole numbers.** A crystal is millions of
+  draws, each turning on the ones before, so one that rounds the other way
+  grows another crystal: with a float product picking the hop and
+  `sin`/`cos` the long moves, Chrome and the desktop grew different ones.
+  Directions are whole-number points drawn from a cube, hops a draw's bits.
 
 Channels: x = distance from the start plus one, y = neighbours when it
 settled, z = the step it came.
@@ -2650,6 +2655,10 @@ below (`b01` ... `b31`). Three passes: spread within the layers, spread
 between them, then drift, freezing, joining and melting. Beyond the block
 there is as much vapour as there was at the start, so a small block still
 feeds its crystal.
+
+Its thresholds are met by sums of fractions, whose last digits are each
+compiler's own: Chrome's star has the desktop's shape, but not its every
+cell.
 
 Presets were found by running: thresholds low for tips and high for new
 layers give stars and ferns; high for tips and low for new layers, columns.

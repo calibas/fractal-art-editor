@@ -603,9 +603,17 @@ fn dep_way(c: vec3<i32>, k: i32) -> vec3<i32> {
     let n = j - 2 * sides;
     return sim_near3(sim_near3(c, n), (n + 1) % sides);
 }
+// A walk is thousands of draws, each turning on the ones before: one that
+// rounds the other way on another machine grows another crystal there. So
+// what decides a move is in whole numbers, or in products of a few bits;
+// a length, whose root's last digit is anyone's, is cut to a whole one,
+// off the values a grid's lengths come near.
+fn dep_whole(v: f32) -> f32 {
+    return floor(v + 0.37);
+}
 // The crystal's size, in space.
 fn dep_size() -> f32 {
-    return max(sim_minmax().y - 1.0, 0.0);
+    return dep_whole(max(sim_minmax().y - 1.0, 0.0));
 }
 // How far from the middle a ball stays inside the block.
 fn dep_half() -> f32 {
@@ -616,11 +624,23 @@ fn dep_half() -> f32 {
 fn dep_height() -> f32 {
     return sim_place(vec3<i32>(0, 0, sim_dim3().z - 1)).z;
 }
-fn dep_sphere(i: u32, salt: u32) -> vec3<f32> {
-    let a = agent_rand(i, salt) * DEP_TAU;
-    let up = 2.0 * agent_rand(i, salt + 20u) - 1.0;
-    let q = sqrt(max(1.0 - up * up, 0.0));
-    return vec3<f32>(cos(a) * q, sin(a) * q, up);
+// A draw's 24 bits.
+fn dep_bits(i: u32, salt: u32) -> i32 {
+    return i32(agent_rand(i, salt) * 16777216.0);
+}
+// A way to go, any as likely as another: a place in whole numbers between
+// `least` and 127 from the middle, drawn from the cube about it until one
+// is there.
+fn dep_ball(i: u32, salt: u32, least: i32) -> vec3<f32> {
+    for (var t = 0u; t < 96u; t = t + 1u) {
+        let b = dep_bits(i, salt + t);
+        let v = 2 * vec3<i32>(b % 128, (b / 128) % 128, (b / 16384) % 128) - vec3<i32>(127, 127, 127);
+        let far = v.x * v.x + v.y * v.y + v.z * v.z;
+        if (far >= least * least && far <= 16129) {
+            return vec3<f32>(v);
+        }
+    }
+    return vec3<f32>(127.0, 1.0, 1.0);
 }
 fn dep_launch(i: u32, salt: u32) -> SimAgent {
     let d = sim_dim3();
@@ -631,8 +651,9 @@ fn dep_launch(i: u32, salt: u32) -> SimAgent {
         let z = sim_settle(vec3<f32>(0.0, 0.0, min(out + 4.0, dep_height() - 1.0))).z;
         return sim_agent_at(vec3<i32>(x, y, z), 0.0);
     }
-    let r = min(out, dep_half() - 1.0);
-    return sim_agent_at(sim_settle(sim_place(sim_middle3()) + dep_sphere(i, salt) * r), 0.0);
+    // From the distance to a fifteenth past it.
+    let r = floor(min(out * 1.0625, dep_half() - 1.0));
+    return sim_agent_at(sim_settle(sim_place(sim_middle3()) + dep_ball(i, 2000u + 100u * salt, 119) * r / 128.0), 0.0);
 }
 fn sim_agent_seed(i: u32) -> SimAgent {
     return dep_launch(i, 1u);
@@ -640,16 +661,26 @@ fn sim_agent_seed(i: u32) -> SimAgent {
 // One move through open space: a long one when the crystal is far.
 fn dep_wander(c: vec3<i32>, i: u32, k: u32, away: f32) -> vec3<i32> {
     if (away > 12.0) {
-        return sim_settle(sim_place(c) + dep_sphere(i, 1000u + k) * (away - 6.0));
+        return sim_settle(sim_place(c) + dep_ball(i, 4000u + 100u * k, 100) * (away - 6.0) / 128.0);
     }
     let n = min(i32(floor(agent_rand(i, 100u + k) * f32(SIM_NEAR))), SIM_NEAR - 1);
     return dep_wrap(sim_near3(c, n));
+}
+// The chance to leave so many neighbours. Multiplied out: the last digits
+// of pow() are each compiler's own, and atoms tried this often would grow
+// another crystal on another machine.
+fn dep_stay(near: i32) -> f32 {
+    var chance = 1.0;
+    for (var j = 1; j < near; j = j + 1) {
+        chance = chance * mparam(2u);
+    }
+    return chance;
 }
 fn sim_agent(a: SimAgent, i: u32) -> SimAgent {
     let size = dep_size();
     let on_floor = mparam(0u) >= 0.5;
     var room = 0.5 * DEP_TAU * 4.0 * (size + 1.0) * (size + 1.0);
-    var edge = dep_half() - 3.0;
+    var edge = floor(dep_half()) - 3.0;
     var reach = min(2.0 * size + 16.0, 1.6 * edge);
     if (on_floor) {
         let d = sim_dim3();
@@ -674,7 +705,7 @@ fn sim_agent(a: SimAgent, i: u32) -> SimAgent {
             if (dep_against(c) > 0) {
                 return sim_agent_at(c, max(mparam(1u), 0.0) + 1.0);
             }
-            let r = dep_far(c);
+            let r = dep_whole(dep_far(c));
             if (r > reach) {
                 return dep_launch(i, 4u);
             }
@@ -691,9 +722,10 @@ fn sim_agent(a: SimAgent, i: u32) -> SimAgent {
             break;
         }
         left = left - 1.0;
-        let q = agent_rand(i, 400u + k) * f32(dep_ways()) * 0.99999;
-        let n = i32(floor(q));
-        if (near > 1 && q - f32(n) >= pow(mparam(2u), f32(near - 1))) {
+        // One draw: the way, and what is left of it for the chance.
+        let q = dep_bits(i, 400u + k) * dep_ways();
+        let n = q / 16777216;
+        if (near > 1 && f32(q % 16777216) / 16777216.0 >= dep_stay(near)) {
             continue;
         }
         let to = dep_wrap(dep_way(c, n));

@@ -18820,6 +18820,10 @@
         "builtin": "percolation",
         "kind": "sim_model"
       },
+      "custom-97d09fafea5f2235": {
+        "builtin": "crystal_deposition",
+        "kind": "sim_model"
+      },
       "custom-97d3811d5ffdb051": {
         "builtin": "scale_memory",
         "kind": "sim_coloring"
@@ -19347,6 +19351,10 @@
       "custom-e158062daeadf83c": {
         "builtin": "phoenix",
         "kind": "formula"
+      },
+      "custom-e19b916cc7919385": {
+        "builtin": "crystal_deposition",
+        "kind": "sim_model"
       },
       "custom-e226d5f3406648d0": {
         "builtin": "relief",
