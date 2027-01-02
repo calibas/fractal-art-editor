@@ -1416,7 +1416,10 @@ impl SimRenderer {
             self.volume_color = Some(VolumeColor { key, style, stack, layout, pipeline, params });
         }
         let v = self.volume_color.as_ref().expect("made above");
-        let mut p = self.params_for_layer(cfg, self.step_index, (cfg.volume.layer as usize).min(cfg.layer_count().saturating_sub(1)));
+        // A stack's colours are of its newest layer's step, so the steps
+        // until the next change nothing.
+        let step = if stack { cfg.stack.newest(d[2], self.step_index) } else { self.step_index };
+        let mut p = self.params_for_layer(cfg, step, (cfg.volume.layer as usize).min(cfg.layer_count().saturating_sub(1)));
         if stack {
             let atlas = super::lattice::atlas(d);
             let (kept, lowest) = cfg.stack.filled(d[2], self.step_index);

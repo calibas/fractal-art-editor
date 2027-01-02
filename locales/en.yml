@@ -3349,7 +3349,7 @@ escape_panel:
   terrain_tip: "Draw the picture as a lit 3D landscape. Its center and zoom are the terrain's too."
   terrain_solid: "A solid formula is already 3D."
   terrain_gestures: "Drag to pan, Ctrl+drag or right-drag to orbit, wheel to move in."
-  view_has_camera: "The camera, fog, lighting, material and the path tracer are in the View panel."
+  view_has_camera: "The camera and fog are in the View panel; the lights, material and path tracer are in the Lighting panel."
   terrain_source: "Height from"
   terrain_source_tip: "What the land's height is taken from."
   terrain_source_distance: "Distance estimate"

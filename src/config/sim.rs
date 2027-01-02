@@ -1272,6 +1272,13 @@ impl SimStackConfig {
         Some(k % layers.max(1))
     }
 
+    /// After `step` steps: the step the newest layer was kept at.
+    pub fn newest(&self, layers: u32, step: u32) -> u32 {
+        let every = self.every.max(1);
+        let k = step / every;
+        every * if self.scroll { k } else { k.min(layers.saturating_sub(1)) }
+    }
+
     /// After `step` steps: the layers there are, and which of the store's
     /// is the lowest.
     pub fn filled(&self, layers: u32, step: u32) -> (u32, u32) {

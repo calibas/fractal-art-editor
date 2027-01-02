@@ -1054,6 +1054,7 @@ impl SimLayeredPreset {
     /// layers removed is still that model.
     pub fn apply(&self, sim: &mut crate::config::sim::SimConfig) {
         use crate::config::sim::{SimCoupling, SimLayer};
+        let flat = sim.volume_grid().is_none();
         sim.layers = self
             .layers
             .iter()
@@ -1070,6 +1071,7 @@ impl SimLayeredPreset {
             .map(|&(from, to, form, strength, channels)| SimCoupling { from, to, form, strength, channels })
             .collect();
         sim.model = self.layers[0].0.to_string();
+        sim.suit_dimension(flat);
         sim.model_params.clear();
         sim.steps = self.steps;
         sim.steps_per_frame = self.steps_per_frame;

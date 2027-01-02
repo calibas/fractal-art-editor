@@ -2063,8 +2063,9 @@ fn render_model_section(
     // It lived inside the old Layers header and was dropped when that
     // header was merged away; `the_panel_writes_every_sim_path` is the
     // test that found it.
+    // A block of cells has no flat picture to warp.
     let mut use_transforms = sim.use_transforms;
-    if ui
+    if sim.volume_def().is_none() && ui
         .checkbox(&mut use_transforms, t!("sim_panel.use_transforms").as_ref())
         .on_hover_text(t!("sim_panel.use_transforms_tip"))
         .changed()
@@ -2236,6 +2237,11 @@ mod dimension_tests {
         flat.render_mode = RenderMode::Simulation;
         flat.sim.grid = crate::config::sim::SimGrid::new(300, 200);
         flat.sim.terrain.cam_yaw = 77.0;
+        let mut block = flat.sim.clone();
+        block.model = "automaton_3d".into();
+        block.suit_dimension(true);
+        crate::sim::LAYERED_PRESETS[0].apply(&mut block);
+        assert_eq!(block.grid, crate::config::sim::SimGrid::default(), "a layered preset is flat");
         let m = MODELS.iter().copied().find(|m| m.name == "automaton_3d").unwrap();
         let mut cm = ConfigManager::new(flat.clone());
         choose_model(&mut cm, &flat.sim, LayerSlot::Flat, m);

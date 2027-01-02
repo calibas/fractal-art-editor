@@ -297,7 +297,14 @@ impl SimTerrain {
         config: &FractalConfig,
         palette_view: &TextureView,
     ) -> bool {
-        let key = ground_key(config, sim.step_index());
+        // A stack changes when a layer is added, not at every step; at the
+        // run's end it is made as an export makes it, whose colours may
+        // read the last field's range.
+        let step = match config.sim.stack_grid() {
+            Some([_, _, layers]) if sim.step_index() != config.sim.steps => config.sim.stack.newest(layers, sim.step_index()),
+            _ => sim.step_index(),
+        };
+        let key = ground_key(config, step);
         let (gw, gh) = sim.grid_size();
         if self.made.as_deref() == Some(key.as_str()) && self.grid == (gw, gh) {
             return false;
