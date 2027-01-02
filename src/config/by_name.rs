@@ -310,7 +310,10 @@ mod tests {
                     }
                     let fields = moved(&config, &c);
                     moved_itself |= fields.contains(&key);
-                    let others: Vec<_> = fields.into_iter().filter(|k| *k != key).collect();
+                    // Stacking a simulation's steps brings the block's own
+                    // camera and light (`SimConfig::set_stack`).
+                    let brought = |k: &str| key == "sim.stack.enabled" && (k.starts_with("sim.terrain.cam_") || k.starts_with("sim.terrain.path."));
+                    let others: Vec<_> = fields.into_iter().filter(|k| *k != key && !brought(k)).collect();
                     if !others.is_empty() {
                         wrong.push(format!("{key} = {probe} ({}) also moved {others:?}", path.to_string_key()));
                     }
